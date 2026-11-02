@@ -1,0 +1,79 @@
+:root {
+  --bg: #f7f5f0;
+  --surface: #ffffff;
+  --text: #1d1b26;
+  --muted: #6b6878;
+  --accent: #5b3fd6;
+  --danger: #b3261e;
+  --border: #e3e0d8;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14131a;
+    --surface: #1d1b26;
+    --text: #ecebf2;
+    --muted: #a19eb0;
+    --accent: #a594ff;
+    --danger: #ff8a80;
+    --border: #2e2b3a;
+  }
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+a { color: var(--accent); }
+
+header.site, footer.site, main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 0 16px;
+}
+header.site {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding-top: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.brand { font-weight: 700; font-size: 1.25rem; text-decoration: none; color: var(--text); }
+nav a { text-decoration: none; color: var(--muted); }
+nav a[aria-current="page"] { color: var(--text); font-weight: 600; }
+footer.site { color: var(--muted); font-size: .875rem; padding-top: 32px; padding-bottom: 32px; }
+
+h1 small { color: var(--muted); font-weight: 400; font-size: 1rem; }
+.hero { padding: 48px 0; }
+.hero h1 { font-size: 2.5rem; margin: 0; }
+.tagline { color: var(--muted); font-style: italic; margin-top: 0; }
+.button {
+  display: inline-block;
+  padding: 8px 16px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--bg);
+  text-decoration: none;
+  font-weight: 600;
+}
+.empty { color: var(--muted); }
+.error { color: var(--danger); }
+
+.scroll { overflow-x: auto; }
+table.standings {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+  font-variant-numeric: tabular-nums;
+}
+.standings th, .standings td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  white-space: nowrap;
+}
+.standings .team { text-align: left; width: 100%; }
+.standings th { color: var(--muted); font-weight: 600; font-size: .875rem; }
