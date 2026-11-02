@@ -1,8 +1,43 @@
-# inkwell
+# Inkwell
 
+*Ink well, play well.*
 
+A reimplementation of the [Luminari Teamliga](https://luminariteamliga.de) site for a German Disney Lorcana team league: match days, standings, teams, players and decklists, and later the team managers' tools and the live draft room.
 
-Live at https://inkwell.siebert.ai. Every merge to `main` is deployed automatically by doco-cd.
+Live at https://inkwell.siebert.ai (behind Pangolin SSO until it's ready to be public). Every merge to `main` is deployed automatically by doco-cd.
+
+## League format
+
+A team match is three BO2 pairings (each player plays one game on the play and one on the draw). The team with more of the six games wins (3 points); 3:3 is a draw (1 point). The table breaks ties by game difference, then games won. Forfeits can leave fewer than six games, so a match counts once its result is marked as entered (`matches.has_result`), not when six games exist. When the official score isn't the games played (e.g. a match awarded after a forfeit), `matches.score_a/score_b` override it; single awarded games are flagged `games.awarded` so play/draw statistics can skip them. A match's division is its teams' division in `season_teams`; the table shows the season marked `is_current`.
+
+## Stack
+
+- **API**: Go (`*.go`), SQLite via the pure-Go `modernc.org/sqlite` (no cgo), stored in `$DATA_DIR/inkwell.db`. Migrations are `migrations/NNN_*.sql`, applied in order at startup with foreign keys off (so table rebuilds don't cascade-delete) and checked with `foreign_key_check`; `PRAGMA user_version` counts how many have run, and the server refuses a database newer than the build. Never edit a migration that has been deployed. Add a new one.
+- **Frontend**: React + Vite + TypeScript in `web/`, with React Router for client-side routes. The Go server serves `web/dist` (`$WEB_DIR`) and answers unknown non-API paths with `index.html`.
+- **Image**: Node builds the SPA, Go builds a static binary, and both end up in distroless `nonroot`.
+
+Public JSON lives under `/api/public/`. Where the original site has an equivalent endpoint, keep its shape, so tools written against it (e.g. `teamliga-draft`) can switch over.
+
+## Development
+
+```bash
+go run .                          # API + built SPA on :8080, data in ./data
+cd web && npm install && npm run dev   # Vite on :5173, proxies /api to :8080
+```
+
+Checks: `go vet ./... && go test ./...` and, in `web/`, `npm run lint && npm test && npm run build`.
+
+## Roadmap
+
+The original has about 55 routes. Planned order, one reviewable PR per step:
+
+1. **Skeleton** (this PR): Go API, SQLite schema for seasons, teams, players, rosters, matches, pairings, games and decks, standings at `/tabelle`.
+2. **Public league site**: match days and results (`/kalender`, `/match/:id`), teams (`/teamuebersicht`, `/team/:slug`), players (`/players`, `/player/:slug`), decklists (`/decklisten`, `/deck/:id`), statistics (`/statistik`).
+3. **Admin**: login, seasons, teams and logos, rosters, match schedule, result entry. A one-off importer for existing seasons.
+4. **Team managers**: invite-based signup, roster submission, deck submission per match, scheduling (proposals, chat).
+5. **Draft room**: live room per match with deck reveal, approve/reject and judge warnings, pushed to clients via SSE.
+6. **Judges, casters, streamers**: judge dashboard and match claiming, caster briefing, streamer dashboard (Twitch integration, OBS overlays).
+7. **Community and extras**: news, community events and stores, set championships, qualifier tournament, sponsors.
 
 ## Conventions
 
@@ -14,7 +49,7 @@ Live at https://inkwell.siebert.ai. Every merge to `main` is deployed automatica
   - Different hostname: change `full-domain`.
 - **Hardening**: the service drops all Linux capabilities, can't gain privileges, and is capped at 512 MB RAM and 1 CPU. Images should run as a non-root user. If something needs a capability (e.g. binding a port below 1024), add just that one via `cap_add`. Never use `privileged`, the docker socket, or bind mounts outside `/opt/apps/inkwell/` in an app.
 - **Architecture**: the apps VM is arm64. Base images and binaries need arm64 builds.
-- **Shared VM**: other services run on the same VM. Pick a repo name that doesn't clash with an existing compose project there, and keep the hardening and limits so the app can't starve them.
-- **Data**: bind mounts only, no named volumes. Keep everything under `/opt/apps/inkwell/` on the VM, with absolute paths. Relative paths like `./data` resolve inside doco-cd's container and end up in the wrong place. Uncomment the volume, `depends_on`, and `init-data` blocks in `compose.yaml` together. `init-data` makes the directory writable for the app's non-root user.
+- **Shared VM**: other services run on the same VM. Keep the hardening and limits so the app can't starve them.
+- **Data**: bind mounts only, no named volumes. Keep everything under `/opt/apps/inkwell/` on the VM, with absolute paths. Relative paths like `./data` resolve inside doco-cd's container and end up in the wrong place. `init-data` makes the directory writable for the app's non-root user (65532).
 - **Secrets**: never commit them. Sebastian puts them on the VM as `/opt/doco-cd/secrets/inkwell.env` (mode 600), and the service loads them with `env_file: /opt/doco-cd/secrets/inkwell.env`. SOPS-encrypted files (doco-cd supports age) are the alternative if secrets should live in the repo.
 - **Extra services** (db, worker): put them in the same compose file. Only the web service needs the `pangolin-apps` network.
