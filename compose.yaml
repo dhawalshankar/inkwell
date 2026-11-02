@@ -1,0 +1,44 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    # Hardened defaults; loosen per project only when needed (see README).
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    cpus: 1
+    # Persistent data: bind mounts only (no named volumes), always under
+    # /opt/apps/inkwell/ with absolute paths. Uncomment together with init-data.
+    # volumes:
+    #   - /opt/apps/inkwell/data:/data
+    # depends_on:
+    #   init-data:
+    #     condition: service_completed_successfully
+    networks:
+      pangolin-apps:
+        aliases: [inkwell]
+    labels:
+      - pangolin.public-resources.inkwell.name=inkwell
+      - pangolin.public-resources.inkwell.mode=http
+      - pangolin.public-resources.inkwell.full-domain=inkwell.siebert.ai
+      - pangolin.public-resources.inkwell.auth.sso-enabled=true
+      - pangolin.public-resources.inkwell.targets[0].method=http
+      - pangolin.public-resources.inkwell.targets[0].hostname=inkwell
+      - pangolin.public-resources.inkwell.targets[0].port=8080
+
+  # One-shot: Docker creates missing bind-mount dirs as root, but the app runs as
+  # non-root (101 for nginx-unprivileged). Adjust the uid:gid to the app's user.
+  # init-data:
+  #   image: busybox:1.37.0@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
+  #   command: ["chown", "-R", "101:101", "/data"]
+  #   restart: "no"
+  #   network_mode: none
+  #   cap_drop: [ALL]
+  #   cap_add: [CHOWN]
+  #   security_opt: [no-new-privileges:true]
+  #   volumes:
+  #     - /opt/apps/inkwell/data:/data
+
+networks:
+  pangolin-apps:
+    external: true

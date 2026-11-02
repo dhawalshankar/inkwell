@@ -1,0 +1,3 @@
+# Read by doco-cd on every push to main. Reference: https://doco.cd/latest/Deploy-Settings/
+name: inkwell
+reference: main
