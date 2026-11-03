@@ -8,7 +8,7 @@ Live at https://inkwell.siebert.ai (behind Pangolin SSO until it's ready to be p
 
 ## League format
 
-A team match is three BO2 pairings (each player plays one game on the play and one on the draw). The team with more of the six games wins (3 points); 3:3 is a draw (1 point). The table breaks ties by game difference, then games won. Forfeits can leave fewer than six games, so a match counts once its result is marked as entered (`matches.has_result`), not when six games exist. When the official score isn't the games played (e.g. a match awarded after a forfeit), `matches.score_a/score_b` override it; single awarded games are flagged `games.awarded` so play/draw statistics can skip them. A match's division is its teams' division in `season_teams`; the table shows the season marked `is_current`.
+A team match is three BO2 pairings (each player plays one game on the play and one on the draw). The team with more of the six games wins (3 points); 3:3 is a draw (1 point). The table breaks ties by game difference, then games won. A pairing can end after one game when time runs out (overtime), and forfeits can also leave fewer than six games, so a match counts once its result is marked as entered (`matches.has_result`), not when six games exist. When the official score isn't the games played (e.g. a match awarded after a forfeit), `matches.score_a/score_b` override it; single awarded games are flagged `games.awarded` so play/draw statistics can skip them. A match's division is its teams' division in `season_teams`; the table shows the season marked `is_current`.
 
 ## Stack
 
@@ -29,15 +29,16 @@ Checks: `go vet ./... && go test ./...` and, in `web/`, `npm run lint && npm tes
 
 ## Roadmap
 
-The original has about 55 routes. Planned order, one reviewable PR per step:
+The full plan, including the survey of the original's ~55 routes, the design system, data model, API surface and open questions, is in [docs/PLAN.md](docs/PLAN.md). Each phase is several reviewable PRs:
 
-1. **Skeleton** (this PR): Go API, SQLite schema for seasons, teams, players, rosters, matches, pairings, games and decks, standings at `/tabelle`.
-2. **Public league site**: match days and results (`/kalender`, `/match/:id`), teams (`/teamuebersicht`, `/team/:slug`), players (`/players`, `/player/:slug`), decklists (`/decklisten`, `/deck/:id`), statistics (`/statistik`).
-3. **Admin**: login, seasons, teams and logos, rosters, match schedule, result entry. A one-off importer for existing seasons.
-4. **Team managers**: invite-based signup, roster submission, deck submission per match, scheduling (proposals, chat).
-5. **Draft room**: live room per match with deck reveal, approve/reject and judge warnings, pushed to clients via SSE.
-6. **Judges, casters, streamers**: judge dashboard and match claiming, caster briefing, streamer dashboard (Twitch integration, OBS overlays).
-7. **Community and extras**: news, community events and stores, set championships, qualifier tournament, sponsors.
+- **Done:** skeleton (Go API, SQLite schema, standings at `/tabelle`).
+0. **Foundations**: CI on Gitea Actions, `internal/` package layout, Tailwind design system and app shell, league schema extension and seed data.
+1. **Public league site**: table with postseason, calendar, match pages, teams, players, decklists, statistics, ELO ranking, news, season recap, info pages.
+2. **Importer and admin**: one-off import of the existing league's public data, accounts and roles, the admin dashboard.
+3. **Team managers**: invite signup, roster links, deck submission with closed-decklist reveal, scheduling.
+4. **Draft room**: live room per match over SSE.
+5. **Judges, casters, streamers**: dashboards, caster briefing, Twitch integration, OBS overlays.
+6. **Tournaments, community, extras**: qualifier (Swiss), set championships, community stores and events, giveaways, sponsors.
 
 ## Conventions
 
