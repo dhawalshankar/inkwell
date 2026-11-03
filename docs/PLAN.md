@@ -1,0 +1,269 @@
+# Inkwell: plan to full feature parity with the original Teamliga site
+
+Written 2026-11-03. Living document: update it as phases land or decisions change.
+
+## Context
+
+The original Lorcana Teamliga site (luminariteamliga.de) runs Germany's Disney Lorcana team league. Its maintainers have stopped supporting it, and the source was never published. Inkwell rebuilds the site's **functionality** under its own name, with its own design and its own copy. The league can then keep running on software Sebastian controls, deployed at `https://inkwell.siebert.ai` via doco-cd and Pangolin.
+
+`main` already has a skeleton from PR #1: a Go + SQLite API, migration `001_init.sql`, the standings computation at `standings.go`, and a React/Vite SPA with `/tabelle`. This plan keeps that code and treats its decisions as revisable.
+
+Decisions made with Sebastian:
+- **Data:** a one-off importer pulls the existing league's public data. Player photos are downloaded and stored but **not served** until players agree.
+- **Scope:** full parity with the original's ~55 routes, in phases. The league core comes first, extras last.
+- **Stack:** my choice (below). VM limits can be raised later if needed.
+
+## Ground rules
+
+- **Copy functions, not the brand or the words.** Don't take the original's name, logo, artwork, page copy, rulebook text, or visual identity (its dark/gold Cinzel look). Route paths and JSON shapes are interfaces, so we keep them. Write every page text new. The rulebook comes from the league organisers as content they own, entered in the admin editor.
+- **Lorcana IP:** add a fan-content disclaimer in the footer: unofficial; Disney Lorcana is a trademark of Disney and Ravensburger. Card data and images come from the Lorcast API (the original uses `cards.lorcast.io` too). Check Lorcast's usage terms before Phase 1 ships. Ink symbols are our own glyphs, not the official icons.
+- **DSGVO by default:** self-hosted fonts, no third-party requests on page load (card images go through our cache proxy, and the map loads tiles only after a click), cookieless first-party analytics, minimal personal data, delete on request.
+- **Player photos:** stored under `/data/private/` and served only when `players.image_consent_at` is set. Admin gets "delete photo" and "record consent" actions. The privacy policy states this.
+- **Platform rules from `CLAUDE.md`** still apply: one reviewable PR per step, no host ports, hardening kept, arm64 images, bind mounts under `/opt/apps/inkwell/`, secrets in `/opt/doco-cd/secrets/inkwell.env`.
+
+## What the original does (survey, 2026-11-03)
+
+Taken from the public HTML shell, the JS bundle's route table and API paths, and samples of the public JSON. The original is a React SPA (Tailwind, Radix-style dialogs, Recharts, Leaflet) with a Node/Drizzle/SQLite backend, behind nginx.
+
+| Area | Routes (kept verbatim) |
+|---|---|
+| League (public) | `/` `/home` `/tabelle` `/kalender` `/match/:id` `/teamuebersicht` `/team/:slug` `/players` `/player/:slug` `/decklisten` `/deck/:id` `/statistik` `/ranking` `/news` `/rueckblick` |
+| Info | `/regelwerk` `/mitmachen` `/ueber-uns` `/partner` `/sponsoren` `/sponsoren/:slug` `/mediakit` `/impressum` `/datenschutz` |
+| Accounts | `/login` `/passwort-reset/:token` `/account-signup/:token` `/manager-signup/:token` `/roster/:token` `/r/:token` (recruit) |
+| Dashboards | `/admin` `/manager` `/judge` `/judge-test/:token` `/streamer` `/caster/:token` |
+| Streamers | `/streamer-team` `/streamer-team/:slug` |
+| Tournaments | `/qualifikation` `/qualifikation/anmelden` `/quali-turnier` `/quali-turnier/decklisten` `/quali-turnier/team/:name` `/set-champs` `/set-champs/ergebnisse` `/set-champs/rangliste` |
+| Community | `/community` `/community/termine` `/community/statistik` `/community/stores` `/community/stores/:id` `/community/events/:id` `/community/spieler/:id` |
+| Giveaways | `/gewinnspiel` `/gewinnspiel/:slug` |
+
+The live draft room is not its own route. `/match/:id` returns `mode` (`recap` for finished matches; preview/draft while a match is running) and renders the `DraftRoom` component, which uses `/api/room/:id/*` and an `EventSource`.
+
+## League domain (as understood; open points at the end)
+
+- **Season** (e.g. 2, 3; one is current) → **divisions** 1 and 2, about 10 teams each → **Spieltage** (matchdays) with a date range. Each matchday belongs to a Lorcana **set** (the stats filter by set).
+- **Team match:** 3 **Tische** (tables), one player pair each, best-of-2 (game 1 and 2). Six games in total; the team with more games wins (3 points), 3:3 is a draw (1 point).
+- **Overtime:** when time runs out, a game is marked `overtime`, and a table can end after one game. So fewer than six games is **normal**, not only a forfeit (e.g. 3:2 with Tisch 3 = one OT game). README's current wording blames forfeits alone; fix that.
+- A table can be marked `isDecider`. When and why is unclear (see open questions).
+- **Standings:** points, then game difference, then games won (implemented in `standings.go`). Playoff/relegation zones are marked.
+- **Postseason:** top 4 per division → semis (1v4, 2v3), final, 3rd-place match (`stageLabel`). **Relegation:** Div 1 ranks 8–10 vs Div 2 ranks 1–3; Div 2 ranks 9–10 vs qualifier teams (`div1_relegation`, `qualifier_relegation`).
+- **Decklists:** each player submits a deck per match. Under the **closed decklist** rule, decks are hidden until the reveal. `blind_mode` per match hides more in the draft room.
+- **ELO** per single game: configurable start value and K-factor per season, unfinished (overtime) games count half, optional inclusion of playoffs, peak tracked, prizes for the top 3.
+- **Ink combos** are named by sorted pair id (`amber_amethyst`, …) with six inks: Amber, Amethyst, Emerald, Ruby, Sapphire, Steel.
+- **Qualifier tournament:** Swiss, with byes, drops, intentional draws, round timer, results reported by both sides with conflict detection, and tiebreakers OMW/GW/OGW. Decklists are published after the tournament.
+
+## Architecture decisions
+
+**Keep Go + SQLite + React.** One static binary and one SQLite file fit the shared arm64 VM. Go handles SSE fan-out and background jobs in-process with no extra services. The skeleton's migrations, SPA serving and standings code carry over. A Node rewrite would add nothing the product needs.
+
+### Backend
+- **Layout:** keep a small `main` at the root (wiring, config, `spa`). Domain code goes in `internal/`:
+  - `store` (DB + migrations, moved from `store.go`)
+  - `league` (standings from `standings.go`, postseason, relegation)
+  - `elo`, `stats`, `swiss`
+  - `decks` (parser/validator), `cards` (Lorcast sync + image cache)
+  - `auth` (sessions, roles, tokens), `draft` (room state machine + SSE hub)
+  - `jobs` (scheduler), `notify` (SMTP, Discord webhook), `twitch`
+  - `importer`, `api` (handlers, one file per area)
+  The Dockerfile's `COPY *.go` becomes `COPY . .` (with `.dockerignore` covering `web/`, `data/`).
+- **HTTP:** stdlib `ServeMux` method+pattern routing as now. JSON helpers grow from `writeJSON`/`fail` in `main.go` into `api/respond.go` with typed errors (`400`/`401`/`403`/`404`/`409`). Public GETs set an `ETag` based on a DB change counter (`meta.data_version`, bumped by every write), so caching is free.
+- **DB:** keep hand-written SQL on `database/sql` + `modernc.org/sqlite` and the migration runner in `store.go`. New migrations are `002_…` onwards; `001` is deployed and must not change. Use one writer connection (`SetMaxOpenConns` on a separate write handle) to avoid `SQLITE_BUSY`, and a pooled read handle.
+- **Auth:** `accounts` (email, bcrypt hash via `golang.org/x/crypto/bcrypt`) with **roles**: admin, manager (team-bound), judge, streamer, caster. Sessions are a random 32-byte id in an `HttpOnly; Secure; SameSite=Lax` cookie, stored hashed, 30-day sliding expiry. CSRF protection: mutating requests must carry `X-Requested-With` plus a same-origin `Origin` check. Login is rate-limited per IP+email. Invite, reset, roster, caster, judge-test and recruit links are all one `tokens` table (kind, hash, subject, expiry, used_at).
+- **Realtime:** a per-match SSE hub (`/api/room/:id/events`) with an in-memory broadcaster, `Last-Event-ID` replay from a `room_events` table and a heartbeat every 25 s. Writes go through REST and are then broadcast.
+- **Jobs:** an in-process ticker scheduler with persisted `job_runs` so restarts don't double-send:
+  - nightly Lorcast card sync
+  - nightly `VACUUM INTO /data/backups/inkwell-YYYYMMDD.db` (keep 14)
+  - matchday-morning and deck-reveal Discord announcements (`announce_*_sent_at` columns)
+  - Twitch stream-title updates
+  - session/token cleanup
+- **Files:** `/data/uploads/{teams,sponsors,streamers}` (public), `/data/private/players` (consent-gated), `/data/cache/cards`. Uploads are decoded, size-capped (5 MB), re-encoded to PNG/JPEG at a max of 1024 px (`golang.org/x/image/draw`) and named by content hash.
+- **Card data:** the `cards` table synced from the Lorcast API (`/v0/sets`, `/v0/sets/:id/cards`): name, version, cost, ink, inkable, type, set, rarity, Lorcast id, image URL. `/media/cards/:id` proxies and caches images, so visitors never hit a third party.
+- **Deck PDFs:** `github.com/go-pdf/fpdf` (pure Go).
+- **SEO:** `spa` stops serving `index.html` as a static file. It renders it as a template with per-route `<title>`, description, canonical and OpenGraph tags (team, player, match, deck pages look up names), plus `/sitemap.xml` and `/robots.txt`.
+- **Security headers** like the original: strict CSP with `connect-src 'self'` and `img-src 'self' data: blob:` (no `https:`, since card images are proxied), `frame-ancestors 'self'`, nosniff, and a referrer policy. An audit log table records every admin/manager write.
+
+### Frontend
+- **Kept:** React 19, React Router, Vite, TypeScript, Vitest (all already in `web/package.json`).
+- **Added:**
+  - **Tailwind CSS v4** (CSS-first `@theme` tokens)
+  - **Radix UI primitives** wrapped in our own `web/src/ui/` kit (Button, Card, Dialog, Sheet, Tabs, Select, Combobox, Tooltip, Toast, DropdownMenu, Table, Badge, Skeleton)
+  - **TanStack Query** (replaces `useApi` in `web/src/api.ts`; keep its `Loadable` idea as `<Query>` boundary components)
+  - **lucide-react** icons
+  - **Recharts** (lazy-loaded) for stats
+  - **Leaflet** (lazy, click-to-load) for the store map
+  - **@fontsource** for self-hosted fonts
+  - **Playwright** for e2e
+  Exact versions and renovate-compatible pins go in the PR that adds each one.
+- **Code organisation:**
+  - `web/src/routes/` for pages, lazy-loaded per area (`admin`, `manager`, `judge`, `streamer`, `community`, `tournaments`)
+  - `web/src/api/` for typed clients per area, one file mirroring each Go handler file
+  - `web/src/features/` for shared domain components (MatchCard, TeamCrest, InkPair, StandingsTable, DeckView, Bracket)
+- **i18n:** German only, but every string lives in `web/src/i18n/de.ts` so English can be added later.
+
+## Design system: Inkwell's own look
+
+Concept: **"ink on paper at night."** Deep blue-black ink surfaces in dark mode, warm paper in light mode. Accents are the six Lorcana ink colours in our own hues, applied as soft "wet ink" washes. The look deliberately avoids the original's black-and-gold fantasy style.
+
+- **Tokens** (`web/src/styles/tokens.css`, Tailwind `@theme`): `--bg`, `--surface`, `--surface-2`, `--text`, `--muted`, `--border`, `--accent` (an ink blue, ~#3D6BFF dark / #2448C9 light), `--success`, `--warning`, `--danger`, plus `--ink-{amber,amethyst,emerald,ruby,sapphire,steel}` with matching `-soft` variants. Light and dark sets follow `prefers-color-scheme` and a manual toggle (`data-theme`). Every pair is checked for WCAG AA contrast.
+- **Type:** *Fraunces* (variable, soft serif) for display and headings; *Inter* (variable) for UI and body text, with `tabular-nums` for every number. Scale: 12/14/16/18/22/28/36/48.
+- **Shape and motion:** 12 px card radius, 1 px borders, layered soft shadows only in light mode. Motion is 150–250 ms ease-out and turns off under `prefers-reduced-motion`. A route-change top progress bar.
+- **Signature components:**
+  - **TeamCrest:** the logo, or a generated monogram on an ink-blob shape seeded by the slug when there is none.
+  - **InkPair:** a split two-tone pill with our own glyphs and the combo label.
+  - **MatchCard:** two crests, score, status pill (geplant / live (pulsing) / beendet / OT marker), date, stream icon.
+  - **StandingsTable:** coloured zone stripe (playoffs / relegation), last-5 form dots and a mobile card layout.
+  - **Bracket:** semis, final and 3rd place, as SVG and responsive.
+  - **DeckView:** cost-curve bar chart, card groups with hover preview, inkable split and copy-as-text.
+  - **StatTile**, **EmptyState** (an illustrated ink drop), and **Skeleton** for every loading state.
+- **Shell:**
+  - Sticky top bar with grouped mega-menus: *Liga* (Tabelle, Kalender, Teams, Spieler, Ranking, Statistik, Decklisten, News, Rückblick), *Turniere* (Qualifikation, Quali-Turnier, Set Champs), *Community*, and *Über* (Regelwerk, Mitmachen, Über uns, Streamer-Team, Sponsoren, Partner, Mediakit).
+  - **⌘K command palette** searching teams, players, decks and matches.
+  - Live-match banner while a match is live.
+  - Account menu with role dashboards.
+  - Mobile: a bottom sheet nav, and tables become cards. The 16 px gutter stays, with no horizontal page scroll.
+- **Home:** hero with the current matchday and live/next matches; standings snippets for both divisions; latest news; top ELO; featured stream; join call-to-action.
+- **Dashboards** (admin/manager/judge/streamer) share an app layout: sidebar sections, dense tables, inline edit, optimistic updates with toasts, and confirm dialogs for destructive actions.
+
+## Data model (migrations 002+)
+
+Extend, don't rebuild, where possible. Every imported row keeps `source_id` for idempotent re-import.
+
+- `002_league.sql`
+  - `teams`: `short`, `logo_path`, `logo_scale`, `active`, `sort_order`, `discord`, `founded`.
+  - `players`: `nickname`, `discord`, `image_path`, `image_consent_at`, `role`.
+  - `rosters`: `role` (captain, player, sub).
+  - `matchdays` (season, no, date_from, date_to, set_no).
+  - `matches`: `matchday_id`, `stage` (`regular`, `semi1`, `semi2`, `final`, `third`, `div1_relegation`, `qualifier_relegation`), `stream_url`, `vod_url`, `is_live`, `featured`, `blind_mode`, `judge_id`, `streamer_id`.
+  - `pairings`: `is_decider`, `ink_a`, `ink_b`.
+  - `games`: `overtime`, `recorded_by`, `recorded_at`, `game_no` check widened if the decider needs it.
+  - `meta` (data_version).
+- `003_decks_cards.sql`: `cards`, `sets`, `deck_submissions` (match, player, list text, parsed JSON, inks, name, submitted_at, approved_by/at, rejected_reason, revealed). Existing `decks` is folded in (same data, kept columns).
+- `004_auth.sql`: `accounts`, `account_roles`, `sessions`, `tokens`, `audit_log`.
+- `005_content.sql`: `pages` (slug, markdown, updated_by), `news` (generated + manual), `calendar_events`, `seasons` config (`start_elo`, `k_factor`, `elo_prizes`, `elo_includes_playoffs`, `decklists_public`).
+- `006_managers.sql`: `team_managers`, `onboarding_steps`, `schedule_slots`, `schedule_proposals`, `match_chat`, `team_billing` (status only, no payments), `surveys`.
+- `007_draft.sql`: `room_events`, `warnings`, `warning_categories`.
+- `008_staff.sql`: `judges` (availability), `judge_tests`, `streamers` (channel, type, Twitch tokens encrypted with `INKWELL_SECRET_KEY`), `streamer_availability`, `streams`, `stream_stats`, `shipping_addresses` (encrypted, purged after use).
+- `009_tournaments.sql`: `tournaments`, `participants`, `rounds`, `t_pairings`, `t_decks`, `quali_registrations`.
+- `010_community.sql`: `stores` (lat/lng), `community_events`, `community_results`, `set_champs_events`, `set_champs_top8`, `contests`, `contest_entries`, `sponsors`, `recruit_links`, `page_views` (day, path, count).
+
+## API surface
+
+**Public, shape-compatible with the original** so tools like `teamliga-draft` can switch hosts. Fields are only added, never renamed. Team and division refs stay strings where the original uses strings, with slugs added alongside.
+
+`/api/table/:division?season=`, `/api/teams`, `/api/public/matches`, `/api/public/match/:id`, `/api/public/decks`, `/api/public/deck/:id`, `/api/players/index`, `/api/player/:slug`, `/api/public/team/:slug`, `/api/public/elo?season=`, `/api/public/stats?division&spieltag&set&season`, `/api/public/news`, `/api/public/streams`, `/api/public/postseason?season=`, `/api/public/calendar-events`, `/api/public/decklists-status`, `/api/public/tournament-current[/decks]`, `/api/public/contest[s]`, `/api/set-champs/events`, `/api/set-champs/ranking`, `/api/public/community/{status,stats,upcoming,rankings,stores,store/:id,event/:id,player/:id}`.
+
+The skeleton's `/api/public/table` is replaced by `/api/table/:division` in Phase 1, since only `Tabelle.tsx` uses it.
+
+**Authenticated:** `/api/auth/*`, `/api/admin/*`, `/api/manager/*`, `/api/judge/*`, `/api/streamer/*`, `/api/room/:id/*`, `/api/roster/:token/*`, `/api/quali/*`, `/api/caster/:token`. Paths mirror the original's where they exist (listed per phase below); their shapes are ours.
+
+Add `/calendar.ics` (all matches, or `?team=slug`) as an extra.
+
+## Phases
+
+Each phase is several PRs of reviewable size. Every PR runs: `go vet ./... && go test ./...`, `npm run lint && npm test && npm run build`, `docker compose config`, and a local `docker build`.
+
+### Phase 0: foundations
+1. Move the backend into `internal/` (no behaviour change). Typed JSON errors, ETag middleware, security headers, templated `index.html` meta.
+2. Frontend kit: Tailwind v4, tokens, fonts, `ui/` components, app shell (nav, mobile sheet, footer with disclaimer, theme toggle), TanStack Query, error boundaries, 404 restyled.
+3. Migration `002_league.sql` and a `testdata/seed.sql` fixture league (two divisions, one finished and one running season, OT and forfeit cases). `go run . seed` loads it for development.
+
+### Phase 1: public league site
+1. `/tabelle` with division tabs, season select, zones, form dots, postseason bracket and relegation preview. `league` gets postseason and relegation logic plus `/api/public/postseason`.
+2. `/kalender` (matchday list, filters, live badge, ICS) and `/match/:id` in recap mode (tables, games, OT, inks, decider tag, stream/VOD, decks once revealed).
+3. `/teamuebersicht` and `/team/:slug` (roster, season results, ink usage, history); `/players` (search, team filter) and `/player/:slug` (stats, ink play, recent results, team history, played decks). Player images are not shown, so a monogram avatar appears instead.
+4. Cards sync and image cache, deck parser, `/decklisten` (filters: ink, team, matchday, division, text) and `/deck/:id` (curve, groups, copy list).
+5. `/statistik` (ink combo winrates with a minimum-deck threshold, OT per matchday, filters) and `/ranking` (ELO tables per division, peak, prizes, explanation) using `internal/elo`. ELO is replayed deterministically, ordered by date, match, table and game.
+6. `/news` (auto-generated matchday summaries plus manual posts), `/rueckblick` (season recap: champions, top players, stats), Home, and static pages (`/regelwerk`, `/mitmachen`, `/ueber-uns`, `/impressum`, `/datenschutz`, `/partner`, `/mediakit`) rendered from `pages` Markdown, starting with placeholder text.
+
+### Phase 2: importer and admin
+1. `go run . import --from https://luminariteamliga.de` (also a subcommand of the image binary):
+   - reads the public endpoints above for seasons 2 and 3: teams, players, rosters (from team history), matches, tables, games, OT, decks, streams, calendar, set champs, community
+   - rate-limited to about 2 req/s with an honest User-Agent
+   - upserts by `source_id`; `--dry-run` prints a diff
+   - downloads player photos to `/data/private/players` with no consent recorded; team logos to `/data/uploads/teams`
+   - ends with a report comparing our standings and ELO against the original's `/api/table` and `/api/public/elo`; they must match
+2. Auth: `/login`, logout, `/api/auth/me`, change password, `/passwort-reset/:token` (SMTP), `/account-signup/:token` invites, roles.
+3. `/admin`:
+   - seasons and config
+   - matchdays (+ calendar import)
+   - teams (logos, meta), players (photo consent and delete), rosters
+   - match schedule (+ sync from matchdays)
+   - result entry per game with OT, publish/unpublish/reset/featured, assigning judge and streamer
+   - playoffs (seed semis from the table, then final and 3rd place) and relegation
+   - warnings and categories, content pages and news editor
+   - account and staff role management, invites
+   - activity/audit log, analytics, inbox (contact form submissions)
+
+### Phase 3: team managers
+1. `/manager-signup/:token`, onboarding steps, team profile, `/manager` dashboard.
+2. Roster submission links `/roster/:token`: players enter their own data and optionally upload a photo, with an explicit consent checkbox that sets `image_consent_at`.
+3. Deck submission per match:
+   - paste the standard export text; it is parsed against `cards`
+   - validation: 60+ cards, max 4 copies, 1–2 inks, cards legal in the season's format (rotation config per season)
+   - closed-decklist reveal at the configured time
+   - own and opponent deck PDFs once revealed
+4. Scheduling: slot overview, propose, confirm, withdraw, per-match chat, streamer-availability hint. Plus export, survey, and billing status (admin-set; no payment processing).
+
+### Phase 4: live draft room
+`/match/:id` in live mode is the `DraftRoom`. A server-side state machine per match: `scheduled → decks_submitted → reveal → review (approve/reject per deck, judge) → playing (live per-game reporting) → finished`. It includes blind mode, judge warnings, chat, and SSE updates for both teams, judge and spectators, using the original's `/api/room/:id/*` paths. **Confirm the exact draft rules with Sebastian before building** (see open questions). Includes `/api/admin/reconstruct-drafts` (rebuild room state from `room_events`).
+
+### Phase 5: judges, casters, streamers
+1. Judges: `/judge` (availability, claimable matches, claim, warnings issued, shipping address for judge kits); `/judge-test/:token` quiz with admin-defined questions and scoring.
+2. Casters: `/caster/:token` briefing (teams, rosters, ink history, head-to-head, ELO, storylines), read-only.
+3. Streamers:
+   - `/streamer` (onboarding, availability, claim and activate matches, decks after reveal, stats, compensation, Discord link)
+   - OBS overlays as browser-source pages `/overlay/:sid/{scoreboard,decks,lore}` that receive SSE updates
+   - Twitch OAuth (admin connects; title updates, commercials, raids through the Helix API)
+   - stream stats import
+   - public `/streamer-team[/:slug]` and the streams list
+
+### Phase 6: tournaments, community, extras
+1. `/qualifikation` + `/qualifikation/anmelden` (team registration, roster, photos with consent).
+2. `/quali-turnier`: `internal/swiss` (pairing by points avoiding rematches, bye to the lowest, drops, ID, round timer, dual reporting with conflict resolution, OMW/GW/OGW with the 33 % floor), the public standings and pairings live page, `/quali-turnier/decklisten`, `/quali-turnier/team/:name`. Includes manager check-in, decks and result reporting.
+3. Set Champs: `/set-champs`, `/ergebnisse`, `/rangliste`. Admin imports event results (CSV/JSON); the ranking uses configurable points per placement.
+4. Community: hub, `/termine`, `/statistik`, stores list and map (Leaflet, click-to-load OSM tiles), store and event detail, community player profiles and rankings (category, season, min events, search).
+5. `/gewinnspiel[/:slug]` (contests, entry, random winner draw with an audit entry, shipping form for winners, addresses purged after shipping), `/sponsoren[/:slug]`, `/r/:token` recruit links, cookieless page-view counters.
+
+### Go-live
+Remove `auth.sso-enabled` from `compose.yaml` (public site; the app handles its own auth). Optionally move to a custom domain via `full-domain`. Final import run. Freeze the original's data. Redirect announcements to the new URL.
+
+## Ops and secrets
+
+`/opt/doco-cd/secrets/inkwell.env` (Sebastian adds it; referenced via `env_file` in the PR that first needs it):
+- `INKWELL_SECRET_KEY` (token/field encryption)
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`
+- `DISCORD_WEBHOOK_URL`
+- `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`
+- `PUBLIC_BASE_URL`
+- `ADMIN_BOOTSTRAP_EMAIL` (first admin invite printed to logs once)
+
+Backups in `/opt/apps/inkwell/data/backups`; copying them off the VM is Sebastian's call. Memory should stay well under 512 MB; revisit if SSE fan-out or PDF generation grows.
+
+## Testing and verification
+
+- **Go unit tests:**
+  - standings (extend `standings_test.go`)
+  - postseason/relegation seeding
+  - ELO (hand-computed fixtures, OT half weight)
+  - Swiss pairings and tiebreakers
+  - deck parser/validator
+  - stats aggregation
+  - token/session expiry
+  - room state machine transitions
+- **API tests:** `httptest` with golden JSON files against `testdata/seed.sql` (pattern from `main_test.go`).
+- **Importer:** recorded **synthetic** JSON fixtures in `testdata/import/` (not real player data). The live run's verification report must show standings and ELO identical to the original.
+- **Frontend:** Vitest + Testing Library per page (pattern from `Tabelle.test.tsx`), plus Playwright e2e against `go run . seed`:
+  - browse table → match → deck
+  - admin enters a result → the table updates
+  - manager submits a deck → reveal
+  - two browser contexts in the draft room see each other's actions via SSE
+- **Visual check per UI PR:** screenshots at 375 px and 1280 px, light and dark, attached to the PR.
+- **After each merge:** check the webhook delivery in Gitea, `https://inkwell.siebert.ai/healthz`, and the changed pages.
+
+## Open questions for Sebastian
+
+1. When is a table a **decider**, and can it have more than two games?
+2. **Draft room** rules: what exactly is drafted (player/deck matchups per table?), the order of steps, what blind mode hides, and the approve/reject criteria.
+3. Standings tie-breakers beyond game difference and games won (head-to-head?).
+4. Do the league organisers want the league's name on Inkwell, or does Inkwell stay its own brand? Who supplies the rulebook, imprint and privacy texts?
+5. SMTP provider and the Discord/Twitch accounts to connect.
+6. Is there a Gitea Actions runner for CI, or do checks stay local?
