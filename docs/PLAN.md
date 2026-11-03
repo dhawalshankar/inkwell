@@ -159,15 +159,17 @@ Add `/calendar.ics` (all matches, or `?team=slug`) as an extra.
 
 ## Phases
 
-Each phase is several PRs of reviewable size. From Phase 0 step 1 on, CI runs the checks on every PR: `go vet ./... && go test ./...`, `npm run lint && npm test && npm run build`, `docker compose config` and `docker build`. A PR is ready for review only once CI is green.
+Each phase is several PRs of reviewable size. From Phase 0 step 1 on, CI runs the checks on every PR: `go vet ./... && go test ./...`, `npm run lint && npm test && npm run build`, `docker compose config` and an image build. A PR is ready for review only once CI is green.
 
 ### Phase 0: foundations
-1. **CI** (first PR, so everything after it is checked): `.gitea/workflows/ci.yml` on Gitea Actions, triggered by `pull_request` and pushes to `main`:
-   - `go` job: `go vet ./...`, `go test ./...` with the Go version from `go.mod`
-   - `web` job: `npm ci`, `npm run lint`, `npm test`, `npm run build` in `web/`
-   - `image` job: `docker compose config -q`, then `docker build` (needs Docker on the runner; if the runner is amd64, build `linux/arm64` with buildx + QEMU, or at least the native platform)
-   - later an `e2e` job: Playwright against `go run . seed` (added with the first Playwright tests in Phase 1)
-   - pin every action by tag + digest (`actions/checkout`, `actions/setup-go`, `actions/setup-node`) so Renovate keeps tracking them; cache Go modules and npm
+1. **CI** (first PR, so everything after it is checked): `.gitea/workflows/ci.yml` on Gitea Actions, triggered by `pull_request` and pushes to `main` only (so a PR branch doesn't run twice), with a `concurrency` group that cancels superseded runs. It follows the conventions that already work on this runner in `sebastian/ssh-oidc`:
+   - The runner is `runs-on: ubuntu-latest`, linux/amd64, in docker mode. It has no Docker daemon for jobs and can't start privileged containers, so there is no `docker build`, Docker-in-Docker, buildx or QEMU.
+   - Every job runs in a small `container:` image pinned by tag + digest. Renovate tracks those images, so workflow updates arrive like any other dependency.
+   - No JS actions (`actions/checkout`, `setup-go`, `setup-node`, `cache`): they run on the job container's `node`, which the Go and Kaniko images don't have, and bare `actions/*` now resolve against github.com. Checkout is a shell step: `git init` + `git fetch --depth 1 origin "$GITHUB_REF"` with the job token sent as an `http.extraheader` via `GIT_CONFIG_*`, as in ssh-oidc. No module cache (the runner keeps no state between runs, and these builds are small).
+   - `go` job (`golang:<go.mod version>-alpine`, `CGO_ENABLED=0`, `GOTOOLCHAIN=auto`, `GOFLAGS=-buildvcs=false`): `go vet ./...`, `go test ./...`
+   - `web` job (`node:24-alpine`, like the Dockerfile): `npm ci`, `npm run lint`, `npm test`, `npm run build` in `web/`
+   - `image` job: `docker compose config -q` in a `docker:cli` container (needs no daemon), then build the Dockerfile with Kaniko `--no-push --tar-path /tmp/image.tar`, passing `--ignore-path /workspace --ignore-path /tmp`. Without those, Kaniko wipes the unmounted build context between stages. This is an amd64 smoke test of the Dockerfile: Kaniko can't emulate, so arm64 isn't built in CI. doco-cd still builds the deployed arm64 image on the VM. If a published image is wanted later, push it with skopeo, since Gitea's registry breaks go-containerregistry clients (see ssh-oidc's `publish.yml`).
+   - later an `e2e` job: Playwright in the pinned `mcr.microsoft.com/playwright` image against `go run . seed`. It's added with the first Playwright tests in Phase 1. The app runs as a background process in the same job, not as a `services:` container, and is polled until ready, because act_runner doesn't wait for service health checks.
    - Sebastian makes the `ci` checks required in `main`'s branch protection. Renovate's automerge then waits for them, so dependency updates are tested before they deploy.
 2. Move the backend into `internal/` (no behaviour change). Typed JSON errors, ETag middleware, security headers, templated `index.html` meta.
 3. Frontend kit: Tailwind v4, tokens, fonts, `ui/` components, app shell (nav, mobile sheet, footer with disclaimer, theme toggle), TanStack Query, error boundaries, 404 restyled.
@@ -273,4 +275,4 @@ Backups in `/opt/apps/inkwell/data/backups`; copying them off the VM is Sebastia
 3. Standings tie-breakers beyond game difference and games won (head-to-head?).
 4. Do the league organisers want the league's name on Inkwell, or does Inkwell stay its own brand? Who supplies the rulebook, imprint and privacy texts?
 5. SMTP provider and the Discord/Twitch accounts to connect.
-6. ~~Is there a CI runner?~~ Yes, there's a Gitea Actions runner. Still open: its labels (for `runs-on`), its architecture, and whether jobs can use Docker (for the `image` job).
+6. ~~Is there a CI runner?~~ Yes: a Gitea Actions runner labelled `ubuntu-latest`, linux/amd64, docker mode, without Docker or privileged containers for jobs. CI follows `sebastian/ssh-oidc`'s workflows (see Phase 0 step 1).
