@@ -159,12 +159,19 @@ Add `/calendar.ics` (all matches, or `?team=slug`) as an extra.
 
 ## Phases
 
-Each phase is several PRs of reviewable size. Every PR runs: `go vet ./... && go test ./...`, `npm run lint && npm test && npm run build`, `docker compose config`, and a local `docker build`.
+Each phase is several PRs of reviewable size. From Phase 0 step 1 on, CI runs the checks on every PR: `go vet ./... && go test ./...`, `npm run lint && npm test && npm run build`, `docker compose config` and `docker build`. A PR is ready for review only once CI is green.
 
 ### Phase 0: foundations
-1. Move the backend into `internal/` (no behaviour change). Typed JSON errors, ETag middleware, security headers, templated `index.html` meta.
-2. Frontend kit: Tailwind v4, tokens, fonts, `ui/` components, app shell (nav, mobile sheet, footer with disclaimer, theme toggle), TanStack Query, error boundaries, 404 restyled.
-3. Migration `002_league.sql` and a `testdata/seed.sql` fixture league (two divisions, one finished and one running season, OT and forfeit cases). `go run . seed` loads it for development.
+1. **CI** (first PR, so everything after it is checked): `.gitea/workflows/ci.yml` on Gitea Actions, triggered by `pull_request` and pushes to `main`:
+   - `go` job: `go vet ./...`, `go test ./...` with the Go version from `go.mod`
+   - `web` job: `npm ci`, `npm run lint`, `npm test`, `npm run build` in `web/`
+   - `image` job: `docker compose config -q`, then `docker build` (needs Docker on the runner; if the runner is amd64, build `linux/arm64` with buildx + QEMU, or at least the native platform)
+   - later an `e2e` job: Playwright against `go run . seed` (added with the first Playwright tests in Phase 1)
+   - pin every action by tag + digest (`actions/checkout`, `actions/setup-go`, `actions/setup-node`) so Renovate keeps tracking them; cache Go modules and npm
+   - Sebastian makes the `ci` checks required in `main`'s branch protection. Renovate's automerge then waits for them, so dependency updates are tested before they deploy.
+2. Move the backend into `internal/` (no behaviour change). Typed JSON errors, ETag middleware, security headers, templated `index.html` meta.
+3. Frontend kit: Tailwind v4, tokens, fonts, `ui/` components, app shell (nav, mobile sheet, footer with disclaimer, theme toggle), TanStack Query, error boundaries, 404 restyled.
+4. Migration `002_league.sql` and a `testdata/seed.sql` fixture league (two divisions, one finished and one running season, OT and forfeit cases). `go run . seed` loads it for development.
 
 ### Phase 1: public league site
 1. `/tabelle` with division tabs, season select, zones, form dots, postseason bracket and relegation preview. `league` gets postseason and relegation logic plus `/api/public/postseason`.
@@ -251,7 +258,7 @@ Backups in `/opt/apps/inkwell/data/backups`; copying them off the VM is Sebastia
   - room state machine transitions
 - **API tests:** `httptest` with golden JSON files against `testdata/seed.sql` (pattern from `main_test.go`).
 - **Importer:** recorded **synthetic** JSON fixtures in `testdata/import/` (not real player data). The live run's verification report must show standings and ELO identical to the original.
-- **Frontend:** Vitest + Testing Library per page (pattern from `Tabelle.test.tsx`), plus Playwright e2e against `go run . seed`:
+- **Frontend:** Vitest + Testing Library per page (pattern from `Tabelle.test.tsx`), plus Playwright e2e against `go run . seed`, run in CI's `e2e` job:
   - browse table → match → deck
   - admin enters a result → the table updates
   - manager submits a deck → reveal
@@ -266,4 +273,4 @@ Backups in `/opt/apps/inkwell/data/backups`; copying them off the VM is Sebastia
 3. Standings tie-breakers beyond game difference and games won (head-to-head?).
 4. Do the league organisers want the league's name on Inkwell, or does Inkwell stay its own brand? Who supplies the rulebook, imprint and privacy texts?
 5. SMTP provider and the Discord/Twitch accounts to connect.
-6. Is there a Gitea Actions runner for CI, or do checks stay local?
+6. ~~Is there a CI runner?~~ Yes, there's a Gitea Actions runner. Still open: its labels (for `runs-on`), its architecture, and whether jobs can use Docker (for the `image` job).

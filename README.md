@@ -32,7 +32,7 @@ Checks: `go vet ./... && go test ./...` and, in `web/`, `npm run lint && npm tes
 The full plan, including the survey of the original's ~55 routes, the design system, data model, API surface and open questions, is in [docs/PLAN.md](docs/PLAN.md). Each phase is several reviewable PRs:
 
 - **Done:** skeleton (Go API, SQLite schema, standings at `/tabelle`).
-0. **Foundations**: `internal/` package layout, Tailwind design system and app shell, league schema extension and seed data.
+0. **Foundations**: CI on Gitea Actions, `internal/` package layout, Tailwind design system and app shell, league schema extension and seed data.
 1. **Public league site**: table with postseason, calendar, match pages, teams, players, decklists, statistics, ELO ranking, news, season recap, info pages.
 2. **Importer and admin**: one-off import of the existing league's public data, accounts and roles, the admin dashboard.
 3. **Team managers**: invite signup, roster links, deck submission with closed-decklist reveal, scheduling.
