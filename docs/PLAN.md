@@ -40,12 +40,18 @@ The live draft room is not its own route. `/match/:id` returns `mode` (`recap` f
 
 ## League domain (as understood; open points at the end)
 
+- **Teams** (§1.0, §1.2): 5–8 playing members (at most 10 people incl. manager and captain); players must be 18+ and live in Germany, which roster submission (Phase 3) asks them to confirm.
 - **Season** (e.g. 2, 3; one is current) → **divisions** 1 and 2, about 10 teams each → **Spieltage** (matchdays) with a date range. Each matchday belongs to a Lorcana **set** (the stats filter by set).
 - **Team match:** 3 **Tische** (tables), one player pair each, best-of-2 (game 1 and 2). Six games in total; the team with more games wins (3 points), 3:3 is a draw (1 point).
-- **Overtime:** when time runs out, a game is marked `overtime`, and a table can end after one game. So fewer than six games is **normal**, not only a forfeit (e.g. 3:2 with Tisch 3 = one OT game). README's current wording blames forfeits alone; fix that.
-- A table can be marked `isDecider`. When and why is unclear (see open questions).
-- **Standings:** points, then game difference, then games won (implemented in `standings.go`). Playoff/relegation zones are marked.
-- **Postseason:** top 4 per division → semis (1v4, 2v3), final, 3rd-place match (`stageLabel`). **Relegation:** Div 1 ranks 8–10 vs Div 2 ranks 1–3; Div 2 ranks 9–10 vs qualifier teams (`div1_relegation`, `qualifier_relegation`).
+- **Rulebook:** `https://luminariteamliga.de/downloads/LTD-Regelwerk-Saison-3.pdf` (as of 28.07.2026). Section numbers below refer to it.
+- **Overtime** (§3.2 (8)–(9)): 40 minutes per table, then 5 overtime turns. A game still unfinished after them is a **draw** (`games.winner = 'draw'`, neither player wins it), and a table can end after one game. So fewer than six games, and totals like 2:2, are **normal**, not only forfeits (e.g. 3:2 with Tisch 3 = one OT game).
+- **Decider** (§3.2 (12)): a playoff match level after three tables gets a decider match (decks from the whole match's pool, picked hidden and revealed together), repeated until one is won. Stored as pairings 4, 5, …; `is_decider` is generated from `table_no`. Assumed, not stated: relegation matches use it too, and it is one game (the seed does both). That only knockout matches get deciders is checked by the app, not the schema.
+- **Standings** (§3.5 (2)): points, then game difference, then **head-to-head**. `standings.go` still breaks the last tie by games won; Phase 1 step 1 fixes that. Playoff/relegation zones are marked. Judges can deduct table points (§1, Strafenkatalog S4), so the table needs per-team point adjustments (`point_deductions`: season, team, points, reason; with the sanctions in 008).
+- **Postseason** (§2.2): top 4 per division → semis (1v4, 2v3; the higher seed starts), final, 3rd-place match (`stageLabel`).
+- **Promotion/relegation** (§2.4) is one match per boundary, and the model changes by season, so it becomes per-season config in Phase 1 step 1:
+  - old model, used through the end of the original's Saison 2 (§2.4 (3); the pairings are inferred from §1.1): Div 1 #10 down, Div 1 #9 vs Div 2 #2 (`div1_relegation`), Div 2 #1 up; Div 2 #10 out, Div 2 #9 vs a qualifier team (`qualifier_relegation`; assumed to be the qualifier tournament's runner-up, since its winner joins Div 2 directly per §1.1).
+  - from the end of Saison 3: Div 1 #9–10 down, Div 1 #8 vs Div 2 #3, Div 2 #1–2 up; Div 2 #9–10 out, Div 2 #8 plays the qualifier relegation. The rulebook doesn't name #8's opponent either.
+  - Both relegations are league matches managed here and belong to the season that ends. The qualifier team is entered in that season with `season_teams.is_qualifier`, which keeps it out of the table.
 - **Decklists:** each player submits a deck per match. Under the **closed decklist** rule, decks are hidden until the reveal. `blind_mode` per match hides more in the draft room.
 - **ELO** per single game: configurable start value and K-factor per season, unfinished (overtime) games count half, optional inclusion of playoffs, peak tracked, prizes for the top 3.
 - **Ink combos** are named by sorted pair id (`amber_amethyst`, …) with six inks: Amber, Amethyst, Emerald, Ruby, Sapphire, Steel.
@@ -133,13 +139,14 @@ Extend, don't rebuild, where possible. Every imported row keeps `source_id` for 
   - `rosters`: `role` (captain, player, sub).
   - `matchdays` (season, no, date_from, date_to, set_no).
   - `matches`: `matchday_id`, `stage` (`regular`, `semi1`, `semi2`, `final`, `third`, `div1_relegation`, `qualifier_relegation`), `stream_url`, `vod_url`, `is_live`, `featured`, `blind_mode`, `judge_id`, `streamer_id`.
-  - `pairings`: `is_decider`, `ink_a`, `ink_b`.
-  - `games`: `overtime`, `recorded_by`, `recorded_at`, `game_no` check widened if the decider needs it.
+  - `pairings`: `is_decider` (table 4+), `ink_a`, `ink_b`.
+  - `games`: `overtime`, `recorded_by`, `recorded_at`, `winner` may be `draw` (overtime only).
+  - `season_teams`: `is_qualifier`.
 - `004_decks_cards.sql`: `cards`, `sets`, `deck_submissions` (match, player, list text, parsed JSON, inks, name, submitted_at, approved_by/at, rejected_reason, revealed). Existing `decks` is folded in (same data, kept columns).
 - `005_auth.sql`: `accounts`, `account_roles`, `sessions`, `tokens`, `audit_log`.
 - `006_content.sql`: `pages` (slug, markdown, updated_by), `news` (generated + manual), `calendar_events`, `seasons` config (`start_elo`, `k_factor`, `elo_prizes`, `elo_includes_playoffs`, `decklists_public`).
 - `007_managers.sql`: `team_managers`, `onboarding_steps`, `schedule_slots`, `schedule_proposals`, `match_chat`, `team_billing` (status only, no payments), `surveys`.
-- `008_draft.sql`: `room_events`, `warnings`, `warning_categories`.
+- `008_draft.sql`: `room_events`, `warnings`, `warning_categories`, `point_deductions` (counted by the standings).
 - `009_staff.sql`: `judges` (availability), `judge_tests`, `streamers` (channel, type, Twitch tokens encrypted with `INKWELL_SECRET_KEY`), `streamer_availability`, `streams`, `stream_stats`, `shipping_addresses` (encrypted, purged after use).
 - `010_tournaments.sql`: `tournaments`, `participants`, `rounds`, `t_pairings`, `t_decks`, `quali_registrations`.
 - `011_community.sql`: `stores` (lat/lng), `community_events`, `community_results`, `set_champs_events`, `set_champs_top8`, `contests`, `contest_entries`, `sponsors`, `recruit_links`, `page_views` (day, path, count).
@@ -174,10 +181,10 @@ Each phase is several PRs of reviewable size. From Phase 0 step 1 on, CI runs th
    - Sebastian makes the `ci` checks required in `main`'s branch protection. Renovate's automerge then waits for them, so dependency updates are tested before they deploy.
 2. ✅ Move the backend into `internal/` (no behaviour change). Typed JSON errors, ETag middleware, security headers, templated `index.html` meta. Migrations moved to `internal/store/migrations/` (`go:embed` can't reach a parent directory); `002_meta.sql` adds `meta.data_version`, which `Store.Write` bumps in the same transaction as every change. The canonical/OpenGraph base URL is `$PUBLIC_URL` (default `https://inkwell.siebert.ai`).
 3. ✅ Frontend kit: Tailwind v4, tokens, fonts, `ui/` components, app shell (nav, mobile sheet, footer with disclaimer, theme toggle), TanStack Query, error boundaries, 404 restyled. The kit is on view at `/_kit` in dev builds and in builds with `VITE_KIT=1`; production bundles leave it out. Radix injects `<style>` elements, so HTML responses get a per-response style nonce (CSP + `<meta name="csp-nonce">`, see `web/src/lib/csp.ts`) instead of `'unsafe-inline'`. Deferred to their first users: Combobox (Phase 2 admin pickers), the route-change progress bar (once routes are lazy per area), and the mobile card layout of the standings (Phase 1 StandingsTable).
-4. Migration `003_league.sql` and a `testdata/seed.sql` fixture league (two divisions, one finished and one running season, OT and forfeit cases). `go run . seed` loads it for development.
+4. ✅ Migration `003_league.sql` and a `testdata/seed.sql` fixture league (two divisions, one finished and one running season, OT and forfeit cases). `go run . seed` loads it for development, through `Store.Write`, and only into a database without seasons or teams. `matches` is rebuilt: `matchday_id` + `stage` replace `matchday` + `is_playoff`, and an old playoff row fails the migration because its stage is unknown. Imported tables get a unique `source_id`. `judge_id`, `streamer_id` and `games.recorded_by` stay plain integers until their tables exist (005/009). `pairings` and `games` are rebuilt for deciders (table 4+) and drawn overtime games. The seed follows the rulebook: deciders (one repeated after a drawn decider), drawn OT games, and relegation as one match per boundary in the old model, including the qualifier relegation.
 
 ### Phase 1: public league site
-1. `/tabelle` with division tabs, season select, zones, form dots, postseason bracket and relegation preview. `league` gets postseason and relegation logic plus `/api/public/postseason`.
+1. `/tabelle` with division tabs, season select, zones, form dots, postseason bracket and relegation preview. `league` gets postseason and relegation logic (deciders, the per-season promotion/relegation model) plus `/api/public/postseason`. The standings' third tie-breaker becomes head-to-head (§3.5).
 2. `/kalender` (matchday list, filters, live badge, ICS) and `/match/:id` in recap mode (tables, games, OT, inks, decider tag, stream/VOD, decks once revealed).
 3. `/teamuebersicht` and `/team/:slug` (roster, season results, ink usage, history); `/players` (search, team filter) and `/player/:slug` (stats, ink play, recent results, team history, played decks). Player images are not shown, so a monogram avatar appears instead.
 4. Cards sync and image cache, deck parser, `/decklisten` (filters: ink, team, matchday, division, text) and `/deck/:id` (curve, groups, copy list).
@@ -271,9 +278,9 @@ Backups in `/opt/apps/inkwell/data/backups`; copying them off the VM is Sebastia
 
 ## Open questions for Sebastian
 
-1. When is a table a **decider**, and can it have more than two games?
-2. **Draft room** rules: what exactly is drafted (player/deck matchups per table?), the order of steps, what blind mode hides, and the approve/reject criteria.
-3. Standings tie-breakers beyond game difference and games won (head-to-head?).
+1. ~~When is a table a **decider**?~~ Answered by §3.2 (12), see League domain. The remaining decider details are under question 3.
+2. **Draft room** rules: §3.2 (5)–(7) covers the seeding (d20 roll for who starts; start deck, then counter and remaining deck, each picked hidden and revealed together; table 1 = start A vs counter B, 2 = counter A vs start B, 3 = remaining vs remaining) and §3.2 (1)–(2) the deck check (full lists 60 min before, inks shown 30 min before). Still open: what blind mode hides, the approve/reject criteria, and what "Spiel 3" in §3.2 (5) means with two games per table.
+3. ~~Standings tie-breakers?~~ Points, game difference, head-to-head (§3.5 (2)). The rulebook calls a table a "Match", so "Matchdifferenz" is read as game-point difference ("Matchpunkte zählen für Tie-Breaks", §3.2 (11)), not tables won minus lost; confirm with the league. Still open: what if head-to-head is level too, or involves three teams? Also: who plays Div 2's relegation spot (#9 in the old model, #8 in the new one) from the qualifier side, and does a decider apply to relegation matches and have one game or two?
 4. Do the league organisers want the league's name on Inkwell, or does Inkwell stay its own brand? Who supplies the rulebook, imprint and privacy texts?
 5. SMTP provider and the Discord/Twitch accounts to connect.
 6. ~~Is there a CI runner?~~ Yes: a Gitea Actions runner labelled `ubuntu-latest`, linux/amd64, docker mode, without Docker or privileged containers for jobs. CI follows `sebastian/ssh-oidc`'s workflows (see Phase 0 step 1).

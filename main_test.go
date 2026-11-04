@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -188,5 +189,27 @@ func TestSPAStaysInWebDir(t *testing.T) {
 	(&spa{dir: cfg.webDir}).ServeHTTP(rec, req)
 	if strings.Contains(rec.Body.String(), "s3cr3t-content") {
 		t.Fatalf("served a file outside the web dir: %q", rec.Body)
+	}
+}
+
+func TestSeedCommand(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	before, err := st.DataVersion(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runCommand(st, []string{"seed"}); err != nil {
+		t.Fatal(err)
+	}
+	after, err := st.DataVersion(context.Background())
+	if err != nil || after <= before {
+		t.Fatalf("data_version %d -> %d (%v), want a bump so running servers drop cached ETags", before, after, err)
+	}
+	if err := runCommand(st, []string{"nope"}); err == nil {
+		t.Fatal("unknown command accepted")
 	}
 }

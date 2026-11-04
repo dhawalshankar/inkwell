@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -39,6 +40,13 @@ func main() {
 	}
 	defer st.Close()
 
+	if len(os.Args) > 1 {
+		if err := runCommand(st, os.Args[1:]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+
 	httpSrv := &http.Server{
 		Addr:              ":" + cfg.port,
 		Handler:           routes(st, cfg),
@@ -63,6 +71,31 @@ func main() {
 		log.Fatal(err)
 	}
 	<-drained
+}
+
+func runCommand(st *store.Store, args []string) error {
+	switch args[0] {
+	case "seed":
+		path := "testdata/seed.sql"
+		if len(args) > 1 {
+			path = args[1]
+		}
+		return seed(context.Background(), st, path)
+	default:
+		return fmt.Errorf("unknown command %q (known: seed)", args[0])
+	}
+}
+
+func seed(ctx context.Context, st *store.Store, path string) error {
+	script, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if err := st.Seed(ctx, string(script)); err != nil {
+		return fmt.Errorf("seed %s: %w", path, err)
+	}
+	log.Printf("loaded %s", path)
+	return nil
 }
 
 func envOr(key, fallback string) string {
