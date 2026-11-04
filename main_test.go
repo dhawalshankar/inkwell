@@ -1,26 +1,37 @@
 package main
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"inkwell/internal/store"
 )
 
-func newTestServer(t *testing.T) (*server, *Store) {
+const testIndex = `<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <title>Inkwell · Lorcana Teamliga</title>
+    <script type="module" src="/assets/app.js"></script>
+  </head>
+  <body><div id=root></div></body>
+</html>`
+
+func newTestHandler(t *testing.T) (http.Handler, config) {
 	t.Helper()
-	store, err := OpenStore(filepath.Join(t.TempDir(), "test.db"))
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { store.Close() })
-	web := t.TempDir()
-	writeFile(t, filepath.Join(web, "index.html"), "<div id=root></div>")
-	writeFile(t, filepath.Join(web, "assets", "app.js"), "console.log(1)")
-	return &server{store: store, webDir: web}, store
+	t.Cleanup(func() { st.Close() })
+	cfg := config{webDir: t.TempDir(), publicURL: "https://liga.example"}
+	writeFile(t, filepath.Join(cfg.webDir, "index.html"), testIndex)
+	writeFile(t, filepath.Join(cfg.webDir, "assets", "app.js"), "console.log(1)")
+	return routes(st, cfg), cfg
 }
 
 func writeFile(t *testing.T, name, body string) {
@@ -33,109 +44,15 @@ func writeFile(t *testing.T, name, body string) {
 	}
 }
 
-func get(t *testing.T, srv *server, path string) *httptest.ResponseRecorder {
+func get(t *testing.T, h http.Handler, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	srv.routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 	return rec
 }
 
-func getTable(t *testing.T, srv *server) tableResponse {
-	t.Helper()
-	rec := get(t, srv, "/api/public/table")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /api/public/table = %d\n%s", rec.Code, rec.Body)
-	}
-	var resp tableResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
-		t.Fatal(err)
-	}
-	return resp
-}
-
-func TestMigrateIsIdempotent(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "test.db")
-	for range 2 {
-		s, err := OpenStore(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		s.Close()
-	}
-}
-
-func TestMigrateRefusesNewerDatabase(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "test.db")
-	s, err := OpenStore(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.db.Exec("PRAGMA user_version = 99"); err != nil {
-		t.Fatal(err)
-	}
-	s.Close()
-	if s, err := OpenStore(path); err == nil {
-		s.Close()
-		t.Fatal("opened a database with more migrations than this build knows")
-	}
-}
-
-func TestTableEmpty(t *testing.T) {
-	srv, _ := newTestServer(t)
-	rec := get(t, srv, "/api/public/table")
-	if body := strings.TrimSpace(rec.Body.String()); body != `{"season":null,"divisions":[]}` {
-		t.Fatalf("GET /api/public/table = %s", body)
-	}
-}
-
-func TestTableCountsOnlyFinishedLeagueMatches(t *testing.T) {
-	srv, store := newTestServer(t)
-	_, err := store.db.Exec(`
-		INSERT INTO seasons (id, name, is_current) VALUES (1, 'Saison 1', 0), (2, 'Saison 2', 1);
-		INSERT INTO teams (id, slug, name) VALUES
-			(1, 'crows', 'Ink Crows'), (2, 'bears', 'Battle Bears'), (3, 'ducks', 'Playing Ducks');
-		INSERT INTO season_teams VALUES (2, 1, 1), (2, 2, 1), (2, 3, 2);
-		INSERT INTO matches (id, season_id, matchday, team_a, team_b, published, has_result, is_playoff, score_a, score_b) VALUES
-			(1, 2, 1, 1, 2, 1, 1, 0, NULL, NULL),
-			(2, 2, 2, 2, 1, 1, 0, 0, NULL, NULL),
-			(3, 2, 2, 2, 1, 0, 1, 0, NULL, NULL),
-			(4, 2, 3, 2, 1, 1, 1, 1, NULL, NULL),
-			(5, 2, 4, 2, 1, 1, 1, 0, 6, 0),
-			(6, 2, 5, 1, 3, 1, 1, 0, 6, 0);
-		INSERT INTO pairings (match_id, table_no) VALUES (1, 1), (1, 2), (1, 3), (2, 1), (3, 1), (4, 1);
-		INSERT INTO games (match_id, table_no, game_no, a_on_play, winner) VALUES
-			(1, 1, 1, 1, 'a'), (1, 1, 2, 0, 'a'),
-			(1, 2, 1, 1, 'a'), (1, 2, 2, 0, 'b'),
-			(1, 3, 1, 1, 'b'), (1, 3, 2, 0, 'a'),
-			(2, 1, 1, 1, 'a'), (3, 1, 1, 1, 'a'), (4, 1, 1, 1, 'a');
-	`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp := getTable(t, srv)
-	if resp.Season == nil || resp.Season.Name != "Saison 2" || len(resp.Divisions) != 2 {
-		t.Fatalf("table = %+v", resp)
-	}
-	// Match 1 (4:2 for crows) and the awarded 6:0 for bears count; unfinished, unpublished,
-	// playoff and cross-division matches don't.
-	byTeam := map[string]StandingRow{}
-	for _, r := range resp.Divisions[0].Rows {
-		byTeam[r.Team.Slug] = r
-	}
-	crows, bears := byTeam["crows"], byTeam["bears"]
-	if crows.Played != 2 || crows.Points != 3 || crows.GameWins != 4 || crows.GameLosses != 8 {
-		t.Errorf("crows = %+v, want 2 played, 3 points, 4:8", crows)
-	}
-	if bears.Played != 2 || bears.Points != 3 || bears.GameWins != 8 || bears.GameLosses != 4 {
-		t.Errorf("bears = %+v, want 2 played, 3 points, 8:4", bears)
-	}
-	if ducks := resp.Divisions[1].Rows[0]; ducks.Played != 0 {
-		t.Errorf("ducks = %+v, want no matches counted", ducks)
-	}
-}
-
 func TestRoutes(t *testing.T) {
-	srv, _ := newTestServer(t)
+	h, _ := newTestHandler(t)
 	for _, tc := range []struct {
 		path, wantBody string
 		wantCode       int
@@ -146,23 +63,109 @@ func TestRoutes(t *testing.T) {
 		{"/assets/app.js", "console.log", http.StatusOK},
 		{"/assets/old-chunk.js", "404", http.StatusNotFound},
 		{"/healthz", "ok", http.StatusOK},
-		{"/api/nope", "404", http.StatusNotFound},
+		{"/api/nope", `"not_found"`, http.StatusNotFound},
+		{"/api/public/table", `"divisions":[]`, http.StatusOK},
 	} {
-		rec := get(t, srv, tc.path)
+		rec := get(t, h, tc.path)
 		if rec.Code != tc.wantCode || !strings.Contains(rec.Body.String(), tc.wantBody) {
 			t.Errorf("GET %s = %d %q, want %d containing %q", tc.path, rec.Code, rec.Body, tc.wantCode, tc.wantBody)
 		}
 	}
 }
 
+func TestSPARejectsWrites(t *testing.T) {
+	h, _ := newTestHandler(t)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/tabelle", nil))
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST /tabelle = %d, want 405", rec.Code)
+	}
+}
+
+func TestSecurityHeadersOnEveryResponse(t *testing.T) {
+	h, _ := newTestHandler(t)
+	for _, p := range []string{"/", "/assets/app.js", "/api/public/table", "/api/nope", "/healthz"} {
+		hdr := get(t, h, p).Header()
+		if !strings.Contains(hdr.Get("Content-Security-Policy"), "frame-ancestors 'self'") ||
+			hdr.Get("X-Content-Type-Options") != "nosniff" || hdr.Get("Referrer-Policy") == "" {
+			t.Errorf("GET %s headers = %v", p, hdr)
+		}
+	}
+}
+
+func TestIndexHeadPerRoute(t *testing.T) {
+	h, _ := newTestHandler(t)
+	rec := get(t, h, "/tabelle")
+	body := rec.Body.String()
+	for _, want := range []string{
+		"<title>Tabelle · Inkwell</title>",
+		`<link rel="canonical" href="https://liga.example/tabelle" />`,
+		`<meta property="og:title" content="Tabelle · Inkwell" />`,
+		`<script type="module" src="/assets/app.js"></script>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("GET /tabelle lacks %q:\n%s", want, body)
+		}
+	}
+	if strings.Count(body, "<title>") != 1 {
+		t.Errorf("want exactly one <title>:\n%s", body)
+	}
+	if rec.Header().Get("Cache-Control") != "no-cache" {
+		t.Errorf("Cache-Control = %q", rec.Header().Get("Cache-Control"))
+	}
+
+	body = get(t, h, "/unbekannt").Body.String()
+	if !strings.Contains(body, "<title>Inkwell · Lorcana Teamliga</title>") || strings.Contains(body, "canonical") || strings.Contains(body, "og:url") {
+		t.Errorf("unknown route should have the default title and no canonical URL:\n%s", body)
+	}
+	if body := get(t, h, "/index.html").Body.String(); !strings.Contains(body, "<title>Inkwell · Lorcana Teamliga</title>") || strings.Count(body, "<title>") != 1 {
+		t.Errorf("GET /index.html isn't templated:\n%s", body)
+	}
+	if body := get(t, h, "/").Body.String(); !strings.Contains(body, `href="https://liga.example/"`) {
+		t.Errorf("GET / lacks the root canonical URL:\n%s", body)
+	}
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodHead, "/tabelle", nil))
+	if rec.Code != http.StatusOK {
+		t.Errorf("HEAD /tabelle = %d", rec.Code)
+	}
+}
+
+func TestIndexHeadEscapesMeta(t *testing.T) {
+	h, _ := newTestHandler(t)
+	pageMetas["/x"] = pageMeta{Title: `"><script>alert(1)</script>`, Description: `a"b<c`}
+	t.Cleanup(func() { delete(pageMetas, "/x") })
+	body := get(t, h, "/x").Body.String()
+	for _, want := range []string{
+		"<title>&#34;&gt;&lt;script&gt;alert(1)&lt;/script&gt;</title>",
+		`<meta name="description" content="a&#34;b&lt;c" />`,
+		`href="https://liga.example/x"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("lacks %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "<script>alert") {
+		t.Fatalf("meta was injected unescaped:\n%s", body)
+	}
+}
+
+func TestSpliceHeadWithoutTitle(t *testing.T) {
+	got := string(spliceHead([]byte("<html><head><meta charset=utf-8></head></html>"), []byte("<title>T</title>")))
+	if !strings.Contains(got, "<title>T</title>\n  </head>") {
+		t.Fatalf("got %s", got)
+	}
+}
+
 func TestSPAStaysInWebDir(t *testing.T) {
-	srv, _ := newTestServer(t)
-	writeFile(t, filepath.Join(filepath.Dir(srv.webDir), "secret.txt"), "secret")
+	_, cfg := newTestHandler(t)
+	writeFile(t, filepath.Join(filepath.Dir(cfg.webDir), "secret.txt"), "s3cr3t-content")
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.URL.Path = "/../secret.txt"
 	rec := httptest.NewRecorder()
-	srv.spa(rec, req)
-	if strings.Contains(rec.Body.String(), "secret") {
+	(&spa{dir: cfg.webDir}).ServeHTTP(rec, req)
+	if strings.Contains(rec.Body.String(), "s3cr3t-content") {
 		t.Fatalf("served a file outside the web dir: %q", rec.Body)
 	}
 }

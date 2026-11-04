@@ -64,9 +64,9 @@ The live draft room is not its own route. `/match/:id` returns `mode` (`recap` f
   - `auth` (sessions, roles, tokens), `draft` (room state machine + SSE hub)
   - `jobs` (scheduler), `notify` (SMTP, Discord webhook), `twitch`
   - `importer`, `api` (handlers, one file per area)
-  The Dockerfile's `COPY *.go` becomes `COPY . .` (with `.dockerignore` covering `web/`, `data/`).
+  The Dockerfile's Go stage copies `*.go` and `internal/` (not `COPY . .`, so frontend changes don't invalidate the Go layers).
 - **HTTP:** stdlib `ServeMux` method+pattern routing as now. JSON helpers grow from `writeJSON`/`fail` in `main.go` into `api/respond.go` with typed errors (`400`/`401`/`403`/`404`/`409`). Public GETs set an `ETag` based on a DB change counter (`meta.data_version`, bumped by every write), so caching is free.
-- **DB:** keep hand-written SQL on `database/sql` + `modernc.org/sqlite` and the migration runner in `store.go`. New migrations are `002_…` onwards; `001` is deployed and must not change. Use one writer connection (`SetMaxOpenConns` on a separate write handle) to avoid `SQLITE_BUSY`, and a pooled read handle.
+- **DB:** keep hand-written SQL on `database/sql` + `modernc.org/sqlite` and the migration runner in `internal/store`. New migrations are `003_…` onwards (`002_meta.sql` holds `data_version`); `001` is deployed and must not change. Use one writer connection (`SetMaxOpenConns` on a separate write handle) to avoid `SQLITE_BUSY`, and a pooled read handle.
 - **Auth:** `accounts` (email, bcrypt hash via `golang.org/x/crypto/bcrypt`) with **roles**: admin, manager (team-bound), judge, streamer, caster. Sessions are a random 32-byte id in an `HttpOnly; Secure; SameSite=Lax` cookie, stored hashed, 30-day sliding expiry. CSRF protection: mutating requests must carry `X-Requested-With` plus a same-origin `Origin` check. Login is rate-limited per IP+email. Invite, reset, roster, caster, judge-test and recruit links are all one `tokens` table (kind, hash, subject, expiry, used_at).
 - **Realtime:** a per-match SSE hub (`/api/room/:id/events`) with an in-memory broadcaster, `Last-Event-ID` replay from a `room_events` table and a heartbeat every 25 s. Writes go through REST and are then broadcast.
 - **Jobs:** an in-process ticker scheduler with persisted `job_runs` so restarts don't double-send:
@@ -123,11 +123,11 @@ Concept: **"ink on paper at night."** Deep blue-black ink surfaces in dark mode,
 - **Home:** hero with the current matchday and live/next matches; standings snippets for both divisions; latest news; top ELO; featured stream; join call-to-action.
 - **Dashboards** (admin/manager/judge/streamer) share an app layout: sidebar sections, dense tables, inline edit, optimistic updates with toasts, and confirm dialogs for destructive actions.
 
-## Data model (migrations 002+)
+## Data model (migrations 003+)
 
 Extend, don't rebuild, where possible. Every imported row keeps `source_id` for idempotent re-import.
 
-- `002_league.sql`
+- `003_league.sql`
   - `teams`: `short`, `logo_path`, `logo_scale`, `active`, `sort_order`, `discord`, `founded`.
   - `players`: `nickname`, `discord`, `image_path`, `image_consent_at`, `role`.
   - `rosters`: `role` (captain, player, sub).
@@ -135,15 +135,14 @@ Extend, don't rebuild, where possible. Every imported row keeps `source_id` for 
   - `matches`: `matchday_id`, `stage` (`regular`, `semi1`, `semi2`, `final`, `third`, `div1_relegation`, `qualifier_relegation`), `stream_url`, `vod_url`, `is_live`, `featured`, `blind_mode`, `judge_id`, `streamer_id`.
   - `pairings`: `is_decider`, `ink_a`, `ink_b`.
   - `games`: `overtime`, `recorded_by`, `recorded_at`, `game_no` check widened if the decider needs it.
-  - `meta` (data_version).
-- `003_decks_cards.sql`: `cards`, `sets`, `deck_submissions` (match, player, list text, parsed JSON, inks, name, submitted_at, approved_by/at, rejected_reason, revealed). Existing `decks` is folded in (same data, kept columns).
-- `004_auth.sql`: `accounts`, `account_roles`, `sessions`, `tokens`, `audit_log`.
-- `005_content.sql`: `pages` (slug, markdown, updated_by), `news` (generated + manual), `calendar_events`, `seasons` config (`start_elo`, `k_factor`, `elo_prizes`, `elo_includes_playoffs`, `decklists_public`).
-- `006_managers.sql`: `team_managers`, `onboarding_steps`, `schedule_slots`, `schedule_proposals`, `match_chat`, `team_billing` (status only, no payments), `surveys`.
-- `007_draft.sql`: `room_events`, `warnings`, `warning_categories`.
-- `008_staff.sql`: `judges` (availability), `judge_tests`, `streamers` (channel, type, Twitch tokens encrypted with `INKWELL_SECRET_KEY`), `streamer_availability`, `streams`, `stream_stats`, `shipping_addresses` (encrypted, purged after use).
-- `009_tournaments.sql`: `tournaments`, `participants`, `rounds`, `t_pairings`, `t_decks`, `quali_registrations`.
-- `010_community.sql`: `stores` (lat/lng), `community_events`, `community_results`, `set_champs_events`, `set_champs_top8`, `contests`, `contest_entries`, `sponsors`, `recruit_links`, `page_views` (day, path, count).
+- `004_decks_cards.sql`: `cards`, `sets`, `deck_submissions` (match, player, list text, parsed JSON, inks, name, submitted_at, approved_by/at, rejected_reason, revealed). Existing `decks` is folded in (same data, kept columns).
+- `005_auth.sql`: `accounts`, `account_roles`, `sessions`, `tokens`, `audit_log`.
+- `006_content.sql`: `pages` (slug, markdown, updated_by), `news` (generated + manual), `calendar_events`, `seasons` config (`start_elo`, `k_factor`, `elo_prizes`, `elo_includes_playoffs`, `decklists_public`).
+- `007_managers.sql`: `team_managers`, `onboarding_steps`, `schedule_slots`, `schedule_proposals`, `match_chat`, `team_billing` (status only, no payments), `surveys`.
+- `008_draft.sql`: `room_events`, `warnings`, `warning_categories`.
+- `009_staff.sql`: `judges` (availability), `judge_tests`, `streamers` (channel, type, Twitch tokens encrypted with `INKWELL_SECRET_KEY`), `streamer_availability`, `streams`, `stream_stats`, `shipping_addresses` (encrypted, purged after use).
+- `010_tournaments.sql`: `tournaments`, `participants`, `rounds`, `t_pairings`, `t_decks`, `quali_registrations`.
+- `011_community.sql`: `stores` (lat/lng), `community_events`, `community_results`, `set_champs_events`, `set_champs_top8`, `contests`, `contest_entries`, `sponsors`, `recruit_links`, `page_views` (day, path, count).
 
 ## API surface
 
@@ -162,7 +161,7 @@ Add `/calendar.ics` (all matches, or `?team=slug`) as an extra.
 Each phase is several PRs of reviewable size. From Phase 0 step 1 on, CI runs the checks on every PR: `go vet ./... && go test ./...`, `npm run lint && npm test && npm run build`, `docker compose config` and an image build. A PR is ready for review only once CI is green.
 
 ### Phase 0: foundations
-1. **CI** (first PR, so everything after it is checked): `.gitea/workflows/ci.yml` on Gitea Actions, triggered by `pull_request` and pushes to `main` only (so a PR branch doesn't run twice), with a `concurrency` group that cancels superseded runs. It follows the conventions that already work on this runner in `sebastian/ssh-oidc`:
+1. ✅ **CI** (first PR, so everything after it is checked): `.gitea/workflows/ci.yml` on Gitea Actions, triggered by `pull_request` and pushes to `main` only (so a PR branch doesn't run twice), with a `concurrency` group that cancels superseded runs. It follows the conventions that already work on this runner in `sebastian/ssh-oidc`:
    - The runner is `runs-on: ubuntu-latest`, linux/amd64, in docker mode. It has no Docker daemon for jobs and can't start privileged containers, so there is no `docker build`, Docker-in-Docker, buildx or QEMU.
    - Every job runs in a small `container:` image pinned by tag + digest. Renovate tracks those images, so workflow updates arrive like any other dependency.
    - No JS actions (`actions/checkout`, `setup-go`, `setup-node`, `cache`): they run on the job container's `node`, which the Go and Kaniko images don't have, and bare `actions/*` now resolve against github.com. Checkout is a shell step: `git init` + `git fetch --depth 1 origin "$GITHUB_REF"` with the job token sent as an `http.extraheader` via `GIT_CONFIG_*`, as in ssh-oidc. No module cache (the runner keeps no state between runs, and these builds are small).
@@ -173,9 +172,9 @@ Each phase is several PRs of reviewable size. From Phase 0 step 1 on, CI runs th
    - The `go` and `web` jobs use the same image digests as the Dockerfile's build stages, so CI tests with the toolchain that ships.
    - later an `e2e` job: Playwright in the pinned `mcr.microsoft.com/playwright` image against `go run . seed`. It's added with the first Playwright tests in Phase 1. The app runs as a background process in the same job, not as a `services:` container, and is polled until ready, because act_runner doesn't wait for service health checks.
    - Sebastian makes the `ci` checks required in `main`'s branch protection. Renovate's automerge then waits for them, so dependency updates are tested before they deploy.
-2. Move the backend into `internal/` (no behaviour change). Typed JSON errors, ETag middleware, security headers, templated `index.html` meta.
+2. ✅ Move the backend into `internal/` (no behaviour change). Typed JSON errors, ETag middleware, security headers, templated `index.html` meta. Migrations moved to `internal/store/migrations/` (`go:embed` can't reach a parent directory); `002_meta.sql` adds `meta.data_version`, which `Store.Write` bumps in the same transaction as every change. The canonical/OpenGraph base URL is `$PUBLIC_URL` (default `https://inkwell.siebert.ai`).
 3. Frontend kit: Tailwind v4, tokens, fonts, `ui/` components, app shell (nav, mobile sheet, footer with disclaimer, theme toggle), TanStack Query, error boundaries, 404 restyled.
-4. Migration `002_league.sql` and a `testdata/seed.sql` fixture league (two divisions, one finished and one running season, OT and forfeit cases). `go run . seed` loads it for development.
+4. Migration `003_league.sql` and a `testdata/seed.sql` fixture league (two divisions, one finished and one running season, OT and forfeit cases). `go run . seed` loads it for development.
 
 ### Phase 1: public league site
 1. `/tabelle` with division tabs, season select, zones, form dots, postseason bracket and relegation preview. `league` gets postseason and relegation logic plus `/api/public/postseason`.

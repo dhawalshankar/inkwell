@@ -12,8 +12,8 @@ A team match is three BO2 pairings (each player plays one game on the play and o
 
 ## Stack
 
-- **API**: Go (`*.go`), SQLite via the pure-Go `modernc.org/sqlite` (no cgo), stored in `$DATA_DIR/inkwell.db`. Migrations are `migrations/NNN_*.sql`, applied in order at startup with foreign keys off (so table rebuilds don't cascade-delete) and checked with `foreign_key_check`; `PRAGMA user_version` counts how many have run, and the server refuses a database newer than the build. Never edit a migration that has been deployed. Add a new one.
-- **Frontend**: React + Vite + TypeScript in `web/`, with React Router for client-side routes. The Go server serves `web/dist` (`$WEB_DIR`) and answers unknown non-API paths with `index.html`.
+- **API**: Go: wiring and the SPA handler at the root (`*.go`), domain code in `internal/` (`store`, `league`, `api`). SQLite via the pure-Go `modernc.org/sqlite` (no cgo), stored in `$DATA_DIR/inkwell.db`. Migrations are `internal/store/migrations/NNN_*.sql`, applied in order at startup with foreign keys off (so table rebuilds don't cascade-delete) and checked with `foreign_key_check`; `PRAGMA user_version` counts how many have run, and the server refuses a database newer than the build. Never edit a migration that has been deployed. Add a new one.
+- **Frontend**: React + Vite + TypeScript in `web/`, with React Router for client-side routes. The Go server serves `web/dist` (`$WEB_DIR`) and answers unknown non-API paths with `index.html`, whose `<title>`, description, canonical and OpenGraph tags it fills per route (base URL `$PUBLIC_URL`). API errors are JSON (`{"error":{"code","message"}}`); public GETs carry an `ETag` from `meta.data_version`, so all writes go through `Store.Write`.
 - **Image**: Node builds the SPA, Go builds a static binary, and both end up in distroless `nonroot`.
 
 Public JSON lives under `/api/public/`. Where the original site has an equivalent endpoint, keep its shape, so tools written against it (e.g. `teamliga-draft`) can switch over.
