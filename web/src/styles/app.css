@@ -1,0 +1,104 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+@theme {
+  --color-*: initial;
+  --color-white: #fff;
+  --color-black: #000;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces Variable", ui-serif, Georgia, serif;
+
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.3;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 1.25;
+  --text-3xl: 2.25rem;
+  --text-3xl--line-height: 1.15;
+  --text-4xl: 3rem;
+  --text-4xl--line-height: 1.05;
+
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --animate-fade-in: fade-in 150ms var(--ease-out);
+  --animate-sheet-up: sheet-up 250ms var(--ease-out);
+  --animate-pop-in: pop-in 150ms var(--ease-out);
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+  }
+  @keyframes sheet-up {
+    from { transform: translateY(100%); }
+  }
+  @keyframes pop-in {
+    from { opacity: 0; transform: scale(0.97); }
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-link: var(--link);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-danger-fg: var(--danger-fg);
+  --color-ink-amber: var(--ink-amber);
+  --color-ink-amber-soft: var(--ink-amber-soft);
+  --color-ink-amethyst: var(--ink-amethyst);
+  --color-ink-amethyst-soft: var(--ink-amethyst-soft);
+  --color-ink-emerald: var(--ink-emerald);
+  --color-ink-emerald-soft: var(--ink-emerald-soft);
+  --color-ink-ruby: var(--ink-ruby);
+  --color-ink-ruby-soft: var(--ink-ruby-soft);
+  --color-ink-sapphire: var(--ink-sapphire);
+  --color-ink-sapphire-soft: var(--ink-sapphire-soft);
+  --color-ink-steel: var(--ink-steel);
+  --color-ink-steel-soft: var(--ink-steel-soft);
+  --shadow-card: var(--shadow-card);
+}
+
+@layer base {
+  html {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    margin: 0;
+    line-height: 1.5;
+  }
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    font-variation-settings: "SOFT" 100;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  a {
+    color: var(--link);
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--accent) 30%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

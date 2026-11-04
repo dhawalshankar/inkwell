@@ -132,6 +132,27 @@ func TestIndexHeadPerRoute(t *testing.T) {
 	}
 }
 
+func TestIndexCarriesFreshStyleNonce(t *testing.T) {
+	h, _ := newTestHandler(t)
+	nonces := map[string]bool{}
+	for range 2 {
+		rec := get(t, h, "/tabelle")
+		csp := rec.Header().Get("Content-Security-Policy")
+		_, after, ok := strings.Cut(csp, "'nonce-")
+		nonce, _, _ := strings.Cut(after, "'")
+		if !ok || nonce == "" || !strings.Contains(rec.Body.String(), `<meta name="csp-nonce" content="`+nonce+`" />`) {
+			t.Fatalf("CSP %q and page don't share a nonce:\n%s", csp, rec.Body)
+		}
+		nonces[nonce] = true
+	}
+	if len(nonces) != 2 {
+		t.Fatal("nonce was reused across responses")
+	}
+	if csp := get(t, h, "/api/public/table").Header().Get("Content-Security-Policy"); strings.Contains(csp, "nonce") {
+		t.Fatalf("API response CSP has a nonce: %s", csp)
+	}
+}
+
 func TestIndexHeadEscapesMeta(t *testing.T) {
 	h, _ := newTestHandler(t)
 	pageMetas["/x"] = pageMeta{Title: `"><script>alert(1)</script>`, Description: `a"b<c`}

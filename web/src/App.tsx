@@ -1,27 +1,28 @@
-import { NavLink, Route, Routes } from "react-router";
-import Home from "./pages/Home";
-import Tabelle from "./pages/Tabelle";
-import NotFound from "./pages/NotFound";
+import { lazy, Suspense } from "react";
+import { Route, Routes, useLocation } from "react-router";
+import Home from "./routes/Home";
+import NotFound from "./routes/NotFound";
+import Tabelle from "./routes/Tabelle";
+import { Shell } from "./shell/Shell";
+import { ErrorBoundary } from "./ui";
+
+const showKit = import.meta.env.DEV || import.meta.env.VITE_KIT === "1";
+const Kit = showKit ? lazy(() => import("./routes/Kit")) : null;
 
 export default function App() {
+  const { pathname } = useLocation();
   return (
-    <>
-      <header className="site">
-        <NavLink className="brand" to="/">
-          Inkwell
-        </NavLink>
-        <nav>
-          <NavLink to="/tabelle">Tabelle</NavLink>
-        </nav>
-      </header>
-      <main>
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/tabelle" element={<Tabelle />} />
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </main>
-      <footer className="site">Inkwell · Lorcana Teamliga</footer>
-    </>
+    <Shell>
+      <ErrorBoundary key={pathname}>
+        <Suspense>
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/tabelle" element={<Tabelle />} />
+            {Kit && <Route path="/_kit" element={<Kit />} />}
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </Suspense>
+      </ErrorBoundary>
+    </Shell>
   );
 }
