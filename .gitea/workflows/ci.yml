@@ -1,0 +1,169 @@
+# Conventions shared with sebastian/ssh-oidc, which runs on the same runner:
+# every job runs in a pinned container, checkout is plain git (JS actions would
+# need node in the job image, and bare `actions/*` resolve against github.com),
+# and images are built with Kaniko because jobs get no Docker daemon.
+#
+# The checkout step is repeated verbatim in every job: a local composite action
+# can't be used before the repository is on disk. Edit all copies together.
+
+name: CI
+
+# PR branches are covered by their pull request; pushing to them as well would
+# run every job twice.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Runs on main are never cancelled, so every merged commit gets a result.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      # Same image as the Dockerfile's build stage, so CI tests what ships.
+      image: golang:1.27-alpine@sha256:d200d2dd76b03a99b52651fd1325aff7dcd35422c35c01bac56571b0507f3deb
+    env:
+      # golang:*-alpine has no C toolchain; modernc.org/sqlite is pure Go.
+      CGO_ENABLED: "0"
+    steps:
+      - name: Check out
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          command -v git >/dev/null || apk add --no-cache git
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          # Via GIT_CONFIG_* rather than `git -c` to keep the token out of the process table.
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=http.extraheader
+          export GIT_CONFIG_VALUE_0="Authorization: Basic ${auth}"
+          git fetch -q --depth 1 origin "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -count=1 ./...
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Check out
+        working-directory: .
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          command -v git >/dev/null || apk add --no-cache git
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          # Via GIT_CONFIG_* rather than `git -c` to keep the token out of the process table.
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=http.extraheader
+          export GIT_CONFIG_VALUE_0="Authorization: Basic ${auth}"
+          git fetch -q --depth 1 origin "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container:
+      # `compose config` only parses and validates; it needs no daemon.
+      image: docker:29.9.2-cli@sha256:5e6baf67325a79f64ed3bed6863954d5e05d0f3d4e57cbdb14809346814bbfdb
+    steps:
+      - name: Check out
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          command -v git >/dev/null || apk add --no-cache git
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          # Via GIT_CONFIG_* rather than `git -c` to keep the token out of the process table.
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=http.extraheader
+          export GIT_CONFIG_VALUE_0="Authorization: Basic ${auth}"
+          git fetch -q --depth 1 origin "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
+
+      - name: Validate compose.yaml
+        run: docker compose config -q
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      # The stock Kaniko debug image can't be a job container (act_runner keeps
+      # jobs alive with /bin/sleep, which it lacks). ssh-oidc publishes this
+      # Alpine wrapper around the same executor, and it is publicly pullable.
+      image: git.siebert.ai/sebastian/ssh-oidc/ci-kaniko-skopeo:v1.24.0@sha256:35a671ac878f25e7630ebf10110d2ed32b1d565fb6cdfca47aff44327c384abe
+    steps:
+      - name: Check out
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          command -v git >/dev/null || apk add --no-cache git
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          # Via GIT_CONFIG_* rather than `git -c` to keep the token out of the process table.
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=http.extraheader
+          export GIT_CONFIG_VALUE_0="Authorization: Basic ${auth}"
+          git fetch -q --depth 1 origin "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
+
+      # An amd64 smoke test of the Dockerfile only: Kaniko can't emulate arm64,
+      # and doco-cd builds the deployed image on the VM.
+      #
+      # Kaniko wipes the container's filesystem between stages, sparing only
+      # its ignore list. The context is a plain directory here, not a volume,
+      # so without --ignore-path stage 2 finds no go.mod. Keep this the last
+      # step: afterwards the job container holds the distroless final stage.
+      - name: Build image
+        run: |
+          set -eux
+          /kaniko/executor \
+            --context "dir://$PWD" \
+            --dockerfile "$PWD/Dockerfile" \
+            --ignore-path /workspace \
+            --ignore-path "$PWD" \
+            --ignore-path /tmp \
+            --no-push \
+            --tar-path /tmp/image.tar \
+            --destination inkwell:ci \
+            --single-snapshot
