@@ -1,4 +1,4 @@
-package main
+package store
 
 import (
 	"context"
@@ -8,6 +8,8 @@ import (
 	"io/fs"
 	"path/filepath"
 	"sort"
+
+	"inkwell/internal/league"
 
 	_ "modernc.org/sqlite"
 )
@@ -19,9 +21,9 @@ type Store struct {
 	db *sql.DB
 }
 
-func OpenStore(path string) (*Store, error) {
+func Open(path string) (*Store, error) {
 	dsn := "file:" + filepath.ToSlash(path) +
-		"?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)"
+		"?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
@@ -35,6 +37,35 @@ func OpenStore(path string) (*Store, error) {
 }
 
 func (s *Store) Close() error { return s.db.Close() }
+
+// Write runs fn in a transaction and bumps meta.data_version with it, so every
+// committed change invalidates the ETags of public responses. Transactions start
+// IMMEDIATE (see the DSN): a deferred one that reads before writing fails with
+// SQLITE_BUSY instead of waiting when another writer commits in between.
+func (s *Store) Write(ctx context.Context, fn func(*sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx, "UPDATE meta SET value = value + 1 WHERE key = 'data_version'")
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return fmt.Errorf("bump data_version: %d rows, %v", n, err)
+	}
+	return tx.Commit()
+}
+
+func (s *Store) DataVersion(ctx context.Context) (int64, error) {
+	var v int64
+	err := s.db.QueryRowContext(ctx, "SELECT value FROM meta WHERE key = 'data_version'").Scan(&v)
+	return v, err
+}
 
 // migrate applies migrations/NNN_*.sql in order; PRAGMA user_version records how many ran.
 // Foreign keys are off while a migration runs, so table rebuilds (DROP + RENAME) don't
@@ -109,9 +140,9 @@ type Season struct {
 	Name string `json:"name"`
 }
 
-func (s *Store) CurrentSeason() (Season, bool, error) {
+func (s *Store) CurrentSeason(ctx context.Context) (Season, bool, error) {
 	var se Season
-	err := s.db.QueryRow("SELECT id, name FROM seasons WHERE is_current").Scan(&se.ID, &se.Name)
+	err := s.db.QueryRowContext(ctx, "SELECT id, name FROM seasons WHERE is_current").Scan(&se.ID, &se.Name)
 	if err == sql.ErrNoRows {
 		return se, false, nil
 	}
@@ -119,12 +150,12 @@ func (s *Store) CurrentSeason() (Season, bool, error) {
 }
 
 type DivisionTable struct {
-	Division int           `json:"division"`
-	Rows     []StandingRow `json:"rows"`
+	Division int                  `json:"division"`
+	Rows     []league.StandingRow `json:"rows"`
 }
 
-func (s *Store) Standings(seasonID int64) ([]DivisionTable, error) {
-	teamRows, err := s.db.Query(`
+func (s *Store) Standings(ctx context.Context, seasonID int64) ([]DivisionTable, error) {
+	teamRows, err := s.db.QueryContext(ctx, `
 		SELECT st.division, t.slug, t.name
 		FROM season_teams st JOIN teams t ON t.id = st.team_id
 		WHERE st.season_id = ?`, seasonID)
@@ -132,10 +163,10 @@ func (s *Store) Standings(seasonID int64) ([]DivisionTable, error) {
 		return nil, err
 	}
 	defer teamRows.Close()
-	teams := map[int][]Team{}
+	teams := map[int][]league.Team{}
 	for teamRows.Next() {
 		var div int
-		var t Team
+		var t league.Team
 		if err := teamRows.Scan(&div, &t.Slug, &t.Name); err != nil {
 			return nil, err
 		}
@@ -145,7 +176,7 @@ func (s *Store) Standings(seasonID int64) ([]DivisionTable, error) {
 		return nil, err
 	}
 
-	resultRows, err := s.db.Query(`
+	resultRows, err := s.db.QueryContext(ctx, `
 		SELECT sa.division, ta.slug, tb.slug,
 		       COALESCE(m.score_a, COUNT(CASE WHEN g.winner = 'a' THEN 1 END)),
 		       COALESCE(m.score_b, COUNT(CASE WHEN g.winner = 'b' THEN 1 END))
@@ -162,10 +193,10 @@ func (s *Store) Standings(seasonID int64) ([]DivisionTable, error) {
 		return nil, err
 	}
 	defer resultRows.Close()
-	results := map[int][]MatchResult{}
+	results := map[int][]league.MatchResult{}
 	for resultRows.Next() {
 		var div int
-		var r MatchResult
+		var r league.MatchResult
 		if err := resultRows.Scan(&div, &r.TeamA, &r.TeamB, &r.GamesA, &r.GamesB); err != nil {
 			return nil, err
 		}
@@ -182,7 +213,7 @@ func (s *Store) Standings(seasonID int64) ([]DivisionTable, error) {
 	sort.Ints(divs)
 	tables := make([]DivisionTable, 0, len(divs))
 	for _, d := range divs {
-		tables = append(tables, DivisionTable{Division: d, Rows: ComputeStandings(teams[d], results[d])})
+		tables = append(tables, DivisionTable{Division: d, Rows: league.ComputeStandings(teams[d], results[d])})
 	}
 	return tables, nil
 }

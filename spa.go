@@ -1,0 +1,122 @@
+package main
+
+import (
+	"bytes"
+	"html/template"
+	"log"
+	"net/http"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+)
+
+type pageMeta struct {
+	Title       string
+	Description string
+}
+
+var defaultMeta = pageMeta{
+	Title:       "Inkwell · Lorcana Teamliga",
+	Description: "Tabelle, Spieltage und Ergebnisse der deutschen Lorcana-Teamliga.",
+}
+
+var pageMetas = map[string]pageMeta{
+	"/tabelle": {
+		Title:       "Tabelle · Inkwell",
+		Description: "Der aktuelle Stand aller Divisionen der Lorcana-Teamliga.",
+	},
+}
+
+var headTemplate = template.Must(template.New("head").Parse(`<title>{{.Title}}</title>
+    <meta name="description" content="{{.Description}}" />{{if .URL}}
+    <link rel="canonical" href="{{.URL}}" />{{end}}
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Inkwell" />
+    <meta property="og:locale" content="de_DE" />
+    <meta property="og:title" content="{{.Title}}" />
+    <meta property="og:description" content="{{.Description}}" />
+    {{- if .URL}}
+    <meta property="og:url" content="{{.URL}}" />{{end}}`))
+
+// spa serves the built frontend; unknown paths get index.html so client-side routes work on reload.
+// Missing assets stay 404, so a tab still holding an old build's chunk names fails loudly.
+type spa struct {
+	dir       string
+	publicURL string
+}
+
+func (s *spa) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	clean := path.Clean("/" + r.URL.Path)
+	name := filepath.Join(s.dir, filepath.FromSlash(clean))
+	isAsset := strings.HasPrefix(clean, "/assets/")
+	if clean != "/index.html" {
+		if info, err := os.Stat(name); err == nil && !info.IsDir() {
+			if isAsset {
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			}
+			http.ServeFile(w, r, name)
+			return
+		}
+	}
+	if isAsset {
+		http.NotFound(w, r)
+		return
+	}
+	s.index(w, clean)
+}
+
+// index is read per request rather than cached, so a rebuilt frontend is picked up
+// without a restart; the file is small.
+func (s *spa) index(w http.ResponseWriter, clean string) {
+	page, err := os.ReadFile(filepath.Join(s.dir, "index.html"))
+	if err != nil {
+		log.Printf("spa: %v", err)
+		http.Error(w, "frontend not built", http.StatusServiceUnavailable)
+		return
+	}
+	// Unknown paths get no canonical URL, so crawlers aren't invited to index them.
+	meta, url := defaultMeta, ""
+	if clean == "/" {
+		url = s.publicURL + "/"
+	} else if m, ok := pageMetas[clean]; ok {
+		meta, url = m, s.publicURL+clean
+	}
+	var head bytes.Buffer
+	err = headTemplate.Execute(&head, struct {
+		pageMeta
+		URL string
+	}{meta, url})
+	if err != nil {
+		log.Printf("spa: %v", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Write(spliceHead(page, head.Bytes()))
+}
+
+// spliceHead replaces the build's static <title> with the per-route head, or
+// adds it before </head> if the build has no title.
+func spliceHead(page, head []byte) []byte {
+	if start := bytes.Index(page, []byte("<title>")); start >= 0 {
+		if end := bytes.Index(page[start:], []byte("</title>")); end >= 0 {
+			end += start + len("</title>")
+			return concat(page[:start], head, page[end:])
+		}
+	}
+	if i := bytes.Index(page, []byte("</head>")); i >= 0 {
+		return concat(page[:i], head, []byte("\n  "), page[i:])
+	}
+	return page
+}
+
+func concat(parts ...[]byte) []byte {
+	return bytes.Join(parts, nil)
+}
