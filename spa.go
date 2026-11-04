@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/base64"
 	"html/template"
 	"log"
 	"net/http"
@@ -29,6 +31,7 @@ var pageMetas = map[string]pageMeta{
 }
 
 var headTemplate = template.Must(template.New("head").Parse(`<title>{{.Title}}</title>
+    <meta name="csp-nonce" content="{{.Nonce}}" />
     <meta name="description" content="{{.Description}}" />{{if .URL}}
     <link rel="canonical" href="{{.URL}}" />{{end}}
     <meta property="og:type" content="website" />
@@ -87,16 +90,19 @@ func (s *spa) index(w http.ResponseWriter, clean string) {
 	} else if m, ok := pageMetas[clean]; ok {
 		meta, url = m, s.publicURL+clean
 	}
+	nonce := base64.RawStdEncoding.EncodeToString(randomBytes(16))
 	var head bytes.Buffer
 	err = headTemplate.Execute(&head, struct {
 		pageMeta
-		URL string
-	}{meta, url})
+		URL   string
+		Nonce string
+	}{meta, url, nonce})
 	if err != nil {
 		log.Printf("spa: %v", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+	w.Header().Set("Content-Security-Policy", contentSecurityPolicy(nonce))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Write(spliceHead(page, head.Bytes()))
@@ -119,4 +125,10 @@ func spliceHead(page, head []byte) []byte {
 
 func concat(parts ...[]byte) []byte {
 	return bytes.Join(parts, nil)
+}
+
+func randomBytes(n int) []byte {
+	b := make([]byte, n)
+	rand.Read(b)
+	return b
 }

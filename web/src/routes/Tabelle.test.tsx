@@ -1,13 +1,13 @@
-import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import type { TableResponse } from "../api/table";
+import { renderWithProviders } from "../test/render";
 import Tabelle from "./Tabelle";
-import type { TableResponse } from "../api";
 
 afterEach(() => vi.unstubAllGlobals());
 
-function stubFetch(body: TableResponse) {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body))));
+function stubFetch(body: unknown, status = 200) {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json(body, { status })));
 }
 
 test("renders a division's standings", async () => {
@@ -21,21 +21,29 @@ test("renders a division's standings", async () => {
         ],
       },
     ],
-  });
-  render(<Tabelle />, { wrapper: MemoryRouter });
+  } satisfies TableResponse);
+  renderWithProviders(<Tabelle />);
   expect(await screen.findByText("Ink Crows")).toBeInTheDocument();
   expect(screen.getByText("4:2")).toBeInTheDocument();
   expect(screen.getByText("Saison 1")).toBeInTheDocument();
+  expect(screen.getByText("Division 1")).toBeInTheDocument();
 });
 
 test("says so when there is no season yet", async () => {
   stubFetch({ season: null, divisions: [] });
-  render(<Tabelle />, { wrapper: MemoryRouter });
+  renderWithProviders(<Tabelle />);
   expect(await screen.findByText("Noch keine Saison angelegt.")).toBeInTheDocument();
 });
 
 test("tells an empty season apart from no season", async () => {
   stubFetch({ season: { id: 2, name: "Saison 2" }, divisions: [] });
-  render(<Tabelle />, { wrapper: MemoryRouter });
+  renderWithProviders(<Tabelle />);
   expect(await screen.findByText("Noch keine Teams in dieser Saison.")).toBeInTheDocument();
+});
+
+test("shows the server's error and offers a retry", async () => {
+  stubFetch({ error: { code: "internal", message: "Interner Fehler" } }, 500);
+  renderWithProviders(<Tabelle />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Interner Fehler");
+  expect(screen.getByRole("button", { name: "Erneut versuchen" })).toBeInTheDocument();
 });
