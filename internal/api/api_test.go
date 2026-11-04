@@ -73,7 +73,7 @@ func TestTableCountsOnlyFinishedLeagueMatches(t *testing.T) {
 		INSERT INTO seasons (id, name, is_current) VALUES (1, 'Saison 1', 0), (2, 'Saison 2', 1);
 		INSERT INTO teams (id, slug, name) VALUES
 			(1, 'crows', 'Ink Crows'), (2, 'bears', 'Battle Bears'), (3, 'ducks', 'Playing Ducks');
-		INSERT INTO season_teams VALUES (2, 1, 1), (2, 2, 1), (2, 3, 2);
+		INSERT INTO season_teams (season_id, team_id, division) VALUES (2, 1, 1), (2, 2, 1), (2, 3, 2);
 		INSERT INTO matchdays (id, season_id, no) VALUES (1, 2, 1), (2, 2, 2), (3, 2, 3), (4, 2, 4), (5, 2, 5);
 		INSERT INTO matches (id, season_id, matchday_id, team_a, team_b, published, has_result, stage, score_a, score_b) VALUES
 			(1, 2, 1, 1, 2, 1, 1, 'regular', NULL, NULL),

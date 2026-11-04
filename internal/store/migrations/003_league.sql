@@ -85,12 +85,48 @@ ALTER TABLE matches_new RENAME TO matches;
 CREATE INDEX matches_by_season ON matches (season_id, stage);
 CREATE INDEX matches_by_matchday ON matches (matchday_id);
 
--- Inks are the sorted combo id of the player's deck, e.g. 'amber_steel', or one ink for mono decks.
-ALTER TABLE pairings ADD COLUMN is_decider INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE pairings ADD COLUMN ink_a TEXT;
-ALTER TABLE pairings ADD COLUMN ink_b TEXT;
+CREATE TABLE pairings_new (
+    match_id   INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+    table_no   INTEGER NOT NULL CHECK (table_no >= 1),
+    player_a   INTEGER REFERENCES players(id),
+    player_b   INTEGER REFERENCES players(id),
+    deck_a     INTEGER REFERENCES decks(id),
+    deck_b     INTEGER REFERENCES decks(id),
+    -- Pairings after the three tables are deciders (Regelwerk §3.2 (12)).
+    is_decider INTEGER GENERATED ALWAYS AS (table_no > 3) VIRTUAL,
+    -- The sorted combo id of the player's deck, e.g. 'amber_steel', or one ink for mono decks.
+    ink_a      TEXT,
+    ink_b      TEXT,
+    PRIMARY KEY (match_id, table_no)
+);
 
 -- recorded_by gets its foreign key once accounts exist (005).
-ALTER TABLE games ADD COLUMN overtime INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE games ADD COLUMN recorded_by INTEGER;
-ALTER TABLE games ADD COLUMN recorded_at TEXT;
+CREATE TABLE games_new (
+    match_id    INTEGER NOT NULL,
+    table_no    INTEGER NOT NULL,
+    game_no     INTEGER NOT NULL CHECK (game_no IN (1, 2)),
+    a_on_play   INTEGER NOT NULL,
+    -- 'draw': still unfinished after the five overtime turns, so nobody wins it (§3.2 (9)).
+    winner      TEXT NOT NULL CHECK (winner IN ('a', 'b', 'draw')),
+    -- Counts for the result but wasn't played, so play/draw statistics leave it out.
+    awarded     INTEGER NOT NULL DEFAULT 0,
+    overtime    INTEGER NOT NULL DEFAULT 0,
+    recorded_by INTEGER,
+    recorded_at TEXT,
+    PRIMARY KEY (match_id, table_no, game_no),
+    CHECK (winner <> 'draw' OR overtime),
+    FOREIGN KEY (match_id, table_no) REFERENCES pairings(match_id, table_no) ON DELETE CASCADE
+);
+
+INSERT INTO pairings_new (match_id, table_no, player_a, player_b, deck_a, deck_b)
+SELECT match_id, table_no, player_a, player_b, deck_a, deck_b FROM pairings;
+INSERT INTO games_new (match_id, table_no, game_no, a_on_play, winner, awarded)
+SELECT match_id, table_no, game_no, a_on_play, winner, awarded FROM games;
+
+DROP TABLE games;
+DROP TABLE pairings;
+ALTER TABLE pairings_new RENAME TO pairings;
+ALTER TABLE games_new RENAME TO games;
+
+-- A team entered only for the qualifier relegation against Div 2, not part of the division's table.
+ALTER TABLE season_teams ADD COLUMN is_qualifier INTEGER NOT NULL DEFAULT 0;

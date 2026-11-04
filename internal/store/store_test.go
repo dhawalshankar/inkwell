@@ -108,7 +108,7 @@ func openAt(t *testing.T, path string, upTo int, script string) {
 const v2League = `
 	INSERT INTO seasons (id, name, is_current) VALUES (1, 'Saison 1', 1);
 	INSERT INTO teams (id, slug, name) VALUES (1, 'crows', 'Ink Crows'), (2, 'bears', 'Battle Bears');
-	INSERT INTO season_teams VALUES (1, 1, 1), (1, 2, 1);
+	INSERT INTO season_teams (season_id, team_id, division) VALUES (1, 1, 1), (1, 2, 1);
 	INSERT INTO matches (id, season_id, matchday, team_a, team_b, published, has_result) VALUES
 		(10, 1, 1, 1, 2, 1, 1), (11, 1, 2, 2, 1, 0, 0), (12, 1, 2, 1, 2, 0, 0);
 	INSERT INTO pairings (match_id, table_no) VALUES (10, 1);
@@ -152,7 +152,7 @@ func TestMigrate003MovesMatchesOntoMatchdays(t *testing.T) {
 		t.Fatalf("match 10 published = %v, has_result = %v (%v), want both kept", published, hasResult, err)
 	}
 	err = s.Write(context.Background(), func(tx *sql.Tx) error {
-		_, err := tx.Exec("INSERT INTO seasons (id, name) VALUES (2, 'Saison 2'); INSERT INTO season_teams VALUES (2, 1, 1), (2, 2, 1)")
+		_, err := tx.Exec("INSERT INTO seasons (id, name) VALUES (2, 'Saison 2'); INSERT INTO season_teams (season_id, team_id, division) VALUES (2, 1, 1), (2, 2, 1)")
 		return err
 	})
 	if err != nil {
@@ -245,7 +245,7 @@ func TestSeedPostseasonFollowsTheTable(t *testing.T) {
 		FROM matches m
 		JOIN season_teams sa ON sa.season_id = m.season_id AND sa.team_id = m.team_a
 		JOIN teams ta ON ta.id = m.team_a JOIN teams tb ON tb.id = m.team_b
-		WHERE m.season_id = 1 AND m.stage IN ('semi1', 'semi2', 'div1_relegation')`)
+		WHERE m.season_id = 1 AND m.stage IN ('semi1', 'semi2', 'div1_relegation', 'qualifier_relegation')`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,8 +263,8 @@ func TestSeedPostseasonFollowsTheTable(t *testing.T) {
 	want := []string{
 		"semi1 1 " + d1[0] + "-" + d1[3], "semi2 1 " + d1[1] + "-" + d1[2],
 		"semi1 2 " + d2[0] + "-" + d2[3], "semi2 2 " + d2[1] + "-" + d2[2],
-		"div1_relegation 1 " + d1[7] + "-" + d2[2], "div1_relegation 1 " + d1[8] + "-" + d2[1],
-		"div1_relegation 1 " + d1[9] + "-" + d2[0],
+		"div1_relegation 1 " + d1[8] + "-" + d2[1],
+		"qualifier_relegation 2 " + d2[8] + "-morgentau-muenster",
 	}
 	for _, w := range want {
 		if !got[w] {
@@ -273,6 +273,51 @@ func TestSeedPostseasonFollowsTheTable(t *testing.T) {
 	}
 	if len(got) != len(want) {
 		t.Errorf("seeded %d semis/relegation matches, want %d", len(got), len(want))
+	}
+}
+
+func TestSeedKnockoutMatchesEndWithAWinner(t *testing.T) {
+	s := seeded(t)
+	rows, err := s.db.QueryContext(context.Background(), `
+		WITH tables AS (
+			SELECT m.id,
+			       COUNT(CASE WHEN g.table_no <= 3 AND g.winner = 'a' THEN 1 END) AS a,
+			       COUNT(CASE WHEN g.table_no <= 3 AND g.winner = 'b' THEN 1 END) AS b,
+			       COUNT(DISTINCT CASE WHEN g.table_no > 3 THEN g.table_no END) AS deciders
+			FROM matches m JOIN games g ON g.match_id = m.id
+			WHERE m.stage <> 'regular' GROUP BY m.id
+		)
+		SELECT t.id, t.a, t.b, t.deciders,
+		       (SELECT winner FROM games WHERE match_id = t.id ORDER BY table_no DESC, game_no DESC LIMIT 1)
+		FROM tables t`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	n, withDecider := 0, 0
+	for rows.Next() {
+		var id, a, b, deciders int
+		var last string
+		if err := rows.Scan(&id, &a, &b, &deciders, &last); err != nil {
+			t.Fatal(err)
+		}
+		n++
+		if deciders > 0 {
+			withDecider++
+		}
+		if (a == b) != (deciders > 0) || (deciders > 0 && last == "draw") {
+			t.Errorf("match %d: tables %d:%d, %d deciders, last decider %s", id, a, b, deciders, last)
+		}
+	}
+	if n != 10 || withDecider < 2 {
+		t.Fatalf("%d knockout matches, %d with a decider; want 10 and at least 2", n, withDecider)
+	}
+	var regularDeciders int
+	err = s.db.QueryRow(`
+		SELECT COUNT(*) FROM pairings p JOIN matches m ON m.id = p.match_id
+		WHERE m.stage = 'regular' AND p.is_decider`).Scan(&regularDeciders)
+	if err != nil || regularDeciders != 0 {
+		t.Fatalf("%d decider pairings in regular matches (%v), want none", regularDeciders, err)
 	}
 }
 
@@ -319,5 +364,44 @@ func TestSeedRefusesNonEmptyDatabase(t *testing.T) {
 	}
 	if after, err := s.DataVersion(context.Background()); err != nil || after != before {
 		t.Fatalf("data_version moved from %d to %d (%v) on a refused seed", before, after, err)
+	}
+}
+
+func TestDrawsAndDecidersAreConstrained(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "test.db")
+	openAt(t, path, 2, v2League)
+	s := open(t, path)
+	defer s.Close()
+	for _, tc := range []struct {
+		stmt string
+		ok   bool
+	}{
+		{"INSERT INTO games (match_id, table_no, game_no, a_on_play, winner, overtime) VALUES (10, 1, 2, 0, 'draw', 1)", true},
+		{"INSERT INTO pairings (match_id, table_no) VALUES (10, 2); INSERT INTO games (match_id, table_no, game_no, a_on_play, winner) VALUES (10, 2, 1, 1, 'draw')", false},
+		{"INSERT INTO pairings (match_id, table_no) VALUES (10, 4)", true},
+		{"INSERT INTO pairings (match_id, table_no, is_decider) VALUES (10, 5, 1)", false},
+	} {
+		err := s.Write(context.Background(), func(tx *sql.Tx) error {
+			_, err := tx.Exec(tc.stmt)
+			return err
+		})
+		if (err == nil) != tc.ok {
+			t.Errorf("%s: err = %v, want ok = %v", tc.stmt, err, tc.ok)
+		}
+	}
+	var deciders string
+	if err := s.db.QueryRow("SELECT group_concat(table_no || ':' || is_decider) FROM (SELECT * FROM pairings WHERE match_id = 10 ORDER BY table_no)").Scan(&deciders); err != nil || deciders != "1:0,4:1" {
+		t.Fatalf("pairings = %q (%v), want 1:0,4:1", deciders, err)
+	}
+}
+
+func TestSeedRostersHaveFiveToEightPlayers(t *testing.T) {
+	s := seeded(t)
+	var bad int
+	err := s.db.QueryRow(`
+		SELECT COUNT(*) FROM (SELECT COUNT(*) AS n FROM rosters GROUP BY season_id, team_id)
+		WHERE n NOT BETWEEN 5 AND 8`).Scan(&bad)
+	if err != nil || bad != 0 {
+		t.Fatalf("%d rosters outside 5-8 players (%v), want none (Regelwerk §1.2)", bad, err)
 	}
 }

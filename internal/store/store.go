@@ -179,7 +179,7 @@ func (s *Store) Standings(ctx context.Context, seasonID int64) ([]DivisionTable,
 	teamRows, err := s.db.QueryContext(ctx, `
 		SELECT st.division, t.slug, t.name
 		FROM season_teams st JOIN teams t ON t.id = st.team_id
-		WHERE st.season_id = ?`, seasonID)
+		WHERE st.season_id = ? AND NOT st.is_qualifier`, seasonID)
 	if err != nil {
 		return nil, err
 	}
