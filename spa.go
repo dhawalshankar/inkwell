@@ -90,7 +90,7 @@ func (s *spa) index(w http.ResponseWriter, clean string) {
 	} else if m, ok := pageMetas[clean]; ok {
 		meta, url = m, s.publicURL+clean
 	}
-	nonce := base64.RawStdEncoding.EncodeToString(randomBytes(16))
+	nonce := base64.RawURLEncoding.EncodeToString(randomBytes(16))
 	var head bytes.Buffer
 	err = headTemplate.Execute(&head, struct {
 		pageMeta
