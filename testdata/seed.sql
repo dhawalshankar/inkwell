@@ -1,7 +1,8 @@
 -- Fixture league for development and tests, loaded by `go run . seed`.
--- Saison 1 is finished: round robin, playoffs per division, and relegation in the
+-- Saison 1 is finished: round robin, playoffs in both divisions, and relegation in the
 -- pre-Saison-3 model (Regelwerk §2.4 (3)). Saison 2 is running: matchdays 1-4 played,
--- matchday 5 under way, 6-9 scheduled.
+-- matchday 5 under way, 6-9 scheduled. It uses the Saison 3 relegation model, so the
+-- fixture covers both models.
 -- Special cases (match ids):
 --   71: Saison 1, team A didn't show up, awarded 0:6 without games
 --   18: Saison 1, table 2 forfeited by team B, both games awarded
@@ -17,9 +18,9 @@
 -- Other tables include assorted overtime games, some of them drawn.
 -- Div 2 #10 (team 18) dropped out after Saison 1 (inactive); qualifier winner 21 joined Div 2.
 
-INSERT INTO seasons (id, name, starts_on, is_current) VALUES
-    (1, 'Saison 1', '2025-09-08', 0),
-    (2, 'Saison 2', '2026-09-07', 1);
+INSERT INTO seasons (id, name, starts_on, is_current, playoff_divisions, direct_moves) VALUES
+    (1, 'Saison 1', '2025-09-08', 0, 2, 1),
+    (2, 'Saison 2', '2026-09-07', 1, 2, 2);
 
 INSERT INTO teams (id, slug, name, short, active, discord, founded) VALUES
     (1, 'tintenfische-koeln', 'Tintenfische Köln', 'TFK', 1, 'https://discord.example/tintenfische', '2023'),

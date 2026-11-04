@@ -405,3 +405,68 @@ func TestSeedRostersHaveFiveToEightPlayers(t *testing.T) {
 		t.Fatalf("%d rosters outside 5-8 players (%v), want none (Regelwerk §1.2)", bad, err)
 	}
 }
+
+func TestSeasonsCarryTheirRules(t *testing.T) {
+	s := seeded(t)
+	seasons, err := s.Seasons(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := fmt.Sprint(seasons)
+	if want := "[{2 Saison 2 true {2 2}} {1 Saison 1 false {2 1}}]"; got != want {
+		t.Fatalf("seasons = %s, want %s", got, want)
+	}
+	current, ok, err := s.CurrentSeason(context.Background())
+	if err != nil || !ok || current != seasons[0] {
+		t.Fatalf("current = %+v %v %v", current, ok, err)
+	}
+}
+
+func TestKnockoutsScoreDecidersAndHideUnpublished(t *testing.T) {
+	s := seeded(t)
+	ctx := context.Background()
+	knockouts, err := s.Knockouts(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[int64]Knockout{}
+	for _, k := range knockouts {
+		byID[k.ID] = k
+	}
+	if len(knockouts) != 10 {
+		t.Fatalf("Saison 1 has %d knockout matches, want 10", len(knockouts))
+	}
+	for _, tc := range []struct {
+		id                 int64
+		stage, winner      string
+		division, deciders int
+	}{
+		{93, "final", "b", 1, 1},
+		{95, "semi1", "a", 2, 2},
+		{99, "div1_relegation", byID[99].Winner(), 1, 1},
+		{100, "qualifier_relegation", byID[100].Winner(), 2, 1},
+	} {
+		k := byID[tc.id]
+		if k.Stage != tc.stage || k.Winner() != tc.winner || k.Winner() == "" || k.Division != tc.division || k.Deciders != tc.deciders {
+			t.Errorf("match %d = %+v (winner %q), want %s in division %d won by %q with %d deciders",
+				tc.id, k, k.Winner(), tc.stage, tc.division, tc.winner, tc.deciders)
+		}
+	}
+
+	err = s.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE matches SET published = 0 WHERE id = 93")
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	knockouts, err = s.Knockouts(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range knockouts {
+		if k.ID == 93 && (k.Final() || k.Winner() != "") {
+			t.Errorf("unpublished final = %+v, want no winner", k)
+		}
+	}
+}

@@ -1,0 +1,184 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"sort"
+
+	"inkwell/internal/league"
+)
+
+type Season struct {
+	ID      int64        `json:"id"`
+	Name    string       `json:"name"`
+	Current bool         `json:"current"`
+	Rules   league.Rules `json:"-"`
+}
+
+const seasonColumns = "id, name, is_current, playoff_divisions, direct_moves"
+
+func scanSeason(row interface{ Scan(...any) error }) (Season, error) {
+	var se Season
+	err := row.Scan(&se.ID, &se.Name, &se.Current, &se.Rules.PlayoffDivisions, &se.Rules.DirectMoves)
+	return se, err
+}
+
+// Seasons lists the newest first.
+func (s *Store) Seasons(ctx context.Context) ([]Season, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT "+seasonColumns+" FROM seasons ORDER BY starts_on DESC, id DESC")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	seasons := []Season{}
+	for rows.Next() {
+		se, err := scanSeason(rows)
+		if err != nil {
+			return nil, err
+		}
+		seasons = append(seasons, se)
+	}
+	return seasons, rows.Err()
+}
+
+func (s *Store) CurrentSeason(ctx context.Context) (Season, bool, error) {
+	se, err := scanSeason(s.db.QueryRowContext(ctx, "SELECT "+seasonColumns+" FROM seasons WHERE is_current"))
+	if err == sql.ErrNoRows {
+		return se, false, nil
+	}
+	return se, err == nil, err
+}
+
+type DivisionTable struct {
+	Division int                  `json:"division"`
+	Rows     []league.StandingRow `json:"rows"`
+}
+
+func (s *Store) Standings(ctx context.Context, seasonID int64) ([]DivisionTable, error) {
+	teamRows, err := s.db.QueryContext(ctx, `
+		SELECT st.division, t.slug, t.name, t.logo_path IS NOT NULL
+		FROM season_teams st JOIN teams t ON t.id = st.team_id
+		WHERE st.season_id = ? AND NOT st.is_qualifier`, seasonID)
+	if err != nil {
+		return nil, err
+	}
+	defer teamRows.Close()
+	teams := map[int][]league.Team{}
+	for teamRows.Next() {
+		var div int
+		var t league.Team
+		if err := teamRows.Scan(&div, &t.Slug, &t.Name, &t.HasLogo); err != nil {
+			return nil, err
+		}
+		teams[div] = append(teams[div], t)
+	}
+	if err := teamRows.Err(); err != nil {
+		return nil, err
+	}
+
+	resultRows, err := s.db.QueryContext(ctx, `
+		SELECT sa.division, ta.slug, tb.slug,
+		       COALESCE(m.score_a, COUNT(CASE WHEN g.winner = 'a' THEN 1 END)),
+		       COALESCE(m.score_b, COUNT(CASE WHEN g.winner = 'b' THEN 1 END))
+		FROM matches m
+		JOIN matchdays md ON md.id = m.matchday_id
+		JOIN season_teams sa ON sa.season_id = m.season_id AND sa.team_id = m.team_a
+		JOIN season_teams sb ON sb.season_id = m.season_id AND sb.team_id = m.team_b
+		JOIN teams ta ON ta.id = m.team_a
+		JOIN teams tb ON tb.id = m.team_b
+		LEFT JOIN games g ON g.match_id = m.id
+		WHERE m.season_id = ? AND m.has_result AND m.published AND m.stage = 'regular'
+		  AND sa.division = sb.division
+		GROUP BY m.id
+		ORDER BY m.scheduled_at IS NULL, m.scheduled_at, md.no, m.id`, seasonID)
+	if err != nil {
+		return nil, err
+	}
+	defer resultRows.Close()
+	results := map[int][]league.MatchResult{}
+	for resultRows.Next() {
+		var div int
+		var r league.MatchResult
+		if err := resultRows.Scan(&div, &r.TeamA, &r.TeamB, &r.GamesA, &r.GamesB); err != nil {
+			return nil, err
+		}
+		results[div] = append(results[div], r)
+	}
+	if err := resultRows.Err(); err != nil {
+		return nil, err
+	}
+
+	divs := make([]int, 0, len(teams))
+	for d := range teams {
+		divs = append(divs, d)
+	}
+	sort.Ints(divs)
+	tables := make([]DivisionTable, 0, len(divs))
+	for _, d := range divs {
+		tables = append(tables, DivisionTable{Division: d, Rows: league.ComputeStandings(teams[d], results[d])})
+	}
+	return tables, nil
+}
+
+// Knockout is a playoff or relegation match. The score and winner count only once
+// the result is published.
+type Knockout struct {
+	ID          int64
+	Stage       string
+	Division    int
+	TeamA       league.Team
+	TeamB       league.Team
+	ScheduledAt *string
+	StreamURL   *string
+	IsLive      bool
+	Published   bool
+	HasResult   bool
+	GamesA      int
+	GamesB      int
+	Deciders    int
+}
+
+func (k Knockout) Final() bool { return k.HasResult && k.Published }
+
+// Winner is "a", "b" or "" while the result isn't final or the match is level.
+func (k Knockout) Winner() string {
+	if !k.Final() {
+		return ""
+	}
+	return league.KnockoutWinner(k.GamesA, k.GamesB)
+}
+
+func (s *Store) Knockouts(ctx context.Context, seasonID int64) ([]Knockout, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT m.id, m.stage, sa.division,
+		       ta.slug, ta.name, ta.logo_path IS NOT NULL, tb.slug, tb.name, tb.logo_path IS NOT NULL,
+		       m.scheduled_at, m.stream_url, m.is_live, m.published, m.has_result,
+		       COALESCE(m.score_a, COUNT(CASE WHEN g.winner = 'a' THEN 1 END)),
+		       COALESCE(m.score_b, COUNT(CASE WHEN g.winner = 'b' THEN 1 END)),
+		       COUNT(DISTINCT CASE WHEN g.table_no > 3 THEN g.table_no END)
+		FROM matches m
+		JOIN season_teams sa ON sa.season_id = m.season_id AND sa.team_id = m.team_a
+		JOIN teams ta ON ta.id = m.team_a
+		JOIN teams tb ON tb.id = m.team_b
+		LEFT JOIN games g ON g.match_id = m.id
+		WHERE m.season_id = ? AND m.stage <> 'regular'
+		GROUP BY m.id
+		ORDER BY m.scheduled_at, m.id`, seasonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Knockout{}
+	for rows.Next() {
+		var k Knockout
+		err := rows.Scan(&k.ID, &k.Stage, &k.Division,
+			&k.TeamA.Slug, &k.TeamA.Name, &k.TeamA.HasLogo, &k.TeamB.Slug, &k.TeamB.Name, &k.TeamB.HasLogo,
+			&k.ScheduledAt, &k.StreamURL, &k.IsLive, &k.Published, &k.HasResult,
+			&k.GamesA, &k.GamesB, &k.Deciders)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, k)
+	}
+	return out, rows.Err()
+}

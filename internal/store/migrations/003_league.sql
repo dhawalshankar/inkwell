@@ -41,7 +41,7 @@ SELECT DISTINCT season_id, matchday FROM matches;
 -- Rebuilt to replace matchday/is_playoff with matchday_id/stage. A playoff match from 001
 -- can't be given a stage automatically, so it makes stage NULL and fails the migration
 -- ("NOT NULL constraint failed: matches_new.stage"): delete or re-enter those matches first.
--- judge_id and streamer_id get their foreign keys once judges and streamers exist (009).
+-- judge_id and streamer_id get their foreign keys once judges and streamers exist (010).
 CREATE TABLE matches_new (
     id           INTEGER PRIMARY KEY,
     season_id    INTEGER NOT NULL,
@@ -100,7 +100,7 @@ CREATE TABLE pairings_new (
     PRIMARY KEY (match_id, table_no)
 );
 
--- recorded_by gets its foreign key once accounts exist (005).
+-- recorded_by gets its foreign key once accounts exist (006).
 CREATE TABLE games_new (
     match_id    INTEGER NOT NULL,
     table_no    INTEGER NOT NULL,
