@@ -74,13 +74,14 @@ func TestTableCountsOnlyFinishedLeagueMatches(t *testing.T) {
 		INSERT INTO teams (id, slug, name) VALUES
 			(1, 'crows', 'Ink Crows'), (2, 'bears', 'Battle Bears'), (3, 'ducks', 'Playing Ducks');
 		INSERT INTO season_teams VALUES (2, 1, 1), (2, 2, 1), (2, 3, 2);
-		INSERT INTO matches (id, season_id, matchday, team_a, team_b, published, has_result, is_playoff, score_a, score_b) VALUES
-			(1, 2, 1, 1, 2, 1, 1, 0, NULL, NULL),
-			(2, 2, 2, 2, 1, 1, 0, 0, NULL, NULL),
-			(3, 2, 2, 2, 1, 0, 1, 0, NULL, NULL),
-			(4, 2, 3, 2, 1, 1, 1, 1, NULL, NULL),
-			(5, 2, 4, 2, 1, 1, 1, 0, 6, 0),
-			(6, 2, 5, 1, 3, 1, 1, 0, 6, 0);
+		INSERT INTO matchdays (id, season_id, no) VALUES (1, 2, 1), (2, 2, 2), (3, 2, 3), (4, 2, 4), (5, 2, 5);
+		INSERT INTO matches (id, season_id, matchday_id, team_a, team_b, published, has_result, stage, score_a, score_b) VALUES
+			(1, 2, 1, 1, 2, 1, 1, 'regular', NULL, NULL),
+			(2, 2, 2, 2, 1, 1, 0, 'regular', NULL, NULL),
+			(3, 2, 2, 2, 1, 0, 1, 'regular', NULL, NULL),
+			(4, 2, 3, 2, 1, 1, 1, 'semi1', NULL, NULL),
+			(5, 2, 4, 2, 1, 1, 1, 'regular', 6, 0),
+			(6, 2, 5, 1, 3, 1, 1, 'regular', 6, 0);
 		INSERT INTO pairings (match_id, table_no) VALUES (1, 1), (1, 2), (1, 3), (2, 1), (3, 1), (4, 1);
 		INSERT INTO games (match_id, table_no, game_no, a_on_play, winner) VALUES
 			(1, 1, 1, 1, 'a'), (1, 1, 2, 0, 'a'),

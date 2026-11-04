@@ -8,7 +8,7 @@ Live at https://inkwell.siebert.ai (behind Pangolin SSO until it's ready to be p
 
 ## League format
 
-A team match is three BO2 pairings (each player plays one game on the play and one on the draw). The team with more of the six games wins (3 points); 3:3 is a draw (1 point). The table breaks ties by game difference, then games won. A pairing can end after one game when time runs out (overtime), and forfeits can also leave fewer than six games, so a match counts once its result is marked as entered (`matches.has_result`), not when six games exist. When the official score isn't the games played (e.g. a match awarded after a forfeit), `matches.score_a/score_b` override it; single awarded games are flagged `games.awarded` so play/draw statistics can skip them. A match's division is its teams' division in `season_teams`; the table shows the season marked `is_current`.
+A team match is three BO2 pairings (each player plays one game on the play and one on the draw). The team with more of the six games wins (3 points); 3:3 is a draw (1 point). The table breaks ties by game difference, then games won. A pairing can end after one game when time runs out (that game is flagged `games.overtime`), and forfeits can also leave fewer than six games, so a match counts once its result is marked as entered (`matches.has_result`), not when six games exist. When the official score isn't the games played (e.g. a match awarded after a forfeit), `matches.score_a/score_b` override it; single awarded games are flagged `games.awarded` so play/draw statistics can skip them. A match's division is its teams' division in `season_teams`; the table counts only `stage = 'regular'` matches (the others are playoffs and relegation) of the season marked `is_current`.
 
 ## Stack
 
@@ -23,6 +23,7 @@ Public JSON lives under `/api/public/`. Where the original site has an equivalen
 ```bash
 go run .                          # API + built SPA on :8080, data in ./data
 cd web && npm install && npm run dev   # Vite on :5173, proxies /api to :8080
+go run . seed                     # load the fixture league (testdata/seed.sql) into an empty ./data
 ```
 
 Checks: `go vet ./... && go test ./...` and, in `web/`, `npm run lint && npm test && npm run build`.

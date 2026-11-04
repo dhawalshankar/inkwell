@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
@@ -59,6 +60,26 @@ func (s *Store) Write(ctx context.Context, fn func(*sql.Tx) error) error {
 		return fmt.Errorf("bump data_version: %d rows, %v", n, err)
 	}
 	return tx.Commit()
+}
+
+var ErrNotEmpty = errors.New("database already has league data")
+
+// Seed runs a fixture script, but only into a database without seasons or teams,
+// so it can't mix fake data into a real league.
+func (s *Store) Seed(ctx context.Context, script string) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		var hasData bool
+		err := tx.QueryRowContext(ctx,
+			"SELECT EXISTS (SELECT 1 FROM seasons) OR EXISTS (SELECT 1 FROM teams)").Scan(&hasData)
+		if err != nil {
+			return err
+		}
+		if hasData {
+			return ErrNotEmpty
+		}
+		_, err = tx.ExecContext(ctx, script)
+		return err
+	})
 }
 
 func (s *Store) DataVersion(ctx context.Context) (int64, error) {
@@ -186,7 +207,7 @@ func (s *Store) Standings(ctx context.Context, seasonID int64) ([]DivisionTable,
 		JOIN teams ta ON ta.id = m.team_a
 		JOIN teams tb ON tb.id = m.team_b
 		LEFT JOIN games g ON g.match_id = m.id
-		WHERE m.season_id = ? AND m.has_result AND m.published AND NOT m.is_playoff
+		WHERE m.season_id = ? AND m.has_result AND m.published AND m.stage = 'regular'
 		  AND sa.division = sb.division
 		GROUP BY m.id`, seasonID)
 	if err != nil {
