@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -79,131 +78,116 @@ func TestWriteBumpsDataVersionOnlyOnCommit(t *testing.T) {
 	}
 }
 
-func openAt(t *testing.T, path string, upTo int, script string) {
+// rawDB opens path without migrating it, to set up a database as an older build left it.
+func rawDB(t *testing.T, path string) *sql.DB {
 	t.Helper()
 	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(path))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
-	ctx := context.Background()
-	conn, err := db.Conn(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
-	names, err := fs.Glob(migrations, "migrations/*.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i := range upTo {
-		if err := applyMigration(ctx, conn, names[i], i+1); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := conn.ExecContext(ctx, script); err != nil {
-		t.Fatal(err)
+	t.Cleanup(func() { db.Close() })
+	return db
+}
+
+func TestOpenRefusesPreSquashDatabases(t *testing.T) {
+	for name, setup := range map[string]string{
+		// The skeleton's 001 only: no meta table at all.
+		"skeleton": "CREATE TABLE seasons (id INTEGER PRIMARY KEY); PRAGMA user_version = 1;",
+		// Migrated up to the old 007: meta without the baseline.
+		"phase 1": "CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL) WITHOUT ROWID;" +
+			"INSERT INTO meta VALUES ('data_version', 9); PRAGMA user_version = 7;",
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "test.db")
+			if _, err := rawDB(t, path).Exec(setup); err != nil {
+				t.Fatal(err)
+			}
+			s, err := Open(path)
+			if err == nil {
+				s.Close()
+				t.Fatal("opened a database migrated before the squash")
+			}
+			if !errors.Is(err, ErrPreSquash) {
+				t.Fatalf("error = %v, want ErrPreSquash", err)
+			}
+		})
 	}
 }
 
-const v2League = `
-	INSERT INTO seasons (id, name, is_current) VALUES (1, 'Saison 1', 1);
-	INSERT INTO teams (id, slug, name) VALUES (1, 'crows', 'Ink Crows'), (2, 'bears', 'Battle Bears');
-	INSERT INTO season_teams (season_id, team_id, division) VALUES (1, 1, 1), (1, 2, 1);
-	INSERT INTO matches (id, season_id, matchday, team_a, team_b, published, has_result) VALUES
-		(10, 1, 1, 1, 2, 1, 1), (11, 1, 2, 2, 1, 0, 0), (12, 1, 2, 1, 2, 0, 0);
-	INSERT INTO pairings (match_id, table_no) VALUES (10, 1);
-	INSERT INTO games (match_id, table_no, game_no, a_on_play, winner) VALUES (10, 1, 1, 1, 'a');
-`
-
-func TestMigrate003MovesMatchesOntoMatchdays(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "test.db")
-	openAt(t, path, 2, v2League)
-	s := open(t, path)
+func TestOpenStartsFromTheBaseline(t *testing.T) {
+	s := open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer s.Close()
-
-	rows, err := s.db.Query(`
-		SELECT m.id, md.no, m.stage FROM matches m JOIN matchdays md ON md.id = m.matchday_id ORDER BY m.id`)
+	got := map[string]int64{}
+	rows, err := s.db.Query("SELECT key, value FROM meta")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rows.Close()
-	var got []string
 	for rows.Next() {
-		var id, no int
-		var stage string
-		if err := rows.Scan(&id, &no, &stage); err != nil {
+		var k string
+		var v int64
+		if err := rows.Scan(&k, &v); err != nil {
 			t.Fatal(err)
 		}
-		got = append(got, fmt.Sprintf("%d:%d:%s", id, no, stage))
+		got[k] = v
 	}
-	if want := "10:1:regular 11:2:regular 12:2:regular"; strings.Join(got, " ") != want {
-		t.Fatalf("matches = %v, want %s", got, want)
+	if fmt.Sprint(got) != "map[cards_synced_at:0 data_version:1 schema_baseline:1]" {
+		t.Fatalf("meta = %v", got)
 	}
-	var matchdays, gamesLeft int
-	if err := s.db.QueryRow("SELECT (SELECT COUNT(*) FROM matchdays), (SELECT COUNT(*) FROM games)").Scan(&matchdays, &gamesLeft); err != nil {
-		t.Fatal(err)
-	}
-	if matchdays != 2 || gamesLeft != 1 {
-		t.Fatalf("matchdays = %d, games = %d, want 2 and 1", matchdays, gamesLeft)
-	}
-
-	var published, hasResult bool
-	if err := s.db.QueryRow("SELECT published, has_result FROM matches WHERE id = 10").Scan(&published, &hasResult); err != nil || !published || !hasResult {
-		t.Fatalf("match 10 published = %v, has_result = %v (%v), want both kept", published, hasResult, err)
-	}
-	err = s.Write(context.Background(), func(tx *sql.Tx) error {
-		_, err := tx.Exec("INSERT INTO seasons (id, name) VALUES (2, 'Saison 2'); INSERT INTO season_teams (season_id, team_id, division) VALUES (2, 1, 1), (2, 2, 1)")
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = s.Write(context.Background(), func(tx *sql.Tx) error {
-		_, err := tx.Exec("INSERT INTO matches (season_id, matchday_id, team_a, team_b) SELECT 2, id, 1, 2 FROM matchdays LIMIT 1")
-		return err
-	})
-	if err == nil {
-		t.Fatal("accepted a match on another season's matchday")
-	}
-	err = s.Write(context.Background(), func(tx *sql.Tx) error {
-		_, err := tx.Exec("DELETE FROM matches WHERE id = 10")
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var pairingsLeft int
-	if err := s.db.QueryRow("SELECT (SELECT COUNT(*) FROM pairings), (SELECT COUNT(*) FROM games)").Scan(&pairingsLeft, &gamesLeft); err != nil {
-		t.Fatal(err)
-	}
-	if pairingsLeft != 0 || gamesLeft != 0 {
-		t.Fatalf("after deleting match 10: %d pairings, %d games, want the cascade to remove them", pairingsLeft, gamesLeft)
+	var pages int
+	if err := s.db.QueryRow("SELECT COUNT(*) FROM pages").Scan(&pages); err != nil || pages != 7 {
+		t.Fatalf("pages = %d (%v), want the seven static pages", pages, err)
 	}
 }
 
-func TestMigrate003RefusesPlayoffMatches(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "test.db")
-	openAt(t, path, 2, v2League+"UPDATE matches SET is_playoff = 1 WHERE id = 12;")
-	s, err := Open(path)
-	if err == nil {
-		s.Close()
-		t.Fatal("migrated a playoff match without knowing its stage")
+// A minimal league for the schema's constraints: two teams, one matchday, one match.
+const constraintsLeague = `
+	INSERT INTO seasons (id, name, is_current) VALUES (1, 'Saison 1', 1), (2, 'Saison 2', 0);
+	INSERT INTO teams (id, slug, name) VALUES (1, 'crows', 'Ink Crows'), (2, 'bears', 'Battle Bears'), (3, 'ducks', 'Playing Ducks');
+	INSERT INTO players (id, slug, name) VALUES (1, 'anna', 'Anna'), (2, 'bo', 'Bo');
+	INSERT INTO season_teams (season_id, team_id, division) VALUES (1, 1, 1), (1, 2, 1), (1, 3, 1), (2, 1, 1), (2, 2, 1);
+	INSERT INTO matchdays (id, season_id, no) VALUES (1, 1, 1);
+	INSERT INTO matches (id, season_id, matchday_id, team_a, team_b) VALUES (10, 1, 1, 1, 2);
+	INSERT INTO deck_submissions (id, match_id, team_id, slot, player_id, inks, list) VALUES
+		(1, 10, 1, 1, 1, 'amber_steel', '4 A'), (2, 10, 2, 1, 2, 'ruby', '4 B');
+	INSERT INTO pairings (match_id, table_no, player_a, player_b, deck_a, deck_b) VALUES (10, 1, 1, 2, 1, 2);
+	INSERT INTO games (match_id, table_no, game_no, a_on_play, winner) VALUES (10, 1, 1, 1, 'a');
+`
+
+func TestSchemaConstraints(t *testing.T) {
+	s := open(t, filepath.Join(t.TempDir(), "test.db"))
+	defer s.Close()
+	ctx := context.Background()
+	write := func(q string) error {
+		return s.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.Exec(q)
+			return err
+		})
 	}
-	if !strings.Contains(err.Error(), "matches_new.stage") {
-		t.Fatalf("error = %v, want the NOT NULL failure on stage", err)
-	}
-	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(path))
-	if err != nil {
+	if err := write(constraintsLeague); err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
-	var version, playoffs int
-	if err := db.QueryRow("SELECT (SELECT user_version FROM pragma_user_version), (SELECT COUNT(*) FROM matches WHERE is_playoff)").Scan(&version, &playoffs); err != nil {
+	for _, c := range []struct{ name, query string }{
+		{"a match on another season's matchday", "INSERT INTO matches (season_id, matchday_id, team_a, team_b) VALUES (2, 1, 1, 2)"},
+		{"a regular match without a matchday", "INSERT INTO matches (season_id, team_a, team_b) VALUES (1, 1, 2)"},
+		{"a pairing with a deck that doesn't exist", "UPDATE pairings SET deck_a = 99 WHERE match_id = 10"},
+		{"a deck without its match", "INSERT INTO deck_submissions (team_id, slot, player_id, inks, list) VALUES (1, 2, 1, 'ruby', 'x')"},
+		{"a deck without a slot", "INSERT INTO deck_submissions (match_id, team_id, player_id, inks, list) VALUES (10, 1, 1, 'ruby', 'x')"},
+		{"two decks in one slot", "INSERT INTO deck_submissions (match_id, team_id, slot, player_id, inks, list) VALUES (10, 1, 1, 1, 'ruby', 'x')"},
+		{"a deck of a team not in the match", "INSERT INTO deck_submissions (match_id, team_id, slot, player_id, inks, list) VALUES (10, 3, 1, 1, 'ruby', 'x')"},
+		{"moving a deck to a team not in the match", "UPDATE deck_submissions SET team_id = 3 WHERE id = 1"},
+	} {
+		if err := write(c.query); err == nil {
+			t.Errorf("accepted %s", c.name)
+		}
+	}
+	if err := write("DELETE FROM matches WHERE id = 10"); err != nil {
 		t.Fatal(err)
 	}
-	if version != 2 || playoffs != 1 {
-		t.Fatalf("after the failed migration: user_version = %d, %d playoff rows, want 2 and 1 (rolled back)", version, playoffs)
+	var left int
+	err := s.db.QueryRow("SELECT (SELECT COUNT(*) FROM pairings) + (SELECT COUNT(*) FROM games) + (SELECT COUNT(*) FROM deck_submissions)").Scan(&left)
+	if err != nil || left != 0 {
+		t.Fatalf("after deleting the match: %d pairings, games and decks left (%v), want the cascade to remove them", left, err)
 	}
 }
 
@@ -443,10 +427,15 @@ func TestSeedDemoFailsWhole(t *testing.T) {
 }
 
 func TestDrawsAndDecidersAreConstrained(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "test.db")
-	openAt(t, path, 2, v2League)
-	s := open(t, path)
+	s := open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer s.Close()
+	err := s.Write(context.Background(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(constraintsLeague)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		stmt string
 		ok   bool
@@ -543,58 +532,5 @@ func TestKnockoutsScoreDecidersAndHideUnpublished(t *testing.T) {
 		if k.ID == 93 && (k.Final() || k.Winner() != "") {
 			t.Errorf("unpublished final = %+v, want no winner", k)
 		}
-	}
-}
-
-// v4League has skeleton decks: one used twice (match 10 table 1 and match 11
-// table 2), one only by side B, one unused.
-const v4League = `
-	INSERT INTO seasons (id, name, is_current) VALUES (1, 'Saison 1', 1);
-	INSERT INTO teams (id, slug, name) VALUES (1, 'crows', 'Ink Crows'), (2, 'bears', 'Battle Bears');
-	INSERT INTO players (id, slug, name) VALUES (1, 'anna', 'Anna'), (2, 'bo', 'Bo');
-	INSERT INTO season_teams (season_id, team_id, division) VALUES (1, 1, 1), (1, 2, 1);
-	INSERT INTO matchdays (id, season_id, no) VALUES (1, 1, 1);
-	INSERT INTO matches (id, season_id, matchday_id, team_a, team_b) VALUES (10, 1, 1, 1, 2), (11, 1, 1, 2, 1);
-	INSERT INTO decks (id, player_id, inks, list) VALUES
-		(1, 1, 'amber_steel', '4 A'), (2, 2, 'ruby_sapphire', '4 B'), (3, 2, 'emerald_ruby', '4 C');
-	INSERT INTO pairings (match_id, table_no, player_a, player_b, deck_a, deck_b) VALUES
-		(10, 1, 1, 2, 1, 2), (11, 2, 2, 1, NULL, 1);
-`
-
-func TestMigrate005FoldsDecksIntoSubmissions(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "test.db")
-	openAt(t, path, 4, v4League)
-	s := open(t, path)
-	defer s.Close()
-
-	rows, err := s.db.Query(`SELECT id, match_id, team_id, slot, list FROM deck_submissions ORDER BY id`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	var got []string
-	for rows.Next() {
-		var id int
-		var match, team, slot sql.NullInt64
-		var list string
-		if err := rows.Scan(&id, &match, &team, &slot, &list); err != nil {
-			t.Fatal(err)
-		}
-		got = append(got, fmt.Sprintf("%d:%v/%v/%v:%s", id, match.Int64, team.Int64, slot.Int64, list))
-	}
-	if want := "1:10/1/1:4 A 2:10/2/1:4 B 3:0/0/0:4 C"; strings.Join(got, " ") != want {
-		t.Fatalf("submissions = %v, want %s", got, want)
-	}
-	// The pairings' foreign keys follow the rename.
-	err = s.Write(context.Background(), func(tx *sql.Tx) error {
-		_, err := tx.Exec("UPDATE pairings SET deck_a = 99 WHERE match_id = 10")
-		return err
-	})
-	if err == nil {
-		t.Fatal("a pairing accepted a deck that doesn't exist")
-	}
-	var synced int64
-	if err := s.db.QueryRow("SELECT value FROM meta WHERE key = 'cards_synced_at'").Scan(&synced); err != nil || synced != 0 {
-		t.Fatalf("cards_synced_at = %d, %v", synced, err)
 	}
 }

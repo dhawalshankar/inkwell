@@ -172,6 +172,11 @@ func (s *Store) migrate() error {
 	if err := conn.QueryRowContext(ctx, "PRAGMA user_version").Scan(&applied); err != nil {
 		return err
 	}
+	if applied > 0 {
+		if err := checkBaseline(ctx, conn); err != nil {
+			return err
+		}
+	}
 	if applied > len(names) {
 		return fmt.Errorf("database has %d migrations applied, this build only knows %d", applied, len(names))
 	}
@@ -189,6 +194,29 @@ func (s *Store) migrate() error {
 		}
 	}
 	return nil
+}
+
+// ErrPreSquash is a database migrated by the files before the 2026-11-05 squash:
+// its migration count means something else now, so its schema can't be trusted.
+var ErrPreSquash = errors.New("database was created before the migrations were squashed (no meta.schema_baseline); " +
+	"it held no real data then, so delete it (inkwell.db, -wal, -shm) and start again")
+
+// checkBaseline makes sure a migrated database started from 001_schema.sql.
+func checkBaseline(ctx context.Context, conn *sql.Conn) error {
+	var baseline int
+	err := conn.QueryRowContext(ctx, "SELECT value FROM meta WHERE key = 'schema_baseline'").Scan(&baseline)
+	if err == nil {
+		return nil
+	}
+	var meta bool
+	if err2 := conn.QueryRowContext(ctx,
+		"SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta')").Scan(&meta); err2 != nil {
+		return err2
+	}
+	if err == sql.ErrNoRows || !meta {
+		return ErrPreSquash
+	}
+	return err
 }
 
 func applyMigration(ctx context.Context, conn *sql.Conn, name string, version int) error {
