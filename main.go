@@ -95,11 +95,11 @@ func main() {
 func runCommand(st *store.Store, cfg config, args []string) error {
 	switch args[0] {
 	case "seed":
-		path := "testdata/seed.sql"
+		dir := demoDir
 		if len(args) > 1 {
-			path = args[1]
+			dir = args[1]
 		}
-		return seed(context.Background(), st, path)
+		return seed(context.Background(), st, dir)
 	case "cards-sync":
 		// From $LORCAST_URL, or the URL or directory given.
 		from := cfg.lorcast
@@ -118,29 +118,34 @@ func runCommand(st *store.Store, cfg config, args []string) error {
 	}
 }
 
-func seed(ctx context.Context, st *store.Store, path string) error {
-	script, err := os.ReadFile(path)
+// The fixture league as numbered files, for `seed` and SEED=demo.
+const demoDir = "testdata/demo"
+
+func seed(ctx context.Context, st *store.Store, dir string) error {
+	loaded, err := st.SeedDemo(ctx, os.DirFS(dir))
 	if err != nil {
-		return err
+		return fmt.Errorf("seed %s: %w", dir, err)
 	}
-	if err := st.Seed(ctx, string(script)); err != nil {
-		return fmt.Errorf("seed %s: %w", path, err)
+	if len(loaded) == 0 {
+		log.Printf("seed %s: demo data is up to date", dir)
+	} else {
+		log.Printf("seed %s: loaded %s", dir, strings.Join(loaded, ", "))
 	}
-	log.Printf("loaded %s", path)
 	return nil
 }
 
-// seedOnStart fills an empty database when SEED is set, which only the staging
-// stack does (.doco-cd.yml). "demo" loads the fixture league; a database that
-// already has data is left alone, so redeploys keep what is being tested.
+// seedOnStart runs the demo seed when SEED is set, which only the staging stack
+// does (.doco-cd.yml). "demo" fills an empty database with the fixture league
+// and later adds new demo files to it; a database the demo seed didn't fill
+// (real data, e.g. a copy of production) is left alone. Nothing is deleted.
 func seedOnStart(ctx context.Context, st *store.Store, mode string) error {
 	switch mode {
 	case "":
 		return nil
 	case "demo":
-		err := seed(ctx, st, "testdata/seed.sql")
+		err := seed(ctx, st, demoDir)
 		if errors.Is(err, store.ErrNotEmpty) {
-			log.Printf("SEED=demo: database has data, not seeding")
+			log.Printf("SEED=demo: database has data the demo seed didn't load, not seeding")
 			return nil
 		}
 		return err

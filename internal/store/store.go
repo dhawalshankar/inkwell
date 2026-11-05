@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"sort"
+	"strconv"
 
 	_ "modernc.org/sqlite"
 )
@@ -60,25 +61,89 @@ func (s *Store) Write(ctx context.Context, fn func(*sql.Tx) error) error {
 	return tx.Commit()
 }
 
-var ErrNotEmpty = errors.New("database already has league data")
+var ErrNotEmpty = errors.New("database already has league data that the demo seed didn't load")
 
-// Seed runs a fixture script, but only into a database without seasons or teams,
-// so it can't mix fake data into a real league.
-func (s *Store) Seed(ctx context.Context, script string) error {
-	return s.Write(ctx, func(tx *sql.Tx) error {
-		var hasData bool
-		err := tx.QueryRowContext(ctx,
-			"SELECT EXISTS (SELECT 1 FROM seasons) OR EXISTS (SELECT 1 FROM teams)").Scan(&hasData)
+// demoMarker is the meta key holding the number of the last demo file loaded.
+// Only SeedDemo writes it, and only into a database it filled from empty, so a
+// database with real data (production, or a copy of it on staging) never has it.
+const demoMarker = "demo_seed"
+
+// SeedDemo loads the numbered demo files (NNN_*.sql) from dir, like migrations
+// for fixture data:
+//   - into a database without seasons or teams, all of them, and it marks the
+//     database as a demo database;
+//   - into a demo database, the files after the last one it loaded, so data
+//     added in later files reaches a demo database that is already in use;
+//   - into any other database, nothing: ErrNotEmpty.
+//
+// Nothing is ever deleted or reloaded, so a loaded file must not be edited
+// afterwards; changes go in a new file. Everything runs in one transaction.
+// It returns the files it loaded.
+func (s *Store) SeedDemo(ctx context.Context, dir fs.FS) ([]string, error) {
+	names, err := fs.Glob(dir, "[0-9][0-9][0-9]_*.sql")
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(names)
+	if len(names) == 0 {
+		return nil, fmt.Errorf("no demo files (NNN_*.sql)")
+	}
+	numbers := make([]int, len(names))
+	for i, name := range names {
+		if numbers[i], err = strconv.Atoi(name[:3]); err != nil {
+			return nil, err
+		}
+		if i > 0 && numbers[i] == numbers[i-1] {
+			return nil, fmt.Errorf("demo files %s and %s share a number", names[i-1], name)
+		}
+	}
+
+	var todo []string
+	err = s.Write(ctx, func(tx *sql.Tx) error {
+		loaded := -1
+		err := tx.QueryRowContext(ctx, "SELECT value FROM meta WHERE key = ?", demoMarker).Scan(&loaded)
+		if err == sql.ErrNoRows {
+			var hasData bool
+			err = tx.QueryRowContext(ctx,
+				"SELECT EXISTS (SELECT 1 FROM seasons) OR EXISTS (SELECT 1 FROM teams)").Scan(&hasData)
+			if err == nil && hasData {
+				return ErrNotEmpty
+			}
+		}
 		if err != nil {
 			return err
 		}
-		if hasData {
-			return ErrNotEmpty
+		for i, name := range names {
+			if numbers[i] > loaded {
+				todo = append(todo, name)
+			}
 		}
-		_, err = tx.ExecContext(ctx, script)
+		if len(todo) == 0 {
+			return errNothingToSeed // rolls back, so data_version stays
+		}
+		for _, name := range todo {
+			body, err := fs.ReadFile(dir, name)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, string(body)); err != nil {
+				return fmt.Errorf("%s: %w", name, err)
+			}
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO meta (key, value) VALUES (?, ?)
+			ON CONFLICT (key) DO UPDATE SET value = excluded.value`, demoMarker, numbers[len(numbers)-1])
 		return err
 	})
+	if errors.Is(err, errNothingToSeed) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return todo, nil
 }
+
+var errNothingToSeed = errors.New("no new demo files")
 
 func (s *Store) DataVersion(ctx context.Context) (int64, error) {
 	var v int64

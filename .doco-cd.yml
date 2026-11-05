@@ -14,5 +14,6 @@ webhook_filter: ^refs/heads/staging$
 environment:
   INSTANCE: inkwell-staging
   DATA_DIR: staging
-  # Fill an empty staging database with the fixture league (testdata/seed.sql).
+  # Fill an empty staging database with the fixture league (testdata/demo/) and
+  # add new demo files on later deploys; a database with other data is left alone.
   SEED: demo

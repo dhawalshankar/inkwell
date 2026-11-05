@@ -21,11 +21,7 @@ func seededAPI(t *testing.T) *API {
 func seeded(t *testing.T) (*API, *store.Store) {
 	t.Helper()
 	a, s := newTestAPI(t)
-	script, err := os.ReadFile("../../testdata/seed.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Seed(context.Background(), string(script)); err != nil {
+	if _, err := s.SeedDemo(context.Background(), os.DirFS("../../testdata/demo")); err != nil {
 		t.Fatal(err)
 	}
 	return a, s
