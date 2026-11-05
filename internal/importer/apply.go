@@ -42,9 +42,13 @@ func Apply(ctx context.Context, st *store.Store, plan *Plan, sink FileSink, dry 
 	}
 	err = st.Write(ctx, func(tx *sql.Tx) error {
 		w := &writer{ctx: ctx, tx: tx, plan: plan, paths: paths, diff: diff,
-			teams: map[string]int64{}, players: map[string]int64{}, matchdays: map[string]int64{}}
-		if err := w.refuseDemo(); err != nil {
+			teams: map[string]int64{}, players: map[string]int64{}, matchdays: map[string]int64{}, teamKeys: map[string]string{}}
+		demo, err := store.DemoSeeded(ctx, tx)
+		if err != nil {
 			return err
+		}
+		if demo {
+			return ErrDemoDatabase
 		}
 		before, err := snapshotAll(ctx, tx)
 		if err != nil {
@@ -60,7 +64,7 @@ func Apply(ctx context.Context, st *store.Store, plan *Plan, sink FileSink, dry 
 		if err != nil {
 			return err
 		}
-		compare(diff, plan, before, after)
+		compare(diff, plan, w.teamKeys, before, after)
 		if diff.Empty() {
 			return errNoChange
 		}
@@ -145,22 +149,13 @@ type writer struct {
 
 	teams, players, matchdays map[string]int64
 	nextFreeMatchID           int64
+	// A plan team's source_id → the one its row keeps (see adoptTeam).
+	teamKeys map[string]string
 }
 
 func (w *writer) exec(query string, args ...any) error {
 	_, err := w.tx.ExecContext(w.ctx, query, args...)
 	return err
-}
-
-func (w *writer) refuseDemo() error {
-	var demo bool
-	if err := w.tx.QueryRowContext(w.ctx, "SELECT EXISTS (SELECT 1 FROM meta WHERE key = 'demo_seed')").Scan(&demo); err != nil {
-		return err
-	}
-	if demo {
-		return ErrDemoDatabase
-	}
-	return nil
 }
 
 // upsert writes the row with sourceID and returns its id. id is the row's
@@ -232,13 +227,51 @@ func (w *writer) writeTeams() error {
 		if p, ok := w.paths[fileKey{FileLogo, t.SourceID}]; ok {
 			cols, vals = append(cols, "logo_path"), append(vals, p)
 		}
-		id, err := w.upsert("teams", t.SourceID, 0, cols, vals)
+		key, err := w.adoptTeam(t)
+		if err != nil {
+			return err
+		}
+		id, err := w.upsert("teams", key, 0, cols, vals)
 		if err != nil {
 			return err
 		}
 		w.teams[t.SourceID] = id
 	}
 	return nil
+}
+
+// adoptTeam returns the source_id to write t under. A team is "team:<id>" while
+// /api/teams lists it and "team:name:<name>" otherwise, so it can switch between
+// imports: its row is found by slug then. It takes "team:<id>" once known and
+// keeps it when the team drops out of /api/teams.
+func (w *writer) adoptTeam(t TeamRow) (string, error) {
+	var exists bool
+	if err := w.tx.QueryRowContext(w.ctx, "SELECT EXISTS (SELECT 1 FROM teams WHERE source_id = ?)", t.SourceID).Scan(&exists); err != nil || exists {
+		return t.SourceID, err
+	}
+	var id int64
+	var have sql.NullString
+	err := w.tx.QueryRowContext(w.ctx, "SELECT id, source_id FROM teams WHERE slug = ?", t.Slug).Scan(&id, &have)
+	if errors.Is(err, sql.ErrNoRows) {
+		return t.SourceID, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	byName := func(s string) bool { return strings.HasPrefix(s, "team:name:") }
+	switch {
+	case !have.Valid || !strings.HasPrefix(have.String, "team:"):
+		return t.SourceID, nil
+	case byName(t.SourceID) && !byName(have.String):
+		w.teamKeys[t.SourceID] = have.String
+		return have.String, nil
+	case byName(have.String) && !byName(t.SourceID):
+		if err := w.exec("UPDATE teams SET source_id = ? WHERE id = ?", t.SourceID, id); err != nil {
+			return "", err
+		}
+		w.diff.Warnings = append(w.diff.Warnings, fmt.Sprintf("%s is %s now", have.String, t.SourceID))
+	}
+	return t.SourceID, nil
 }
 
 func (w *writer) team(sourceID string) (int64, error) {
@@ -344,6 +377,9 @@ func (w *writer) writeMatches() error {
 			if err := w.freeMatchID(m.ID, m.SourceID); err != nil {
 				return err
 			}
+			if err := w.rekeyRelegation(m); err != nil {
+				return err
+			}
 		}
 		var matchday *int64
 		if m.MatchdaySourceID != nil {
@@ -409,10 +445,55 @@ func (w *writer) freeMatchID(id int64, sourceID string) error {
 	}
 	w.nextFreeMatchID++
 	moved := w.nextFreeMatchID
-	if err := w.exec("UPDATE matches SET id = ? WHERE id = ?", moved, id); err != nil {
+	if err := w.moveMatch(id, moved); err != nil {
 		return fmt.Errorf("move %s out of the way of %s: %w", holder.String, sourceID, err)
 	}
 	w.diff.Warnings = append(w.diff.Warnings, fmt.Sprintf("%s moved from id %d to %d for %s", holder.String, id, moved, sourceID))
+	return nil
+}
+
+// rekeyRelegation gives a relegation match the original's id once the source
+// has it: imported before, it got an id from the database.
+func (w *writer) rekeyRelegation(m MatchRow) error {
+	if !strings.HasPrefix(m.SourceID, "relegation:") {
+		return nil
+	}
+	var have int64
+	err := w.tx.QueryRowContext(w.ctx, "SELECT id FROM matches WHERE source_id = ?", m.SourceID).Scan(&have)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && have == m.ID {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var taken bool
+	if err := w.tx.QueryRowContext(w.ctx, "SELECT EXISTS (SELECT 1 FROM matches WHERE id = ?)", m.ID).Scan(&taken); err != nil {
+		return err
+	}
+	if taken {
+		return fmt.Errorf("matches %s: id %d belongs to a row the import didn't write", m.SourceID, m.ID)
+	}
+	if err := w.moveMatch(have, m.ID); err != nil {
+		return fmt.Errorf("move %s to id %d: %w", m.SourceID, m.ID, err)
+	}
+	w.diff.Warnings = append(w.diff.Warnings, fmt.Sprintf("%s moved from id %d to %d, the original's", m.SourceID, have, m.ID))
+	return nil
+}
+
+// moveMatch renumbers a match with its tables, games and decks. The foreign
+// keys can't hold between the statements, so they are checked at commit.
+func (w *writer) moveMatch(from, to int64) error {
+	for _, q := range []string{
+		"PRAGMA defer_foreign_keys = ON",
+		"UPDATE matches SET id = ?2 WHERE id = ?1",
+		"UPDATE pairings SET match_id = ?2 WHERE match_id = ?1",
+		"UPDATE games SET match_id = ?2 WHERE match_id = ?1",
+		"UPDATE deck_submissions SET match_id = ?2 WHERE match_id = ?1",
+	} {
+		if err := w.exec(q, from, to); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -686,7 +767,13 @@ func formatValue(v any) string {
 	return fmt.Sprint(v)
 }
 
-func planKeys(plan *Plan) map[string]map[string]bool {
+func planKeys(plan *Plan, teamKeys map[string]string) map[string]map[string]bool {
+	team := func(sourceID string) string {
+		if k, ok := teamKeys[sourceID]; ok {
+			return k
+		}
+		return sourceID
+	}
 	keys := map[string]map[string]bool{}
 	add := func(table, key string) {
 		if keys[table] == nil {
@@ -698,10 +785,10 @@ func planKeys(plan *Plan) map[string]map[string]bool {
 		add("seasons", s.SourceID)
 	}
 	for _, t := range plan.Teams {
-		add("teams", t.SourceID)
+		add("teams", team(t.SourceID))
 	}
 	for _, st := range plan.SeasonTeams {
-		add("season_teams", fmt.Sprintf("%d %s", st.SeasonID, st.TeamSourceID))
+		add("season_teams", fmt.Sprintf("%d %s", st.SeasonID, team(st.TeamSourceID)))
 	}
 	for _, p := range plan.Players {
 		add("players", p.SourceID)
@@ -721,8 +808,8 @@ func planKeys(plan *Plan) map[string]map[string]bool {
 	return keys
 }
 
-func compare(diff *Diff, plan *Plan, before, after *dbSnapshot) {
-	keys := planKeys(plan)
+func compare(diff *Diff, plan *Plan, teamKeys map[string]string, before, after *dbSnapshot) {
+	keys := planKeys(plan, teamKeys)
 	for _, spec := range diffTables {
 		b, a, inPlan := before.tables[spec.name], after.tables[spec.name], keys[spec.name]
 		td := TableDiff{Table: spec.name}

@@ -67,7 +67,10 @@ func NewHTTP(base, userAgent string) Source {
 			if len(via) >= 5 {
 				return errors.New("too many redirects")
 			}
-			return h.allow(req.URL)
+			if err := h.allow(req.URL); err != nil {
+				return err
+			}
+			return h.wait(req.Context())
 		},
 	}
 	return h
@@ -82,8 +85,17 @@ func (h *httpSource) allow(u *url.URL) error {
 	if u.Scheme == "https" && strings.HasSuffix(u.Hostname(), ".googleusercontent.com") {
 		return nil
 	}
-	return fmt.Errorf("%s: host not allowed", u.Redacted())
+	return fmt.Errorf("%s: %w", u.Redacted(), errHostNotAllowed)
 }
+
+var errHostNotAllowed = errors.New("host not allowed")
+
+// transportError is a failed connection or a body cut short: worth retrying,
+// unlike a refused redirect or an oversized response.
+type transportError struct{ err error }
+
+func (e transportError) Error() string { return e.err.Error() }
+func (e transportError) Unwrap() error { return e.err }
 
 func (h *httpSource) JSON(ctx context.Context, path string, v any) error {
 	body, err := h.get(ctx, path, "application/json", h.jsonLimit)
@@ -121,7 +133,17 @@ func (h *httpSource) get(ctx context.Context, raw, accept string, limit int64) (
 			return nil, err
 		}
 		body, resp, err := h.do(ctx, u, accept, limit)
+		var transport transportError
+		if errors.As(err, &transport) && ctx.Err() == nil && !errors.Is(err, errHostNotAllowed) && attempt < retries {
+			if err := sleep(ctx, h.backoff<<attempt); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
 			return nil, err
 		}
 		switch code := resp.StatusCode; {
@@ -148,7 +170,7 @@ func (h *httpSource) do(ctx context.Context, u *url.URL, accept string, limit in
 	req.Header.Set("Accept", accept)
 	resp, err := h.client.Do(req)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, transportError{err}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -159,10 +181,13 @@ func (h *httpSource) do(ctx context.Context, u *url.URL, accept string, limit in
 		return nil, nil, fmt.Errorf("GET %s: response over %d bytes", u.Redacted(), limit)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
-	if err == nil && int64(len(body)) > limit {
-		err = fmt.Errorf("GET %s: response over %d bytes", u.Redacted(), limit)
+	if err != nil {
+		return nil, nil, transportError{err}
 	}
-	return body, resp, err
+	if int64(len(body)) > limit {
+		return nil, nil, fmt.Errorf("GET %s: response over %d bytes", u.Redacted(), limit)
+	}
+	return body, resp, nil
 }
 
 // wait reserves the next request slot, shared by JSON and File.
@@ -395,7 +420,7 @@ func Record(src Source, dir string) Source { return recorder{src, openLayout(dir
 func (r recorder) JSON(ctx context.Context, path string, v any) error {
 	var raw json.RawMessage
 	if err := r.src.JSON(ctx, path, &raw); err != nil {
-		return err
+		return r.forget(r.layout.jsonFile(path), err)
 	}
 	if err := writeAtomic(filepath.Join(r.layout.dir, r.layout.jsonFile(path)), raw); err != nil {
 		return err
@@ -409,9 +434,20 @@ func (r recorder) JSON(ctx context.Context, path string, v any) error {
 func (r recorder) File(ctx context.Context, rawURL string) ([]byte, string, error) {
 	data, ct, err := r.src.File(ctx, rawURL)
 	if err != nil {
-		return nil, "", err
+		return nil, "", r.forget(r.layout.file(rawURL), err)
 	}
 	return data, ct, writeAtomic(filepath.Join(r.layout.dir, r.layout.file(rawURL)), data)
+}
+
+// forget removes what an earlier recording saved for a response that is now
+// a 404, so a replay doesn't serve it.
+func (r recorder) forget(name string, err error) error {
+	if errors.Is(err, ErrNotFound) {
+		if rerr := os.Remove(filepath.Join(r.layout.dir, name)); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
+			return rerr
+		}
+	}
+	return err
 }
 
 func writeAtomic(name string, data []byte) error {

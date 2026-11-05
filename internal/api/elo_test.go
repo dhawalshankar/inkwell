@@ -17,8 +17,10 @@ const eloFixture = `
 	INSERT INTO season_teams (season_id, team_id, division, is_qualifier) VALUES
 		(2, 1, 1, 0), (2, 2, 1, 0), (2, 3, 2, 0), (2, 4, 1, 1), (1, 1, 1, 0), (1, 2, 1, 0);
 	INSERT INTO players (id, slug, name) VALUES (1, 'ann', 'Ann'), (2, 'ben', 'Ben'), (3, 'cem', 'Cem'),
-		(4, 'dana', 'dana'), (5, 'eve', 'Eve'), (6, 'finn', 'Finn'), (7, 'gus', 'Gus');
+		(4, 'dana', 'dana'), (5, 'eve', 'Eve'), (6, 'finn', 'Finn'), (7, 'gus', 'Gus'),
+		(8, 'hal', 'Hal'), (9, 'ida', 'Ida');
 	-- Finn is on the qualifier team and never plays; Gus plays without a roster spot.
+	-- Hal and Ida play without one only in matches that don't count.
 	INSERT INTO rosters (season_id, player_id, team_id) VALUES
 		(2, 1, 1), (2, 2, 2), (2, 3, 2), (2, 4, 1), (2, 5, 3), (2, 6, 4), (1, 1, 1), (1, 2, 2);
 	INSERT INTO matchdays (id, season_id, no) VALUES (1, 2, 1), (2, 2, 2), (3, 1, 1);
@@ -31,7 +33,8 @@ const eloFixture = `
 		(6, 1, NULL, 'final', 1, 2, '2025-12-08T18:00:00Z', 1, 1),
 		(7, 2, NULL, 'div1_relegation', 1, 2, '2026-12-08T18:00:00Z', 1, 1);
 	INSERT INTO pairings (match_id, table_no, player_a, player_b) VALUES
-		(1, 1, 1, 2), (1, 2, 4, 3), (2, 1, 2, 1), (2, 2, 7, 4), (3, 1, 1, 3), (4, 1, 1, 2), (5, 1, 1, 2), (6, 1, 2, 1), (7, 1, 1, 2);
+		(1, 1, 1, 2), (1, 2, 4, 3), (2, 1, 2, 1), (2, 2, 7, 4), (3, 1, 1, 3), (4, 1, 1, 2), (5, 1, 1, 2), (6, 1, 2, 1), (7, 1, 1, 2),
+		(7, 2, 8, 3), (6, 2, 9, 2);
 	INSERT INTO games (match_id, table_no, game_no, a_on_play, winner, overtime, awarded) VALUES
 		(1, 1, 1, 1, 'a', 0, 0),     -- Ann beats Ben
 		(1, 1, 2, 0, 'a', 0, 1),     -- awarded: doesn't count

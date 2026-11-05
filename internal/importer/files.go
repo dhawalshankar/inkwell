@@ -16,6 +16,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"sync"
 
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
@@ -58,17 +59,21 @@ const (
 type diskSink struct {
 	src     Source
 	dataDir string
+
+	mu sync.Mutex
+	// Only names: the import runs next to the live server in little memory, so a
+	// file's bytes are fetched again when it is written instead of kept.
 	fetched map[string]fetchedFile
 }
 
 type fetchedFile struct {
 	name string
-	data []byte
 	err  error
 }
 
 // NewFileSink downloads from src into dataDir: logos to uploads/teams (public),
-// photos to private/players, named by content hash.
+// photos to private/players, named by content hash. A file is fetched once to
+// name it and once more when it is written.
 func NewFileSink(src Source, dataDir string) FileSink {
 	return &diskSink{src: src, dataDir: dataDir, fetched: map[string]fetchedFile{}}
 }
@@ -88,9 +93,14 @@ func (s *diskSink) Save(ctx context.Context, f FileRow, dry bool) (SavedFile, er
 	if err != nil {
 		return SavedFile{}, err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	got, ok := s.fetched[f.URL]
 	if !ok {
-		got = s.fetch(ctx, f.URL)
+		got.name, _, got.err = s.fetch(ctx, f.URL)
+		if ctx.Err() != nil {
+			return SavedFile{}, ctx.Err()
+		}
 		s.fetched[f.URL] = got
 	}
 	if got.err != nil {
@@ -107,37 +117,50 @@ func (s *diskSink) Save(ctx context.Context, f FileRow, dry bool) (SavedFile, er
 	case dry:
 		return SavedFile{Path: rel, New: true}, nil
 	}
-	if err := writeAtomic(full, got.data); err != nil {
+	name, data, err := s.fetch(ctx, f.URL)
+	if err != nil {
+		return SavedFile{}, err
+	}
+	if name != got.name {
+		return SavedFile{}, &FileProblem{URL: f.URL, Reason: "changed since it was first fetched"}
+	}
+	if err := writeAtomic(full, data); err != nil {
 		return SavedFile{}, err
 	}
 	return SavedFile{Path: rel, New: true}, nil
 }
 
-func (s *diskSink) fetch(ctx context.Context, url string) fetchedFile {
-	data, _, err := s.src.File(ctx, url)
+func (s *diskSink) fetch(ctx context.Context, url string) (name string, data []byte, err error) {
+	data, _, err = s.src.File(ctx, url)
 	if err != nil {
 		if ctx.Err() != nil {
-			return fetchedFile{err: ctx.Err()}
+			return "", nil, ctx.Err()
 		}
 		reason := err.Error()
 		if errors.Is(err, ErrNotFound) {
 			reason = "not found"
 		}
-		return fetchedFile{err: &FileProblem{URL: url, Reason: reason}}
+		return "", nil, &FileProblem{URL: url, Reason: reason}
 	}
 	out, ext, reason := reencode(data)
 	if reason != "" {
-		return fetchedFile{err: &FileProblem{URL: url, Reason: reason}}
+		return "", nil, &FileProblem{URL: url, Reason: reason}
 	}
 	sum := sha256.Sum256(out)
-	return fetchedFile{name: hex.EncodeToString(sum[:])[:32] + "." + ext, data: out}
+	return hex.EncodeToString(sum[:])[:32] + "." + ext, out, nil
 }
+
+// decoding lets one image at a time be decoded, as a full-size photo takes
+// tens of MB once decoded.
+var decoding sync.Mutex
 
 // reencode decodes an image and encodes it again, scaled down to fit
 // maxImageSide: JPEG stays JPEG, anything else becomes PNG. That also drops
 // whatever metadata the original file carried. The output is deterministic, so
 // the same source gives the same name on every import.
 func reencode(data []byte) (out []byte, ext, problem string) {
+	decoding.Lock()
+	defer decoding.Unlock()
 	if len(data) > maxSourceImageBytes {
 		return nil, "", fmt.Sprintf("%d bytes, over %d", len(data), maxSourceImageBytes)
 	}

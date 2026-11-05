@@ -433,7 +433,8 @@ type lineupRecord struct {
 	hiddenGames, hiddenWins, hiddenLosses int
 	counted                               string
 	// All of the player's lineups in the season are for teams they aren't
-	// rostered with (or qualifier teams); played says which.
+	// rostered with (or qualifier teams); played says which of them list the
+	// player here.
 	only   bool
 	played string
 }
@@ -517,7 +518,9 @@ func (v *verifier) playedElsewhere(season int, orig *EloRanking) map[string]line
 					continue
 				}
 				where := fmt.Sprintf("for %s in %s", teamName[team], m.SourceID)
-				note(foreign, slug, where)
+				if countsForElo {
+					note(foreign, slug, where)
+				}
 				if rated {
 					hide(slug, i, t.Games)
 					note(counted, slug, where)

@@ -16,6 +16,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -206,4 +207,57 @@ func TestFileSinkRefusesHugeDimensions(t *testing.T) {
 	if !errors.As(err, &problem) || !strings.Contains(problem.Reason, "5000×5000") {
 		t.Errorf("err = %v, want a FileProblem about its size", err)
 	}
+}
+
+type countingFiles struct {
+	mapSource
+	calls map[string]int
+}
+
+func (c *countingFiles) File(ctx context.Context, url string) ([]byte, string, error) {
+	c.calls[url]++
+	return c.mapSource.File(ctx, url)
+}
+
+func TestFileSinkKeepsNoImageDataBetweenPasses(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	src := &countingFiles{mapSource: mapSource{"/a.png": encodePNG(t, testImage(1500, 20))}, calls: map[string]int{}}
+	sink := NewFileSink(src, dir).(*diskSink)
+	row := FileRow{Kind: FilePhoto, OwnerSourceID: "player:a", URL: "/a.png"}
+
+	dry, err := sink.Save(ctx, row, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sink.Save(ctx, row, true); err != nil || src.calls["/a.png"] != 1 {
+		t.Fatalf("second dry pass fetched again (%d fetches, %v)", src.calls["/a.png"], err)
+	}
+	if typ := reflect.TypeOf(sink.fetched).Elem(); typ.Kind() != reflect.Struct || hasBytes(typ) {
+		t.Errorf("the sink caches %v, which can hold image data", typ)
+	}
+
+	real, err := sink.Save(ctx, row, false)
+	if err != nil || real != dry {
+		t.Fatalf("real pass = %+v, %v; dry pass said %+v", real, err, dry)
+	}
+	savedImage(t, dir, real)
+
+	src.mapSource["/a.png"] = encodePNG(t, testImage(30, 30))
+	other := FileRow{Kind: FileLogo, OwnerSourceID: "team:1", URL: "/a.png"}
+	if _, err := sink.Save(ctx, other, false); err == nil {
+		t.Error("saved a file whose source changed since the dry pass")
+	}
+}
+
+func hasBytes(t reflect.Type) bool {
+	for i := range t.NumField() {
+		switch f := t.Field(i).Type; f.Kind() {
+		case reflect.Slice, reflect.Array, reflect.Interface, reflect.Pointer, reflect.Map:
+			if f != reflect.TypeOf((*error)(nil)).Elem() {
+				return true
+			}
+		}
+	}
+	return false
 }

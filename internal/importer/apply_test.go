@@ -434,3 +434,99 @@ func TestApplyRefusesDuplicateSourceIDs(t *testing.T) {
 		t.Errorf("%s seasons written", got)
 	}
 }
+
+func TestApplyRekeysARelegationMatchOnceTheSourceNumbersIt(t *testing.T) {
+	db := newTestDB(t)
+	apply(t, db, testPlan())
+	plan := testPlan()
+	rel := &plan.Matches[2]
+	rel.ID = 40
+	rel.Tables = []PairingRow{table(1, "kit", "nova", nil, nil, "a", "b")}
+	plan.Decks = append(plan.Decks, DeckRow{ID: 103, SourceID: "deck:103", MatchID: 40, TeamSourceID: "team:2", Slot: 1,
+		PlayerSourceID: "player:kit", Inks: "amber_steel", List: "4 Be Our Guest"})
+	err := db.st.Write(context.Background(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO pairings (match_id, table_no) VALUES (6, 1);
+			INSERT INTO games (match_id, table_no, game_no, winner) VALUES (6, 1, 1, 'b');
+			INSERT INTO deck_submissions (id, source_id, match_id, team_id, slot, player_id, inks, list)
+				SELECT 103, 'deck:103', 6, 2, 1, id, 'amber_steel', '4 Be Our Guest' FROM players WHERE slug = 'kit'`)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	diff := apply(t, db, plan)
+	if got := db.query(t, "SELECT id FROM matches WHERE source_id = 'relegation:1:1'"); got != "40" {
+		t.Errorf("relegation match is %s, want 40", got)
+	}
+	if got := db.query(t, "SELECT match_id || '.' || table_no || '.' || game_no || ':' || winner FROM games WHERE match_id IN (6, 40) ORDER BY 1"); got != "40.1.1:a 40.1.2:b" {
+		t.Errorf("games = %s", got)
+	}
+	if got := db.query(t, "SELECT match_id FROM deck_submissions WHERE id = 103"); got != "40" {
+		t.Errorf("deck 103 in match %s", got)
+	}
+	if !strings.Contains(diff.String(), "relegation:1:1 moved from id 6 to 40") {
+		t.Errorf("diff:\n%s", diff)
+	}
+	if again := apply(t, db, plan); !again.Empty() {
+		t.Errorf("re-import:\n%s", again)
+	}
+}
+
+func TestApplyAdoptsATeamThatChangedSourceID(t *testing.T) {
+	db := newTestDB(t)
+	first := testPlan()
+	renameTeam(first, "team:2", "team:name:Copper Foxes")
+	apply(t, db, first)
+
+	diff := apply(t, db, testPlan())
+	if got := db.query(t, "SELECT id || ':' || source_id FROM teams WHERE slug = 'copper-foxes'"); got != "2:team:2" {
+		t.Errorf("foxes = %s", got)
+	}
+	if !strings.Contains(diff.String(), "team:name:Copper Foxes is team:2 now") {
+		t.Errorf("diff:\n%s", diff)
+	}
+
+	back := testPlan()
+	renameTeam(back, "team:2", "team:name:Copper Foxes")
+	back.Teams[1].Active = false
+	diff = apply(t, db, back)
+	if got := db.query(t, "SELECT id || ':' || source_id || ':' || active FROM teams WHERE slug = 'copper-foxes'"); got != "2:team:2:0" {
+		t.Errorf("foxes after leaving /api/teams = %s", got)
+	}
+	if got := counts(tableDiff(t, diff, "teams")); got != "+0 ~1 =1 −0 stale 0" {
+		t.Errorf("teams: %s\n%s", got, diff)
+	}
+	if got := counts(tableDiff(t, diff, "season_teams")); got != "+0 ~0 =2 −0 stale 0" {
+		t.Errorf("season_teams: %s\n%s", got, diff)
+	}
+	if again := apply(t, db, back); !again.Empty() {
+		t.Errorf("re-import:\n%s", again)
+	}
+}
+
+func renameTeam(p *Plan, from, to string) {
+	swap := func(s *string) {
+		if *s == from {
+			*s = to
+		}
+	}
+	for i := range p.Teams {
+		swap(&p.Teams[i].SourceID)
+	}
+	for i := range p.SeasonTeams {
+		swap(&p.SeasonTeams[i].TeamSourceID)
+	}
+	for i := range p.Rosters {
+		swap(&p.Rosters[i].TeamSourceID)
+	}
+	for i := range p.Matches {
+		swap(&p.Matches[i].TeamASourceID)
+		swap(&p.Matches[i].TeamBSourceID)
+	}
+	for i := range p.Decks {
+		swap(&p.Decks[i].TeamSourceID)
+	}
+	for i := range p.Files {
+		swap(&p.Files[i].OwnerSourceID)
+	}
+}

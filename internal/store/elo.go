@@ -83,17 +83,20 @@ type SeasonPlayer struct {
 
 // SeasonPlayers lists a season's rostered players, plus players who played a
 // finished, published match for a team they aren't rostered with (under the team
-// of their first such match). A player is listed once.
-func (s *Store) SeasonPlayers(ctx context.Context, seasonID int64) ([]SeasonPlayer, error) {
+// of their first such match), counting only the matches EloGames counts. A player
+// is listed once.
+func (s *Store) SeasonPlayers(ctx context.Context, seasonID int64, knockouts bool) ([]SeasonPlayer, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		WITH played AS (
 			SELECT m.season_id, p.player_a AS player_id, m.team_a AS team_id, m.scheduled_at, m.id AS match_id
 			FROM matches m JOIN pairings p ON p.match_id = m.id
 			WHERE m.published AND m.has_result AND p.player_a IS NOT NULL
+			  AND (?2 OR m.stage = 'regular') AND m.stage NOT IN ('div1_relegation', 'qualifier_relegation')
 			UNION ALL
 			SELECT m.season_id, p.player_b, m.team_b, m.scheduled_at, m.id
 			FROM matches m JOIN pairings p ON p.match_id = m.id
 			WHERE m.published AND m.has_result AND p.player_b IS NOT NULL
+			  AND (?2 OR m.stage = 'regular') AND m.stage NOT IN ('div1_relegation', 'qualifier_relegation')
 		), entries AS (
 			SELECT player_id, team_id, 0 AS ord, '' AS scheduled_at, 0 AS match_id
 			FROM rosters WHERE season_id = ?1
@@ -108,7 +111,7 @@ func (s *Store) SeasonPlayers(ctx context.Context, seasonID int64) ([]SeasonPlay
 		JOIN players pl ON pl.id = e.player_id
 		JOIN teams t ON t.id = e.team_id
 		JOIN season_teams st ON st.season_id = ?1 AND st.team_id = e.team_id
-		ORDER BY e.ord, e.scheduled_at, e.match_id`, seasonID)
+		ORDER BY e.ord, e.scheduled_at, e.match_id`, seasonID, knockouts)
 	if err != nil {
 		return nil, err
 	}

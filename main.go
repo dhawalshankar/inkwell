@@ -42,6 +42,8 @@ func (c config) stdout() io.Writer {
 
 func (c config) userAgent() string { return "Inkwell (+" + c.publicURL + ")" }
 
+func (c config) importerUserAgent() string { return "Inkwell importer (+" + c.publicURL + ")" }
+
 func (c config) images(st *store.Store) *cards.Images {
 	return &cards.Images{Dir: filepath.Join(c.dataDir, "cache", "cards"), Store: st, UserAgent: c.userAgent()}
 }
@@ -134,10 +136,7 @@ func runCommand(st *store.Store, cfg config, args []string) error {
 	}
 }
 
-const (
-	originalSite      = "https://luminariteamliga.de"
-	importerUserAgent = "Inkwell importer (+https://inkwell.siebert.ai)"
-)
+const originalSite = "https://luminariteamliga.de"
 
 func importCommand(st *store.Store, cfg config, args []string) error {
 	fl := flag.NewFlagSet("import", flag.ContinueOnError)
@@ -159,7 +158,7 @@ func importCommand(st *store.Store, cfg config, args []string) error {
 	if fromSet && *archive != "" {
 		return errors.New("import: --from and --from-archive exclude each other")
 	}
-	src := importer.NewHTTP(*from, importerUserAgent)
+	src := importer.NewHTTP(*from, cfg.importerUserAgent())
 	if *archive != "" {
 		src = importer.NewDir(*archive)
 	}

@@ -517,6 +517,13 @@ func (m *mapper) mapMatches() error {
 		if err := m.addMatch(l.ID, row, d); err != nil {
 			return err
 		}
+		if l.HasResult {
+			winsA, winsB := l.WinsA, l.WinsB
+			if nameA == l.TeamB || nameB == l.TeamA {
+				winsA, winsB = winsB, winsA
+			}
+			scoreUnlessTablesTell(&m.plan.Matches[m.matchIndex[l.ID]], winsA, winsB)
+		}
 	}
 	if len(unplayedWithoutDetail) > 0 {
 		m.warn("%d unplayed matches have no detail, imported from the list without tables: %s",
@@ -551,6 +558,25 @@ func (m *mapper) addMatch(id int, row MatchRow, d *MatchDetail) error {
 	m.matchIndex[id] = len(m.plan.Matches)
 	m.plan.Matches = append(m.plan.Matches, row)
 	return nil
+}
+
+// scoreUnlessTablesTell sets the match's score if its games don't add up to
+// it, since the store counts the games otherwise.
+func scoreUnlessTablesTell(row *MatchRow, winsA, winsB int) {
+	a, b := 0, 0
+	for _, t := range row.Tables {
+		for _, g := range t.Games {
+			switch g.Winner {
+			case "a":
+				a++
+			case "b":
+				b++
+			}
+		}
+	}
+	if a != winsA || b != winsB {
+		row.ScoreA, row.ScoreB = &winsA, &winsB
+	}
 }
 
 // relegationMatch is a postseason relegation entry with the detail of the

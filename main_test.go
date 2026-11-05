@@ -431,3 +431,9 @@ func TestAliasAndImportCommands(t *testing.T) {
 		t.Error("--from with --from-archive accepted")
 	}
 }
+
+func TestImporterUserAgentNamesTheSite(t *testing.T) {
+	if got := (config{publicURL: "https://liga.example"}).importerUserAgent(); got != "Inkwell importer (+https://liga.example)" {
+		t.Errorf("importer user agent = %q", got)
+	}
+}

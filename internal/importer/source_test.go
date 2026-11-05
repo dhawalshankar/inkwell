@@ -407,3 +407,93 @@ func TestDirStaysInsideTheArchive(t *testing.T) {
 		t.Errorf("JSON over 10 MB: err = %v", err)
 	}
 }
+
+func TestHTTPRetriesDroppedConnections(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err == nil {
+				conn.Close()
+			}
+			return
+		}
+		fmt.Fprint(w, `[1]`)
+	}))
+	defer srv.Close()
+
+	var v []int
+	if err := newHTTP(t, srv.URL).JSON(context.Background(), "/api/teams", &v); err != nil || len(v) != 1 {
+		t.Fatalf("JSON = %v, %v", err, v)
+	}
+	if calls.Load() != 2 {
+		t.Errorf("%d requests, want 2", calls.Load())
+	}
+}
+
+func TestHTTPDoesNotRetryACanceledRequest(t *testing.T) {
+	var calls atomic.Int32
+	ctx, cancel := context.WithCancel(context.Background())
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		cancel()
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+
+	if err := newHTTP(t, srv.URL).JSON(ctx, "/api/teams", new(any)); !errors.Is(err, context.Canceled) {
+		t.Errorf("err = %v, want context.Canceled", err)
+	}
+	if calls.Load() != 1 {
+		t.Errorf("%d requests, want 1", calls.Load())
+	}
+}
+
+func TestHTTPSpacesRedirects(t *testing.T) {
+	var mu sync.Mutex
+	arrived := map[string]time.Time{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		arrived[r.URL.Path] = time.Now()
+		mu.Unlock()
+		if r.URL.Path == "/player-image/1" {
+			http.Redirect(w, r, "/player-image/1.png", http.StatusFound)
+			return
+		}
+		w.Write(png1x1)
+	}))
+	defer srv.Close()
+
+	if _, _, err := NewHTTP(srv.URL, "test").File(context.Background(), "/player-image/1"); err != nil {
+		t.Fatal(err)
+	}
+	if gap := arrived["/player-image/1.png"].Sub(arrived["/player-image/1"]); gap < 490*time.Millisecond {
+		t.Errorf("redirect followed after %v", gap)
+	}
+}
+
+func TestRecordForgetsWhatIsGone(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	dir := t.TempDir()
+	l := openLayout(dir)
+	os.WriteFile(filepath.Join(dir, l.jsonFile("/api/player/gone")), []byte(`{"slug":"gone"}`), 0o644)
+	os.MkdirAll(filepath.Join(dir, "files"), 0o755)
+	os.WriteFile(filepath.Join(dir, l.file("/player-image/9")), png1x1, 0o644)
+
+	rec := Record(newHTTP(t, srv.URL), dir)
+	ctx := context.Background()
+	if err := rec.JSON(ctx, "/api/player/gone", new(any)); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("JSON err = %v", err)
+	}
+	if _, _, err := rec.File(ctx, "/player-image/9"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("File err = %v", err)
+	}
+	replay := NewDir(dir)
+	if err := replay.JSON(ctx, "/api/player/gone", new(any)); !errors.Is(err, ErrNotFound) {
+		t.Errorf("replayed JSON err = %v, want ErrNotFound", err)
+	}
+	if _, _, err := replay.File(ctx, "/player-image/9"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("replayed File err = %v, want ErrNotFound", err)
+	}
+}

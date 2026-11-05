@@ -104,7 +104,7 @@ func (a *API) eloDivisions(ctx context.Context, seasonID int64) (store.EloSettin
 	}
 	ratings := elo.Replay(elo.Config{Start: float64(cfg.Start), K: float64(cfg.K)}, replay)
 
-	players, err := a.store.SeasonPlayers(ctx, seasonID)
+	players, err := a.store.SeasonPlayers(ctx, seasonID, cfg.IncludesPlayoffs)
 	if err != nil {
 		return cfg, nil, err
 	}

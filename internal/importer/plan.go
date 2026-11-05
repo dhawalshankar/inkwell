@@ -103,7 +103,8 @@ type MatchRow struct {
 	ScheduledAt *string
 	Published   bool
 	HasResult   bool
-	// Set only for a relegation match without a detail, so without games.
+	// Set only when the games don't add up to the original's score: a relegation
+	// match without a detail, or a match whose tables are missing.
 	ScoreA    *int
 	ScoreB    *int
 	StreamURL *string

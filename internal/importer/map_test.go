@@ -585,3 +585,49 @@ func TestMapLeavesTheFreeSeatAloneWhenItsInksDiffer(t *testing.T) {
 		t.Errorf("warnings %q", p.Warnings)
 	}
 }
+
+func TestMapScoresAResultTheTablesDontAccountFor(t *testing.T) {
+	snap, _ := fetchFixture(t)
+	var l MatchListing
+	for _, m := range snap.Matches {
+		if m.ID == 21 {
+			l = m
+		}
+	}
+	if !l.HasResult || l.WinsA == l.WinsB {
+		t.Fatalf("match:21 = %+v", l)
+	}
+	for _, tc := range []struct {
+		name           string
+		edit           func(*Snapshot)
+		scoreA, scoreB any
+		warning        string
+	}{
+		{"recorded", func(*Snapshot) {}, nil, nil, ""},
+		{"no detail", func(s *Snapshot) {
+			delete(s.MatchDetails, 21)
+			s.Decks = slices.DeleteFunc(s.Decks, func(d DeckListing) bool { return d.MatchID == 21 })
+		}, l.WinsA, l.WinsB, "has a result but no detail"},
+		{"a preview with the sides flipped", func(s *Snapshot) {
+			s.MatchDetails[21] = &MatchDetail{Mode: "preview", ID: 21, TeamA: TeamRef{Name: l.TeamB}, TeamB: TeamRef{Name: l.TeamA}}
+		}, l.WinsB, l.WinsA, "has 0 of 3 tables recorded"},
+		{"a table missing", func(s *Snapshot) { s.MatchDetails[21].Tables = s.MatchDetails[21].Tables[1:] },
+			l.WinsA, l.WinsB, "has 2 of 3 tables recorded"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			snap, _ := fetchFixture(t)
+			tc.edit(snap)
+			p, err := Map(snap, novaAlias, MapOptions{OldRulesThrough: 1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			m := planMatch(t, p, "match:21")
+			if deref(m.ScoreA) != tc.scoreA || deref(m.ScoreB) != tc.scoreB {
+				t.Errorf("score %v:%v, want %v:%v", deref(m.ScoreA), deref(m.ScoreB), tc.scoreA, tc.scoreB)
+			}
+			if tc.warning != "" && !hasWarning(p, "match:21 "+tc.warning) {
+				t.Errorf("warnings %q", p.Warnings)
+			}
+		})
+	}
+}
