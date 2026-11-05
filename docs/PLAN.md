@@ -16,7 +16,7 @@ Decisions made with Sebastian:
 ## Ground rules
 
 - **Copy functions, not the brand or the words.** Don't take the original's name, logo, artwork, page copy, rulebook text, or visual identity (its dark/gold Cinzel look). Route paths and JSON shapes are interfaces, so we keep them. Write every page text new. The rulebook comes from the league organisers as content they own, entered in the admin editor.
-- **Lorcana IP:** add a fan-content disclaimer in the footer: unofficial; Disney Lorcana is a trademark of Disney and Ravensburger. Card data and images come from the Lorcast API (the original uses `cards.lorcast.io` too). Check Lorcast's usage terms before Phase 1 ships. Ink symbols are our own glyphs, not the official icons.
+- **Lorcana IP:** add a fan-content disclaimer in the footer: unofficial; Disney Lorcana is a trademark of Disney and Ravensburger. Card data and images come from the Lorcast API (the original uses `cards.lorcast.io` too). Check Lorcast's usage terms before Phase 1 ships. Ink icons are the game's own symbols (Sebastian's call, 2026-11-05), self-hosted copies of dreamborn.ink's SVGs in `web/src/assets/inks/`, so no page requests them from a third party.
 - **DSGVO by default:** self-hosted fonts, no third-party requests on page load (card images go through our cache proxy, and the map loads tiles only after a click), cookieless first-party analytics, minimal personal data, delete on request.
 - **Player photos:** stored under `/data/private/` and served only when `players.image_consent_at` is set. Admin gets "delete photo" and "record consent" actions. The privacy policy states this.
 - **Platform rules from `CLAUDE.md`** still apply: one reviewable PR per step, no host ports, hardening kept, arm64 images, bind mounts under `/opt/apps/inkwell/`, secrets in `/opt/doco-cd/secrets/inkwell.env`.
@@ -114,7 +114,7 @@ Concept: **"ink on paper at night."** Deep blue-black ink surfaces in dark mode,
 - **Shape and motion:** 12 px card radius, 1 px borders, layered soft shadows only in light mode. Motion is 150–250 ms ease-out and turns off under `prefers-reduced-motion`. A route-change top progress bar.
 - **Signature components:**
   - **TeamCrest:** the logo, or a generated monogram on an ink-blob shape seeded by the slug when there is none.
-  - **InkPair:** a split two-tone pill with our own glyphs and the combo label.
+  - **InkPair:** the two ink icons with the combo label.
   - **MatchCard:** two crests, score, status pill (geplant / live (pulsing) / beendet / OT marker), date, stream icon.
   - **StandingsTable:** coloured zone stripe (playoffs / relegation), last-5 form dots and a mobile card layout.
   - **Bracket:** semis, final and 3rd place, as SVG and responsive.
