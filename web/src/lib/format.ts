@@ -11,3 +11,40 @@ export function formatMatchDate(value: string | number) {
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? null : dateTime.format(d);
 }
+
+const longDateTime = new Intl.DateTimeFormat("de-DE", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Europe/Berlin",
+});
+
+export function formatLongMatchDate(value: string) {
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : longDateTime.format(d);
+}
+
+// Matchday dates are calendar days ("2026-11-02"), so they're formatted in UTC,
+// where Date parses them, not shifted into a time zone.
+const dayMonth = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", timeZone: "UTC" });
+const dayMonthYear = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
+
+export function formatDayRange(from: string | null, to: string | null) {
+  const a = from ? new Date(from) : null;
+  const b = to ? new Date(to) : null;
+  if (a && b && !Number.isNaN(a.getTime()) && !Number.isNaN(b.getTime())) {
+    return `${dayMonth.format(a)}–${dayMonthYear.format(b)}`;
+  }
+  const one = a ?? b;
+  return one && !Number.isNaN(one.getTime()) ? dayMonthYear.format(one) : null;
+}
+
+const berlinDay = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Europe/Berlin" });
+
+// The German calendar day of a moment, as "YYYY-MM-DD".
+export function dayInBerlin(at: Date) {
+  return berlinDay.format(at);
+}

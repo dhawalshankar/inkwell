@@ -72,7 +72,8 @@ func seasonID(se *store.Season) *int64 {
 	return &se.ID
 }
 
-// seasons resolves ?season=: the current season by default, else the newest one.
+// seasons resolves ?season= (an id or "current"): the current season by default,
+// else the newest one.
 func (a *API) seasons(r *http.Request) (seasonContext, error) {
 	all, err := a.store.Seasons(r.Context())
 	if err != nil {
@@ -85,7 +86,7 @@ func (a *API) seasons(r *http.Request) (seasonContext, error) {
 		}
 	}
 	param := r.URL.Query().Get("season")
-	if param == "" {
+	if param == "" || param == "current" {
 		sc.selected = sc.current
 		if sc.selected == nil && len(all) > 0 {
 			sc.selected = &all[0]

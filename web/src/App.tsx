@@ -1,6 +1,8 @@
 import { lazy, Suspense } from "react";
 import { Route, Routes, useLocation } from "react-router";
 import Home from "./routes/Home";
+import Kalender from "./routes/Kalender";
+import Match from "./routes/Match";
 import NotFound from "./routes/NotFound";
 import Tabelle from "./routes/Tabelle";
 import { Shell } from "./shell/Shell";
@@ -18,6 +20,8 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/tabelle" element={<Tabelle />} />
+            <Route path="/kalender" element={<Kalender />} />
+            <Route path="/match/:id" element={<Match />} />
             {Kit && <Route path="/_kit" element={<Kit />} />}
             <Route path="*" element={<NotFound />} />
           </Routes>
