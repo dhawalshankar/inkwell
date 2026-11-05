@@ -6,22 +6,27 @@ services:
     security_opt: [no-new-privileges:true]
     mem_limit: 512m
     cpus: 1
+    # INSTANCE, DATA_DIR and SEED are only set by the staging stack (.doco-cd.yml);
+    # the defaults are the production values.
+    environment:
+      PUBLIC_URL: https://${INSTANCE:-inkwell}.siebert.ai
+      SEED: ${SEED:-}
     volumes:
-      - /opt/apps/inkwell/data:/data
+      - /opt/apps/inkwell/${DATA_DIR:-data}:/data
     depends_on:
       init-data:
         condition: service_completed_successfully
     networks:
       pangolin-apps:
-        aliases: [inkwell]
+        aliases: ["${INSTANCE:-inkwell}"]
     labels:
-      - pangolin.public-resources.inkwell.name=inkwell
-      - pangolin.public-resources.inkwell.mode=http
-      - pangolin.public-resources.inkwell.full-domain=inkwell.siebert.ai
-      - pangolin.public-resources.inkwell.auth.sso-enabled=true
-      - pangolin.public-resources.inkwell.targets[0].method=http
-      - pangolin.public-resources.inkwell.targets[0].hostname=inkwell
-      - pangolin.public-resources.inkwell.targets[0].port=8080
+      - pangolin.public-resources.${INSTANCE:-inkwell}.name=${INSTANCE:-inkwell}
+      - pangolin.public-resources.${INSTANCE:-inkwell}.mode=http
+      - pangolin.public-resources.${INSTANCE:-inkwell}.full-domain=${INSTANCE:-inkwell}.siebert.ai
+      - pangolin.public-resources.${INSTANCE:-inkwell}.auth.sso-enabled=true
+      - pangolin.public-resources.${INSTANCE:-inkwell}.targets[0].method=http
+      - pangolin.public-resources.${INSTANCE:-inkwell}.targets[0].hostname=${INSTANCE:-inkwell}
+      - pangolin.public-resources.${INSTANCE:-inkwell}.targets[0].port=8080
 
   # One-shot: Docker creates missing bind-mount dirs as root, but the app runs as
   # non-root (65532 for distroless nonroot).
@@ -34,7 +39,7 @@ services:
     cap_add: [CHOWN]
     security_opt: [no-new-privileges:true]
     volumes:
-      - /opt/apps/inkwell/data:/data
+      - /opt/apps/inkwell/${DATA_DIR:-data}:/data
 
 networks:
   pangolin-apps:

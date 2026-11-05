@@ -1,3 +1,18 @@
-# Read by doco-cd on every push to main. Reference: https://doco.cd/latest/Deploy-Settings/
+# Read by doco-cd on every push. Reference: https://doco.cd/latest/Deploy-Settings/
 name: inkwell
 reference: main
+# Only pushes to main deploy this stack (regex on the pushed ref).
+webhook_filter: ^refs/heads/main$
+
+# Staging stack, deployed from the protected branch "staging" to
+# https://inkwell-staging.siebert.ai with its own data in /opt/apps/inkwell/staging/.
+# See "Staging" in the README.
+---
+name: inkwell-staging
+reference: staging
+webhook_filter: ^refs/heads/staging$
+environment:
+  INSTANCE: inkwell-staging
+  DATA_DIR: staging
+  # Fill an empty staging database with the fixture league (testdata/seed.sql).
+  SEED: demo

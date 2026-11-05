@@ -17,7 +17,11 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /server .
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 COPY --from=build /server /server
 COPY --from=web /web/dist /web
+# The fixture league, for SEED=demo on staging and `/server seed`.
+COPY testdata/seed.sql /testdata/seed.sql
 ENV DATA_DIR=/data WEB_DIR=/web
+# distroless nonroot starts in /home/nonroot; testdata/seed.sql is relative to /.
+WORKDIR /
 USER nonroot
 EXPOSE 8080
 ENTRYPOINT ["/server"]
