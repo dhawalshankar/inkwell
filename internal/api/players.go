@@ -200,7 +200,7 @@ func (a *API) player(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 
-	apps, err := a.store.Appearances(ctx, nil, &p.Slug)
+	apps, err := a.store.Appearances(ctx, store.AppearanceFilter{Player: &p.Slug})
 	if err != nil {
 		return err
 	}

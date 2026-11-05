@@ -7,15 +7,14 @@ const t = de.inks;
 
 export type InkRow = { combo: string; label: string; decks: number; wins: number; losses: number; draws: number; winrate: number };
 
-const shown = 6;
 
 const percent = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 });
 
 // InkStats lists ink combos by how often they were played, with each one's games
-// and win rate as a bar.
-export function InkStats({ rows }: { rows: InkRow[] }) {
+// and win rate as a bar; past `shown` rows, a button reveals the rest.
+export function InkStats({ rows, shown = 6, empty = t.none }: { rows: InkRow[]; shown?: number; empty?: string }) {
   const [all, setAll] = useState(false);
-  if (rows.length === 0) return <p className="text-sm text-muted">{t.none}</p>;
+  if (rows.length === 0) return <p className="text-sm text-muted">{empty}</p>;
   const visible = all ? rows : rows.slice(0, shown);
   return (
     <>

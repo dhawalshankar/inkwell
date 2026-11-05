@@ -1,6 +1,9 @@
 package league
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 var inkNames = map[string]string{
 	"amber": "Amber", "amethyst": "Amethyst", "emerald": "Emerald",
@@ -24,3 +27,11 @@ func Inks(combo string) []string {
 
 // InkLabel is the original's label for a combo, e.g. "Amber / Steel".
 func InkLabel(combo string) string { return strings.Join(Inks(combo), " / ") }
+
+// Combo is the canonical id of a combo: its inks sorted alphabetically, so
+// "ruby_amethyst" (the original's order) and "amethyst_ruby" are one combo.
+func Combo(id string) string {
+	parts := strings.Split(id, "_")
+	slices.Sort(parts)
+	return strings.Join(slices.Compact(parts), "_")
+}

@@ -167,6 +167,8 @@ type Appearance struct {
 	MatchdayNo  *int
 	ScheduledAt *string
 	TableNo     int
+	// The team's division in that season.
+	Division int
 	// The team is the match's team A.
 	Home           bool
 	Team           league.Team
@@ -183,8 +185,15 @@ type Appearance struct {
 
 func (a Appearance) Games() int { return a.Won + a.Lost + a.Drawn }
 
-// Appearances lists the tables of a team (teamSlug) or a player (playerSlug), oldest first.
-func (s *Store) Appearances(ctx context.Context, teamSlug, playerSlug *string) ([]Appearance, error) {
+// AppearanceFilter narrows Appearances; nil fields match everything.
+type AppearanceFilter struct {
+	Team   *string // slug
+	Player *string // slug
+	Season *int64
+}
+
+// Appearances lists the tables matching f, oldest first.
+func (s *Store) Appearances(ctx context.Context, f AppearanceFilter) ([]Appearance, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		WITH sides AS (
 			SELECT m.id AS match_id, m.season_id, m.stage, m.matchday_id, m.scheduled_at, p.table_no, 'a' AS side,
@@ -198,7 +207,7 @@ func (s *Store) Appearances(ctx context.Context, teamSlug, playerSlug *string) (
 			FROM matches m JOIN pairings p ON p.match_id = m.id
 			WHERE m.published AND m.has_result
 		)
-		SELECT s.match_id, s.season_id, s.stage, md.no, s.scheduled_at, s.table_no, s.side = 'a',
+		SELECT s.match_id, s.season_id, s.stage, md.no, s.scheduled_at, s.table_no, st.division, s.side = 'a',
 		       t.slug, t.name, t.logo_path IS NOT NULL, o.slug, o.name, o.logo_path IS NOT NULL,
 		       pl.slug, pl.name, pl.nickname, op.slug, op.name, op.nickname, s.ink,
 		       COUNT(CASE WHEN NOT g.awarded AND g.winner = s.side THEN 1 END),
@@ -208,13 +217,14 @@ func (s *Store) Appearances(ctx context.Context, teamSlug, playerSlug *string) (
 		FROM sides s
 		JOIN teams t ON t.id = s.team_id
 		JOIN teams o ON o.id = s.opp_id
+		JOIN season_teams st ON st.season_id = s.season_id AND st.team_id = s.team_id
 		LEFT JOIN matchdays md ON md.id = s.matchday_id
 		LEFT JOIN players pl ON pl.id = s.player_id
 		LEFT JOIN players op ON op.id = s.opp_player_id
 		LEFT JOIN games g ON g.match_id = s.match_id AND g.table_no = s.table_no
-		WHERE (?1 IS NULL OR t.slug = ?1) AND (?2 IS NULL OR pl.slug = ?2)
+		WHERE (?1 IS NULL OR t.slug = ?1) AND (?2 IS NULL OR pl.slug = ?2) AND (?3 IS NULL OR s.season_id = ?3)
 		GROUP BY s.match_id, s.table_no, s.side
-		ORDER BY s.scheduled_at IS NULL, s.scheduled_at, s.match_id, s.table_no`, teamSlug, playerSlug)
+		ORDER BY s.scheduled_at IS NULL, s.scheduled_at, s.match_id, s.table_no`, f.Team, f.Player, f.Season)
 	if err != nil {
 		return nil, err
 	}
@@ -224,7 +234,7 @@ func (s *Store) Appearances(ctx context.Context, teamSlug, playerSlug *string) (
 		var a Appearance
 		var pSlug, pName, oSlug, oName sql.NullString
 		var pNick, oNick *string
-		err := rows.Scan(&a.MatchID, &a.SeasonID, &a.Stage, &a.MatchdayNo, &a.ScheduledAt, &a.TableNo, &a.Home,
+		err := rows.Scan(&a.MatchID, &a.SeasonID, &a.Stage, &a.MatchdayNo, &a.ScheduledAt, &a.TableNo, &a.Division, &a.Home,
 			&a.Team.Slug, &a.Team.Name, &a.Team.HasLogo, &a.Opponent.Slug, &a.Opponent.Name, &a.Opponent.HasLogo,
 			&pSlug, &pName, &pNick, &oSlug, &oName, &oNick, &a.Ink,
 			&a.Won, &a.Lost, &a.Drawn, &a.Overtime)

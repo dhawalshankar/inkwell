@@ -49,7 +49,7 @@ function MobileNav() {
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={de.nav.openMenu} className="md:hidden">
+        <Button variant="ghost" size="icon" aria-label={de.nav.openMenu} className="lg:hidden">
           <Menu />
         </Button>
       </SheetTrigger>
@@ -74,7 +74,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-30 border-b border-border bg-bg/85 backdrop-blur-md">
         <div className={cn(container, "flex h-14 items-center gap-4")}>
           <Brand />
-          <nav aria-label={de.nav.label} className="hidden items-center gap-1 md:flex">
+          <nav aria-label={de.nav.label} className="hidden items-center gap-1 lg:flex">
             <NavLinks />
           </nav>
           <div className="ml-auto flex items-center gap-1">

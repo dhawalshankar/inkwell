@@ -1,0 +1,252 @@
+import { Trophy } from "lucide-react";
+import { Link, useSearchParams } from "react-router";
+import { useElo, type EloDivision, type EloPlayer, type EloResponse } from "../api/elo";
+import { PlayerAvatar } from "../features/PlayerAvatar";
+import { TeamCrest } from "../features/TeamCrest";
+import { de } from "../i18n/de";
+import { cn } from "../lib/cn";
+import { useTitle } from "../lib/useTitle";
+import {
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  Query,
+  SearchField,
+  Select,
+  Skeleton,
+  Table,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  TD,
+  TH,
+  Tooltip,
+  TR,
+} from "../ui";
+
+const t = de.ranking;
+
+function positiveInt(value: string | null) {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : undefined;
+}
+
+function fold(s: string) {
+  return s.toLocaleLowerCase("de-DE").normalize("NFD").replace(/\p{M}/gu, "").replace(/ß/g, "ss");
+}
+
+const medal = ["text-ink-amber", "text-ink-steel", "text-ink-ruby"];
+
+function Rank({ p }: { p: EloPlayer }) {
+  if (p.prize === null) return <span className="text-muted">{p.rank}</span>;
+  return (
+    <Tooltip content={t.prize(p.prize)}>
+      <span tabIndex={0} aria-label={`${p.rank}, ${t.prize(p.prize)}`} className="inline-flex items-center gap-1 font-semibold">
+        <Trophy aria-hidden className={cn("size-4", medal[p.rank - 1] ?? "text-muted")} />
+        {p.rank}
+      </span>
+    </Tooltip>
+  );
+}
+
+function Abbr({ col }: { col: readonly [string, string] }) {
+  return <abbr title={col[1]}>{col[0]}</abbr>;
+}
+
+function record(p: EloPlayer) {
+  return p.draws > 0 ? `${p.wins}–${p.losses}–${p.draws}` : `${p.wins}–${p.losses}`;
+}
+
+function RankingTable({ division, words }: { division: EloDivision; words: string[] }) {
+  const rows = division.players.filter((p) => words.every((w) => fold(`${p.name} ${p.teamName}`).includes(w)));
+  if (rows.length === 0) return <p className="p-4 text-sm text-muted">{t.noMatch}</p>;
+  return (
+    <Table aria-label={division.division}>
+      <thead>
+        <tr>
+          <TH align="left" className="w-12">
+            {t.cols.rank}
+          </TH>
+          <TH align="left">{t.cols.player}</TH>
+          <TH>{t.cols.elo}</TH>
+          <TH className="hidden sm:table-cell">
+            <Abbr col={t.cols.peak} />
+          </TH>
+          <TH className="hidden sm:table-cell">
+            <Abbr col={t.cols.games} />
+          </TH>
+          <TH>
+            <Abbr col={t.cols.record} />
+          </TH>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((p) => (
+          <TR key={p.slug}>
+            <TD align="left">
+              <Rank p={p} />
+            </TD>
+            <TD align="left" wrap>
+              <span className="flex min-w-0 items-center gap-2.5">
+                <PlayerAvatar slug={p.slug} name={p.name} className="hidden size-8 sm:inline-flex" />
+                <span className="min-w-0">
+                  <Link to={`/player/${p.slug}`} className="block truncate font-medium">
+                    {p.name}
+                  </Link>
+                  <Link to={`/team/${p.teamSlug}`} className="flex min-w-0 items-center gap-1 text-xs text-muted no-underline hover:underline">
+                    <TeamCrest slug={p.teamSlug} name={p.teamName} className="size-4" />
+                    <span className="truncate">{p.teamName}</span>
+                  </Link>
+                </span>
+              </span>
+            </TD>
+            <TD className="font-display text-base font-semibold">{p.elo}</TD>
+            <TD className="hidden text-muted sm:table-cell">{p.peak}</TD>
+            <TD className="hidden sm:table-cell">{p.games}</TD>
+            <TD>{record(p)}</TD>
+          </TR>
+        ))}
+      </tbody>
+    </Table>
+  );
+}
+
+function Rules({ data }: { data: EloResponse }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t.how}</CardTitle>
+      </CardHeader>
+      <CardBody className="space-y-2 text-sm text-muted">
+        <ul className="list-disc space-y-1.5 pl-5">
+          {t.rules(data.startElo, data.kFactor).map((r) => (
+            <li key={r}>{r}</li>
+          ))}
+          <li>{t.playoffs(data.includesPlayoffs)}</li>
+          {data.prizes && data.prizes.length > 0 && <li>{t.prizes(data.prizes)}</li>}
+        </ul>
+      </CardBody>
+    </Card>
+  );
+}
+
+function RankingSkeleton() {
+  return (
+    <Card aria-busy className="space-y-3 p-5">
+      <span className="sr-only">{de.common.loading}</span>
+      {Array.from({ length: 8 }, (_, i) => (
+        <Skeleton key={i} className="h-10 w-full" />
+      ))}
+    </Card>
+  );
+}
+
+function Ranking({ data, division, q, onDivision, onReset }: {
+  data: EloResponse;
+  division: number;
+  q: string;
+  onDivision: (d: number) => void;
+  onReset: () => void;
+}) {
+  if (data.season === null) return <EmptyState title={t.noSeason} />;
+  if (data.divisions.length === 0) return <EmptyState title={t.noPlayers} />;
+  const current = data.divisions.find((d) => d.divisionNo === division) ?? data.divisions[0];
+  const words = fold(q).split(/\s+/).filter(Boolean);
+  return (
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <Tabs value={String(current.divisionNo)} onValueChange={(v) => onDivision(Number(v))}>
+        <TabsList aria-label={t.divisions} className="mb-4">
+          {data.divisions.map((d) => (
+            <TabsTrigger key={d.divisionNo} value={String(d.divisionNo)}>
+              {d.division}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <Card role="region" aria-label={current.division}>
+          <div className="px-1 pt-2 sm:px-2">
+            <RankingTable division={current} words={words} />
+          </div>
+          {words.length > 0 && (
+            <div className="px-4 pb-4">
+              <Button variant="ghost" size="sm" onClick={onReset}>
+                {t.resetSearch}
+              </Button>
+            </div>
+          )}
+        </Card>
+      </Tabs>
+      <Rules data={data} />
+    </div>
+  );
+}
+
+export default function RankingPage() {
+  useTitle(t.title);
+  const [params, setParams] = useSearchParams();
+  const season = positiveInt(params.get("saison"));
+  const division = positiveInt(params.get("division")) ?? 1;
+  const q = params.get("q") ?? "";
+  const query = useElo(season);
+
+  const update = (changes: Record<string, string | number | undefined>) =>
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p);
+        for (const [key, value] of Object.entries(changes)) {
+          if (value === undefined || value === "") next.delete(key);
+          else next.set(key, String(value));
+        }
+        return next;
+      },
+      { replace: true },
+    );
+
+  const data = query.data;
+  const options = data?.seasonOptions ?? [];
+  return (
+    <>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl">{t.title}</h1>
+          <p className="mt-2 max-w-xl text-muted">{t.intro}</p>
+        </div>
+        <div className="flex flex-wrap items-end gap-4">
+          {data && data.divisions.length > 0 && (
+            <SearchField
+              label={t.search}
+              value={q}
+              onValueChange={(v) => update({ q: v })}
+              placeholder={t.searchPlaceholder}
+              className="w-56"
+            />
+          )}
+          {options.length > 1 && data?.season != null && (
+            <Select
+              label={t.season}
+              value={String(data.season)}
+              onValueChange={(v) => {
+                const id = Number(v);
+                update({ saison: options.find((o) => o.id === id)?.current ? undefined : id });
+              }}
+              options={options.map((o) => ({ value: String(o.id), label: o.name }))}
+            />
+          )}
+        </div>
+      </div>
+      <Query query={query} loading={<RankingSkeleton />}>
+        {(d) => (
+          <Ranking
+            data={d}
+            division={division}
+            q={q}
+            onDivision={(n) => update({ division: n === 1 ? undefined : n })}
+            onReset={() => update({ q: undefined })}
+          />
+        )}
+      </Query>
+    </>
+  );
+}
