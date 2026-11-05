@@ -19,7 +19,8 @@ Decisions made with Sebastian:
 - **Lorcana IP:** add a fan-content disclaimer in the footer: unofficial; Disney Lorcana is a trademark of Disney and Ravensburger. Card data and images come from the Lorcast API (the original uses `cards.lorcast.io` too). Check Lorcast's usage terms before Phase 1 ships. Ink icons are the game's own symbols (Sebastian's call, 2026-11-05), self-hosted copies of dreamborn.ink's SVGs in `web/src/assets/inks/`, so no page requests them from a third party.
 - **DSGVO by default:** self-hosted fonts, no third-party requests on page load (card images go through our cache proxy, and the map loads tiles only after a click), cookieless first-party analytics, minimal personal data, delete on request.
 - **Player photos:** stored under `/data/private/` and served only when `players.image_consent_at` is set. Admin gets "delete photo" and "record consent" actions. The privacy policy states this.
-- **Platform rules from `CLAUDE.md`** still apply: one reviewable PR per step, no host ports, hardening kept, arm64 images, bind mounts under `/opt/apps/inkwell/`, secrets in `/opt/doco-cd/secrets/inkwell.env`.
+- **Platform rules from `CLAUDE.md`** still apply: one reviewable PR per step, no host ports, hardening kept, arm64 images, bind mounts under `/opt/apps/inkwell/`, secrets in `/opt/doco-cd/secrets/<instance>.env`.
+- **Staging first** (since 2026-11-05): feature PRs target `staging`, which deploys to `https://inkwell-staging.siebert.ai` (see the README's Staging section and the workflow under Phases).
 
 ## What the original does (survey, 2026-11-03)
 
@@ -168,8 +169,16 @@ Add `/calendar.ics` (all matches, or `?team=slug`) as an extra.
 
 Each phase is several PRs of reviewable size. From Phase 0 step 1 on, CI runs the checks on every PR: `go vet ./... && go test ./...`, `npm run lint && npm test && npm run build`, `docker compose config` and an image build. A PR is ready for review only once CI is green.
 
+**Workflow** (since Phase 1 step 4):
+1. Each step is a branch off `staging` and a PR into `staging`. Sebastian merges it, and doco-cd deploys the `inkwell-staging` stack.
+2. The step is checked on `https://inkwell-staging.siebert.ai` (its demo data is the fixture league, cards synced from Lorcast), and its row below gets its ✅.
+3. Sebastian promotes with one PR `staging` → `main`, which can carry several steps. Production deploys from `main` only.
+4. Renovate's PRs target `main`, so `staging` falls behind. Merging `main` into `staging` (a PR `main` → `staging`) before the next promotion keeps the promotion PR free of conflicts and staging on the same pins as production.
+
+A migration lands on staging before production. If a step adds one, test it on a copy of production data too (README, Staging) before promoting.
+
 ### Phase 0: foundations
-1. ✅ **CI** (first PR, so everything after it is checked): `.gitea/workflows/ci.yml` on Gitea Actions, triggered by `pull_request` and pushes to `main` only (so a PR branch doesn't run twice), with a `concurrency` group that cancels superseded runs. It follows the conventions that already work on this runner in `sebastian/ssh-oidc`:
+1. ✅ **CI** (first PR, so everything after it is checked): `.gitea/workflows/ci.yml` on Gitea Actions, triggered by `pull_request` and pushes to `main` and `staging` only (so a PR branch doesn't run twice), with a `concurrency` group that cancels superseded PR runs (runs on `main` and `staging` are never cancelled). It follows the conventions that already work on this runner in `sebastian/ssh-oidc`:
    - The runner is `runs-on: ubuntu-latest`, linux/amd64, in docker mode. It has no Docker daemon for jobs and can't start privileged containers, so there is no `docker build`, Docker-in-Docker, buildx or QEMU.
    - Every job runs in a small `container:` image pinned by tag + digest. Renovate tracks those images, so workflow updates arrive like any other dependency.
    - No JS actions (`actions/checkout`, `setup-go`, `setup-node`, `cache`): they run on the job container's `node`, which the Go and Kaniko images don't have, and bare `actions/*` now resolve against github.com. Checkout is a shell step: `git init` + `git fetch --depth 1 origin "$GITHUB_REF"` with the job token sent as an `http.extraheader` via `GIT_CONFIG_*`, as in ssh-oidc. No module cache (the runner keeps no state between runs, and these builds are small).
@@ -179,7 +188,7 @@ Each phase is several PRs of reviewable size. From Phase 0 step 1 on, CI runs th
    - `image` job: build the Dockerfile with Kaniko `--no-push --tar-path /tmp/image.tar`, passing `--ignore-path` for `/workspace`, the checkout dir and `/tmp`. Without those, Kaniko wipes the unmounted build context between stages. The stock Kaniko debug image can't be a job container (act_runner needs `/bin/sleep`), so the job reuses ssh-oidc's public `ci-kaniko-skopeo` wrapper image, pinned by digest. This is an amd64 smoke test of the Dockerfile: Kaniko can't emulate, so arm64 isn't built in CI. doco-cd still builds the deployed arm64 image on the VM. If a published image is wanted later, push it with skopeo, since Gitea's registry breaks go-containerregistry clients (see ssh-oidc's `publish.yml`).
    - The `go` and `web` jobs use the same image digests as the Dockerfile's build stages, so CI tests with the toolchain that ships.
    - later an `e2e` job: Playwright in the pinned `mcr.microsoft.com/playwright` image against `go run . seed`. It's added with the first Playwright tests in Phase 1. The app runs as a background process in the same job, not as a `services:` container, and is polled until ready, because act_runner doesn't wait for service health checks.
-   - Sebastian makes the `ci` checks required in `main`'s branch protection. Renovate's automerge then waits for them, so dependency updates are tested before they deploy.
+   - Sebastian makes the `ci` checks required in the branch protection of `main` and `staging`. Renovate's automerge then waits for them, so dependency updates are tested before they deploy.
 2. ✅ Move the backend into `internal/` (no behaviour change). Typed JSON errors, ETag middleware, security headers, templated `index.html` meta. Migrations moved to `internal/store/migrations/` (`go:embed` can't reach a parent directory); `002_meta.sql` adds `meta.data_version`, which `Store.Write` bumps in the same transaction as every change. The canonical/OpenGraph base URL is `$PUBLIC_URL` (default `https://inkwell.siebert.ai`).
 3. ✅ Frontend kit: Tailwind v4, tokens, fonts, `ui/` components, app shell (nav, mobile sheet, footer with disclaimer, theme toggle), TanStack Query, error boundaries, 404 restyled. The kit is on view at `/_kit` in dev builds and in builds with `VITE_KIT=1`; production bundles leave it out. Radix injects `<style>` elements, so HTML responses get a per-response style nonce (CSP + `<meta name="csp-nonce">`, see `web/src/lib/csp.ts`) instead of `'unsafe-inline'`. Deferred to their first users: Combobox (Phase 2 admin pickers), the route-change progress bar (once routes are lazy per area), and the mobile card layout of the standings (Phase 1 StandingsTable).
 4. ✅ Migration `003_league.sql` and a `testdata/seed.sql` fixture league (two divisions, one finished and one running season, OT and forfeit cases). `go run . seed` loads it for development, through `Store.Write`, and only into a database without seasons or teams. `matches` is rebuilt: `matchday_id` + `stage` replace `matchday` + `is_playoff`, and an old playoff row fails the migration because its stage is unknown. Imported tables get a unique `source_id`. `judge_id`, `streamer_id` and `games.recorded_by` stay plain integers until their tables exist (006/010). `pairings` and `games` are rebuilt for deciders (table 4+) and drawn overtime games. The seed follows the rulebook: deciders (one repeated after a drawn decider), drawn OT games, and relegation as one match per boundary in the old model, including the qualifier relegation.
@@ -243,11 +252,11 @@ Each phase is several PRs of reviewable size. From Phase 0 step 1 on, CI runs th
 5. `/gewinnspiel[/:slug]` (contests, entry, random winner draw with an audit entry, shipping form for winners, addresses purged after shipping), `/sponsoren[/:slug]`, `/r/:token` recruit links, cookieless page-view counters.
 
 ### Go-live
-Remove `auth.sso-enabled` from `compose.yaml` (public site; the app handles its own auth). Optionally move to a custom domain via `full-domain`. Final import run. Freeze the original's data. Redirect announcements to the new URL.
+Make production public (the app handles its own auth) while staging stays behind SSO: the label is shared by both stacks, so it becomes `auth.sso-enabled=${SSO:-false}`, with `SSO: "true"` in the staging stack's `environment` in `.doco-cd.yml`. Optionally move to a custom domain via `full-domain`. Final import run. Freeze the original's data. Redirect announcements to the new URL.
 
 ## Ops and secrets
 
-`/opt/doco-cd/secrets/inkwell.env` (Sebastian adds it; referenced via `env_file` in the PR that first needs it):
+`/opt/doco-cd/secrets/inkwell.env` for production and `/opt/doco-cd/secrets/inkwell-staging.env` for staging (Sebastian adds them; referenced as `env_file: /opt/doco-cd/secrets/${INSTANCE:-inkwell}.env` in the PR that first needs them). Staging gets its own values, never production's: its own `INKWELL_SECRET_KEY`, and no SMTP, Discord or Twitch credentials that reach real people or channels unless a step needs testing against them:
 - `INKWELL_SECRET_KEY` (token/field encryption)
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`
 - `DISCORD_WEBHOOK_URL`
@@ -257,7 +266,7 @@ Remove `auth.sso-enabled` from `compose.yaml` (public site; the app handles its 
 
 Card sync settings (env, no secrets): `LORCAST_URL` (default `https://api.lorcast.com/v0`, or a directory) and `CARD_SYNC=off` to disable the daily sync. Outbound HTTPS to `api.lorcast.com` and `cards.lorcast.io` is needed from the container.
 
-Backups in `/opt/apps/inkwell/data/backups`; copying them off the VM is Sebastian's call. Memory should stay well under 512 MB; revisit if SSE fan-out or PDF generation grows.
+Backups in `/opt/apps/inkwell/data/backups` (staging's in `/opt/apps/inkwell/staging/backups`); copying them off the VM is Sebastian's call. Memory should stay well under 512 MB; revisit if SSE fan-out or PDF generation grows.
 
 ## Testing and verification
 
@@ -278,7 +287,8 @@ Backups in `/opt/apps/inkwell/data/backups`; copying them off the VM is Sebastia
   - manager submits a deck → reveal
   - two browser contexts in the draft room see each other's actions via SSE
 - **Visual check per UI PR:** screenshots at 375 px and 1280 px, light and dark, attached to the PR.
-- **After each merge:** check the webhook delivery in Gitea, `https://inkwell.siebert.ai/healthz`, and the changed pages.
+- **After each merge into `staging`:** check the webhook delivery in Gitea, `https://inkwell-staging.siebert.ai/healthz`, and the changed pages on staging.
+- **After each promotion to `main`:** the same on `https://inkwell.siebert.ai`. For a step with a migration, also check that production's existing data still renders.
 
 ## Open questions for Sebastian
 
