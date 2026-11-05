@@ -1,98 +1,120 @@
-import { useTable, type StandingRow } from "../api/table";
+import { useEffect } from "react";
+import { useSearchParams } from "react-router";
+import { ApiError } from "../api/client";
+import { usePostseason, type PostseasonResponse } from "../api/postseason";
+import { useTable, type TableResponse } from "../api/table";
+import { Bracket } from "../features/Bracket";
+import { RelegationPreview } from "../features/RelegationPreview";
+import { StandingsTable } from "../features/StandingsTable";
 import { de } from "../i18n/de";
 import { useTitle } from "../lib/useTitle";
-import { Badge, Card, CardHeader, CardTitle, EmptyState, Query, Skeleton, Table, TD, TH, TR } from "../ui";
+import { Badge, Card, CardBody, EmptyState, Query, Select, Skeleton, Tabs, TabsList, TabsTrigger } from "../ui";
 
 const t = de.table;
 
-function Abbr({ label }: { label: readonly [string, string] }) {
-  return <abbr title={label[1]} className="no-underline">{label[0]}</abbr>;
-}
-
-function DivisionTable({ division, rows }: { division: number; rows: StandingRow[] }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t.division(division)}</CardTitle>
-      </CardHeader>
-      <div className="px-1 pt-2 pb-1 sm:px-2">
-        <Table>
-          <thead>
-            <tr>
-              <TH className="w-8">{t.cols.rank}</TH>
-              <TH align="left" className="w-full">{t.cols.team}</TH>
-              <TH><Abbr label={t.cols.played} /></TH>
-              <TH><Abbr label={t.cols.wins} /></TH>
-              <TH><Abbr label={t.cols.draws} /></TH>
-              <TH><Abbr label={t.cols.losses} /></TH>
-              <TH>{t.cols.games}</TH>
-              <TH><Abbr label={t.cols.diff} /></TH>
-              <TH><Abbr label={t.cols.points} /></TH>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <TR key={r.team.slug}>
-                <TD className="text-muted">{r.rank}</TD>
-                <TD align="left" wrap className="font-medium">{r.team.name}</TD>
-                <TD>{r.played}</TD>
-                <TD>{r.wins}</TD>
-                <TD>{r.draws}</TD>
-                <TD>{r.losses}</TD>
-                <TD>
-                  {r.gameWins}:{r.gameLosses}
-                </TD>
-                <TD>{r.gameWins - r.gameLosses}</TD>
-                <TD className="font-semibold">{r.points}</TD>
-              </TR>
-            ))}
-          </tbody>
-        </Table>
-      </div>
-    </Card>
-  );
+function positiveInt(value: string | null) {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : undefined;
 }
 
 function TableSkeleton() {
   return (
-    <div aria-busy className="space-y-6">
+    <Card aria-busy className="space-y-3 p-5">
       <span className="sr-only">{de.common.loading}</span>
-      {[0, 1].map((i) => (
-        <Card key={i} className="space-y-3 p-5">
-          <Skeleton className="h-6 w-32" />
-          {[0, 1, 2, 3].map((j) => (
-            <Skeleton key={j} className="h-8 w-full" />
-          ))}
-        </Card>
+      {Array.from({ length: 6 }, (_, i) => (
+        <Skeleton key={i} className="h-8 w-full" />
       ))}
+    </Card>
+  );
+}
+
+function Postseason({ data, division }: { data: PostseasonResponse; division: number }) {
+  const bracket = data.divisions.find((d) => d.divisionNo === division);
+  const plan = data.relegationPreview?.plan;
+  if (!bracket && !plan) return null;
+  return (
+    <div className="mt-8 space-y-8">
+      {bracket && (
+        <Card>
+          <CardBody>
+            <Bracket division={bracket} />
+          </CardBody>
+        </Card>
+      )}
+      {plan && <RelegationPreview plan={plan} matches={data.relegation} />}
     </div>
+  );
+}
+
+function Standings({ data, division, onDivision }: { data: TableResponse; division: number; onDivision: (d: number) => void }) {
+  if (data.season === null) return <EmptyState title={t.noSeason} />;
+  if (data.divisions.length === 0) return <EmptyState title={t.noTeams} />;
+  return (
+    <Tabs value={String(division)} onValueChange={(v) => onDivision(Number(v))}>
+      <TabsList aria-label={t.divisions} className="mb-4">
+        {data.divisions.map((d) => (
+          <TabsTrigger key={d} value={String(d)}>
+            {t.division(d)}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      <Card aria-label={data.division} role="region">
+        <div className="px-1 pt-2 sm:px-2">
+          <StandingsTable rows={data.rows} />
+        </div>
+      </Card>
+    </Tabs>
   );
 }
 
 export default function Tabelle() {
   useTitle(t.title);
-  const table = useTable();
+  const [params, setParams] = useSearchParams();
+  const division = positiveInt(params.get("division")) ?? 1;
+  const season = positiveInt(params.get("saison"));
+  const table = useTable(division, season);
+  const postseason = usePostseason(season);
+
+  const update = (key: string, value: number | undefined) =>
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p);
+        if (value === undefined) next.delete(key);
+        else next.set(key, String(value));
+        return next;
+      },
+      { replace: true },
+    );
+
+  // A division link from another season can point at a division this one lacks.
+  const missingDivision = table.error instanceof ApiError && table.error.status === 404 && division !== 1;
+  useEffect(() => {
+    if (missingDivision) update("division", undefined);
+  });
+
+  const options = table.data?.seasonOptions ?? [];
+  const selected = table.data?.season;
   return (
     <>
-      <div className="mb-6 flex flex-wrap items-baseline gap-3">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <h1 className="text-3xl">{t.title}</h1>
-        {table.data?.season && <Badge tone="accent">{table.data.season.name}</Badge>}
+        {options.length === 1 && <Badge tone="accent">{options[0].name}</Badge>}
+        {options.length > 1 && selected != null && (
+          <Select
+            label={t.season}
+            value={String(selected)}
+            onValueChange={(v) => {
+              const id = Number(v);
+              update("saison", options.find((o) => o.id === id)?.current ? undefined : id);
+            }}
+            options={options.map((o) => ({ value: String(o.id), label: o.name }))}
+          />
+        )}
       </div>
       <Query query={table} loading={<TableSkeleton />}>
-        {({ season, divisions }) =>
-          season === null ? (
-            <EmptyState title={t.noSeason} />
-          ) : divisions.length === 0 ? (
-            <EmptyState title={t.noTeams} />
-          ) : (
-            <div className="space-y-6">
-              {divisions.map((d) => (
-                <DivisionTable key={d.division} division={d.division} rows={d.rows} />
-              ))}
-            </div>
-          )
-        }
+        {(data) => <Standings data={data} division={division} onDivision={(d) => update("division", d === 1 ? undefined : d)} />}
       </Query>
+      {table.data?.season != null && postseason.data && <Postseason data={postseason.data} division={division} />}
     </>
   );
 }

@@ -4,13 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"inkwell/internal/league"
 	"inkwell/internal/store"
 )
 
@@ -46,13 +46,13 @@ func get(t *testing.T, h http.Handler, path string, header ...string) *httptest.
 	return rec
 }
 
-func getTable(t *testing.T, a *API) tableResponse {
+func getJSON[T any](t *testing.T, a *API, path string) T {
 	t.Helper()
-	rec := get(t, a, "/api/public/table")
+	rec := get(t, a, path)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /api/public/table = %d\n%s", rec.Code, rec.Body)
+		t.Fatalf("GET %s = %d\n%s", path, rec.Code, rec.Body)
 	}
-	var resp tableResponse
+	var resp T
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
@@ -61,9 +61,10 @@ func getTable(t *testing.T, a *API) tableResponse {
 
 func TestTableEmpty(t *testing.T) {
 	a, _ := newTestAPI(t)
-	rec := get(t, a, "/api/public/table")
-	if body := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusOK || body != `{"season":null,"divisions":[]}` {
-		t.Fatalf("GET /api/public/table = %s", body)
+	resp := getJSON[tableResponse](t, a, "/api/table/1")
+	if resp.Season != nil || resp.CurrentSeason != nil || len(resp.Rows) != 0 || len(resp.Seasons) != 0 ||
+		resp.Rows == nil || resp.Divisions == nil || resp.Division != "Division 1" {
+		t.Fatalf("GET /api/table/1 = %+v", resp)
 	}
 }
 
@@ -89,15 +90,15 @@ func TestTableCountsOnlyFinishedLeagueMatches(t *testing.T) {
 			(1, 3, 1, 1, 'b'), (1, 3, 2, 0, 'a'),
 			(2, 1, 1, 1, 'a'), (3, 1, 1, 1, 'a'), (4, 1, 1, 1, 'a');
 	`)
-	resp := getTable(t, a)
-	if resp.Season == nil || resp.Season.Name != "Saison 2" || len(resp.Divisions) != 2 {
+	resp := getJSON[tableResponse](t, a, "/api/table/1")
+	if resp.Season == nil || *resp.Season != 2 || *resp.CurrentSeason != 2 || fmt.Sprint(resp.Divisions) != "[1 2]" {
 		t.Fatalf("table = %+v", resp)
 	}
 	// Match 1 (4:2 for crows) and the awarded 6:0 for bears count; unfinished, unpublished,
 	// playoff and cross-division matches don't.
-	byTeam := map[string]league.StandingRow{}
-	for _, r := range resp.Divisions[0].Rows {
-		byTeam[r.Team.Slug] = r
+	byTeam := map[string]tableRow{}
+	for _, r := range resp.Rows {
+		byTeam[r.Slug] = r
 	}
 	crows, bears := byTeam["crows"], byTeam["bears"]
 	if crows.Played != 2 || crows.Points != 3 || crows.GameWins != 4 || crows.GameLosses != 8 {
@@ -106,7 +107,7 @@ func TestTableCountsOnlyFinishedLeagueMatches(t *testing.T) {
 	if bears.Played != 2 || bears.Points != 3 || bears.GameWins != 8 || bears.GameLosses != 4 {
 		t.Errorf("bears = %+v, want 2 played, 3 points, 8:4", bears)
 	}
-	if ducks := resp.Divisions[1].Rows[0]; ducks.Played != 0 {
+	if ducks := getJSON[tableResponse](t, a, "/api/table/2").Rows[0]; ducks.Played != 0 {
 		t.Errorf("ducks = %+v, want no matches counted", ducks)
 	}
 }
@@ -126,16 +127,16 @@ func TestUnknownAPIPathIsJSON404(t *testing.T) {
 func TestWrongMethodIs405(t *testing.T) {
 	a, _ := newTestAPI(t)
 	rec := httptest.NewRecorder()
-	a.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/public/table", nil))
+	a.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/table/1", nil))
 	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("POST /api/public/table = %d, want 405", rec.Code)
+		t.Fatalf("POST /api/table/1 = %d, want 405", rec.Code)
 	}
 }
 
 func TestInternalErrorsAreHidden(t *testing.T) {
 	a, s := newTestAPI(t)
 	s.Close()
-	rec := get(t, a, "/api/public/table")
+	rec := get(t, a, "/api/table/1")
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("GET with closed store = %d", rec.Code)
 	}
@@ -166,20 +167,20 @@ func TestErrorStatuses(t *testing.T) {
 
 func TestETagRevalidation(t *testing.T) {
 	a, s := newTestAPI(t)
-	first := get(t, a, "/api/public/table")
+	first := get(t, a, "/api/table/1")
 	etag := first.Header().Get("ETag")
 	if etag == "" || first.Header().Get("Cache-Control") != "no-cache" {
 		t.Fatalf("headers = %v", first.Header())
 	}
 
 	for _, inm := range []string{etag, strings.TrimPrefix(etag, "W/"), `"other", ` + etag, "*"} {
-		if rec := get(t, a, "/api/public/table", "If-None-Match", inm); rec.Code != http.StatusNotModified || rec.Body.Len() != 0 || rec.Header().Get("ETag") != etag {
+		if rec := get(t, a, "/api/table/1", "If-None-Match", inm); rec.Code != http.StatusNotModified || rec.Body.Len() != 0 || rec.Header().Get("ETag") != etag {
 			t.Errorf("If-None-Match %s = %d %q, want empty 304", inm, rec.Code, rec.Body)
 		}
 	}
 
 	exec(t, s, "INSERT INTO seasons (name, is_current) VALUES ('Saison 1', 1)")
-	rec := get(t, a, "/api/public/table", "If-None-Match", etag)
+	rec := get(t, a, "/api/table/1", "If-None-Match", etag)
 	if rec.Code != http.StatusOK || rec.Header().Get("ETag") == etag {
 		t.Fatalf("after a write: %d with ETag %s, want 200 with a new ETag", rec.Code, rec.Header().Get("ETag"))
 	}

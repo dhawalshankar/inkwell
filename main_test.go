@@ -65,7 +65,8 @@ func TestRoutes(t *testing.T) {
 		{"/assets/old-chunk.js", "404", http.StatusNotFound},
 		{"/healthz", "ok", http.StatusOK},
 		{"/api/nope", `"not_found"`, http.StatusNotFound},
-		{"/api/public/table", `"divisions":[]`, http.StatusOK},
+		{"/api/table/1", `"divisions":[]`, http.StatusOK},
+		{"/api/public/postseason", `"relegation":[]`, http.StatusOK},
 	} {
 		rec := get(t, h, tc.path)
 		if rec.Code != tc.wantCode || !strings.Contains(rec.Body.String(), tc.wantBody) {

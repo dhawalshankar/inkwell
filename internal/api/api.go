@@ -20,7 +20,8 @@ func New(s *store.Store) *API {
 		build: strconv.FormatInt(time.Now().UnixNano(), 36),
 		mux:   http.NewServeMux(),
 	}
-	a.mux.Handle("GET /api/public/table", a.cached(handlerFunc(a.table)))
+	a.mux.Handle("GET /api/table/{division}", a.cached(handlerFunc(a.table)))
+	a.mux.Handle("GET /api/public/postseason", a.cached(handlerFunc(a.postseason)))
 	a.mux.Handle("GET /api/", handlerFunc(func(w http.ResponseWriter, r *http.Request) error {
 		return NotFound("Unbekannter API-Pfad")
 	}))
