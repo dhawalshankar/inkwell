@@ -206,10 +206,11 @@ func inkStats(apps []store.Appearance) []inkStat {
 		if ap.Ink == nil || *ap.Ink == "" {
 			continue
 		}
-		s := byCombo[*ap.Ink]
+		combo := league.Combo(*ap.Ink)
+		s := byCombo[combo]
 		if s == nil {
-			s = &inkStat{Combo: *ap.Ink, Label: league.InkLabel(*ap.Ink), Inks: league.Inks(*ap.Ink)}
-			byCombo[*ap.Ink] = s
+			s = &inkStat{Combo: combo, Label: league.InkLabel(combo), Inks: league.Inks(combo)}
+			byCombo[combo] = s
 		}
 		s.Decks++
 		s.Games += ap.Games()
@@ -329,7 +330,7 @@ func (a *API) team(w http.ResponseWriter, r *http.Request) error {
 	}
 	slices.Reverse(resp.Played)
 
-	apps, err := a.store.Appearances(ctx, &p.Team.Slug, nil)
+	apps, err := a.store.Appearances(ctx, store.AppearanceFilter{Team: &p.Team.Slug})
 	if err != nil {
 		return err
 	}

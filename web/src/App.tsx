@@ -8,6 +8,8 @@ import Match from "./routes/Match";
 import NotFound from "./routes/NotFound";
 import Player from "./routes/Player";
 import Players from "./routes/Players";
+import Ranking from "./routes/Ranking";
+import Statistik from "./routes/Statistik";
 import Tabelle from "./routes/Tabelle";
 import Team from "./routes/Team";
 import Teamuebersicht from "./routes/Teamuebersicht";
@@ -34,6 +36,8 @@ export default function App() {
             <Route path="/player/:slug" element={<Player />} />
             <Route path="/decklisten" element={<Decklisten />} />
             <Route path="/deck/:id" element={<Deck />} />
+            <Route path="/statistik" element={<Statistik />} />
+            <Route path="/ranking" element={<Ranking />} />
             {Kit && <Route path="/_kit" element={<Kit />} />}
             <Route path="*" element={<NotFound />} />
           </Routes>

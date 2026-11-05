@@ -41,6 +41,14 @@ var pageMetas = map[string]pageMeta{
 		Title:       "Spieler · Inkwell",
 		Description: "Alle Spielerinnen und Spieler der Lorcana-Teamliga, nach Name und Team durchsuchbar.",
 	},
+	"/statistik": {
+		Title:       "Statistik · Inkwell",
+		Description: "Win-Raten der Ink-Kombinationen und Overtime-Quote je Spieltag in der Lorcana-Teamliga.",
+	},
+	"/ranking": {
+		Title:       "ELO-Ranking · Inkwell",
+		Description: "Die ELO-Wertung aller Spielerinnen und Spieler der Lorcana-Teamliga, nach Divisionen.",
+	},
 	"/decklisten": {
 		Title:       "Decklisten · Inkwell",
 		Description: "Alle gespielten Decks der Lorcana-Teamliga, nach Inks, Team, Spieltag und Division filterbar.",
