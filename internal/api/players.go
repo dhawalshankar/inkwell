@@ -239,16 +239,17 @@ func (a *API) player(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// PlayerTitle is a player page's title and description for the SPA's head, or
-// ok false if there is no such player.
-func (a *API) PlayerTitle(r *http.Request, slug string) (title, description string, ok bool, err error) {
+// PlayerTitle is a player page's title and description for the SPA's head, and
+// the player's slug, which differs from slug when that is an alias; ok false
+// if there is no such player.
+func (a *API) PlayerTitle(r *http.Request, slug string) (title, description, canonical string, ok bool, err error) {
 	p, err := a.store.PlayerProfile(r.Context(), slug)
 	if err != nil || p == nil {
-		return "", "", false, err
+		return "", "", "", false, err
 	}
 	description = p.Name
 	if len(p.History) > 0 {
 		description += " (" + p.History[0].Team.Name + ")"
 	}
-	return p.Name, description + " in der Lorcana-Teamliga: Bilanz, gespielte Inks und letzte Matches.", true, nil
+	return p.Name, description + " in der Lorcana-Teamliga: Bilanz, gespielte Inks und letzte Matches.", p.Slug, true, nil
 }

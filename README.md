@@ -29,6 +29,21 @@ go run . cards-sync               # sync cards from Lorcast (or: go run . cards-
 
 Checks: `go vet ./... && go test ./...` and, in `web/`, `npm run lint && npm test && npm run build`.
 
+## Import
+
+`inkwell import` reads the original site's public JSON (at most two requests a second) and imports it into a temporary copy of the database first, then compares our `/api/table` and `/api/public/elo` there with the original's for every season. Only if that report passes does it write to the real database (in one transaction) and save the files; otherwise it writes nothing and exits non-zero. `--force` writes despite a failed report.
+
+```bash
+go run . import --dry-run                 # print the diff and the report, write nothing
+go run . import                           # the real run, gated by the report; running it again only applies what changed
+go run . import --record /tmp/site        # also save every response, then replay offline:
+go run . import --from-archive /tmp/site --dry-run
+go run . alias add nova owl-nova "renamed in Saison 2"   # also: alias rm <alias>, alias list
+```
+
+Rows are matched by `source_id`, so a second import updates in place; rows that disappeared from the source are listed as stale and never deleted. Seasons, matches and decks keep the original's ids. The import refuses a database holding the demo seed. Players who changed slug on the original are merged only through aliases (`player_aliases`): the import prints suggested `alias add` lines but never merges on its own. `--no-files` skips logos and photos; `--old-rules-through N` (default 2) is the last season with one playoff division and one direct move. Logos go to `$DATA_DIR/uploads/teams/`, player photos to `$DATA_DIR/private/players/`; photos are stored without consent (`image_consent_at` stays empty) and aren't served.
+Images are re-encoded (at most 1024 px) and named by the hash of that output, so after a Go or `golang.org/x/image` upgrade the next import may save them under new names and leave the old files orphaned.
+
 ## Roadmap
 
 The full plan, including the survey of the original's ~55 routes, the design system, data model, API surface and open questions, is in [docs/PLAN.md](docs/PLAN.md). Each phase is several reviewable PRs:

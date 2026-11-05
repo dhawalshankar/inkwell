@@ -56,7 +56,7 @@ func TestWriteBumpsDataVersionOnlyOnCommit(t *testing.T) {
 
 	before := version()
 	err := s.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec("INSERT INTO teams (slug, name) VALUES ('crows', 'Ink Crows')")
+		_, err := tx.Exec("INSERT INTO teams (slug, name) VALUES ('crows', 'Soot Crows')")
 		return err
 	})
 	if err != nil {
@@ -143,7 +143,7 @@ func TestOpenStartsFromTheBaseline(t *testing.T) {
 // A minimal league for the schema's constraints: two teams, one matchday, one match.
 const constraintsLeague = `
 	INSERT INTO seasons (id, name, is_current) VALUES (1, 'Saison 1', 1), (2, 'Saison 2', 0);
-	INSERT INTO teams (id, slug, name) VALUES (1, 'crows', 'Ink Crows'), (2, 'bears', 'Battle Bears'), (3, 'ducks', 'Playing Ducks');
+	INSERT INTO teams (id, slug, name) VALUES (1, 'crows', 'Soot Crows'), (2, 'bears', 'Bramble Badgers'), (3, 'ducks', 'Puddle Ducks');
 	INSERT INTO players (id, slug, name) VALUES (1, 'anna', 'Anna'), (2, 'bo', 'Bo');
 	INSERT INTO season_teams (season_id, team_id, division) VALUES (1, 1, 1), (1, 2, 1), (1, 3, 1), (2, 1, 1), (2, 2, 1);
 	INSERT INTO matchdays (id, season_id, no) VALUES (1, 1, 1);

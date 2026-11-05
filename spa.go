@@ -96,7 +96,7 @@ type pageTitles interface {
 	MatchTitle(r *http.Request, id int64) (title, description string, ok bool, err error)
 	DeckTitle(r *http.Request, id int64) (title, description string, ok bool, err error)
 	TeamTitle(r *http.Request, slug string) (title, description string, ok bool, err error)
-	PlayerTitle(r *http.Request, slug string) (title, description string, ok bool, err error)
+	PlayerTitle(r *http.Request, slug string) (title, description, canonical string, ok bool, err error)
 }
 
 var headTemplate = template.Must(template.New("head").Parse(`<title>{{.Title}}</title>
@@ -159,8 +159,8 @@ func (s *spa) index(w http.ResponseWriter, r *http.Request, clean string) {
 		url = s.publicURL + "/"
 	} else if m, ok := pageMetas[clean]; ok {
 		meta, url = m, s.publicURL+clean
-	} else if m, ok := s.lookupMeta(r, clean); ok {
-		meta, url = m, s.publicURL+clean
+	} else if m, canonical, ok := s.lookupMeta(r, clean); ok {
+		meta, url = m, s.publicURL+canonical
 	}
 	nonce := base64.RawURLEncoding.EncodeToString(randomBytes(16))
 	var head bytes.Buffer
@@ -181,41 +181,44 @@ func (s *spa) index(w http.ResponseWriter, r *http.Request, clean string) {
 }
 
 // lookupMeta is the head of /match/{id}, /deck/{id}, /team/{slug} or /player/{slug} for one
-// that exists. A failed lookup only costs the page its specific title, so it is
-// logged and the default used.
-func (s *spa) lookupMeta(r *http.Request, clean string) (pageMeta, bool) {
+// that exists, with the page's canonical path: a player reached by an alias has its own.
+// A failed lookup only costs the page its specific title, so it is logged and the default used.
+func (s *spa) lookupMeta(r *http.Request, clean string) (pageMeta, string, bool) {
 	if s.lookup == nil {
-		return pageMeta{}, false
+		return pageMeta{}, "", false
 	}
 	var title, description string
+	canonical := clean
 	var ok bool
 	var err error
 	if rest, found := strings.CutPrefix(clean, "/match/"); found {
 		id, valid := pageID(rest)
 		if !valid {
-			return pageMeta{}, false
+			return pageMeta{}, "", false
 		}
 		title, description, ok, err = s.lookup.MatchTitle(r, id)
 	} else if rest, found := strings.CutPrefix(clean, "/deck/"); found {
 		id, valid := pageID(rest)
 		if !valid {
-			return pageMeta{}, false
+			return pageMeta{}, "", false
 		}
 		title, description, ok, err = s.lookup.DeckTitle(r, id)
 	} else if rest, found := strings.CutPrefix(clean, "/team/"); found && isSlug(rest) {
 		title, description, ok, err = s.lookup.TeamTitle(r, rest)
 	} else if rest, found := strings.CutPrefix(clean, "/player/"); found && isSlug(rest) {
-		title, description, ok, err = s.lookup.PlayerTitle(r, rest)
+		var slug string
+		title, description, slug, ok, err = s.lookup.PlayerTitle(r, rest)
+		canonical = "/player/" + slug
 	} else {
-		return pageMeta{}, false
+		return pageMeta{}, "", false
 	}
 	if err != nil {
 		log.Printf("spa: %s: %v", clean, err)
 	}
 	if !ok {
-		return pageMeta{}, false
+		return pageMeta{}, "", false
 	}
-	return pageMeta{Title: title + " · Inkwell", Description: description}, true
+	return pageMeta{Title: title + " · Inkwell", Description: description}, canonical, true
 }
 
 // pageID accepts a positive id written without leading zeros, so a page has one URL.

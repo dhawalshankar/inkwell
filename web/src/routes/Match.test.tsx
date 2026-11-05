@@ -153,6 +153,15 @@ test("recaps a finished match table by table", async () => {
   expect(decks).toHaveTextContent("60 Karten");
 });
 
+test("leaves out who started when it wasn't recorded", async () => {
+  const games = tables[0].games.map((g) => ({ ...g, onPlay: null }));
+  stubAPI({ "/api/public/match/7": detail({ tables: [{ ...tables[0], games }] }) });
+  renderMatch("/match/7");
+  await screen.findByLabelText("Ergebnis");
+  const pill = within(screen.getByRole("group", { name: "Tisch 1" })).getByRole("img", { name: "Game 1: gewonnen von Anna Alt" });
+  expect(pill.querySelector(".rounded-full")).toBeNull();
+});
+
 test("shows a live match's running score and stream", async () => {
   const live = detail({
     mode: "live",

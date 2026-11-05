@@ -131,9 +131,9 @@ func (a *API) eloDivisions(ctx context.Context, seasonID int64) (store.EloSettin
 	out := []eloDivision{}
 	for _, d := range divs {
 		list := byDivision[d]
-		// The original's order: exact rating, then games played, then name.
+		// The original's order: displayed (rounded) rating, then games played, then name.
 		slices.SortStableFunc(list, func(x, y rated) int {
-			return cmp.Or(cmp.Compare(y.Rating.Rating, x.Rating.Rating), y.Games-x.Games,
+			return cmp.Or(cmp.Compare(math.Round(y.Rating.Rating), math.Round(x.Rating.Rating)), y.Games-x.Games,
 				strings.Compare(strings.ToLower(x.Name), strings.ToLower(y.Name)), cmp.Compare(x.Slug, y.Slug))
 		})
 		div := eloDivision{Division: divisionLabel(d), DivisionNo: d, Players: make([]eloPlayer, 0, len(list))}

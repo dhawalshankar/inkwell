@@ -214,8 +214,8 @@ type tableGame struct {
 	Winner     string `json:"winner"` // "A", "B" or "D" (drawn in overtime)
 	Overtime   bool   `json:"overtime"`
 
-	OnPlay  string `json:"onPlay"`
-	Awarded bool   `json:"awarded"`
+	OnPlay  *string `json:"onPlay"` // "A", "B" or null if not recorded
+	Awarded bool    `json:"awarded"`
 }
 
 type matchTable struct {
@@ -303,9 +303,13 @@ func newMatchTable(t store.Table, matchDone bool) matchTable {
 	mt := matchTable{Tisch: t.No, IsDecider: t.IsDecider(), Games: []tableGame{}, HasResult: tableDone(t, matchDone)}
 	winsA, winsB := 0, 0
 	for _, g := range t.Games {
-		tg := tableGame{GameNumber: g.No, Overtime: g.Overtime, OnPlay: "B", Awarded: g.Awarded}
-		if g.AOnPlay {
-			tg.OnPlay = "A"
+		tg := tableGame{GameNumber: g.No, Overtime: g.Overtime, Awarded: g.Awarded}
+		if g.AOnPlay != nil {
+			side := "B"
+			if *g.AOnPlay {
+				side = "A"
+			}
+			tg.OnPlay = &side
 		}
 		switch g.Winner {
 		case "a":

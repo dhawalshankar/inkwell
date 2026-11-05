@@ -58,11 +58,16 @@ type PlayerProfile struct {
 	History []RosterSpot
 }
 
-// PlayerProfile is nil if no player has this slug.
+// PlayerProfile is nil if no player has this slug or the slug's alias target.
+// A player with the slug itself wins over the alias: until the importer merges
+// them, the old player still has its own rows.
 func (s *Store) PlayerProfile(ctx context.Context, slug string) (*PlayerProfile, error) {
 	p := &PlayerProfile{History: []RosterSpot{}}
 	var id int64
-	err := s.db.QueryRowContext(ctx, "SELECT id, slug, name, nickname, role FROM players WHERE slug = ?", slug).
+	err := s.db.QueryRowContext(ctx, `
+		SELECT id, slug, name, nickname, role FROM players
+		WHERE slug = ?1 OR slug = (SELECT slug FROM player_aliases WHERE alias = ?1)
+		ORDER BY slug = ?1 DESC LIMIT 1`, slug).
 		Scan(&id, &p.Slug, &p.Name, &p.Nickname, &p.Role)
 	if err == sql.ErrNoRows {
 		return nil, nil

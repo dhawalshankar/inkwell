@@ -1,7 +1,9 @@
 package api
 
 import (
+	"context"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -191,6 +193,21 @@ func TestPlayerPage(t *testing.T) {
 	}
 	if rec := get(t, a, "/api/player/gibt-es-nicht"); rec.Code != http.StatusNotFound {
 		t.Errorf("unknown player = %d", rec.Code)
+	}
+}
+
+func TestPlayerPageFollowsAnAlias(t *testing.T) {
+	a, s := seeded(t)
+	if err := s.AddAlias(context.Background(), "anton-w", "anton-wolf", ""); err != nil {
+		t.Fatal(err)
+	}
+	p := getJSON[playerDetailResponse](t, a, "/api/player/anton-w")
+	if p.Slug != "anton-wolf" || p.Player.Name != "Anton Wolf" || p.Stats.Appearances == 0 || len(p.PlayedDecks) == 0 {
+		t.Errorf("player behind the alias = %s %+v, %d tables, %d decks", p.Slug, p.Player, p.Stats.Appearances, len(p.PlayedDecks))
+	}
+	title, _, canonical, ok, err := a.PlayerTitle(httptest.NewRequest(http.MethodGet, "/player/anton-w", nil), "anton-w")
+	if err != nil || !ok || title != "Anton Wolf" || canonical != "anton-wolf" {
+		t.Errorf("PlayerTitle(alias) = %q %q %v %v", title, canonical, ok, err)
 	}
 }
 

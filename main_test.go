@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -326,6 +327,32 @@ func TestTeamAndPlayerPages(t *testing.T) {
 	}
 }
 
+func TestPlayerAliasPageNamesTheCanonicalURL(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, err := st.SeedDemo(context.Background(), os.DirFS(demoDir)); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddAlias(context.Background(), "anton-w", "anton-wolf", ""); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config{dataDir: t.TempDir(), webDir: t.TempDir(), publicURL: "https://liga.example"}
+	writeFile(t, filepath.Join(cfg.webDir, "index.html"), testIndex)
+	body := get(t, routes(st, cfg, cfg.images(st)), "/player/anton-w").Body.String()
+	for _, want := range []string{
+		"<title>Anton Wolf · Inkwell</title>",
+		`<link rel="canonical" href="https://liga.example/player/anton-wolf" />`,
+		`<meta property="og:url" content="https://liga.example/player/anton-wolf" />`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("GET /player/anton-w lacks %q:\n%s", want, body)
+		}
+	}
+}
+
 func TestDeckPages(t *testing.T) {
 	h := seededHandler(t)
 	// Deck 1 is in match 1 (Saison 1, Spieltag 1); live and unpublished matches' decks get no head.
@@ -353,5 +380,54 @@ func TestDeckPages(t *testing.T) {
 		if rec := get(t, h, p); rec.Code != http.StatusNotFound {
 			t.Errorf("GET %s = %d", p, rec.Code)
 		}
+	}
+}
+
+func TestAliasAndImportCommands(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	var out strings.Builder
+	cfg := config{dataDir: t.TempDir(), out: &out}
+	for _, args := range [][]string{
+		{"alias", "add", "nova", "owl-nova", "renamed", "in", "Saison", "2"},
+		{"alias", "add", "old", "gone"},
+		{"alias", "rm", "old"},
+		{"alias", "list"},
+	} {
+		if err := runCommand(st, cfg, args); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+	}
+	if got := out.String(); got != "nova → owl-nova  # renamed in Saison 2\n" {
+		t.Errorf("alias list = %q", got)
+	}
+	if err := runCommand(st, cfg, []string{"alias", "rm", "old"}); !errors.Is(err, store.ErrNoAlias) {
+		t.Errorf("removing a missing alias: %v", err)
+	}
+
+	out.Reset()
+	importArgs := []string{"import", "--from-archive", "testdata/import/site", "--old-rules-through", "1", "--no-files"}
+	if err := runCommand(st, cfg, append(importArgs, "--dry-run")); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "matches        +30 ") || !strings.Contains(out.String(), "dry run: nothing was written") {
+		t.Errorf("dry run printed:\n%s", out.String())
+	}
+	if v, _ := st.DataVersion(context.Background()); v != 4 {
+		t.Errorf("data_version %d after three alias writes and a dry run, want 4", v)
+	}
+	out.Reset()
+	if err := runCommand(st, cfg, importArgs); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "\nverify         ") || !strings.Contains(out.String(), " 0 failures, ") ||
+		!strings.HasSuffix(out.String(), "\nwritten\n") {
+		t.Errorf("import printed:\n%s", out.String())
+	}
+	if err := runCommand(st, cfg, []string{"import", "--from", "https://example.com", "--from-archive", "x"}); err == nil {
+		t.Error("--from with --from-archive accepted")
 	}
 }

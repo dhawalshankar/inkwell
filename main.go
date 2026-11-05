@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -15,6 +17,7 @@ import (
 
 	"inkwell/internal/api"
 	"inkwell/internal/cards"
+	"inkwell/internal/importer"
 	"inkwell/internal/store"
 )
 
@@ -26,6 +29,15 @@ type config struct {
 	// Where cards are synced from: the Lorcast API, or a directory like testdata/lorcast.
 	lorcast  string
 	cardSync bool
+	// Where commands print their results; nil is stdout.
+	out io.Writer
+}
+
+func (c config) stdout() io.Writer {
+	if c.out == nil {
+		return os.Stdout
+	}
+	return c.out
 }
 
 func (c config) userAgent() string { return "Inkwell (+" + c.publicURL + ")" }
@@ -113,9 +125,102 @@ func runCommand(st *store.Store, cfg config, args []string) error {
 		cfg.images(st).Forget(res.ChangedImages)
 		log.Printf("synced %d cards in %d sets from %s", res.Cards, res.Sets, from)
 		return nil
+	case "import":
+		return importCommand(st, cfg, args[1:])
+	case "alias":
+		return aliasCommand(st, cfg, args[1:])
 	default:
-		return fmt.Errorf("unknown command %q (known: seed, cards-sync)", args[0])
+		return fmt.Errorf("unknown command %q (known: seed, cards-sync, import, alias)", args[0])
 	}
+}
+
+const (
+	originalSite      = "https://luminariteamliga.de"
+	importerUserAgent = "Inkwell importer (+https://inkwell.siebert.ai)"
+)
+
+func importCommand(st *store.Store, cfg config, args []string) error {
+	fl := flag.NewFlagSet("import", flag.ContinueOnError)
+	from := fl.String("from", originalSite, "the original site's base URL")
+	archive := fl.String("from-archive", "", "read a site recorded with --record from this directory instead")
+	dryRun := fl.Bool("dry-run", false, "only import into a temporary copy of the database and print the diff and report")
+	force := fl.Bool("force", false, "write to the database even if verification fails")
+	record := fl.String("record", "", "save every response in this directory, for --from-archive")
+	noFiles := fl.Bool("no-files", false, "skip team logos and player photos")
+	oldRules := fl.Int("old-rules-through", 2, "the last season played with one playoff division and one direct move")
+	if err := fl.Parse(args); err != nil {
+		return err
+	}
+	if fl.NArg() > 0 {
+		return fmt.Errorf("import: unexpected arguments %q", fl.Args())
+	}
+	fromSet := false
+	fl.Visit(func(f *flag.Flag) { fromSet = fromSet || f.Name == "from" })
+	if fromSet && *archive != "" {
+		return errors.New("import: --from and --from-archive exclude each other")
+	}
+	src := importer.NewHTTP(*from, importerUserAgent)
+	if *archive != "" {
+		src = importer.NewDir(*archive)
+	}
+	if *record != "" {
+		src = importer.Record(src, *record)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	res, err := importer.Run(ctx, st, importer.Options{
+		Source: src, DataDir: cfg.dataDir, DryRun: *dryRun, NoFiles: *noFiles, Force: *force,
+		MapOptions: importer.MapOptions{OldRulesThrough: *oldRules}, Log: log.Printf,
+	})
+	if err != nil {
+		return fmt.Errorf("import: %w", err)
+	}
+	out := cfg.stdout()
+	fmt.Fprint(out, res.Diff)
+	fmt.Fprint(out, res.Report)
+	switch {
+	case *dryRun:
+		fmt.Fprintln(out, "dry run: nothing was written")
+	case !res.Applied:
+		fmt.Fprintln(out, "verification failed: nothing was written (--force writes anyway)")
+	case res.Report.Failed():
+		fmt.Fprintln(out, "verification failed, written anyway (--force)")
+	default:
+		fmt.Fprintln(out, "written")
+	}
+	if res.Report.Failed() {
+		return fmt.Errorf("import: verification found %d differences", len(res.Report.Failures))
+	}
+	return nil
+}
+
+func aliasCommand(st *store.Store, cfg config, args []string) error {
+	ctx := context.Background()
+	usage := errors.New("usage: alias add <alias> <canonical> [note…] | alias rm <alias> | alias list")
+	if len(args) == 0 {
+		return usage
+	}
+	switch {
+	case args[0] == "add" && len(args) >= 3:
+		return st.AddAlias(ctx, args[1], args[2], strings.Join(args[3:], " "))
+	case args[0] == "rm" && len(args) == 2:
+		return st.RemoveAlias(ctx, args[1])
+	case args[0] == "list" && len(args) == 1:
+		list, err := st.AliasList(ctx)
+		if err != nil {
+			return err
+		}
+		for _, a := range list {
+			line := a.Alias + " → " + a.Slug
+			if a.Note != nil {
+				line += "  # " + *a.Note
+			}
+			fmt.Fprintln(cfg.stdout(), line)
+		}
+		return nil
+	}
+	return usage
 }
 
 // The fixture league as numbered files, for `seed` and SEED=demo.

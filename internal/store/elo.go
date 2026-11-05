@@ -44,7 +44,8 @@ type EloGame struct {
 // EloGames lists a season's games in the order they were played: by match date
 // (undated matches last), match, table and game. Only finished, published matches
 // count, without awarded games (they weren't played) or tables missing a player.
-// Knockout matches (playoffs and relegation) count if knockouts is set.
+// Playoff matches count if knockouts is set; relegation matches never do, as
+// on the original.
 func (s *Store) EloGames(ctx context.Context, seasonID int64, knockouts bool) ([]EloGame, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT p.player_a, p.player_b, g.winner
@@ -53,7 +54,7 @@ func (s *Store) EloGames(ctx context.Context, seasonID int64, knockouts bool) ([
 		JOIN games g ON g.match_id = p.match_id AND g.table_no = p.table_no
 		WHERE m.season_id = ? AND m.published AND m.has_result AND NOT g.awarded
 		  AND p.player_a IS NOT NULL AND p.player_b IS NOT NULL
-		  AND (? OR m.stage = 'regular')
+		  AND (? OR m.stage = 'regular') AND m.stage NOT IN ('div1_relegation', 'qualifier_relegation')
 		ORDER BY m.scheduled_at IS NULL, m.scheduled_at, m.id, p.table_no, g.game_no`, seasonID, knockouts)
 	if err != nil {
 		return nil, err
