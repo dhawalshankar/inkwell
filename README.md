@@ -61,7 +61,8 @@ The full plan, including the survey of the original's ~55 routes, the design sys
 
 A second stack, `inkwell-staging`, is deployed from the protected branch `staging` to https://inkwell-staging.siebert.ai, with its data in `/opt/apps/inkwell/staging/`, so it never touches production data. `.doco-cd.yml` sets `INSTANCE` and `DATA_DIR` for it; `compose.yaml` derives the network alias, Pangolin labels, `PUBLIC_URL` and data dir from them, with the production values as defaults. Staging syncs cards from Lorcast like production, and with `SEED=demo` it fills an empty database with the fixture league (`testdata/seed.sql`) at startup; a database that already has data is left alone.
 
-- Feature PRs target `staging`. After merging, check the staging site, then open a PR `staging` → `main` to promote.
+- Feature PRs target `staging`. After merging, check the staging site, then open a PR `staging` → `main` to promote. One promotion can carry several features.
+- Renovate's PRs target `main`, so `staging` falls behind on dependency pins. Merge `main` into `staging` (a PR `main` → `staging`) before promoting, so the promotion PR has no conflicts and staging tests what production runs.
 - To start over with demo data: `docker compose -p inkwell-staging stop`, then `sudo rm /opt/apps/inkwell/staging/inkwell.db*`, then `docker compose -p inkwell-staging start`.
 - To test a migration on real data, copy production data into staging while the staging stack is stopped: `docker compose -p inkwell-staging stop`, then `sudo rsync -a --delete /opt/apps/inkwell/data/ /opt/apps/inkwell/staging/`, then `docker compose -p inkwell-staging start`.
 - Secrets added later should be per instance (`env_file: /opt/doco-cd/secrets/${INSTANCE:-inkwell}.env`), so staging doesn't share production's.
