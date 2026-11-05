@@ -19,6 +19,10 @@ test("the shell carries navigation and the fan-content disclaimer", () => {
   expect(within(nav).getByRole("link", { name: "Teams" })).toHaveAttribute("href", "/teamuebersicht");
   expect(within(nav).getByRole("link", { name: "Spieler" })).toHaveAttribute("href", "/players");
   expect(screen.getByRole("contentinfo")).toHaveTextContent("Disney Lorcana ist eine Marke von Disney und Ravensburger");
+  const pages = within(screen.getByRole("navigation", { name: "Infoseiten" }));
+  expect(pages.getByRole("link", { name: "Impressum" })).toHaveAttribute("href", "/impressum");
+  expect(pages.getByRole("link", { name: "Über uns" })).toHaveAttribute("href", "/ueber-uns");
+  expect(within(nav).getByRole("link", { name: "Rückblick" })).toHaveAttribute("href", "/rueckblick");
 });
 
 test("unknown paths get the 404 page", () => {

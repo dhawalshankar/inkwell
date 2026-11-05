@@ -49,6 +49,42 @@ var pageMetas = map[string]pageMeta{
 		Title:       "ELO-Ranking · Inkwell",
 		Description: "Die ELO-Wertung aller Spielerinnen und Spieler der Lorcana-Teamliga, nach Divisionen.",
 	},
+	"/news": {
+		Title:       "News · Inkwell",
+		Description: "Neuigkeiten der Lorcana-Teamliga und die Ergebnisse jedes Spieltags im Überblick.",
+	},
+	"/rueckblick": {
+		Title:       "Saisonrückblick · Inkwell",
+		Description: "Meister, Tabellenführer, beste Spielerinnen und Spieler und die Zahlen einer Saison der Lorcana-Teamliga.",
+	},
+	"/regelwerk": {
+		Title:       "Regelwerk · Inkwell",
+		Description: "Die Regeln der Lorcana-Teamliga: Teams, Spieltage, Matches, Decklisten und Wertung.",
+	},
+	"/mitmachen": {
+		Title:       "Mitmachen · Inkwell",
+		Description: "So kommt dein Team in die Lorcana-Teamliga.",
+	},
+	"/ueber-uns": {
+		Title:       "Über uns · Inkwell",
+		Description: "Wer hinter der Lorcana-Teamliga und Inkwell steht.",
+	},
+	"/partner": {
+		Title:       "Partner · Inkwell",
+		Description: "Die Partner der Lorcana-Teamliga.",
+	},
+	"/mediakit": {
+		Title:       "Mediakit · Inkwell",
+		Description: "Logos, Zahlen und Kontakt für Presse und Partner der Lorcana-Teamliga.",
+	},
+	"/impressum": {
+		Title:       "Impressum · Inkwell",
+		Description: "Impressum von Inkwell.",
+	},
+	"/datenschutz": {
+		Title:       "Datenschutz · Inkwell",
+		Description: "Wie Inkwell mit personenbezogenen Daten umgeht.",
+	},
 	"/decklisten": {
 		Title:       "Decklisten · Inkwell",
 		Description: "Alle gespielten Decks der Lorcana-Teamliga, nach Inks, Team, Spieltag und Division filterbar.",
