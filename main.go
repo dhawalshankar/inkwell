@@ -46,6 +46,9 @@ func main() {
 		}
 		return
 	}
+	if err := seedOnStart(context.Background(), st, os.Getenv("SEED")); err != nil {
+		log.Fatal(err)
+	}
 
 	httpSrv := &http.Server{
 		Addr:              ":" + cfg.port,
@@ -96,6 +99,25 @@ func seed(ctx context.Context, st *store.Store, path string) error {
 	}
 	log.Printf("loaded %s", path)
 	return nil
+}
+
+// seedOnStart fills an empty database when SEED is set, which only the staging
+// stack does (.doco-cd.yml). "demo" loads the fixture league; a database that
+// already has data is left alone, so redeploys keep what is being tested.
+func seedOnStart(ctx context.Context, st *store.Store, mode string) error {
+	switch mode {
+	case "":
+		return nil
+	case "demo":
+		err := seed(ctx, st, "testdata/seed.sql")
+		if errors.Is(err, store.ErrNotEmpty) {
+			log.Printf("SEED=demo: database has data, not seeding")
+			return nil
+		}
+		return err
+	default:
+		return fmt.Errorf("unknown SEED %q (known: demo)", mode)
+	}
 }
 
 func envOr(key, fallback string) string {

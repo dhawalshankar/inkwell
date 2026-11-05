@@ -6,10 +6,11 @@ services:
     security_opt: [no-new-privileges:true]
     mem_limit: 512m
     cpus: 1
-    # INSTANCE and DATA_DIR are only set by the staging stack (.doco-cd.yml); the
-    # defaults are the production values.
+    # INSTANCE, DATA_DIR and SEED are only set by the staging stack (.doco-cd.yml);
+    # the defaults are the production values.
     environment:
       PUBLIC_URL: https://${INSTANCE:-inkwell}.siebert.ai
+      SEED: ${SEED:-}
     volumes:
       - /opt/apps/inkwell/${DATA_DIR:-data}:/data
     depends_on:

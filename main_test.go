@@ -215,6 +215,36 @@ func TestSeedCommand(t *testing.T) {
 	}
 }
 
+func TestSeedOnStart(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := seedOnStart(ctx, st, ""); err != nil {
+		t.Fatal(err)
+	}
+	v0, _ := st.DataVersion(ctx)
+	if err := seedOnStart(ctx, st, "demo"); err != nil {
+		t.Fatal(err)
+	}
+	v1, _ := st.DataVersion(ctx)
+	if v1 <= v0 {
+		t.Fatalf("SEED=demo didn't load the seed (data_version %d -> %d)", v0, v1)
+	}
+	// A restart with data already there keeps it.
+	if err := seedOnStart(ctx, st, "demo"); err != nil {
+		t.Fatalf("second start: %v", err)
+	}
+	if v2, _ := st.DataVersion(ctx); v2 != v1 {
+		t.Fatalf("second start changed data (data_version %d -> %d)", v1, v2)
+	}
+	if err := seedOnStart(ctx, st, "live"); err == nil {
+		t.Fatal("unknown SEED accepted")
+	}
+}
+
 // seededHandler serves the seed league with a minimal frontend build.
 func seededHandler(t *testing.T) http.Handler {
 	t.Helper()
