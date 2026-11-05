@@ -4,7 +4,7 @@
 
 A reimplementation of the [Luminari Teamliga](https://luminariteamliga.de) site for a German Disney Lorcana team league: match days, standings, teams, players and decklists, and later the team managers' tools and the live draft room.
 
-Live at https://inkwell.siebert.ai (behind Pangolin SSO until it's ready to be public). Every merge to `main` is deployed automatically by doco-cd.
+Live at https://inkwell.siebert.ai (behind Pangolin SSO until it's ready to be public). Every merge to `main` is deployed automatically by doco-cd; merges to `staging` go to https://inkwell-staging.siebert.ai first (see [Staging](#staging)).
 
 ## League format
 
@@ -44,7 +44,7 @@ The full plan, including the survey of the original's ~55 routes, the design sys
 ## Conventions
 
 - **`.doco-cd.yml`**: `name` is the compose project name on the host. Don't change it after the first deploy, or you'll end up with a second stack.
-- **Network**: the web-facing service joins the external network `pangolin-apps` with alias `inkwell`. Don't publish host ports.
+- **Network**: the web-facing service joins the external network `pangolin-apps` with alias `${INSTANCE:-inkwell}` (`inkwell`, or `inkwell-staging` on staging). Don't publish host ports.
 - **Pangolin labels** (in `compose.yaml`):
   - Port: set `targets[0].port` to the port the container listens on.
   - Public: delete the `auth.sso-enabled` label, or set it to `false`.
@@ -55,3 +55,12 @@ The full plan, including the survey of the original's ~55 routes, the design sys
 - **Data**: bind mounts only, no named volumes. Keep everything under `/opt/apps/inkwell/` on the VM, with absolute paths. Relative paths like `./data` resolve inside doco-cd's container and end up in the wrong place. `init-data` makes the directory writable for the app's non-root user (65532).
 - **Secrets**: never commit them. Sebastian puts them on the VM as `/opt/doco-cd/secrets/inkwell.env` (mode 600), and the service loads them with `env_file: /opt/doco-cd/secrets/inkwell.env`. SOPS-encrypted files (doco-cd supports age) are the alternative if secrets should live in the repo.
 - **Extra services** (db, worker): put them in the same compose file. Only the web service needs the `pangolin-apps` network.
+
+## Staging
+
+A second stack, `inkwell-staging`, is deployed from the protected branch `staging` to https://inkwell-staging.siebert.ai, with its data in `/opt/apps/inkwell/staging/`, so it never touches production data. `.doco-cd.yml` sets `INSTANCE` and `DATA_DIR` for it; `compose.yaml` derives the network alias, Pangolin labels, `PUBLIC_URL` and data dir from them, with the production values as defaults. Staging syncs cards from Lorcast like production.
+
+- Feature PRs target `staging`. After merging, check the staging site, then open a PR `staging` → `main` to promote.
+- To test a migration on real data, copy production data into staging while the staging stack is stopped: `docker compose -p inkwell-staging stop`, then `sudo rsync -a --delete /opt/apps/inkwell/data/ /opt/apps/inkwell/staging/`, then `docker compose -p inkwell-staging start`.
+- Secrets added later should be per instance (`env_file: /opt/doco-cd/secrets/${INSTANCE:-inkwell}.env`), so staging doesn't share production's.
+- Staging takes another 512 MB and 1 CPU on the shared VM. Remove it when it isn't needed with `docker compose -p inkwell-staging down`.

@@ -12,11 +12,11 @@ name: CI
 # run every job twice.
 on:
   push:
-    branches: [main]
+    branches: [main, staging]
   pull_request:
   workflow_dispatch:
 
-# Runs on main are never cancelled, so every merged commit gets a result.
+# Runs on main and staging are never cancelled, so every merged commit gets a result.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
