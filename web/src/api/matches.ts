@@ -1,0 +1,145 @@
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { getJSON } from "./client";
+import type { SeasonOption } from "./table";
+
+export type MatchStatus = "scheduled" | "live" | "pending" | "finished";
+export type Stage = "regular" | "semi1" | "semi2" | "final" | "third" | "div1_relegation" | "qualifier_relegation";
+
+export type MatchListItem = {
+  id: number;
+  teamA: string;
+  teamB: string;
+  division: string;
+  logoA: string | null;
+  logoB: string | null;
+  matchDate: string | null;
+  published: boolean;
+  spieltag: string;
+  isPlayoff: boolean;
+  stageLabel: string | null;
+  streamUrl: string | null;
+  isLive: boolean;
+  featured: boolean;
+  winsA: number;
+  winsB: number;
+  hasResult: boolean;
+  season: number;
+  slugA: string;
+  slugB: string;
+  divisionNo: number;
+  stage: Stage;
+  matchdayId: number | null;
+  status: MatchStatus;
+  scheduledAt: string | null;
+  vodUrl: string | null;
+  deciders: number;
+  overtime: number;
+};
+
+export type Matchday = {
+  id: number;
+  season: number;
+  no: number;
+  dateFrom: string | null;
+  dateTo: string | null;
+  setNo: number | null;
+};
+
+export type MatchesResponse = {
+  matches: MatchListItem[];
+  generatedAt: number;
+  season: number | null;
+  currentSeason: number | null;
+  seasonOptions: SeasonOption[];
+  matchdays: Matchday[];
+};
+
+export function useMatches(season?: number) {
+  return useQuery({
+    queryKey: ["matches", season ?? "current"],
+    queryFn: ({ signal }) => getJSON<MatchesResponse>(`/api/public/matches?season=${season ?? "current"}`, signal),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export type Side = "A" | "B";
+
+export type TableSide = {
+  player: string | null;
+  playerSlug: string | null;
+  imageUrl: string | null;
+  ink: string | null;
+  inkLabel: string | null;
+  wins: number;
+  nickname: string | null;
+  inks: string[];
+};
+
+export type TableGame = {
+  gameNumber: number;
+  winner: Side | "D";
+  overtime: boolean;
+  onPlay: Side;
+  awarded: boolean;
+};
+
+export type MatchTable = {
+  tisch: number;
+  isDecider: boolean;
+  a: TableSide;
+  b: TableSide;
+  games: TableGame[];
+  hasResult: boolean;
+};
+
+export type MatchDeck = {
+  slotIndex: number;
+  playerName: string | null;
+  deckName: string | null;
+  inks: string[];
+  deckId: number;
+};
+
+export type MatchTeam = { name: string; slug: string; logoSlug: string | null };
+
+export type MatchDetail = {
+  mode: "recap" | "live" | "preview";
+  id: number;
+  teamA: MatchTeam;
+  teamB: MatchTeam;
+  division: string;
+  divisionLabel: string;
+  spieltag: string;
+  matchDate: string | null;
+  isPlayoff: boolean;
+  scoreA: number | null;
+  scoreB: number | null;
+  tables: MatchTable[];
+  streamUrl: string | null;
+  isLive: boolean;
+  decks: { a: MatchDeck[]; b: MatchDeck[] };
+  generatedAt: number;
+  status: MatchStatus;
+  stage: Stage;
+  stageLabel: string | null;
+  season: number;
+  seasonName: string;
+  divisionNo: number;
+  matchday: Matchday | null;
+  scheduledAt: string | null;
+  vodUrl: string | null;
+  featured: boolean;
+  winner: Side | "D" | null;
+  awarded: boolean;
+  deciders: number;
+};
+
+export function useMatch(id: number | undefined) {
+  return useQuery({
+    queryKey: ["match", id],
+    queryFn: ({ signal }) => getJSON<MatchDetail>(`/api/public/match/${id}`, signal),
+    enabled: id !== undefined,
+    // A live match keeps its score current.
+    refetchInterval: (q) => (q.state.data?.isLive ? 30_000 : false),
+  });
+}
