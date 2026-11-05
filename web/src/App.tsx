@@ -4,7 +4,11 @@ import Home from "./routes/Home";
 import Kalender from "./routes/Kalender";
 import Match from "./routes/Match";
 import NotFound from "./routes/NotFound";
+import Player from "./routes/Player";
+import Players from "./routes/Players";
 import Tabelle from "./routes/Tabelle";
+import Team from "./routes/Team";
+import Teamuebersicht from "./routes/Teamuebersicht";
 import { Shell } from "./shell/Shell";
 import { ErrorBoundary } from "./ui";
 
@@ -22,6 +26,10 @@ export default function App() {
             <Route path="/tabelle" element={<Tabelle />} />
             <Route path="/kalender" element={<Kalender />} />
             <Route path="/match/:id" element={<Match />} />
+            <Route path="/teamuebersicht" element={<Teamuebersicht />} />
+            <Route path="/team/:slug" element={<Team />} />
+            <Route path="/players" element={<Players />} />
+            <Route path="/player/:slug" element={<Player />} />
             {Kit && <Route path="/_kit" element={<Kit />} />}
             <Route path="*" element={<NotFound />} />
           </Routes>

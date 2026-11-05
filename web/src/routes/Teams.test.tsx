@@ -1,0 +1,179 @@
+import { screen, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { Route, Routes } from "react-router";
+import type { TeamDetail, TeamListItem, TeamMatch } from "../api/teams";
+import { renderWithProviders } from "../test/render";
+import { stubAPI } from "../test/stubAPI";
+import Team from "./Team";
+import Teamuebersicht from "./Teamuebersicht";
+
+afterEach(() => vi.unstubAllGlobals());
+
+function listed(name: string, slug: string, divisionNo: number | null, extra: Partial<TeamListItem> = {}): TeamListItem {
+  return {
+    id: 1,
+    name,
+    short: null,
+    division: divisionNo === null ? "Archiv" : `Division ${divisionNo}`,
+    logoSlug: null,
+    logoScale: 1,
+    active: 1,
+    sortOrder: 0,
+    slug,
+    divisionNo,
+    isQualifier: false,
+    founded: null,
+    players: 6,
+    ...extra,
+  };
+}
+
+test("lists the season's teams by division, then the archive", async () => {
+  stubAPI({
+    "/api/teams": [
+      listed("Ink Crows", "ink-crows", 1, { short: "IC", founded: "2023" }),
+      listed("Battle Bears", "battle-bears", 2),
+      listed("Old Owls", "old-owls", null, { active: 0, players: 0 }),
+    ],
+  });
+  renderWithProviders(<Teamuebersicht />);
+  const d1 = await screen.findByRole("region", { name: "Division 1" });
+  expect(within(d1).getByRole("link", { name: /Ink Crows/ })).toHaveAttribute("href", "/team/ink-crows");
+  expect(d1).toHaveTextContent("IC");
+  expect(d1).toHaveTextContent("6 Spieler");
+  expect(d1).toHaveTextContent("seit 2023");
+  expect(screen.getByRole("region", { name: "Division 2" })).toHaveTextContent("Battle Bears");
+  const archive = screen.getByRole("region", { name: "Archiv" });
+  expect(archive).toHaveTextContent("Old Owls");
+  expect(archive).toHaveTextContent("inaktiv");
+  expect(archive).not.toHaveTextContent("Spieler");
+  expect(document.title).toBe("Teams · Inkwell");
+});
+
+function match(id: number, extra: Partial<TeamMatch>): TeamMatch {
+  return {
+    id,
+    opponent: "Battle Bears",
+    opponentSlug: "battle-bears",
+    opponentLogo: null,
+    matchDate: "2026-10-01T19:30",
+    spieltag: "1",
+    streamUrl: null,
+    season: 2,
+    stage: "regular",
+    stageLabel: null,
+    status: "finished",
+    scheduledAt: "2026-10-01T17:30:00Z",
+    isLive: false,
+    vodUrl: null,
+    home: true,
+    awarded: false,
+    deciders: 0,
+    overtime: 0,
+    ...extra,
+  };
+}
+
+const record = { played: 2, wins: 1, draws: 1, losses: 0, points: 4, gameWins: 7, gameLosses: 5 };
+
+function detail(extra: Partial<TeamDetail> = {}): TeamDetail {
+  return {
+    team: { name: "Ink Crows", short: "IC", division: "Division 1", logoSlug: null, slug: "ink-crows", divisionNo: 1 },
+    season: 2,
+    rank: 3,
+    record,
+    socials: { homepage: null, instagram: null, twitch: null, youtube: null, twitter: null },
+    manager: null,
+    captain: { name: "Anna Alt", imageUrl: null, slug: "anna-alt" },
+    players: [
+      { slug: "anna-alt", name: "Anna Alt", role: null, imageUrl: null, nickname: "Inkwizard", rosterRole: "captain" },
+      { slug: "bo-berg", name: "Bo Berg", role: null, imageUrl: null, nickname: null, rosterRole: "player" },
+      { slug: "cem-cay", name: "Cem Cay", role: null, imageUrl: null, nickname: null, rosterRole: "sub" },
+    ],
+    played: [
+      match(12, { ownScore: 3, oppScore: 3, result: "D", overtime: 1, spieltag: "2", home: false }),
+      match(11, { ownScore: 4, oppScore: 2, result: "W", opponent: "Playing Ducks", opponentSlug: "playing-ducks" }),
+      match(3, { ownScore: 1, oppScore: 5, result: "L", season: 1 }),
+    ],
+    upcoming: [match(13, { status: "scheduled", spieltag: "3", scheduledAt: null, matchDate: null })],
+    inkPreferences: [
+      { combo: "amber_steel", label: "Amber / Steel", decks: 4, games: 8, wins: 6, winrate: 75, losses: 2, draws: 0, inks: ["Amber", "Steel"] },
+    ],
+    generatedAt: 0,
+    seasonName: "Saison 2",
+    active: true,
+    founded: "2023",
+    discord: "https://discord.example/crows",
+    history: [
+      { season: 2, seasonName: "Saison 2", current: true, division: "Division 1", divisionNo: 1, isQualifier: false, rank: 3, teams: 10, record },
+      { season: 1, seasonName: "Saison 1", current: false, division: "Division 2", divisionNo: 2, isQualifier: false, rank: 1, teams: 10, record },
+    ],
+    ...extra,
+  };
+}
+
+function renderTeam(path: string) {
+  return renderWithProviders(
+    <Routes>
+      <Route path="/team/:slug" element={<Team />} />
+    </Routes>,
+    { route: path },
+  );
+}
+
+test("shows a team's season, roster, inks, matches and history", async () => {
+  stubAPI({ "/api/public/team/ink-crows": detail() });
+  renderTeam("/team/ink-crows");
+  expect(await screen.findByRole("heading", { level: 1, name: "Ink Crows" })).toBeInTheDocument();
+  expect(document.title).toBe("Ink Crows · Inkwell");
+  expect(screen.getByText("Gegründet 2023")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /Discord/ })).toHaveAttribute("href", "https://discord.example/crows");
+
+  const stats = screen.getByRole("region", { name: "Saison 2" });
+  expect(stats).toHaveTextContent("3. von 10");
+  expect(stats).toHaveTextContent("1–1–0");
+  expect(stats).toHaveTextContent("7:5");
+
+  const captain = screen.getByRole("link", { name: /Anna Alt/ });
+  expect(captain).toHaveAttribute("href", "/player/anna-alt");
+  expect(captain).toHaveTextContent("Captain");
+  expect(captain).toHaveTextContent("„Inkwizard“");
+  expect(screen.getByRole("link", { name: /Cem Cay/ })).toHaveTextContent("Ersatz");
+  expect(screen.getByRole("meter", { name: "Siegquote Amber / Steel" })).toHaveAttribute("aria-valuenow", "75");
+
+  const draw = screen.getByRole("link", { name: "Spieltag 2, gegen Battle Bears, 3:3" });
+  expect(draw).toHaveAttribute("href", "/match/12");
+  expect(draw).toHaveTextContent("Auswärts");
+  expect(draw).toHaveTextContent("OT");
+  expect(within(draw).getByTitle("Unentschieden")).toHaveTextContent("U");
+  // Results come per season once there are several.
+  expect(screen.getByRole("region", { name: "Ergebnisse Saison 1" })).toHaveTextContent("1:5");
+  const next = screen.getByRole("link", { name: "Spieltag 3, gegen Battle Bears" });
+  expect(next).toHaveTextContent("Termin offen");
+  expect(next).toHaveTextContent("Geplant");
+
+  const history = screen.getByRole("region", { name: "Saisons" });
+  expect(within(history).getByRole("link", { name: "Saison 1" })).toHaveAttribute("href", "/tabelle?saison=1&division=2");
+  expect(within(history).getByRole("link", { name: "Saison 2" })).toHaveAttribute("href", "/tabelle");
+});
+
+test("an archived team says it isn't playing", async () => {
+  stubAPI({
+    "/api/public/team/ink-crows": detail({
+      team: { name: "Ink Crows", short: null, division: "Archiv", logoSlug: null, slug: "ink-crows", divisionNo: null },
+      upcoming: [],
+      discord: "javascript:alert(1)",
+    }),
+  });
+  renderTeam("/team/ink-crows");
+  expect(await screen.findByText("Spielt in der aktuellen Saison nicht mit.")).toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Nächste Matches" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: /Discord/ })).not.toBeInTheDocument();
+});
+
+test("says so for a team that doesn't exist", async () => {
+  stubAPI({});
+  renderTeam("/team/gibt-es-nicht");
+  expect(await screen.findByRole("heading", { level: 1, name: "Dieses Team gibt es nicht." })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Alle Teams" })).toHaveAttribute("href", "/teamuebersicht");
+});

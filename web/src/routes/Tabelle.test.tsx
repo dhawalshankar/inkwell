@@ -207,7 +207,7 @@ test("shows a finished postseason's results", async () => {
   renderWithProviders(<Tabelle />, { route: "/tabelle?saison=1" });
   const final = await screen.findByRole("region", { name: "Finale" });
   expect(final).toHaveTextContent("mit Decider");
-  expect(within(final).getByText("Playing Ducks")).toHaveClass("font-semibold");
+  expect(within(final).getByText("Playing Ducks").parentElement).toHaveClass("font-semibold");
   expect(screen.queryByText("Stand jetzt")).not.toBeInTheDocument();
   expect(screen.getByRole("region", { name: "Division 1 und 2" })).toHaveTextContent("Steel Hearts spielt in Division 1");
 });

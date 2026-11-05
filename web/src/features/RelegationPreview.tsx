@@ -4,6 +4,7 @@ import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
 import { formatMatchDate } from "../lib/format";
 import { Badge } from "../ui";
+import { TeamLink } from "./NameLink";
 import { TeamCrest } from "./TeamCrest";
 
 const t = de.postseason;
@@ -16,7 +17,9 @@ function Team({ name, slug, detail, strong }: { name: string; slug?: string; det
       ) : (
         <span aria-hidden className="size-6 shrink-0 rounded-full border border-dashed border-border" />
       )}
-      <span className={cn("min-w-0 truncate", strong && "font-semibold", !slug && "text-muted italic")}>{name}</span>
+      <span className={cn("min-w-0 truncate", strong && "font-semibold", !slug && "text-muted italic")}>
+        {slug ? <TeamLink slug={slug}>{name}</TeamLink> : name}
+      </span>
       {detail && <span className="shrink-0 text-xs text-muted">{detail}</span>}
     </span>
   );

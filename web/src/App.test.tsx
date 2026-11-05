@@ -16,6 +16,8 @@ test("the shell carries navigation and the fan-content disclaimer", () => {
   renderWithProviders(<App />);
   const nav = screen.getAllByRole("navigation", { name: "Hauptnavigation" })[0];
   expect(within(nav).getByRole("link", { name: "Tabelle" })).toHaveAttribute("href", "/tabelle");
+  expect(within(nav).getByRole("link", { name: "Teams" })).toHaveAttribute("href", "/teamuebersicht");
+  expect(within(nav).getByRole("link", { name: "Spieler" })).toHaveAttribute("href", "/players");
   expect(screen.getByRole("contentinfo")).toHaveTextContent("Disney Lorcana ist eine Marke von Disney und Ravensburger");
 });
 
