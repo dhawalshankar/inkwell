@@ -78,7 +78,10 @@ function detail(extra: Partial<MatchDetail> = {}): MatchDetail {
     tables,
     streamUrl: "https://twitch.example/x",
     isLive: false,
-    decks: { a: [{ slotIndex: 1, playerName: "Anna Alt", deckName: null, inks: ["Amber", "Steel"], deckId: 3 }], b: [] },
+    decks: {
+      a: [{ slotIndex: 1, playerName: "Anna Alt", deckName: null, inks: ["Amber", "Steel"], cardCount: 60, deckId: 3, playerSlug: "anna-alt" }],
+      b: [],
+    },
     generatedAt: 0,
     status: "finished",
     stage: "final",
@@ -145,7 +148,9 @@ test("recaps a finished match table by table", async () => {
   expect(decider).toHaveLength(1);
   expect(decider[0]).toHaveAccessibleName("Game 1: gewonnen von Bo Berg, Anna Alt beginnt");
   expect(screen.getByRole("region", { name: "Tische" })).toHaveTextContent(/Ink Crows.*Battle Bears/);
-  expect(screen.getByRole("region", { name: "Decks von Ink Crows" })).toHaveTextContent("Anna Alt");
+  const decks = screen.getByRole("region", { name: "Decks von Ink Crows" });
+  expect(within(decks).getByRole("link", { name: /Anna Alt/ })).toHaveAttribute("href", "/deck/3");
+  expect(decks).toHaveTextContent("60 Karten");
 });
 
 test("shows a live match's running score and stream", async () => {

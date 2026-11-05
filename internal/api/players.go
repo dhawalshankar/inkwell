@@ -3,7 +3,6 @@ package api
 import (
 	"net/http"
 	"slices"
-	"strconv"
 	"time"
 
 	"inkwell/internal/league"
@@ -163,37 +162,12 @@ type playerDetailResponse struct {
 	GeneratedAt int64              `json:"generatedAt"`
 }
 
-func appearanceSpieltag(ap store.Appearance) string {
-	if l := stageLabel(ap.Stage); l != nil {
-		return *l
-	}
-	if ap.MatchdayNo != nil {
-		return strconv.Itoa(*ap.MatchdayNo)
-	}
-	return ""
-}
-
-// matchLabel is the original's "Team A vs Team B · Spieltag 5".
-func matchLabel(ap store.Appearance) string {
-	a, b := ap.Team.Name, ap.Opponent.Name
-	if !ap.Home {
-		a, b = b, a
-	}
-	label := a + " vs " + b
-	if l := stageLabel(ap.Stage); l != nil {
-		label += " · " + *l
-	} else if ap.MatchdayNo != nil {
-		label += " · Spieltag " + strconv.Itoa(*ap.MatchdayNo)
-	}
-	return label
-}
-
 func newRecentTable(ap store.Appearance) recentTable {
 	rt := recentTable{
 		MatchID: ap.MatchID, Date: localMatchDate(ap.ScheduledAt), Opponent: ap.Opponent.Name, TableIndex: ap.TableNo - 1,
 		Ink: ap.Ink, GamesWon: ap.Won, GamesLost: ap.Lost, HadOvertime: ap.Overtime > 0,
 		TableNo: ap.TableNo, IsDecider: ap.TableNo > 3, GamesDrawn: ap.Drawn, OpponentSlug: ap.Opponent.Slug,
-		Team: ap.Team.Name, TeamSlug: ap.Team.Slug, Season: ap.SeasonID, Spieltag: appearanceSpieltag(ap),
+		Team: ap.Team.Name, TeamSlug: ap.Team.Slug, Season: ap.SeasonID, Spieltag: spieltagOf(ap.Stage, ap.MatchdayNo),
 		StageLabel: stageLabel(ap.Stage), ScheduledAt: ap.ScheduledAt,
 	}
 	if ap.OpponentPlayer != nil {
@@ -250,15 +224,16 @@ func (a *API) player(w http.ResponseWriter, r *http.Request) error {
 	slices.Reverse(apps)
 	for _, ap := range apps {
 		resp.Recent = append(resp.Recent, newRecentTable(ap))
-		// A decider's deck comes from the match's pool, so it isn't listed as the player's.
-		if ap.DeckID != nil && ap.TableNo <= 3 {
-			d := playedDeck{SubmissionID: *ap.DeckID, MatchID: ap.MatchID, Inks: []string{}, MatchLabel: matchLabel(ap),
-				MatchDate: localMatchDate(ap.ScheduledAt), DeckID: *ap.DeckID}
-			if ap.Ink != nil {
-				d.Inks = league.Inks(*ap.Ink)
-			}
-			resp.PlayedDecks = append(resp.PlayedDecks, d)
-		}
+	}
+	played, err := a.store.PublicDecks(ctx, store.DeckFilter{Player: &p.Slug})
+	if err != nil {
+		return err
+	}
+	for _, d := range played {
+		m := d.Match
+		resp.PlayedDecks = append(resp.PlayedDecks, playedDeck{SubmissionID: d.ID, MatchID: m.ID, DeckName: d.Name,
+			Inks: league.Inks(d.Inks), MatchLabel: matchLabelOf(m.TeamA.Name, m.TeamB.Name, m.Stage, m.MatchdayNo),
+			MatchDate: localMatchDate(m.ScheduledAt), DeckID: d.ID})
 	}
 	writeJSON(w, resp)
 	return nil

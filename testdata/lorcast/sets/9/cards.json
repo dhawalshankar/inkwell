@@ -1,0 +1,595 @@
+[
+ {
+  "id": "crd_74c2fa84872c4c68ac1eb0e2a7a8affc",
+  "name": "Atlantica",
+  "version": "Concert Hall",
+  "layout": "landscape",
+  "released_at": "2025-08-29",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_74c2fa84872c4c68ac1eb0e2a7a8affc.avif?1755540294",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_74c2fa84872c4c68ac1eb0e2a7a8affc.avif?1755540294",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_74c2fa84872c4c68ac1eb0e2a7a8affc.avif?1755540294"
+   }
+  },
+  "cost": 1,
+  "inkwell": true,
+  "ink": "Amber",
+  "inks": [
+   "Amber"
+  ],
+  "type": [
+   "Location"
+  ],
+  "rarity": "Common",
+  "collector_number": "34",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_42a2e9232c43494dab2c72945ea6879e",
+   "code": "9",
+   "name": "Fabled"
+  }
+ },
+ {
+  "id": "crd_0da7128b38524119b441c3df9091184d",
+  "name": "Kuzco",
+  "version": "Wanted Llama",
+  "layout": "normal",
+  "released_at": "2025-08-29",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_0da7128b38524119b441c3df9091184d.avif?1755540397",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_0da7128b38524119b441c3df9091184d.avif?1755540397",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_0da7128b38524119b441c3df9091184d.avif?1755540397"
+   }
+  },
+  "cost": 2,
+  "inkwell": true,
+  "ink": "Amethyst",
+  "inks": [
+   "Amethyst"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "49",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_42a2e9232c43494dab2c72945ea6879e",
+   "code": "9",
+   "name": "Fabled"
+  }
+ },
+ {
+  "id": "crd_06c998317b6d45d0abc056cea429ad13",
+  "name": "Poor Unfortunate Souls",
+  "layout": "normal",
+  "released_at": "2025-08-29",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_06c998317b6d45d0abc056cea429ad13.avif?1755540496",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_06c998317b6d45d0abc056cea429ad13.avif?1755540496",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_06c998317b6d45d0abc056cea429ad13.avif?1755540496"
+   }
+  },
+  "cost": 2,
+  "inkwell": true,
+  "ink": "Amethyst",
+  "inks": [
+   "Amethyst"
+  ],
+  "type": [
+   "Action",
+   "Song"
+  ],
+  "rarity": "Common",
+  "collector_number": "61",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_42a2e9232c43494dab2c72945ea6879e",
+   "code": "9",
+   "name": "Fabled"
+  }
+ },
+ {
+  "id": "crd_3badd6eb64ca49b18e7ee2cefea06b46",
+  "name": "Casa Madrigal",
+  "version": "Casita",
+  "layout": "landscape",
+  "released_at": "2025-08-29",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_3badd6eb64ca49b18e7ee2cefea06b46.avif?1755540536",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_3badd6eb64ca49b18e7ee2cefea06b46.avif?1755540536",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_3badd6eb64ca49b18e7ee2cefea06b46.avif?1755540536"
+   }
+  },
+  "cost": 1,
+  "inkwell": true,
+  "ink": "Amethyst",
+  "inks": [
+   "Amethyst"
+  ],
+  "type": [
+   "Location"
+  ],
+  "rarity": "Common",
+  "collector_number": "68",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_42a2e9232c43494dab2c72945ea6879e",
+   "code": "9",
+   "name": "Fabled"
+  }
+ },
+ {
+  "id": "crd_140b8662d4f1474e8c39019b0bfbd3f3",
+  "name": "Enchantress",
+  "version": "Unexpected Judge",
+  "layout": "normal",
+  "released_at": "2025-08-29",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_140b8662d4f1474e8c39019b0bfbd3f3.avif?1755540625",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_140b8662d4f1474e8c39019b0bfbd3f3.avif?1755540625",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_140b8662d4f1474e8c39019b0bfbd3f3.avif?1755540625"
+   }
+  },
+  "cost": 2,
+  "inkwell": true,
+  "ink": "Emerald",
+  "inks": [
+   "Emerald"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "81",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_42a2e9232c43494dab2c72945ea6879e",
+   "code": "9",
+   "name": "Fabled"
+  }
+ },
+ {
+  "id": "crd_541fd75946914a688a54b5fc5f1d966d",
+  "name": "Sudden Chill",
+  "layout": "normal",
+  "released_at": "2025-08-29",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_541fd75946914a688a54b5fc5f1d966d.avif?1755540720",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_541fd75946914a688a54b5fc5f1d966d.avif?1755540720",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_541fd75946914a688a54b5fc5f1d966d.avif?1755540720"
+   }
+  },
+  "cost": 2,
+  "inkwell": true,
+  "ink": "Emerald",
+  "inks": [
+   "Emerald"
+  ],
+  "type": [
+   "Action",
+   "Song"
+  ],
+  "rarity": "Common",
+  "collector_number": "95",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_42a2e9232c43494dab2c72945ea6879e",
+   "code": "9",
+   "name": "Fabled"
+  }
+ },
+ {
+  "id": "crd_a7b30a7923bd4b3596c48ede7e6b438e",
+  "name": "Hidden Cove",
+  "version": "Tranquil Haven",
+  "layout": "landscape",
+  "released_at": "2025-08-29",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_a7b30a7923bd4b3596c48ede7e6b438e.avif?1755540768",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_a7b30a7923bd4b3596c48ede7e6b438e.avif?1755540768",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_a7b30a7923bd4b3596c48ede7e6b438e.avif?1755540768"
+   }
+  },
+  "cost": 1,
+  "inkwell": true,
+  "ink": "Emerald",
+  "inks": [
+   "Emerald"
+  ],
+  "type": [
+   "Location"
+  ],
+  "rarity": "Common",
+  "collector_number": "102",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_42a2e9232c43494dab2c72945ea6879e",
+   "code": "9",
+   "name": "Fabled"
+  }
+ },
+ {
+  "id": "crd_2acf4a3090844ac6a8e091f806c28aed",
+  "name": "Mulan",
+  "version": "Injured Soldier",
+  "layout": "normal",
+  "released_at": "2025-08-29",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_2acf4a3090844ac6a8e091f806c28aed.avif?1755540927",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_2acf4a3090844ac6a8e091f806c28aed.avif?1755540927",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_2acf4a3090844ac6a8e091f806c28aed.avif?1755540927"
+   }
+  },
+  "cost": 1,
+  "inkwell": true,
+  "ink": "Ruby",
+  "inks": [
+   "Ruby"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "125",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_42a2e9232c43494dab2c72945ea6879e",
+   "code": "9",
+   "name": "Fabled"
+  }
+ },
+ {
+  "id": "crd_03cbb7961ddc4db7b724f1a934e1114b",
+  "name": "Sisu",
+  "version": "Emboldened Warrior",
+  "layout": "normal",
+  "released_at": "2025-08-29",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_03cbb7961ddc4db7b724f1a934e1114b.avif?1755540869",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_03cbb7961ddc4db7b724f1a934e1114b.avif?1755540869",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_03cbb7961ddc4db7b724f1a934e1114b.avif?1755540869"
+   }
+  },
+  "cost": 3,
+  "inkwell": true,
+  "ink": "Ruby",
+  "inks": [
+   "Ruby"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Rare",
+  "collector_number": "118",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_42a2e9232c43494dab2c72945ea6879e",
+   "code": "9",
+   "name": "Fabled"
+  }
+ },
+ {
+  "id": "crd_0f11f39f42d84f9cb09ca24a2893f39d",
+  "name": "Moana",
+  "version": "Undeterred Voyager",
+  "layout": "normal",
+  "released_at": "2025-08-29",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_0f11f39f42d84f9cb09ca24a2893f39d.avif?1755540852",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_0f11f39f42d84f9cb09ca24a2893f39d.avif?1755540852",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_0f11f39f42d84f9cb09ca24a2893f39d.avif?1755540852"
+   }
+  },
+  "cost": 4,
+  "inkwell": true,
+  "ink": "Ruby",
+  "inks": [
+   "Ruby"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "116",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_42a2e9232c43494dab2c72945ea6879e",
+   "code": "9",
+   "name": "Fabled"
+  }
+ },
+ {
+  "id": "crd_22030877f3b6497d841ffef288b491ab",
+  "name": "Anna",
+  "version": "Braving the Storm",
+  "layout": "normal",
+  "released_at": "2025-08-29",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_22030877f3b6497d841ffef288b491ab.avif?1755541070",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_22030877f3b6497d841ffef288b491ab.avif?1755541070",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_22030877f3b6497d841ffef288b491ab.avif?1755541070"
+   }
+  },
+  "cost": 2,
+  "inkwell": true,
+  "ink": "Sapphire",
+  "inks": [
+   "Sapphire"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "146",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_42a2e9232c43494dab2c72945ea6879e",
+   "code": "9",
+   "name": "Fabled"
+  }
+ },
+ {
+  "id": "crd_0367a7c71bef46c39719f0c5c0b0dc3b",
+  "name": "Dewey",
+  "version": "Showy Nephew",
+  "layout": "normal",
+  "released_at": "2025-08-29",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_0367a7c71bef46c39719f0c5c0b0dc3b.avif?1755650615",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_0367a7c71bef46c39719f0c5c0b0dc3b.avif?1755650615",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_0367a7c71bef46c39719f0c5c0b0dc3b.avif?1755650615"
+   }
+  },
+  "cost": 3,
+  "inkwell": true,
+  "ink": "Sapphire",
+  "inks": [
+   "Sapphire"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Uncommon",
+  "collector_number": "139",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_42a2e9232c43494dab2c72945ea6879e",
+   "code": "9",
+   "name": "Fabled"
+  }
+ },
+ {
+  "id": "crd_01628a4e66c2451ab623ce46309c8378",
+  "name": "Hades",
+  "version": "Infernal Schemer",
+  "layout": "normal",
+  "released_at": "2025-08-29",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_01628a4e66c2451ab623ce46309c8378.avif?1755541095",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_01628a4e66c2451ab623ce46309c8378.avif?1755541095",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_01628a4e66c2451ab623ce46309c8378.avif?1755541095"
+   }
+  },
+  "cost": 7,
+  "inkwell": false,
+  "ink": "Sapphire",
+  "inks": [
+   "Sapphire"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Legendary",
+  "collector_number": "151",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_42a2e9232c43494dab2c72945ea6879e",
+   "code": "9",
+   "name": "Fabled"
+  }
+ },
+ {
+  "id": "crd_5bc8b5538ba94d59979d7ebb574c0bd2",
+  "name": "One Jump Ahead",
+  "layout": "normal",
+  "released_at": "2025-08-29",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_5bc8b5538ba94d59979d7ebb574c0bd2.avif?1755541211",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_5bc8b5538ba94d59979d7ebb574c0bd2.avif?1755541211",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_5bc8b5538ba94d59979d7ebb574c0bd2.avif?1755541211"
+   }
+  },
+  "cost": 2,
+  "inkwell": false,
+  "ink": "Sapphire",
+  "inks": [
+   "Sapphire"
+  ],
+  "type": [
+   "Action",
+   "Song"
+  ],
+  "rarity": "Common",
+  "collector_number": "165",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_42a2e9232c43494dab2c72945ea6879e",
+   "code": "9",
+   "name": "Fabled"
+  }
+ },
+ {
+  "id": "crd_441f1bb9f8c2478d84c13e70dd62755c",
+  "name": "Develop Your Brain",
+  "layout": "normal",
+  "released_at": "2025-08-29",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_441f1bb9f8c2478d84c13e70dd62755c.avif?1755541192",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_441f1bb9f8c2478d84c13e70dd62755c.avif?1755541192",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_441f1bb9f8c2478d84c13e70dd62755c.avif?1755541192"
+   }
+  },
+  "cost": 1,
+  "inkwell": true,
+  "ink": "Sapphire",
+  "inks": [
+   "Sapphire"
+  ],
+  "type": [
+   "Action"
+  ],
+  "rarity": "Common",
+  "collector_number": "163",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_42a2e9232c43494dab2c72945ea6879e",
+   "code": "9",
+   "name": "Fabled"
+  }
+ },
+ {
+  "id": "crd_1843141c81254b5bb5dd3dfc7cc624dc",
+  "name": "Tiana",
+  "version": "Diligent Waitress",
+  "layout": "normal",
+  "released_at": "2025-08-29",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_1843141c81254b5bb5dd3dfc7cc624dc.avif?1755541294",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_1843141c81254b5bb5dd3dfc7cc624dc.avif?1755541294",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_1843141c81254b5bb5dd3dfc7cc624dc.avif?1755541294"
+   }
+  },
+  "cost": 1,
+  "inkwell": true,
+  "ink": "Steel",
+  "inks": [
+   "Steel"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "179",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_42a2e9232c43494dab2c72945ea6879e",
+   "code": "9",
+   "name": "Fabled"
+  }
+ },
+ {
+  "id": "crd_5056d5a4da8e4d9bb329620e1e77329b",
+  "name": "Fire the Cannons!",
+  "layout": "normal",
+  "released_at": "2025-08-29",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_5056d5a4da8e4d9bb329620e1e77329b.avif?1755541421",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_5056d5a4da8e4d9bb329620e1e77329b.avif?1755541421",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_5056d5a4da8e4d9bb329620e1e77329b.avif?1755541421"
+   }
+  },
+  "cost": 1,
+  "inkwell": false,
+  "ink": "Steel",
+  "inks": [
+   "Steel"
+  ],
+  "type": [
+   "Action"
+  ],
+  "rarity": "Common",
+  "collector_number": "200",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_42a2e9232c43494dab2c72945ea6879e",
+   "code": "9",
+   "name": "Fabled"
+  }
+ }
+]

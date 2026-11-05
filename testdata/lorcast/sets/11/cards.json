@@ -1,0 +1,490 @@
+[
+ {
+  "id": "crd_026951e834c74886a9c05341b713b3fa",
+  "name": "Mother Will Protect You",
+  "layout": "normal",
+  "released_at": "2026-02-13",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_026951e834c74886a9c05341b713b3fa.avif?1770259334",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_026951e834c74886a9c05341b713b3fa.avif?1770259334",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_026951e834c74886a9c05341b713b3fa.avif?1770259334"
+   }
+  },
+  "cost": 2,
+  "inkwell": true,
+  "ink": "Amber",
+  "inks": [
+   "Amber"
+  ],
+  "type": [
+   "Action",
+   "Song"
+  ],
+  "rarity": "Common",
+  "collector_number": "30",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_c794231df3e14fce9f63c19c59241ee3",
+   "code": "11",
+   "name": "Winterspell"
+  }
+ },
+ {
+  "id": "crd_044b499eebfa487ea9fb1a43e8d5fcdb",
+  "name": "Pocahontas",
+  "version": "Following the Wind",
+  "layout": "normal",
+  "released_at": "2026-02-13",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_044b499eebfa487ea9fb1a43e8d5fcdb.avif?1770259389",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_044b499eebfa487ea9fb1a43e8d5fcdb.avif?1770259389",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_044b499eebfa487ea9fb1a43e8d5fcdb.avif?1770259389"
+   }
+  },
+  "cost": 2,
+  "inkwell": false,
+  "ink": "Amethyst",
+  "inks": [
+   "Amethyst"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Super_rare",
+  "collector_number": "42",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_c794231df3e14fce9f63c19c59241ee3",
+   "code": "11",
+   "name": "Winterspell"
+  }
+ },
+ {
+  "id": "crd_08e7171f69da4091b9e8691356768b86",
+  "name": "Morgana Macawber",
+  "version": "Self-Centered Spellcaster",
+  "layout": "normal",
+  "released_at": "2026-02-13",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_08e7171f69da4091b9e8691356768b86.avif?1770259379",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_08e7171f69da4091b9e8691356768b86.avif?1770259379",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_08e7171f69da4091b9e8691356768b86.avif?1770259379"
+   }
+  },
+  "cost": 3,
+  "inkwell": true,
+  "ink": "Amethyst",
+  "inks": [
+   "Amethyst"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "40",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_c794231df3e14fce9f63c19c59241ee3",
+   "code": "11",
+   "name": "Winterspell"
+  }
+ },
+ {
+  "id": "crd_0f1e171e26c9423aa264732a2e38dd7f",
+  "name": "Genie",
+  "version": "Magical Researcher",
+  "layout": "normal",
+  "released_at": "2026-02-13",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_0f1e171e26c9423aa264732a2e38dd7f.avif?1770259420",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_0f1e171e26c9423aa264732a2e38dd7f.avif?1770259420",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_0f1e171e26c9423aa264732a2e38dd7f.avif?1770259420"
+   }
+  },
+  "cost": 3,
+  "inkwell": true,
+  "ink": "Amethyst",
+  "inks": [
+   "Amethyst"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Rare",
+  "collector_number": "49",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_c794231df3e14fce9f63c19c59241ee3",
+   "code": "11",
+   "name": "Winterspell"
+  }
+ },
+ {
+  "id": "crd_9ac4f4fb26084e66aae3bc5a7beea167",
+  "name": "Space Cows",
+  "version": "Unexpected Allies",
+  "layout": "normal",
+  "released_at": "2026-02-13",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_9ac4f4fb26084e66aae3bc5a7beea167.avif?1770259443",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_9ac4f4fb26084e66aae3bc5a7beea167.avif?1770259443",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_9ac4f4fb26084e66aae3bc5a7beea167.avif?1770259443"
+   }
+  },
+  "cost": 7,
+  "inkwell": true,
+  "ink": "Amethyst",
+  "inks": [
+   "Amethyst"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "54",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_c794231df3e14fce9f63c19c59241ee3",
+   "code": "11",
+   "name": "Winterspell"
+  }
+ },
+ {
+  "id": "crd_9ab9a1951014457b824c8f11a3d0fdbc",
+  "name": "Pot of Honey",
+  "layout": "normal",
+  "released_at": "2026-02-13",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_9ab9a1951014457b824c8f11a3d0fdbc.avif?1770259500",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_9ab9a1951014457b824c8f11a3d0fdbc.avif?1770259500",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_9ab9a1951014457b824c8f11a3d0fdbc.avif?1770259500"
+   }
+  },
+  "cost": 1,
+  "inkwell": true,
+  "ink": "Amethyst",
+  "inks": [
+   "Amethyst"
+  ],
+  "type": [
+   "Item"
+  ],
+  "rarity": "Common",
+  "collector_number": "67",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_c794231df3e14fce9f63c19c59241ee3",
+   "code": "11",
+   "name": "Winterspell"
+  }
+ },
+ {
+  "id": "crd_0fc3d71d5b8e4fb08b5c9108cbd3e28a",
+  "name": "Dinky",
+  "version": "Has the Brains",
+  "layout": "normal",
+  "released_at": "2026-02-13",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_0fc3d71d5b8e4fb08b5c9108cbd3e28a.avif?1770259550",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_0fc3d71d5b8e4fb08b5c9108cbd3e28a.avif?1770259550",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_0fc3d71d5b8e4fb08b5c9108cbd3e28a.avif?1770259550"
+   }
+  },
+  "cost": 2,
+  "inkwell": true,
+  "ink": "Emerald",
+  "inks": [
+   "Emerald"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "78",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_c794231df3e14fce9f63c19c59241ee3",
+   "code": "11",
+   "name": "Winterspell"
+  }
+ },
+ {
+  "id": "crd_00eb4b66a7f945adaa15ca341179bbf7",
+  "name": "Ling",
+  "version": "Snow Warrior",
+  "layout": "normal",
+  "released_at": "2026-02-13",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_00eb4b66a7f945adaa15ca341179bbf7.avif?1770259536",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_00eb4b66a7f945adaa15ca341179bbf7.avif?1770259536",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_00eb4b66a7f945adaa15ca341179bbf7.avif?1770259536"
+   }
+  },
+  "cost": 3,
+  "inkwell": true,
+  "ink": "Emerald",
+  "inks": [
+   "Emerald"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Rare",
+  "collector_number": "75",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_c794231df3e14fce9f63c19c59241ee3",
+   "code": "11",
+   "name": "Winterspell"
+  }
+ },
+ {
+  "id": "crd_0ad5cc52cd5f49bb9594afa82796f42e",
+  "name": "Donald Duck",
+  "version": "Fred Honeywell",
+  "layout": "normal",
+  "released_at": "2026-02-13",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_0ad5cc52cd5f49bb9594afa82796f42e.avif?1770259617",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_0ad5cc52cd5f49bb9594afa82796f42e.avif?1770259617",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_0ad5cc52cd5f49bb9594afa82796f42e.avif?1770259617"
+   }
+  },
+  "cost": 4,
+  "inkwell": true,
+  "ink": "Emerald",
+  "inks": [
+   "Emerald"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Legendary",
+  "collector_number": "93",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_c794231df3e14fce9f63c19c59241ee3",
+   "code": "11",
+   "name": "Winterspell"
+  }
+ },
+ {
+  "id": "crd_109b0bfb7a374953b896f3d6d051c099",
+  "name": "Liquidator",
+  "version": "Iced Over",
+  "layout": "normal",
+  "released_at": "2026-02-13",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_109b0bfb7a374953b896f3d6d051c099.avif?1770259698",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_109b0bfb7a374953b896f3d6d051c099.avif?1770259698",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_109b0bfb7a374953b896f3d6d051c099.avif?1770259698"
+   }
+  },
+  "cost": 2,
+  "inkwell": true,
+  "ink": "Ruby",
+  "inks": [
+   "Ruby"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Uncommon",
+  "collector_number": "111",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_c794231df3e14fce9f63c19c59241ee3",
+   "code": "11",
+   "name": "Winterspell"
+  }
+ },
+ {
+  "id": "crd_0fb558452ff949e1ad997108b6f0ad06",
+  "name": "Lonely Grave",
+  "layout": "normal",
+  "released_at": "2026-02-13",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_0fb558452ff949e1ad997108b6f0ad06.avif?1770259794",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_0fb558452ff949e1ad997108b6f0ad06.avif?1770259794",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_0fb558452ff949e1ad997108b6f0ad06.avif?1770259794"
+   }
+  },
+  "cost": 1,
+  "inkwell": true,
+  "ink": "Ruby",
+  "inks": [
+   "Ruby"
+  ],
+  "type": [
+   "Item"
+  ],
+  "rarity": "Uncommon",
+  "collector_number": "132",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_c794231df3e14fce9f63c19c59241ee3",
+   "code": "11",
+   "name": "Winterspell"
+  }
+ },
+ {
+  "id": "crd_5f6b06befa5143649062b5ac4414d7ba",
+  "name": "Beast's Castle",
+  "version": "Winter Gardens",
+  "layout": "landscape",
+  "released_at": "2026-02-13",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_5f6b06befa5143649062b5ac4414d7ba.avif?1770259812",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_5f6b06befa5143649062b5ac4414d7ba.avif?1770259812",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_5f6b06befa5143649062b5ac4414d7ba.avif?1770259812"
+   }
+  },
+  "cost": 1,
+  "inkwell": true,
+  "ink": "Ruby",
+  "inks": [
+   "Ruby"
+  ],
+  "type": [
+   "Location"
+  ],
+  "rarity": "Common",
+  "collector_number": "136",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_c794231df3e14fce9f63c19c59241ee3",
+   "code": "11",
+   "name": "Winterspell"
+  }
+ },
+ {
+  "id": "crd_1416db548e594c8baff2fab420ae3c59",
+  "name": "Rapunzel",
+  "version": "Ethereal Protector",
+  "layout": "normal",
+  "released_at": "2026-02-13",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_1416db548e594c8baff2fab420ae3c59.avif?1770259969",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_1416db548e594c8baff2fab420ae3c59.avif?1770259969",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_1416db548e594c8baff2fab420ae3c59.avif?1770259969"
+   }
+  },
+  "cost": 3,
+  "inkwell": false,
+  "ink": "Steel",
+  "inks": [
+   "Steel"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Rare",
+  "collector_number": "171",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_c794231df3e14fce9f63c19c59241ee3",
+   "code": "11",
+   "name": "Winterspell"
+  }
+ },
+ {
+  "id": "crd_5215a54a63fe44f38f2e56f30d6847e6",
+  "name": "Darkwing Duck",
+  "version": "Cool Under Pressure",
+  "layout": "normal",
+  "released_at": "2026-02-13",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_5215a54a63fe44f38f2e56f30d6847e6.avif?1770260059",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_5215a54a63fe44f38f2e56f30d6847e6.avif?1770260059",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_5215a54a63fe44f38f2e56f30d6847e6.avif?1770260059"
+   }
+  },
+  "cost": 7,
+  "inkwell": true,
+  "ink": "Steel",
+  "inks": [
+   "Steel"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Legendary",
+  "collector_number": "192",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_c794231df3e14fce9f63c19c59241ee3",
+   "code": "11",
+   "name": "Winterspell"
+  }
+ }
+]

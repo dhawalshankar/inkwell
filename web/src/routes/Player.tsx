@@ -172,12 +172,17 @@ function Decks({ d }: { d: PlayerDetail }) {
       <CardBody>
         <ul className="space-y-2">
           {d.playedDecks.map((deck) => (
-            <li key={deck.deckId} className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-sm">
-              <span className="min-w-0">
-                <span className="block truncate font-medium">{deck.deckName ?? deck.matchLabel}</span>
-                {deck.deckName && <span className="block truncate text-xs text-muted">{deck.matchLabel}</span>}
-              </span>
-              <InkPair combo={deck.inks.map((i) => i.toLowerCase()).join("_")} />
+            <li key={deck.deckId}>
+              <Link
+                to={`/deck/${deck.deckId}`}
+                className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-sm text-text no-underline transition-colors duration-150 hover:bg-surface-2/60"
+              >
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{deck.deckName ?? deck.matchLabel}</span>
+                  {deck.deckName && <span className="block truncate text-xs text-muted">{deck.matchLabel}</span>}
+                </span>
+                <InkPair combo={deck.inks.map((i) => i.toLowerCase()).join("_")} />
+              </Link>
             </li>
           ))}
         </ul>

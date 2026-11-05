@@ -1,0 +1,700 @@
+[
+ {
+  "id": "crd_0511a324cc744453bb56c0d34d8f8d2a",
+  "name": "Higgins",
+  "version": "Undercover Officer",
+  "layout": "normal",
+  "released_at": "2025-11-07",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_0511a324cc744453bb56c0d34d8f8d2a.avif?1761751951",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_0511a324cc744453bb56c0d34d8f8d2a.avif?1761751951",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_0511a324cc744453bb56c0d34d8f8d2a.avif?1761751951"
+   }
+  },
+  "cost": 1,
+  "inkwell": true,
+  "ink": "Amber",
+  "inks": [
+   "Amber"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "5",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_8b7f731a52bf4478a0c41f09c7f74a2a",
+   "code": "10",
+   "name": "Whispers in the Well"
+  }
+ },
+ {
+  "id": "crd_0615d3c29a3f4d5bb9c23c6f87a052dc",
+  "name": "Goofy",
+  "version": "Ghost Hunter",
+  "layout": "normal",
+  "released_at": "2025-11-07",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_0615d3c29a3f4d5bb9c23c6f87a052dc.avif?1761752025",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_0615d3c29a3f4d5bb9c23c6f87a052dc.avif?1761752025",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_0615d3c29a3f4d5bb9c23c6f87a052dc.avif?1761752025"
+   }
+  },
+  "cost": 4,
+  "inkwell": true,
+  "ink": "Amber",
+  "inks": [
+   "Amber"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "21",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_8b7f731a52bf4478a0c41f09c7f74a2a",
+   "code": "10",
+   "name": "Whispers in the Well"
+  }
+ },
+ {
+  "id": "crd_01ba964bb84745b09a29da266cddccfd",
+  "name": "Simba",
+  "version": "King in the Making",
+  "layout": "normal",
+  "released_at": "2025-11-07",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_01ba964bb84745b09a29da266cddccfd.avif?1761752019",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_01ba964bb84745b09a29da266cddccfd.avif?1761752019",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_01ba964bb84745b09a29da266cddccfd.avif?1761752019"
+   }
+  },
+  "cost": 7,
+  "inkwell": true,
+  "ink": "Amber",
+  "inks": [
+   "Amber"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Super_rare",
+  "collector_number": "20",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_8b7f731a52bf4478a0c41f09c7f74a2a",
+   "code": "10",
+   "name": "Whispers in the Well"
+  }
+ },
+ {
+  "id": "crd_041e41c6ea3349e6a3734dd749f9543e",
+  "name": "Lena Sabrewing",
+  "version": "Mysterious Duck",
+  "layout": "normal",
+  "released_at": "2025-11-07",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_041e41c6ea3349e6a3734dd749f9543e.avif?1761752127",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_041e41c6ea3349e6a3734dd749f9543e.avif?1761752127",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_041e41c6ea3349e6a3734dd749f9543e.avif?1761752127"
+   }
+  },
+  "cost": 4,
+  "inkwell": true,
+  "ink": "Amethyst",
+  "inks": [
+   "Amethyst"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "42",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_8b7f731a52bf4478a0c41f09c7f74a2a",
+   "code": "10",
+   "name": "Whispers in the Well"
+  }
+ },
+ {
+  "id": "crd_0b5b8900e91c47b482e5032c1490dccf",
+  "name": "Webby Vanderquack",
+  "version": "Mystery Enthusiast",
+  "layout": "normal",
+  "released_at": "2025-11-07",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_0b5b8900e91c47b482e5032c1490dccf.avif?1761752299",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_0b5b8900e91c47b482e5032c1490dccf.avif?1761752299",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_0b5b8900e91c47b482e5032c1490dccf.avif?1761752299"
+   }
+  },
+  "cost": 1,
+  "inkwell": true,
+  "ink": "Emerald",
+  "inks": [
+   "Emerald"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "73",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_8b7f731a52bf4478a0c41f09c7f74a2a",
+   "code": "10",
+   "name": "Whispers in the Well"
+  }
+ },
+ {
+  "id": "crd_0c447e6056964c328c30b4ddb32d8148",
+  "name": "Hook Hand",
+  "version": "Unexpectedly Friendly",
+  "layout": "normal",
+  "released_at": "2025-11-07",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_0c447e6056964c328c30b4ddb32d8148.avif?1761752319",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_0c447e6056964c328c30b4ddb32d8148.avif?1761752319",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_0c447e6056964c328c30b4ddb32d8148.avif?1761752319"
+   }
+  },
+  "cost": 5,
+  "inkwell": true,
+  "ink": "Emerald",
+  "inks": [
+   "Emerald"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Uncommon",
+  "collector_number": "78",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_8b7f731a52bf4478a0c41f09c7f74a2a",
+   "code": "10",
+   "name": "Whispers in the Well"
+  }
+ },
+ {
+  "id": "crd_1b74cd74b69f4a369ce0a8af4cb21e10",
+  "name": "Chomp!",
+  "layout": "normal",
+  "released_at": "2025-11-07",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_1b74cd74b69f4a369ce0a8af4cb21e10.avif?1761752393",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_1b74cd74b69f4a369ce0a8af4cb21e10.avif?1761752393",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_1b74cd74b69f4a369ce0a8af4cb21e10.avif?1761752393"
+   }
+  },
+  "cost": 1,
+  "inkwell": true,
+  "ink": "Emerald",
+  "inks": [
+   "Emerald"
+  ],
+  "type": [
+   "Action"
+  ],
+  "rarity": "Common",
+  "collector_number": "96",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_8b7f731a52bf4478a0c41f09c7f74a2a",
+   "code": "10",
+   "name": "Whispers in the Well"
+  }
+ },
+ {
+  "id": "crd_07d54e366c0548e6890cee09e3eaa032",
+  "name": "Brooklyn",
+  "version": "Second in Command",
+  "layout": "normal",
+  "released_at": "2025-11-07",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_07d54e366c0548e6890cee09e3eaa032.avif?1761763652",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_07d54e366c0548e6890cee09e3eaa032.avif?1761763652",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_07d54e366c0548e6890cee09e3eaa032.avif?1761763652"
+   }
+  },
+  "cost": 2,
+  "inkwell": true,
+  "ink": "Ruby",
+  "inks": [
+   "Ruby"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "120",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_8b7f731a52bf4478a0c41f09c7f74a2a",
+   "code": "10",
+   "name": "Whispers in the Well"
+  }
+ },
+ {
+  "id": "crd_0a3d4d70ca5f45bfa3642a425a4943f9",
+  "name": "Tinker Bell",
+  "version": "Temperamental Fairy",
+  "layout": "normal",
+  "released_at": "2025-11-07",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_0a3d4d70ca5f45bfa3642a425a4943f9.avif?1761763631",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_0a3d4d70ca5f45bfa3642a425a4943f9.avif?1761763631",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_0a3d4d70ca5f45bfa3642a425a4943f9.avif?1761763631"
+   }
+  },
+  "cost": 5,
+  "inkwell": true,
+  "ink": "Ruby",
+  "inks": [
+   "Ruby"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Uncommon",
+  "collector_number": "115",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_8b7f731a52bf4478a0c41f09c7f74a2a",
+   "code": "10",
+   "name": "Whispers in the Well"
+  }
+ },
+ {
+  "id": "crd_13a02a2c79fa4493bc8a593d5fb1bd98",
+  "name": "Anna",
+  "version": "Making Snow Plans",
+  "layout": "normal",
+  "released_at": "2025-11-07",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_13a02a2c79fa4493bc8a593d5fb1bd98.avif?1761764360",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_13a02a2c79fa4493bc8a593d5fb1bd98.avif?1761764360",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_13a02a2c79fa4493bc8a593d5fb1bd98.avif?1761764360"
+   }
+  },
+  "cost": 4,
+  "inkwell": true,
+  "ink": "Sapphire",
+  "inks": [
+   "Sapphire"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "139",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_8b7f731a52bf4478a0c41f09c7f74a2a",
+   "code": "10",
+   "name": "Whispers in the Well"
+  }
+ },
+ {
+  "id": "crd_000a947aaa794fb098baed9d88b6fab1",
+  "name": "Rapunzel",
+  "version": "Creative Captor",
+  "layout": "normal",
+  "released_at": "2025-11-07",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_000a947aaa794fb098baed9d88b6fab1.avif?1761764377",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_000a947aaa794fb098baed9d88b6fab1.avif?1761764377",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_000a947aaa794fb098baed9d88b6fab1.avif?1761764377"
+   }
+  },
+  "cost": 5,
+  "inkwell": true,
+  "ink": "Sapphire",
+  "inks": [
+   "Sapphire"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "143",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_8b7f731a52bf4478a0c41f09c7f74a2a",
+   "code": "10",
+   "name": "Whispers in the Well"
+  }
+ },
+ {
+  "id": "crd_423d5717f2d347448441e9da6d022847",
+  "name": "Detective's Badge",
+  "layout": "normal",
+  "released_at": "2025-11-07",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_423d5717f2d347448441e9da6d022847.avif?1761764679",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_423d5717f2d347448441e9da6d022847.avif?1761764679",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_423d5717f2d347448441e9da6d022847.avif?1761764679"
+   }
+  },
+  "cost": 1,
+  "inkwell": true,
+  "ink": "Sapphire",
+  "inks": [
+   "Sapphire"
+  ],
+  "type": [
+   "Item"
+  ],
+  "rarity": "Common",
+  "collector_number": "166",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_8b7f731a52bf4478a0c41f09c7f74a2a",
+   "code": "10",
+   "name": "Whispers in the Well"
+  }
+ },
+ {
+  "id": "crd_da44468c05d647ad965adcaf8f568c8c",
+  "name": "Castle of the Horned King",
+  "version": "Bastion of Evil",
+  "layout": "landscape",
+  "released_at": "2025-11-07",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_da44468c05d647ad965adcaf8f568c8c.avif?1761764694",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_da44468c05d647ad965adcaf8f568c8c.avif?1761764694",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_da44468c05d647ad965adcaf8f568c8c.avif?1761764694"
+   }
+  },
+  "cost": 1,
+  "inkwell": true,
+  "ink": "Sapphire",
+  "inks": [
+   "Sapphire"
+  ],
+  "type": [
+   "Location"
+  ],
+  "rarity": "Rare",
+  "collector_number": "170",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_8b7f731a52bf4478a0c41f09c7f74a2a",
+   "code": "10",
+   "name": "Whispers in the Well"
+  }
+ },
+ {
+  "id": "crd_0033f4eb44a14ebea87dbdca205d9247",
+  "name": "Inspector Tezuka",
+  "version": "Resolute Officer",
+  "layout": "normal",
+  "released_at": "2025-11-07",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_0033f4eb44a14ebea87dbdca205d9247.avif?1761764759",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_0033f4eb44a14ebea87dbdca205d9247.avif?1761764759",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_0033f4eb44a14ebea87dbdca205d9247.avif?1761764759"
+   }
+  },
+  "cost": 2,
+  "inkwell": true,
+  "ink": "Steel",
+  "inks": [
+   "Steel"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "177",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_8b7f731a52bf4478a0c41f09c7f74a2a",
+   "code": "10",
+   "name": "Whispers in the Well"
+  }
+ },
+ {
+  "id": "crd_02e6e99d68464f9894c940f686132741",
+  "name": "Hudson",
+  "version": "Determined Reader",
+  "layout": "normal",
+  "released_at": "2025-11-07",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_02e6e99d68464f9894c940f686132741.avif?1761764812",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_02e6e99d68464f9894c940f686132741.avif?1761764812",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_02e6e99d68464f9894c940f686132741.avif?1761764812"
+   }
+  },
+  "cost": 2,
+  "inkwell": true,
+  "ink": "Steel",
+  "inks": [
+   "Steel"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "180",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_8b7f731a52bf4478a0c41f09c7f74a2a",
+   "code": "10",
+   "name": "Whispers in the Well"
+  }
+ },
+ {
+  "id": "crd_0e33059eee7d4f39a4082bb9b1211660",
+  "name": "Zeus",
+  "version": "Missing His Spark",
+  "layout": "normal",
+  "released_at": "2025-11-07",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_0e33059eee7d4f39a4082bb9b1211660.avif?1761764889",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_0e33059eee7d4f39a4082bb9b1211660.avif?1761764889",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_0e33059eee7d4f39a4082bb9b1211660.avif?1761764889"
+   }
+  },
+  "cost": 3,
+  "inkwell": true,
+  "ink": "Steel",
+  "inks": [
+   "Steel"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Uncommon",
+  "collector_number": "193",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_8b7f731a52bf4478a0c41f09c7f74a2a",
+   "code": "10",
+   "name": "Whispers in the Well"
+  }
+ },
+ {
+  "id": "crd_27747f32e8a3479cac5b138f81f0dff0",
+  "name": "The Headless Horseman",
+  "version": "Relentless Spirit",
+  "layout": "normal",
+  "released_at": "2025-11-07",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_27747f32e8a3479cac5b138f81f0dff0.avif?1761764928",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_27747f32e8a3479cac5b138f81f0dff0.avif?1761764928",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_27747f32e8a3479cac5b138f81f0dff0.avif?1761764928"
+   }
+  },
+  "cost": 4,
+  "inkwell": true,
+  "ink": "Steel",
+  "inks": [
+   "Steel"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "194",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_8b7f731a52bf4478a0c41f09c7f74a2a",
+   "code": "10",
+   "name": "Whispers in the Well"
+  }
+ },
+ {
+  "id": "crd_194c57c22f0c46a5a7ec456ac28c7bfa",
+  "name": "But I'm Much Faster",
+  "layout": "normal",
+  "released_at": "2025-11-07",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_194c57c22f0c46a5a7ec456ac28c7bfa.avif?1761764928",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_194c57c22f0c46a5a7ec456ac28c7bfa.avif?1761764928",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_194c57c22f0c46a5a7ec456ac28c7bfa.avif?1761764928"
+   }
+  },
+  "cost": 1,
+  "inkwell": true,
+  "ink": "Steel",
+  "inks": [
+   "Steel"
+  ],
+  "type": [
+   "Action",
+   "Song"
+  ],
+  "rarity": "Common",
+  "collector_number": "195",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_8b7f731a52bf4478a0c41f09c7f74a2a",
+   "code": "10",
+   "name": "Whispers in the Well"
+  }
+ },
+ {
+  "id": "crd_e86d177fb9f24d4683e8f639595038d1",
+  "name": "Zootopia",
+  "version": "Police Headquarters",
+  "layout": "landscape",
+  "released_at": "2025-11-07",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_e86d177fb9f24d4683e8f639595038d1.avif?1761765032",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_e86d177fb9f24d4683e8f639595038d1.avif?1761765032",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_e86d177fb9f24d4683e8f639595038d1.avif?1761765032"
+   }
+  },
+  "cost": 1,
+  "inkwell": true,
+  "ink": "Steel",
+  "inks": [
+   "Steel"
+  ],
+  "type": [
+   "Location"
+  ],
+  "rarity": "Uncommon",
+  "collector_number": "203",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_8b7f731a52bf4478a0c41f09c7f74a2a",
+   "code": "10",
+   "name": "Whispers in the Well"
+  }
+ },
+ {
+  "id": "crd_9b6f273381924929ba2d6f6d3e990f66",
+  "name": "Mickey Mouse",
+  "version": "Detective",
+  "layout": "normal",
+  "released_at": "2025-11-07",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_9b6f273381924929ba2d6f6d3e990f66.avif?1761764569",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_9b6f273381924929ba2d6f6d3e990f66.avif?1761764569",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_9b6f273381924929ba2d6f6d3e990f66.avif?1761764569"
+   }
+  },
+  "cost": 3,
+  "inkwell": false,
+  "ink": "Sapphire",
+  "inks": [
+   "Sapphire"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "160",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_8b7f731a52bf4478a0c41f09c7f74a2a",
+   "code": "10",
+   "name": "Whispers in the Well"
+  }
+ }
+]

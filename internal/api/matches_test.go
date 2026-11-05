@@ -140,18 +140,25 @@ func TestMatchBeforeItsResultIsPublished(t *testing.T) {
 }
 
 func TestMatchDecksAfterTheMatch(t *testing.T) {
-	a, s := seeded(t)
-	exec(t, s, `
-		INSERT INTO decks (id, player_id, inks, list) VALUES (1, 107, 'amber_amethyst', '4 Card'), (2, 38, 'emerald_steel', '4 Card');
-		UPDATE pairings SET deck_a = 1, deck_b = 2 WHERE match_id = 106 AND table_no = 1;
-		UPDATE pairings SET deck_a = 1 WHERE match_id = 123 AND table_no = 1;`)
+	a := seededAPI(t)
 	m := getJSON[matchDetailResponse](t, a, "/api/public/match/106")
-	if len(m.Decks["a"]) != 1 || len(m.Decks["b"]) != 1 || m.Decks["a"][0].SlotIndex != 1 || m.Decks["b"][0].DeckID != 2 ||
-		fmt.Sprint(m.Decks["a"][0].Inks) != "[Amber Amethyst]" {
-		t.Errorf("decks = %+v", m.Decks)
+	// Decks come by submission order, which isn't the table order.
+	var slots []string
+	for _, side := range []string{"a", "b"} {
+		for _, d := range m.Decks[side] {
+			slots = append(slots, fmt.Sprintf("%s%d %s %d", side, d.SlotIndex, *d.PlayerName, d.CardCount))
+		}
 	}
-	if live := getJSON[matchDetailResponse](t, a, "/api/public/match/123"); len(live.Decks["a"]) != 0 {
-		t.Errorf("a live match shows decks %+v", live.Decks)
+	if fmt.Sprint(slots) != "[a1 Smilla Werner 61 a2 Imke Schmitt 60 a3 Svea Krüger 60 b1 Hedda Werner 60 b2 Leon Schmitt 60 b3 Mira Hartmann 60]" {
+		t.Errorf("decks = %v", slots)
+	}
+	if d := m.Decks["a"][0]; d.PlayerSlug == "" || len(d.Inks) != 2 || d.DeckID == 0 {
+		t.Errorf("deck = %+v", d)
+	}
+	for _, id := range []int{123, 124} {
+		if mm := getJSON[matchDetailResponse](t, a, fmt.Sprintf("/api/public/match/%d", id)); len(mm.Decks["a"])+len(mm.Decks["b"]) != 0 {
+			t.Errorf("match %d (%s) shows decks %+v", id, mm.Status, mm.Decks)
+		}
 	}
 }
 

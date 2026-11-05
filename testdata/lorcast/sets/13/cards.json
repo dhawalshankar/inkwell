@@ -1,0 +1,418 @@
+[
+ {
+  "id": "crd_0720242347b14666bc3a97f5a1c64b00",
+  "name": "Isabela Madrigal",
+  "version": "Kind Cultivator",
+  "layout": "normal",
+  "released_at": "2026-07-17",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_0720242347b14666bc3a97f5a1c64b00.avif?1783188245",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_0720242347b14666bc3a97f5a1c64b00.avif?1783188245",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_0720242347b14666bc3a97f5a1c64b00.avif?1783188245"
+   }
+  },
+  "cost": 2,
+  "inkwell": true,
+  "ink": "Amber",
+  "inks": [
+   "Amber"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "3",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_57c6817823c14dda8eccbca4b555d858",
+   "code": "13",
+   "name": "Attack of the Vine!"
+  }
+ },
+ {
+  "id": "crd_d4497d30198144bd817e8dc4a8250c19",
+  "name": "Besties, Assemble!",
+  "layout": "normal",
+  "released_at": "2026-07-17",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_d4497d30198144bd817e8dc4a8250c19.avif?1783188554",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_d4497d30198144bd817e8dc4a8250c19.avif?1783188554",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_d4497d30198144bd817e8dc4a8250c19.avif?1783188554"
+   }
+  },
+  "cost": 1,
+  "inkwell": true,
+  "ink": "Amber",
+  "inks": [
+   "Amber"
+  ],
+  "type": [
+   "Action"
+  ],
+  "rarity": "Common",
+  "collector_number": "34",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_57c6817823c14dda8eccbca4b555d858",
+   "code": "13",
+   "name": "Attack of the Vine!"
+  }
+ },
+ {
+  "id": "crd_dbb2fd549bf5443689674a1c63ffe16c",
+  "name": "Powhatan's Staff",
+  "layout": "normal",
+  "released_at": "2026-07-17",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_dbb2fd549bf5443689674a1c63ffe16c.avif?1783188563",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_dbb2fd549bf5443689674a1c63ffe16c.avif?1783188563",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_dbb2fd549bf5443689674a1c63ffe16c.avif?1783188563"
+   }
+  },
+  "cost": 1,
+  "inkwell": true,
+  "ink": "Amber",
+  "inks": [
+   "Amber"
+  ],
+  "type": [
+   "Item"
+  ],
+  "rarity": "Uncommon",
+  "collector_number": "36",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_57c6817823c14dda8eccbca4b555d858",
+   "code": "13",
+   "name": "Attack of the Vine!"
+  }
+ },
+ {
+  "id": "crd_136f0a550e5f4588bbd9fd5285e4cb83",
+  "name": "Maleficent",
+  "version": "Exultant Spellcaster",
+  "layout": "normal",
+  "released_at": "2026-07-17",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_136f0a550e5f4588bbd9fd5285e4cb83.avif?1783188575",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_136f0a550e5f4588bbd9fd5285e4cb83.avif?1783188575",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_136f0a550e5f4588bbd9fd5285e4cb83.avif?1783188575"
+   }
+  },
+  "cost": 1,
+  "inkwell": true,
+  "ink": "Amethyst",
+  "inks": [
+   "Amethyst"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "39",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_57c6817823c14dda8eccbca4b555d858",
+   "code": "13",
+   "name": "Attack of the Vine!"
+  }
+ },
+ {
+  "id": "crd_03f9ebc033fb4cff9ba721b38b6681a8",
+  "name": "Hera",
+  "version": "Created by the Vine",
+  "layout": "normal",
+  "released_at": "2026-07-17",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_03f9ebc033fb4cff9ba721b38b6681a8.avif?1783188664",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_03f9ebc033fb4cff9ba721b38b6681a8.avif?1783188664",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_03f9ebc033fb4cff9ba721b38b6681a8.avif?1783188664"
+   }
+  },
+  "cost": 5,
+  "inkwell": false,
+  "ink": "Amethyst",
+  "inks": [
+   "Amethyst"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Uncommon",
+  "collector_number": "55",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_57c6817823c14dda8eccbca4b555d858",
+   "code": "13",
+   "name": "Attack of the Vine!"
+  }
+ },
+ {
+  "id": "crd_19589a8a5ccd45b681e4d75367dd9c9a",
+  "name": "Petrify",
+  "layout": "normal",
+  "released_at": "2026-07-17",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_19589a8a5ccd45b681e4d75367dd9c9a.avif?1783188718",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_19589a8a5ccd45b681e4d75367dd9c9a.avif?1783188718",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_19589a8a5ccd45b681e4d75367dd9c9a.avif?1783188718"
+   }
+  },
+  "cost": 1,
+  "inkwell": false,
+  "ink": "Amethyst",
+  "inks": [
+   "Amethyst"
+  ],
+  "type": [
+   "Action"
+  ],
+  "rarity": "Common",
+  "collector_number": "66",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_57c6817823c14dda8eccbca4b555d858",
+   "code": "13",
+   "name": "Attack of the Vine!"
+  }
+ },
+ {
+  "id": "crd_11e7ec08264e4f45b0859b62bb6db93e",
+  "name": "Potato",
+  "layout": "normal",
+  "released_at": "2026-07-17",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_11e7ec08264e4f45b0859b62bb6db93e.avif?1783188910",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_11e7ec08264e4f45b0859b62bb6db93e.avif?1783188910",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_11e7ec08264e4f45b0859b62bb6db93e.avif?1783188910"
+   }
+  },
+  "cost": 1,
+  "inkwell": true,
+  "ink": "Emerald",
+  "inks": [
+   "Emerald"
+  ],
+  "type": [
+   "Item"
+  ],
+  "rarity": "Common",
+  "collector_number": "105",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_57c6817823c14dda8eccbca4b555d858",
+   "code": "13",
+   "name": "Attack of the Vine!"
+  }
+ },
+ {
+  "id": "crd_0ebba179fc9d43e38d623b12420f70e0",
+  "name": "Beast",
+  "version": "Fierce Defender",
+  "layout": "normal",
+  "released_at": "2026-07-17",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_0ebba179fc9d43e38d623b12420f70e0.avif?1783189016",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_0ebba179fc9d43e38d623b12420f70e0.avif?1783189016",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_0ebba179fc9d43e38d623b12420f70e0.avif?1783189016"
+   }
+  },
+  "cost": 3,
+  "inkwell": true,
+  "ink": "Ruby",
+  "inks": [
+   "Ruby"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "122",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_57c6817823c14dda8eccbca4b555d858",
+   "code": "13",
+   "name": "Attack of the Vine!"
+  }
+ },
+ {
+  "id": "crd_a40fff3e37f8466ba3fdb4d530090071",
+  "name": "Grandma Wu",
+  "version": "Fierce Red Panda",
+  "layout": "normal",
+  "released_at": "2026-07-17",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_a40fff3e37f8466ba3fdb4d530090071.avif?1783189004",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_a40fff3e37f8466ba3fdb4d530090071.avif?1783189004",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_a40fff3e37f8466ba3fdb4d530090071.avif?1783189004"
+   }
+  },
+  "cost": 7,
+  "inkwell": true,
+  "ink": "Ruby",
+  "inks": [
+   "Ruby"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Rare",
+  "collector_number": "120",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_57c6817823c14dda8eccbca4b555d858",
+   "code": "13",
+   "name": "Attack of the Vine!"
+  }
+ },
+ {
+  "id": "crd_13f630d1cccb4913b54f560aa5df832e",
+  "name": "Piglet",
+  "version": "Hunny Mage Apprentice",
+  "layout": "normal",
+  "released_at": "2026-07-17",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_13f630d1cccb4913b54f560aa5df832e.avif?1783189577",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_13f630d1cccb4913b54f560aa5df832e.avif?1783189577",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_13f630d1cccb4913b54f560aa5df832e.avif?1783189577"
+   }
+  },
+  "cost": 1,
+  "inkwell": true,
+  "ink": "Sapphire",
+  "inks": [
+   "Sapphire"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "154",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_57c6817823c14dda8eccbca4b555d858",
+   "code": "13",
+   "name": "Attack of the Vine!"
+  }
+ },
+ {
+  "id": "crd_0f69915018f245419008adf5cd9926c5",
+  "name": "Alpha",
+  "version": "Pack Leader",
+  "layout": "normal",
+  "released_at": "2026-07-17",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_0f69915018f245419008adf5cd9926c5.avif?1783189205",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_0f69915018f245419008adf5cd9926c5.avif?1783189205",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_0f69915018f245419008adf5cd9926c5.avif?1783189205"
+   }
+  },
+  "cost": 2,
+  "inkwell": true,
+  "ink": "Sapphire",
+  "inks": [
+   "Sapphire"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Rare",
+  "collector_number": "151",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_57c6817823c14dda8eccbca4b555d858",
+   "code": "13",
+   "name": "Attack of the Vine!"
+  }
+ },
+ {
+  "id": "crd_168445ab816f4cd6bd9658330eb6ab31",
+  "name": "Sheriff of Nottingham",
+  "version": "Vine Slayer",
+  "layout": "normal",
+  "released_at": "2026-07-17",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_168445ab816f4cd6bd9658330eb6ab31.avif?1783189734",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_168445ab816f4cd6bd9658330eb6ab31.avif?1783189734",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_168445ab816f4cd6bd9658330eb6ab31.avif?1783189734"
+   }
+  },
+  "cost": 5,
+  "inkwell": true,
+  "ink": "Steel",
+  "inks": [
+   "Steel"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "181",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_57c6817823c14dda8eccbca4b555d858",
+   "code": "13",
+   "name": "Attack of the Vine!"
+  }
+ }
+]

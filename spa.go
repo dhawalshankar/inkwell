@@ -41,11 +41,16 @@ var pageMetas = map[string]pageMeta{
 		Title:       "Spieler · Inkwell",
 		Description: "Alle Spielerinnen und Spieler der Lorcana-Teamliga, nach Name und Team durchsuchbar.",
 	},
+	"/decklisten": {
+		Title:       "Decklisten · Inkwell",
+		Description: "Alle gespielten Decks der Lorcana-Teamliga, nach Inks, Team, Spieltag und Division filterbar.",
+	},
 }
 
-// pageTitles looks up the head of a match, team or player page; *api.API implements it.
+// pageTitles looks up the head of a match, team, player or deck page; *api.API implements it.
 type pageTitles interface {
 	MatchTitle(r *http.Request, id int64) (title, description string, ok bool, err error)
+	DeckTitle(r *http.Request, id int64) (title, description string, ok bool, err error)
 	TeamTitle(r *http.Request, slug string) (title, description string, ok bool, err error)
 	PlayerTitle(r *http.Request, slug string) (title, description string, ok bool, err error)
 }
@@ -131,7 +136,7 @@ func (s *spa) index(w http.ResponseWriter, r *http.Request, clean string) {
 	w.Write(spliceHead(page, head.Bytes()))
 }
 
-// lookupMeta is the head of /match/{id}, /team/{slug} or /player/{slug} for one
+// lookupMeta is the head of /match/{id}, /deck/{id}, /team/{slug} or /player/{slug} for one
 // that exists. A failed lookup only costs the page its specific title, so it is
 // logged and the default used.
 func (s *spa) lookupMeta(r *http.Request, clean string) (pageMeta, bool) {
@@ -142,11 +147,17 @@ func (s *spa) lookupMeta(r *http.Request, clean string) (pageMeta, bool) {
 	var ok bool
 	var err error
 	if rest, found := strings.CutPrefix(clean, "/match/"); found {
-		id, perr := strconv.ParseInt(rest, 10, 64)
-		if perr != nil || id < 1 || strconv.FormatInt(id, 10) != rest {
+		id, valid := pageID(rest)
+		if !valid {
 			return pageMeta{}, false
 		}
 		title, description, ok, err = s.lookup.MatchTitle(r, id)
+	} else if rest, found := strings.CutPrefix(clean, "/deck/"); found {
+		id, valid := pageID(rest)
+		if !valid {
+			return pageMeta{}, false
+		}
+		title, description, ok, err = s.lookup.DeckTitle(r, id)
 	} else if rest, found := strings.CutPrefix(clean, "/team/"); found && isSlug(rest) {
 		title, description, ok, err = s.lookup.TeamTitle(r, rest)
 	} else if rest, found := strings.CutPrefix(clean, "/player/"); found && isSlug(rest) {
@@ -161,6 +172,12 @@ func (s *spa) lookupMeta(r *http.Request, clean string) (pageMeta, bool) {
 		return pageMeta{}, false
 	}
 	return pageMeta{Title: title + " · Inkwell", Description: description}, true
+}
+
+// pageID accepts a positive id written without leading zeros, so a page has one URL.
+func pageID(s string) (int64, bool) {
+	id, err := strconv.ParseInt(s, 10, 64)
+	return id, err == nil && id > 0 && strconv.FormatInt(id, 10) == s
 }
 
 // isSlug accepts the lowercase-kebab slugs of teams and players.

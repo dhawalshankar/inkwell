@@ -216,12 +216,20 @@ function DeckList({ team, decks }: { team: string; decks: MatchDeck[] }) {
       <h3 className="mb-2 text-base">{team}</h3>
       <ul className="space-y-2">
         {decks.map((d) => (
-          <li key={d.deckId} className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-sm">
-            <span className="min-w-0">
-              <span className="text-xs text-muted">{t.table(d.slotIndex)}</span>
-              <span className="block truncate font-medium">{d.deckName ?? d.playerName}</span>
-            </span>
-            <InkPair combo={d.inks.map((i) => i.toLowerCase()).join("_")} />
+          <li key={d.deckId}>
+            <Link
+              to={`/deck/${d.deckId}`}
+              className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-sm text-text no-underline transition-colors duration-150 hover:bg-surface-2/60"
+            >
+              <span className="min-w-0">
+                <span className="block truncate font-medium">{d.deckName ?? d.playerName}</span>
+                <span className="block truncate text-xs text-muted">
+                  {d.deckName ? `${d.playerName} · ` : ""}
+                  {de.decks.cards(d.cardCount)}
+                </span>
+              </span>
+              <InkPair combo={d.inks.map((i) => i.toLowerCase()).join("_")} />
+            </Link>
           </li>
         ))}
       </ul>

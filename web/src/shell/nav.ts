@@ -5,4 +5,5 @@ export const navItems = [
   { to: "/kalender", label: de.nav.calendar },
   { to: "/teamuebersicht", label: de.nav.teams },
   { to: "/players", label: de.nav.players },
+  { to: "/decklisten", label: de.nav.decks },
 ];

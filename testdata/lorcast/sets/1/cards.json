@@ -1,0 +1,133 @@
+[
+ {
+  "id": "crd_cf7aaffeb44d43fdb372b21fec59ff3b",
+  "name": "Sudden Chill",
+  "layout": "normal",
+  "released_at": "2023-08-18",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_cf7aaffeb44d43fdb372b21fec59ff3b.avif?1709690747",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_cf7aaffeb44d43fdb372b21fec59ff3b.avif?1709690747",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_cf7aaffeb44d43fdb372b21fec59ff3b.avif?1709690747"
+   }
+  },
+  "cost": 2,
+  "inkwell": true,
+  "ink": "Emerald",
+  "inks": null,
+  "type": [
+   "Action",
+   "Song"
+  ],
+  "rarity": "Common",
+  "collector_number": "98",
+  "lang": "en",
+  "legalities": {
+   "core": "not_legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_7ecb0e0c71af496a9e0110e23824e0a5",
+   "code": "1",
+   "name": "The First Chapter"
+  }
+ },
+ {
+  "id": "crd_e372495979314c78b3613e2b19c30366",
+  "name": "Hades",
+  "version": "Infernal Schemer",
+  "layout": "normal",
+  "released_at": "2023-08-18",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_e372495979314c78b3613e2b19c30366.avif?1709690747",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_e372495979314c78b3613e2b19c30366.avif?1709690747",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_e372495979314c78b3613e2b19c30366.avif?1709690747"
+   }
+  },
+  "cost": 7,
+  "inkwell": false,
+  "ink": "Sapphire",
+  "inks": null,
+  "type": [
+   "Character"
+  ],
+  "rarity": "Legendary",
+  "collector_number": "147",
+  "lang": "en",
+  "legalities": {
+   "core": "not_legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_7ecb0e0c71af496a9e0110e23824e0a5",
+   "code": "1",
+   "name": "The First Chapter"
+  }
+ },
+ {
+  "id": "crd_eb91a973f3ff4394a919aab77d9c71b9",
+  "name": "Develop Your Brain",
+  "layout": "normal",
+  "released_at": "2023-08-18",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_eb91a973f3ff4394a919aab77d9c71b9.avif?1709690747",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_eb91a973f3ff4394a919aab77d9c71b9.avif?1709690747",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_eb91a973f3ff4394a919aab77d9c71b9.avif?1709690747"
+   }
+  },
+  "cost": 1,
+  "inkwell": true,
+  "ink": "Sapphire",
+  "inks": null,
+  "type": [
+   "Action"
+  ],
+  "rarity": "Common",
+  "collector_number": "161",
+  "lang": "en",
+  "legalities": {
+   "core": "not_legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_7ecb0e0c71af496a9e0110e23824e0a5",
+   "code": "1",
+   "name": "The First Chapter"
+  }
+ },
+ {
+  "id": "crd_02e7c0b1ef054407a29dc95b1a8d7d9a",
+  "name": "Mickey Mouse",
+  "version": "Detective",
+  "layout": "normal",
+  "released_at": "2023-08-18",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_02e7c0b1ef054407a29dc95b1a8d7d9a.avif?1709690747",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_02e7c0b1ef054407a29dc95b1a8d7d9a.avif?1709690747",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_02e7c0b1ef054407a29dc95b1a8d7d9a.avif?1709690747"
+   }
+  },
+  "cost": 3,
+  "inkwell": false,
+  "ink": "Sapphire",
+  "inks": null,
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "154",
+  "lang": "en",
+  "legalities": {
+   "core": "not_legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_7ecb0e0c71af496a9e0110e23824e0a5",
+   "code": "1",
+   "name": "The First Chapter"
+  }
+ }
+]

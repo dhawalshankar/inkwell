@@ -2062,3 +2062,159 @@ INSERT INTO matches (id, season_id, matchday_id, stage, team_a, team_b, schedule
     (188, 2, 20, 'regular', 15, 21, '2026-12-30T18:30:00Z', 0, 0, NULL, NULL, NULL, NULL, 0, 0, 0),
     (189, 2, 20, 'regular', 8, 16, '2026-12-31T18:30:00Z', 0, 0, NULL, NULL, NULL, NULL, 0, 0, 0),
     (190, 2, 20, 'regular', 17, 3, '2027-01-01T18:30:00Z', 0, 0, NULL, NULL, NULL, NULL, 0, 0, 0);
+
+-- Decks: every player of tables 1-3 submitted one, built from two 30-card halves
+-- of the fixture cards in testdata/lorcast (load them with
+-- `go run . cards-sync testdata/lorcast`). Two variants per ink, chosen by the
+-- player's id, so decks of one combo differ. The slot is the order of submission,
+-- not the table. Some lines are written loosely on purpose ("General's Son" for
+-- "General’s Son", "Felix" for "Félix"); one deck names a card that doesn't exist.
+-- Decks of the live and the unpublished match exist but aren't public.
+INSERT INTO deck_submissions (player_id, team_id, match_id, slot, inks, list, submitted_at)
+WITH halves (ink, variant, list) AS (VALUES
+    ('amber', 0, '4 Higgins - Undercover Officer
+4 Gosalyn Mallard - The Quiverwing Quack
+4 Isabela Madrigal - Kind Cultivator
+4 Bullseye - Loyal Horse
+3 Dale - Excited Friend
+3 Goofy - Ghost Hunter
+2 Dolores Madrigal - Hears Everything
+2 Simba - King in the Making
+4 Mother Will Protect You'),
+    ('amber', 1, '4 Higgins - Undercover Officer
+4 Gosalyn Mallard - The Quiverwing Quack
+3 Isabela Madrigal - Kind Cultivator
+3 Felix Madrigal - Fun-Loving Family Man
+3 Dale - Excited Friend
+2 Goofy - Ghost Hunter
+2 Simba - King in the Making
+3 Besties, Assemble!
+2 Powhatan''s Staff
+2 Atlantica - Concert Hall
+2 Mother Will Protect You'),
+    ('amethyst', 0, '4 Maleficent - Exultant Spellcaster
+4 Pocahontas - Following the Wind
+4 Kuzco - Wanted Llama
+4 Genie - Magical Researcher
+3 Morgana Macawber - Self-Centered Spellcaster
+3 Lena Sabrewing - Mysterious Duck
+2 Hera - Created by the Vine
+2 Space Cows - Unexpected Allies
+4 Poor Unfortunate Souls'),
+    ('amethyst', 1, '4 Maleficent - Exultant Spellcaster
+4 Pocahontas - Following the Wind
+3 Kuzco - Wanted Llama
+3 Genie - Magical Researcher
+3 Morgana Macawber - Self-Centered Spellcaster
+2 Lena Sabrewing - Mysterious Duck
+2 Space Cows - Unexpected Allies
+3 Petrify
+2 Pot of Honey
+2 Casa Madrigal - Casita
+2 Poor Unfortunate Souls'),
+    ('emerald', 0, '4 Webby Vanderquack - Mystery Enthusiast
+4 Dinky - Has the Brains
+4 Enchantress - Unexpected Judge
+4 Ling - Snow Warrior
+3 Hamish, Hubert & Harris - Troublemaking Triplets
+3 Donald Duck - Fred Honeywell
+2 Hook Hand - Unexpectedly Friendly
+2 Buzz Lightyear - Jungle Ranger
+4 Sudden Chill'),
+    ('emerald', 1, '4 Webby Vanderquack - Mystery Enthusiast
+4 Dinky - Has the Brains
+3 Enchantress - Unexpected Judge
+3 Ling - Snow Warrior
+3 Hamish, Hubert & Harris - Troublemaking Triplets
+2 Donald Duck - Fred Honeywell
+2 Buzz Lightyear - Jungle Ranger
+3 Chomp!
+2 Potato
+2 Hidden Cove - Tranquil Haven
+2 Sudden Chill'),
+    ('ruby', 0, '4 Mulan - Injured Soldier
+4 Brooklyn - Second in Command
+4 Liquidator - Iced Over
+4 Sisu - Emboldened Warrior
+3 Beast - Fierce Defender
+3 Moana - Undeterred Voyager
+2 Tinker Bell - Temperamental Fairy
+2 Grandma Wu - Fierce Red Panda
+4 Like A Bird In the Sky'),
+    ('ruby', 1, '4 Li Shang - General''s Son
+4 Brooklyn - Second in Command
+3 Liquidator - Iced Over
+3 Sisu - Emboldened Warrior
+3 Beast - Fierce Defender
+2 Moana - Undeterred Voyager
+2 Grandma Wu - Fierce Red Panda
+3 Dangerous Plan
+2 Lonely Grave
+2 Beast''s Castle - Winter Gardens
+2 Like A Bird In the Sky'),
+    ('sapphire', 0, '4 Piglet - Hunny Mage Apprentice
+4 Alpha - Pack Leader
+4 Anna - Braving the Storm
+4 Dewey - Showy Nephew
+3 Ursula - Deal Maker
+3 Anna - Making Snow Plans
+2 Rapunzel - Creative Captor
+2 Hades - Infernal Schemer
+4 One Jump Ahead'),
+    ('sapphire', 1, '4 Piglet - Hunny Mage Apprentice
+4 Alpha - Pack Leader
+3 Anna - Braving the Storm
+3 Mickey Mouse - Detective
+3 Ursula - Deal Maker
+2 Anna - Making Snow Plans
+2 Hades - Infernal Schemer
+3 Develop Your Brain
+2 Detective''s Badge
+2 Castle of the Horned King - Bastion of Evil
+2 One Jump Ahead'),
+    ('steel', 0, '4 Tiana - Diligent Waitress
+4 Hudson - Determined Reader
+4 Inspector Tezuka - Resolute Officer
+4 Zeus - Missing His Spark
+3 Rapunzel - Ethereal Protector
+3 The Headless Horseman - Relentless Spirit
+2 Sheriff of Nottingham - Vine Slayer
+2 Darkwing Duck - Cool Under Pressure
+4 But I''m Much Faster'),
+    ('steel', 1, '4 Tiana - Diligent Waitress
+4 Hudson - Determined Reader
+3 Inspector Tezuka - Resolute Officer
+3 Zeus - Missing His Spark
+3 Rapunzel - Ethereal Protector
+2 The Headless Horseman - Relentless Spirit
+2 Darkwing Duck - Cool Under Pressure
+3 Fire the Cannons!
+2 Plunger Crossbow
+2 Zootopia - Police Headquarters
+2 But I''m Much Faster')
+), sides (match_id, table_no, player_id, team_id, ink, scheduled_at) AS (
+    SELECT p.match_id, p.table_no, p.player_a, m.team_a, p.ink_a, m.scheduled_at
+    FROM pairings p JOIN matches m ON m.id = p.match_id
+    UNION ALL
+    SELECT p.match_id, p.table_no, p.player_b, m.team_b, p.ink_b, m.scheduled_at
+    FROM pairings p JOIN matches m ON m.id = p.match_id
+)
+SELECT s.player_id, s.team_id, s.match_id, (s.table_no + s.match_id) % 3 + 1, s.ink,
+       h1.list || char(10) || h2.list,
+       strftime('%Y-%m-%dT%H:%M:%SZ', s.scheduled_at, '-1 hour')
+FROM sides s
+JOIN halves h1 ON h1.ink = substr(s.ink, 1, instr(s.ink, '_') - 1) AND h1.variant = s.player_id % 2
+JOIN halves h2 ON h2.ink = substr(s.ink, instr(s.ink, '_') + 1) AND h2.variant = s.player_id / 2 % 2
+WHERE s.table_no <= 3 AND s.player_id IS NOT NULL
+ORDER BY s.match_id, s.team_id, s.table_no;
+
+UPDATE deck_submissions SET name = CASE id % 6
+    WHEN 1 THEN 'Tempo' WHEN 2 THEN 'Lore Rush' WHEN 3 THEN 'Kontrolle' WHEN 4 THEN 'Song Engine' END;
+UPDATE deck_submissions SET list = list || char(10) || '1 Mysterious Card - Not Printed Yet'
+WHERE match_id = 106 AND slot = 1 AND team_id = (SELECT team_a FROM matches WHERE id = 106);
+
+-- Who sat with which deck: each player's own.
+UPDATE pairings SET
+    deck_a = (SELECT d.id FROM deck_submissions d WHERE d.match_id = pairings.match_id AND d.player_id = pairings.player_a),
+    deck_b = (SELECT d.id FROM deck_submissions d WHERE d.match_id = pairings.match_id AND d.player_id = pairings.player_b)
+WHERE table_no <= 3;

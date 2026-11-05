@@ -1,0 +1,36 @@
+[
+ {
+  "id": "crd_a4e2a291ea24493f8974e6ba5f2ec64d",
+  "name": "Mickey Mouse",
+  "version": "Detective",
+  "layout": "normal",
+  "released_at": "2023-08-18",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_a4e2a291ea24493f8974e6ba5f2ec64d.avif?1728609660",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_a4e2a291ea24493f8974e6ba5f2ec64d.avif?1728609660",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_a4e2a291ea24493f8974e6ba5f2ec64d.avif?1728609660"
+   }
+  },
+  "cost": 3,
+  "inkwell": false,
+  "ink": "Sapphire",
+  "inks": [
+   "Sapphire"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Promo",
+  "collector_number": "8",
+  "lang": "en",
+  "legalities": {
+   "core": "legal"
+  },
+  "set": {
+   "id": "set_c254adfcbf6d4e3482a675ecece86dcc",
+   "code": "P1",
+   "name": "Promo Set 1"
+  }
+ }
+]
