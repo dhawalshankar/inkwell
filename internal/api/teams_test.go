@@ -1,0 +1,227 @@
+package api
+
+import (
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestTeamsLikeTheOriginal(t *testing.T) {
+	a := seededAPI(t)
+	teams := getJSON[[]teamListItem](t, a, "/api/teams")
+	if len(teams) != 22 {
+		t.Fatalf("%d teams", len(teams))
+	}
+	order := func(tm teamListItem) int {
+		if tm.DivisionNo == nil {
+			return 99
+		}
+		return *tm.DivisionNo
+	}
+	bySlug := map[string]teamListItem{}
+	for i, tm := range teams {
+		bySlug[tm.Slug] = tm
+		// Division 1, then 2, then the archive.
+		if i > 0 && order(teams[i-1]) > order(tm) {
+			t.Errorf("%s (%s) after %s (%s)", tm.Slug, tm.Division, teams[i-1].Slug, teams[i-1].Division)
+		}
+	}
+	if k := bySlug["tintenfische-koeln"]; k.Division != "Division 1" || *k.DivisionNo != 1 || k.Active != 1 ||
+		*k.Short != "TFK" || k.LogoSlug != nil || k.LogoScale != 1 || k.Players != 6 {
+		t.Errorf("tintenfische-koeln = %+v", k)
+	}
+	if z := bySlug["die-zauberlehrlinge"]; z.Division != "Archiv" || z.DivisionNo != nil || z.Active != 0 || z.Players != 0 {
+		t.Errorf("die-zauberlehrlinge = %+v", z)
+	}
+
+	first := getJSON[[]teamListItem](t, a, "/api/teams?season=1")
+	for _, tm := range first {
+		if tm.Slug == "neulandfahrer" && tm.Division != "Archiv" {
+			t.Errorf("neulandfahrer joined in Saison 2 but is in %s in Saison 1", tm.Division)
+		}
+		if tm.Slug == "morgentau-muenster" && (!tm.IsQualifier || *tm.DivisionNo != 2) {
+			t.Errorf("the qualifier team = %+v", tm)
+		}
+	}
+}
+
+func TestTeamPage(t *testing.T) {
+	a := seededAPI(t)
+	tm := getJSON[teamDetailResponse](t, a, "/api/public/team/tintenfische-koeln")
+	table := getJSON[tableResponse](t, a, "/api/table/1")
+	i := slices.IndexFunc(table.Rows, func(r tableRow) bool { return r.Slug == "tintenfische-koeln" })
+	row := table.Rows[i]
+	if tm.Team.Division != "Division 1" || *tm.Season != 2 || *tm.SeasonName != "Saison 2" || *tm.Rank != row.Rank ||
+		tm.Record.Points != row.Points || tm.Record.GameWins != row.GameWins || tm.Record.Played != row.Played {
+		t.Errorf("team %+v rank %v record %+v, table row %+v", tm.Team, *tm.Rank, *tm.Record, row)
+	}
+	if len(tm.Players) != 6 || tm.Players[0].RosterRole != "captain" || tm.Captain == nil || tm.Captain.Slug != tm.Players[0].Slug ||
+		tm.Players[len(tm.Players)-1].RosterRole != "sub" || tm.Manager != nil {
+		t.Errorf("roster %+v, captain %+v", tm.Players, tm.Captain)
+	}
+	for _, p := range tm.Players {
+		if p.ImageURL != nil {
+			t.Errorf("%s has a photo without consent", p.Slug)
+		}
+	}
+	if len(tm.History) != 2 || tm.History[0].Season != 2 || !tm.History[0].Current || tm.History[1].Rank == nil || tm.History[1].Teams != 10 {
+		t.Errorf("history = %+v", tm.History)
+	}
+
+	for i, m := range tm.Played {
+		if m.Status != "finished" || m.OwnScore == nil || m.Result == nil {
+			t.Errorf("played %+v", m)
+		}
+		if i > 0 && *m.ScheduledAt > *tm.Played[i-1].ScheduledAt {
+			t.Errorf("played matches aren't newest first: %d after %d", m.ID, tm.Played[i-1].ID)
+		}
+	}
+	for _, m := range tm.Upcoming {
+		if m.Status == "finished" || m.OwnScore != nil || m.Result != nil {
+			t.Errorf("upcoming %+v", m)
+		}
+	}
+	if len(tm.Played) == 0 || len(tm.Upcoming) == 0 || len(tm.Played)+len(tm.Upcoming) != 9+9 {
+		t.Errorf("%d played, %d upcoming", len(tm.Played), len(tm.Upcoming))
+	}
+
+	decks := 0
+	for _, s := range tm.InkPreferences {
+		decks += s.Decks
+		if s.Wins+s.Losses+s.Draws != s.Games || s.Label == "" {
+			t.Errorf("ink stat %+v", s)
+		}
+	}
+	// Three tables per finished match, every one with an ink in the seed.
+	if decks != 3*len(tm.Played) {
+		t.Errorf("%d decks in %d played matches", decks, len(tm.Played))
+	}
+}
+
+func TestTeamPageOfAnArchivedTeam(t *testing.T) {
+	a := seededAPI(t)
+	tm := getJSON[teamDetailResponse](t, a, "/api/public/team/die-zauberlehrlinge")
+	if tm.Team.Division != "Archiv" || tm.Team.DivisionNo != nil || tm.Active || *tm.Season != 1 || *tm.Rank != 10 ||
+		len(tm.Players) == 0 || len(tm.Upcoming) != 0 {
+		t.Errorf("team %+v season %v rank %v, %d players, %d upcoming", tm.Team, *tm.Season, *tm.Rank, len(tm.Players), len(tm.Upcoming))
+	}
+	// The qualifier team isn't in Saison 1's table, so it has no rank there.
+	q := getJSON[teamDetailResponse](t, a, "/api/public/team/morgentau-muenster")
+	if len(q.History) != 2 || !q.History[1].IsQualifier || q.History[1].Rank != nil || q.History[1].Record != nil {
+		t.Errorf("qualifier history = %+v", q.History)
+	}
+	if rec := get(t, a, "/api/public/team/gibt-es-nicht"); rec.Code != http.StatusNotFound {
+		t.Errorf("unknown team = %d", rec.Code)
+	}
+}
+
+func TestTeamPageHidesUnpublishedResults(t *testing.T) {
+	a := seededAPI(t)
+	tm := getJSON[teamDetailResponse](t, a, "/api/public/team/mondlicht-mainz")
+	for _, m := range tm.Played {
+		if m.ID == 124 {
+			t.Errorf("unpublished match 124 is among the played ones")
+		}
+	}
+	i := slices.IndexFunc(tm.Upcoming, func(m teamMatch) bool { return m.ID == 124 })
+	if i < 0 || tm.Upcoming[i].Status != "pending" || tm.Upcoming[i].OwnScore != nil {
+		t.Errorf("match 124 among the upcoming = %+v", tm.Upcoming)
+	}
+}
+
+func TestPlayersIndex(t *testing.T) {
+	a := seededAPI(t)
+	resp := getJSON[playersResponse](t, a, "/api/players/index")
+	if *resp.Season != 2 || *resp.CurrentSeason != 2 || len(resp.Players) != 120 || len(resp.SeasonOptions) != 2 {
+		t.Fatalf("season %v, %d players", resp.Season, len(resp.Players))
+	}
+	for i, p := range resp.Players {
+		if p.ImageURL != nil || p.Team.Slug == "" || p.Team.Division == "" {
+			t.Errorf("player %+v", p)
+		}
+		if i > 0 && strings.ToLower(p.Name) < strings.ToLower(resp.Players[i-1].Name) {
+			t.Errorf("%s after %s", p.Name, resp.Players[i-1].Name)
+		}
+	}
+	old := getJSON[playersResponse](t, a, "/api/players/index?season=1")
+	if *old.Season != 1 || !slices.ContainsFunc(old.Players, func(p playerListItem) bool { return p.Slug == "greta-scholz" }) {
+		t.Errorf("Saison 1 lacks greta-scholz: %d players", len(old.Players))
+	}
+
+	empty, _ := newTestAPI(t)
+	if resp := getJSON[playersResponse](t, empty, "/api/players/index"); resp.Season != nil || resp.Players == nil {
+		t.Errorf("without seasons = %+v", resp)
+	}
+}
+
+func TestPlayerPage(t *testing.T) {
+	a := seededAPI(t)
+	p := getJSON[playerDetailResponse](t, a, "/api/player/anton-wolf")
+	if p.Player.Name != "Anton Wolf" || p.CurrentTeam == nil || p.CurrentTeam.Slug != "tintenfische-koeln" ||
+		len(p.TeamHistory) != 2 || !p.TeamHistory[0].IsCurrent || p.TeamHistory[0].RosterRole != "captain" {
+		t.Errorf("player %+v, team %+v, history %+v", p.Player, p.CurrentTeam, p.TeamHistory)
+	}
+	st := p.Stats
+	won, lost, drawn := 0, 0, 0
+	for i, r := range p.Recent {
+		won, lost, drawn = won+r.GamesWon, lost+r.GamesLost, drawn+r.GamesDrawn
+		if r.TableIndex != r.TableNo-1 || r.Team != "Tintenfische Köln" || r.OpponentPlayer == nil {
+			t.Errorf("recent %+v", r)
+		}
+		if i > 0 && *r.ScheduledAt > *p.Recent[i-1].ScheduledAt {
+			t.Errorf("recent isn't newest first")
+		}
+	}
+	if st.Appearances != len(p.Recent) || st.GamesWon != won || st.GamesLost != lost || st.GamesDrawn != drawn ||
+		st.GamesPlayed != won+lost+drawn || st.WinRate != float64(won)/float64(won+lost+drawn) || st.Appearances == 0 {
+		t.Errorf("stats %+v from %d tables, %d-%d-%d", st, len(p.Recent), won, lost, drawn)
+	}
+	inkTables := 0
+	for _, ip := range p.InkPlay {
+		inkTables += ip.Count
+	}
+	if inkTables != st.Appearances {
+		t.Errorf("ink play counts %d tables of %d", inkTables, st.Appearances)
+	}
+
+	// Contact data isn't published, though the seed has it.
+	if p := getJSON[playerDetailResponse](t, a, "/api/player/rieke-huber"); p.Player.Discord != nil || p.Player.ImageURL != nil {
+		t.Errorf("rieke-huber = %+v", p.Player)
+	}
+	if rec := get(t, a, "/api/player/gibt-es-nicht"); rec.Code != http.StatusNotFound {
+		t.Errorf("unknown player = %d", rec.Code)
+	}
+}
+
+func TestPlayerTables(t *testing.T) {
+	a := seededAPI(t)
+	recent := func(slug string, match int64) []recentTable {
+		var out []recentTable
+		for _, r := range getJSON[playerDetailResponse](t, a, "/api/player/"+slug).Recent {
+			if r.MatchID == match {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+	// Table 2 of match 18 was forfeited: awarded games weren't played.
+	if r := recent("lukas-zimmermann", 18); len(r) != 1 || r[0].GamesWon != 0 || r[0].GamesLost != 0 || r[0].OpponentPlayer != nil {
+		t.Errorf("forfeited table = %+v", r)
+	}
+	// Greta Scholz played table 1 and the decider of the qualifier relegation.
+	r := recent("greta-scholz", 100)
+	if len(r) != 2 || r[0].TableNo != 4 || !r[0].IsDecider || r[0].Spieltag != "Quali-Relegation" || r[1].TableNo != 1 {
+		t.Errorf("qualifier relegation = %+v", r)
+	}
+	if p := getJSON[playerDetailResponse](t, a, "/api/player/greta-scholz"); p.CurrentTeam != nil || len(p.TeamHistory) != 1 {
+		t.Errorf("greta-scholz team %+v, history %+v", p.CurrentTeam, p.TeamHistory)
+	}
+	// Results that aren't public, or not final, are left out.
+	if r := recent("liv-maier", 124); len(r) != 0 {
+		t.Errorf("unpublished match = %+v", r)
+	}
+	if r := recent("sophie-lehmann", 123); len(r) != 0 {
+		t.Errorf("live match = %+v", r)
+	}
+}

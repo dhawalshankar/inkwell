@@ -27,17 +27,20 @@ export function InkPair({
   combo,
   label,
   reverse,
+  alwaysLabel,
   className,
 }: {
   combo: string | null;
   label?: string | null;
   reverse?: boolean;
+  alwaysLabel?: boolean;
   className?: string;
 }) {
   const inks = (combo ?? "").split("_").filter(isInk);
   if (inks.length === 0) return null;
   const text = label ?? inks.map(inkName).join(" / ");
-  // On phones the icons stand alone; the label stays for screen readers and as a tooltip.
+  // On phones the icons stand alone unless alwaysLabel; the label stays for screen
+  // readers and as a tooltip.
   return (
     <span
       title={text}
@@ -48,7 +51,7 @@ export function InkPair({
           <InkIcon key={ink} ink={ink} />
         ))}
       </span>
-      <span className="truncate max-sm:sr-only">{text}</span>
+      <span className={cn("truncate", !alwaysLabel && "max-sm:sr-only")}>{text}</span>
     </span>
   );
 }

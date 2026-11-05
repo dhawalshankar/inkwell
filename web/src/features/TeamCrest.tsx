@@ -1,12 +1,5 @@
 import { cn } from "../lib/cn";
-
-const inks = ["amber", "amethyst", "emerald", "ruby", "sapphire", "steel"] as const;
-
-function hash(s: string) {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return h >>> 0;
-}
+import { hash, monogram, seededInk } from "../lib/seed";
 
 // An ink blob whose shape and colour are seeded by the slug, so a team keeps its
 // crest across pages until it has a logo.
@@ -26,15 +19,9 @@ function blobPath(seed: number) {
   return d + "Z";
 }
 
-function monogram(name: string) {
-  const words = name.replace(/^(die|der|das|team)\s+/i, "").split(/[\s&-]+/).filter(Boolean);
-  const letters = words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "?").slice(0, 2);
-  return letters.toUpperCase();
-}
-
 export function TeamCrest({ slug, name, className }: { slug: string; name: string; className?: string }) {
   const seed = hash(slug);
-  const ink = inks[seed % inks.length];
+  const ink = seededInk(seed);
   return (
     <svg viewBox="0 0 40 40" aria-hidden className={cn("size-7 shrink-0", className)}>
       <path d={blobPath(seed)} fill={`var(--ink-${ink}-soft)`} stroke={`var(--ink-${ink})`} strokeWidth="1.25" />

@@ -1,15 +1,17 @@
-import { ArrowLeft, ExternalLink } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { ApiError } from "../api/client";
 import { useMatch, type MatchDeck, type MatchDetail, type MatchTable, type Side, type TableGame, type TableSide } from "../api/matches";
+import { ExternalLink } from "../features/ExternalLink";
 import { InkPair } from "../features/InkPair";
+import { PlayerLink, TeamLink } from "../features/NameLink";
 import { StatusBadge } from "../features/MatchCard";
 import { TeamCrest } from "../features/TeamCrest";
 import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
 import { formatLongMatchDate } from "../lib/format";
 import { useTitle } from "../lib/useTitle";
-import { Badge, Button, Card, CardBody, EmptyState, ErrorState, Skeleton } from "../ui";
+import { Badge, Card, CardBody, EmptyState, ErrorState, Skeleton } from "../ui";
 
 const t = de.match;
 const s = de.status;
@@ -37,7 +39,9 @@ function Scoreboard({ m }: { m: MatchDetail }) {
     return (
       <div className={cn("flex min-w-0 flex-col items-center gap-2 text-center", m.winner && !won(side) && m.winner !== "D" && "text-muted")}>
         <TeamCrest slug={tm.slug} name={tm.name} className="size-14 sm:size-20" />
-        <span className={cn("max-w-full font-display text-lg leading-tight break-words hyphens-auto sm:text-2xl", won(side) && "font-semibold")}>{tm.name}</span>
+        <span className={cn("max-w-full font-display text-lg leading-tight break-words hyphens-auto sm:text-2xl", won(side) && "font-semibold")}>
+          <TeamLink slug={tm.slug}>{tm.name}</TeamLink>
+        </span>
       </div>
     );
   };
@@ -65,26 +69,14 @@ function Scoreboard({ m }: { m: MatchDetail }) {
           <p className="text-muted tabular-nums">{date ?? s.noDate}</p>
           {(m.streamUrl || m.vodUrl) && (
             <div className="mt-1 flex flex-wrap justify-center gap-2">
-              {m.streamUrl && m.status !== "finished" && <External href={m.streamUrl} label={m.isLive ? t.watch : de.calendar.stream} primary={m.isLive} />}
-              {m.vodUrl && <External href={m.vodUrl} label={t.vod} />}
-              {m.streamUrl && m.status === "finished" && !m.vodUrl && <External href={m.streamUrl} label={de.calendar.stream} />}
+              {m.streamUrl && m.status !== "finished" && <ExternalLink href={m.streamUrl} label={m.isLive ? t.watch : de.calendar.stream} primary={m.isLive} />}
+              {m.vodUrl && <ExternalLink href={m.vodUrl} label={t.vod} />}
+              {m.streamUrl && m.status === "finished" && !m.vodUrl && <ExternalLink href={m.streamUrl} label={de.calendar.stream} />}
             </div>
           )}
         </div>
       </CardBody>
     </Card>
-  );
-}
-
-// Stream and VOD URLs are typed in by hand (or imported), so only web links become links.
-function External({ href, label, primary }: { href: string; label: string; primary?: boolean }) {
-  if (!/^https?:\/\//i.test(href.trim())) return null;
-  return (
-    <Button asChild size="sm" variant={primary ? "primary" : "secondary"}>
-      <a href={href} target="_blank" rel="noopener noreferrer">
-        {label} <ExternalLink />
-      </a>
-    </Button>
   );
 }
 
@@ -131,7 +123,7 @@ function PlayerSide({ ts, won, align }: { ts: TableSide; won: boolean; align: "l
   return (
     <div className={cn("flex min-w-0 flex-col gap-1", right ? "items-end text-right" : "items-start text-left")}>
       <span className={cn("max-w-full break-words", !ts.player && "text-muted italic", won ? "font-semibold" : "font-medium")}>
-        {ts.player ?? t.noPlayer}
+        {ts.player && ts.playerSlug ? <PlayerLink slug={ts.playerSlug}>{ts.player}</PlayerLink> : (ts.player ?? t.noPlayer)}
       </span>
       {ts.nickname && <span className="-mt-1 text-xs text-muted">„{ts.nickname}“</span>}
       <InkPair combo={ts.ink} label={ts.inkLabel} reverse={right} />
@@ -193,14 +185,18 @@ function TablesSheet({ m }: { m: MatchDetail }) {
         <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 border-b border-border pb-3 text-sm font-medium sm:gap-6">
           <span className="flex min-w-0 items-center gap-2">
             <TeamCrest slug={m.teamA.slug} name={m.teamA.name} className="size-6" />
-            <span className="truncate">{m.teamA.name}</span>
+            <TeamLink slug={m.teamA.slug} className="truncate">
+              {m.teamA.name}
+            </TeamLink>
           </span>
           <h2 id="tables-title" className="text-base">
             {t.tables}
           </h2>
           <span className="flex min-w-0 flex-row-reverse items-center gap-2 text-right">
             <TeamCrest slug={m.teamB.slug} name={m.teamB.name} className="size-6" />
-            <span className="truncate">{m.teamB.name}</span>
+            <TeamLink slug={m.teamB.slug} className="truncate">
+              {m.teamB.name}
+            </TeamLink>
           </span>
         </div>
         <ol className="divide-y divide-border">

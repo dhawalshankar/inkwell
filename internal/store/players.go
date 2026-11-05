@@ -1,0 +1,96 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+
+	"inkwell/internal/league"
+)
+
+// RosterSpot is a player on a team's roster in one season.
+type RosterSpot struct {
+	Season     Season
+	Team       league.Team
+	TeamShort  *string
+	Division   int
+	RosterRole string
+}
+
+type PlayerListing struct {
+	Player
+	Role *string
+	RosterSpot
+}
+
+// Players lists a season's rostered players by name.
+func (s *Store) Players(ctx context.Context, seasonID int64) ([]PlayerListing, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT pl.slug, pl.name, pl.nickname, pl.role,
+		       t.slug, t.name, t.logo_path IS NOT NULL, t.short, st.division, r.role
+		FROM rosters r
+		JOIN players pl ON pl.id = r.player_id
+		JOIN teams t ON t.id = r.team_id
+		JOIN season_teams st ON st.season_id = r.season_id AND st.team_id = r.team_id
+		WHERE r.season_id = ?
+		ORDER BY lower(pl.name), pl.slug`, seasonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []PlayerListing{}
+	for rows.Next() {
+		var p PlayerListing
+		err := rows.Scan(&p.Slug, &p.Name, &p.Nickname, &p.Role,
+			&p.Team.Slug, &p.Team.Name, &p.Team.HasLogo, &p.TeamShort, &p.Division, &p.RosterRole)
+		if err != nil {
+			return nil, err
+		}
+		p.Season.ID = seasonID
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+type PlayerProfile struct {
+	Player
+	Role *string
+	// Newest season first.
+	History []RosterSpot
+}
+
+// PlayerProfile is nil if no player has this slug.
+func (s *Store) PlayerProfile(ctx context.Context, slug string) (*PlayerProfile, error) {
+	p := &PlayerProfile{History: []RosterSpot{}}
+	var id int64
+	err := s.db.QueryRowContext(ctx, "SELECT id, slug, name, nickname, role FROM players WHERE slug = ?", slug).
+		Scan(&id, &p.Slug, &p.Name, &p.Nickname, &p.Role)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT s.id, s.name, s.is_current, s.playoff_divisions, s.direct_moves,
+		       t.slug, t.name, t.logo_path IS NOT NULL, t.short, st.division, r.role
+		FROM rosters r
+		JOIN seasons s ON s.id = r.season_id
+		JOIN teams t ON t.id = r.team_id
+		JOIN season_teams st ON st.season_id = r.season_id AND st.team_id = r.team_id
+		WHERE r.player_id = ?
+		ORDER BY s.starts_on DESC, s.id DESC`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var h RosterSpot
+		err := rows.Scan(&h.Season.ID, &h.Season.Name, &h.Season.Current, &h.Season.Rules.PlayoffDivisions,
+			&h.Season.Rules.DirectMoves, &h.Team.Slug, &h.Team.Name, &h.Team.HasLogo, &h.TeamShort, &h.Division, &h.RosterRole)
+		if err != nil {
+			return nil, err
+		}
+		p.History = append(p.History, h)
+	}
+	return p, rows.Err()
+}

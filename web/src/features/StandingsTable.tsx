@@ -3,6 +3,7 @@ import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
 import { Table, TD, TH, TR } from "../ui";
 import { FormDots } from "./FormDots";
+import { TeamLink } from "./NameLink";
 import { TeamCrest } from "./TeamCrest";
 
 const t = de.table;
@@ -94,7 +95,7 @@ export function StandingsTable({ rows }: { rows: TableRow[] }) {
                 <TD align="left" wrap>
                   <span className="flex items-center gap-2.5 font-medium">
                     <TeamCrest slug={r.slug} name={r.team} />
-                    {r.team}
+                    <TeamLink slug={r.slug}>{r.team}</TeamLink>
                   </span>
                 </TD>
                 <TD>{r.played}</TD>

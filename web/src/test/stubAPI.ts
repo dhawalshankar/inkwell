@@ -1,0 +1,12 @@
+import { vi } from "vitest";
+
+// stubAPI answers fetches by exact URL and 404s anything else, like the API does.
+export function stubAPI(routes: Record<string, unknown>) {
+  const fetch = vi.fn(async (url: string) => {
+    const body = routes[url];
+    if (body === undefined) return Response.json({ error: { code: "not_found", message: "Gibt es nicht" } }, { status: 404 });
+    return Response.json(body);
+  });
+  vi.stubGlobal("fetch", fetch);
+  return fetch;
+}

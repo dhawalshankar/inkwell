@@ -3,6 +3,7 @@ import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
 import { formatMatchDate } from "../lib/format";
 import { Badge } from "../ui";
+import { TeamLink } from "./NameLink";
 import { TeamCrest } from "./TeamCrest";
 
 const t = de.postseason;
@@ -68,7 +69,7 @@ function SideLine({ side, decided }: { side: Side; decided: boolean }) {
       )}
       {side.seed !== undefined && <span className="w-4 text-xs text-muted tabular-nums">{side.seed}</span>}
       <span className={cn("min-w-0 flex-1 truncate", side.won && "font-semibold", !side.slug && "text-muted italic")}>
-        {side.name}
+        {side.slug ? <TeamLink slug={side.slug}>{side.name}</TeamLink> : side.name}
       </span>
       {side.score !== undefined && side.score !== null && (
         <span className={cn("tabular-nums", side.won && "font-semibold")}>{side.score}</span>

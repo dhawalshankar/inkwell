@@ -33,11 +33,21 @@ var pageMetas = map[string]pageMeta{
 		Title:       "Kalender · Inkwell",
 		Description: "Alle Spieltage und Matches der Lorcana-Teamliga, mit Ergebnissen und Streams.",
 	},
+	"/teamuebersicht": {
+		Title:       "Teams · Inkwell",
+		Description: "Alle Teams der Lorcana-Teamliga nach Divisionen, mit Kader und Bilanz.",
+	},
+	"/players": {
+		Title:       "Spieler · Inkwell",
+		Description: "Alle Spielerinnen und Spieler der Lorcana-Teamliga, nach Name und Team durchsuchbar.",
+	},
 }
 
-// matchTitles looks up a match page's head; *api.API implements it.
-type matchTitles interface {
+// pageTitles looks up the head of a match, team or player page; *api.API implements it.
+type pageTitles interface {
 	MatchTitle(r *http.Request, id int64) (title, description string, ok bool, err error)
+	TeamTitle(r *http.Request, slug string) (title, description string, ok bool, err error)
+	PlayerTitle(r *http.Request, slug string) (title, description string, ok bool, err error)
 }
 
 var headTemplate = template.Must(template.New("head").Parse(`<title>{{.Title}}</title>
@@ -57,7 +67,7 @@ var headTemplate = template.Must(template.New("head").Parse(`<title>{{.Title}}</
 type spa struct {
 	dir       string
 	publicURL string
-	lookup    matchTitles
+	lookup    pageTitles
 }
 
 func (s *spa) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -100,7 +110,7 @@ func (s *spa) index(w http.ResponseWriter, r *http.Request, clean string) {
 		url = s.publicURL + "/"
 	} else if m, ok := pageMetas[clean]; ok {
 		meta, url = m, s.publicURL+clean
-	} else if m, ok := s.matchMeta(r, clean); ok {
+	} else if m, ok := s.lookupMeta(r, clean); ok {
 		meta, url = m, s.publicURL+clean
 	}
 	nonce := base64.RawURLEncoding.EncodeToString(randomBytes(16))
@@ -121,25 +131,49 @@ func (s *spa) index(w http.ResponseWriter, r *http.Request, clean string) {
 	w.Write(spliceHead(page, head.Bytes()))
 }
 
-// matchMeta is the head of /match/{id} for an existing match. A failed lookup only
-// costs the page its specific title, so it is logged and the default used.
-func (s *spa) matchMeta(r *http.Request, clean string) (pageMeta, bool) {
-	rest, found := strings.CutPrefix(clean, "/match/")
-	if !found || s.lookup == nil {
+// lookupMeta is the head of /match/{id}, /team/{slug} or /player/{slug} for one
+// that exists. A failed lookup only costs the page its specific title, so it is
+// logged and the default used.
+func (s *spa) lookupMeta(r *http.Request, clean string) (pageMeta, bool) {
+	if s.lookup == nil {
 		return pageMeta{}, false
 	}
-	id, err := strconv.ParseInt(rest, 10, 64)
-	if err != nil || id < 1 || strconv.FormatInt(id, 10) != rest {
+	var title, description string
+	var ok bool
+	var err error
+	if rest, found := strings.CutPrefix(clean, "/match/"); found {
+		id, perr := strconv.ParseInt(rest, 10, 64)
+		if perr != nil || id < 1 || strconv.FormatInt(id, 10) != rest {
+			return pageMeta{}, false
+		}
+		title, description, ok, err = s.lookup.MatchTitle(r, id)
+	} else if rest, found := strings.CutPrefix(clean, "/team/"); found && isSlug(rest) {
+		title, description, ok, err = s.lookup.TeamTitle(r, rest)
+	} else if rest, found := strings.CutPrefix(clean, "/player/"); found && isSlug(rest) {
+		title, description, ok, err = s.lookup.PlayerTitle(r, rest)
+	} else {
 		return pageMeta{}, false
 	}
-	title, description, ok, err := s.lookup.MatchTitle(r, id)
 	if err != nil {
-		log.Printf("spa: match %d: %v", id, err)
+		log.Printf("spa: %s: %v", clean, err)
 	}
 	if !ok {
 		return pageMeta{}, false
 	}
 	return pageMeta{Title: title + " · Inkwell", Description: description}, true
+}
+
+// isSlug accepts the lowercase-kebab slugs of teams and players.
+func isSlug(s string) bool {
+	if s == "" || len(s) > 100 {
+		return false
+	}
+	for _, c := range s {
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
+			return false
+		}
+	}
+	return true
 }
 
 // spliceHead replaces the build's static <title> with the per-route head, or

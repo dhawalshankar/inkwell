@@ -215,12 +215,14 @@ func TestSeedCommand(t *testing.T) {
 	}
 }
 
-func TestMatchPagesAndCalendar(t *testing.T) {
+// seededHandler serves the seed league with a minimal frontend build.
+func seededHandler(t *testing.T) http.Handler {
+	t.Helper()
 	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	t.Cleanup(func() { st.Close() })
 	script, err := os.ReadFile("testdata/seed.sql")
 	if err != nil {
 		t.Fatal(err)
@@ -230,7 +232,11 @@ func TestMatchPagesAndCalendar(t *testing.T) {
 	}
 	cfg := config{webDir: t.TempDir(), publicURL: "https://liga.example"}
 	writeFile(t, filepath.Join(cfg.webDir, "index.html"), testIndex)
-	h := routes(st, cfg)
+	return routes(st, cfg)
+}
+
+func TestMatchPagesAndCalendar(t *testing.T) {
+	h := seededHandler(t)
 
 	body := get(t, h, "/match/93").Body.String()
 	for _, want := range []string{
@@ -257,5 +263,36 @@ func TestMatchPagesAndCalendar(t *testing.T) {
 	}
 	if rec := get(t, h, "/calendar.ics"); rec.Code != http.StatusOK || !strings.HasPrefix(rec.Body.String(), "BEGIN:VCALENDAR") {
 		t.Errorf("GET /calendar.ics = %d %.40q", rec.Code, rec.Body)
+	}
+}
+
+func TestTeamAndPlayerPages(t *testing.T) {
+	h := seededHandler(t)
+	for path, wants := range map[string][]string{
+		"/team/tintenfische-koeln": {
+			"<title>Tintenfische Köln · Inkwell</title>",
+			`content="Tintenfische Köln in der Lorcana-Teamliga: Kader, Ergebnisse und Bilanz (Saison 2, Division 1)."`,
+			`<link rel="canonical" href="https://liga.example/team/tintenfische-koeln" />`,
+		},
+		"/player/anton-wolf": {
+			"<title>Anton Wolf · Inkwell</title>",
+			`content="Anton Wolf (Tintenfische Köln) in der Lorcana-Teamliga: Bilanz, gespielte Inks und letzte Matches."`,
+			`<link rel="canonical" href="https://liga.example/player/anton-wolf" />`,
+		},
+		"/teamuebersicht": {"<title>Teams · Inkwell</title>"},
+		"/players":        {"<title>Spieler · Inkwell</title>"},
+	} {
+		body := get(t, h, path).Body.String()
+		for _, want := range wants {
+			if !strings.Contains(body, want) {
+				t.Errorf("GET %s lacks %q:\n%s", path, want, body)
+			}
+		}
+	}
+	for _, p := range []string{"/team/gibt-es-nicht", "/team/Tintenfische-Koeln", "/player/", "/player/anton-wolf/x"} {
+		rec := get(t, h, p)
+		if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "canonical") {
+			t.Errorf("GET %s = %d, want the SPA without a canonical URL:\n%s", p, rec.Code, rec.Body)
+		}
 	}
 }
