@@ -470,3 +470,56 @@ func TestKnockoutsScoreDecidersAndHideUnpublished(t *testing.T) {
 		}
 	}
 }
+
+// v4League has skeleton decks: one used twice (match 10 table 1 and match 11
+// table 2), one only by side B, one unused.
+const v4League = `
+	INSERT INTO seasons (id, name, is_current) VALUES (1, 'Saison 1', 1);
+	INSERT INTO teams (id, slug, name) VALUES (1, 'crows', 'Ink Crows'), (2, 'bears', 'Battle Bears');
+	INSERT INTO players (id, slug, name) VALUES (1, 'anna', 'Anna'), (2, 'bo', 'Bo');
+	INSERT INTO season_teams (season_id, team_id, division) VALUES (1, 1, 1), (1, 2, 1);
+	INSERT INTO matchdays (id, season_id, no) VALUES (1, 1, 1);
+	INSERT INTO matches (id, season_id, matchday_id, team_a, team_b) VALUES (10, 1, 1, 1, 2), (11, 1, 1, 2, 1);
+	INSERT INTO decks (id, player_id, inks, list) VALUES
+		(1, 1, 'amber_steel', '4 A'), (2, 2, 'ruby_sapphire', '4 B'), (3, 2, 'emerald_ruby', '4 C');
+	INSERT INTO pairings (match_id, table_no, player_a, player_b, deck_a, deck_b) VALUES
+		(10, 1, 1, 2, 1, 2), (11, 2, 2, 1, NULL, 1);
+`
+
+func TestMigrate005FoldsDecksIntoSubmissions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "test.db")
+	openAt(t, path, 4, v4League)
+	s := open(t, path)
+	defer s.Close()
+
+	rows, err := s.db.Query(`SELECT id, match_id, team_id, slot, list FROM deck_submissions ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var id int
+		var match, team, slot sql.NullInt64
+		var list string
+		if err := rows.Scan(&id, &match, &team, &slot, &list); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, fmt.Sprintf("%d:%v/%v/%v:%s", id, match.Int64, team.Int64, slot.Int64, list))
+	}
+	if want := "1:10/1/1:4 A 2:10/2/1:4 B 3:0/0/0:4 C"; strings.Join(got, " ") != want {
+		t.Fatalf("submissions = %v, want %s", got, want)
+	}
+	// The pairings' foreign keys follow the rename.
+	err = s.Write(context.Background(), func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE pairings SET deck_a = 99 WHERE match_id = 10")
+		return err
+	})
+	if err == nil {
+		t.Fatal("a pairing accepted a deck that doesn't exist")
+	}
+	var synced int64
+	if err := s.db.QueryRow("SELECT value FROM meta WHERE key = 'cards_synced_at'").Scan(&synced); err != nil || synced != 0 {
+		t.Fatalf("cards_synced_at = %d, %v", synced, err)
+	}
+}

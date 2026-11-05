@@ -1,0 +1,37 @@
+[
+ {
+  "id": "crd_b01c656daf06443fb63d76d9df3ff108",
+  "name": "Mad Hatter",
+  "version": "Unruly Eccentric",
+  "layout": "normal",
+  "released_at": "2024-08-09",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_b01c656daf06443fb63d76d9df3ff108.avif?1774402653",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_b01c656daf06443fb63d76d9df3ff108.avif?1774402653",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_b01c656daf06443fb63d76d9df3ff108.avif?1774402653"
+   }
+  },
+  "cost": 6,
+  "inkwell": true,
+  "ink": "Emerald",
+  "inks": [
+   "Emerald",
+   "Ruby"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Promo",
+  "collector_number": "16",
+  "lang": "en",
+  "legalities": {
+   "core": "legal"
+  },
+  "set": {
+   "id": "set_ec81a739fb204f10b31dc649c535c82e",
+   "code": "D23",
+   "name": "D23 Collection"
+  }
+ }
+]

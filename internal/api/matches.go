@@ -7,6 +7,7 @@ import (
 	"time"
 	_ "time/tzdata" // the image has no zoneinfo
 
+	"inkwell/internal/decks"
 	"inkwell/internal/league"
 	"inkwell/internal/store"
 )
@@ -56,14 +57,27 @@ func stageLabel(stage string) *string {
 }
 
 // spieltag is the matchday number, or the stage for knockout matches, as on the original.
-func spieltag(m store.MatchSummary) string {
-	if l := stageLabel(m.Stage); l != nil {
+func spieltag(m store.MatchSummary) string { return spieltagOf(m.Stage, m.MatchdayNo) }
+
+func spieltagOf(stage string, matchdayNo *int) string {
+	if l := stageLabel(stage); l != nil {
 		return *l
 	}
-	if m.MatchdayNo != nil {
-		return strconv.Itoa(*m.MatchdayNo)
+	if matchdayNo != nil {
+		return strconv.Itoa(*matchdayNo)
 	}
 	return ""
+}
+
+// matchLabelOf is the original's "Team A vs Team B · Spieltag 5".
+func matchLabelOf(teamA, teamB, stage string, matchdayNo *int) string {
+	label := teamA + " vs " + teamB
+	if l := stageLabel(stage); l != nil {
+		label += " · " + *l
+	} else if matchdayNo != nil {
+		label += " · Spieltag " + strconv.Itoa(*matchdayNo)
+	}
+	return label
 }
 
 // status is ours: "scheduled", "live", "pending" (result entered, not yet published)
@@ -213,13 +227,17 @@ type matchTable struct {
 	HasResult bool        `json:"hasResult"`
 }
 
+// The original also has imageUrl and pdfUrl, the deck as an image and a PDF;
+// PDFs come with deck submissions (Phase 3).
 type matchDeck struct {
 	SlotIndex  int      `json:"slotIndex"`
 	PlayerName *string  `json:"playerName"`
 	DeckName   *string  `json:"deckName"`
 	Inks       []string `json:"inks"`
+	CardCount  int      `json:"cardCount"`
 
-	DeckID int64 `json:"deckId"`
+	DeckID     int64  `json:"deckId"`
+	PlayerSlug string `json:"playerSlug"`
 }
 
 type matchDetailResponse struct {
@@ -306,21 +324,13 @@ func newMatchTable(t store.Table, matchDone bool) matchTable {
 	return mt
 }
 
-func deckEntry(slot int, p *store.Player, deck *int64, ink *string) (matchDeck, bool) {
-	if deck == nil {
-		return matchDeck{}, false
-	}
-	d := matchDeck{SlotIndex: slot, DeckID: *deck, Inks: []string{}}
-	if p != nil {
-		d.PlayerName = &p.Name
-	}
-	if ink != nil {
-		d.Inks = league.Inks(*ink)
-	}
-	return d, true
+func newMatchDeck(d store.Deck) matchDeck {
+	return matchDeck{SlotIndex: d.Slot, PlayerName: &d.Owner.Name, DeckName: d.Name, Inks: league.Inks(d.Inks),
+		CardCount: decks.Parse(d.List).Total(), DeckID: d.ID, PlayerSlug: d.Owner.Slug}
 }
 
-func newMatchDetail(m *store.MatchDetail) matchDetailResponse {
+// newMatchDetail shows decks, which store.PublicDecks only lists once the match is over.
+func newMatchDetail(m *store.MatchDetail, matchDecks []store.Deck) matchDetailResponse {
 	resp := matchDetailResponse{
 		Mode: "preview", ID: m.ID, TeamA: newMatchTeam(m.TeamA), TeamB: newMatchTeam(m.TeamB),
 		Division: strconv.Itoa(m.Division), DivisionLabel: divisionLabel(m.Division), Spieltag: spieltag(m.MatchSummary),
@@ -352,17 +362,13 @@ func newMatchDetail(m *store.MatchDetail) matchDetailResponse {
 	}
 	for _, t := range m.Tables {
 		resp.Tables = append(resp.Tables, newMatchTable(t, m.Final()))
-		// Decks are shown once the match is over; until deck submissions (Phase 3)
-		// have their own reveal time, that is the reveal.
-		if !m.Final() || t.IsDecider() {
-			continue
+	}
+	for _, d := range matchDecks {
+		side := "b"
+		if d.Home {
+			side = "a"
 		}
-		if d, ok := deckEntry(t.No, t.PlayerA, t.DeckA, t.InkA); ok {
-			resp.Decks["a"] = append(resp.Decks["a"], d)
-		}
-		if d, ok := deckEntry(t.No, t.PlayerB, t.DeckB, t.InkB); ok {
-			resp.Decks["b"] = append(resp.Decks["b"], d)
-		}
+		resp.Decks[side] = append(resp.Decks[side], newMatchDeck(d))
 	}
 	return resp
 }
@@ -379,7 +385,11 @@ func (a *API) match(w http.ResponseWriter, r *http.Request) error {
 	if m == nil {
 		return NotFound("Dieses Match gibt es nicht")
 	}
-	writeJSON(w, newMatchDetail(m))
+	matchDecks, err := a.store.PublicDecks(r.Context(), store.DeckFilter{Match: &id})
+	if err != nil {
+		return err
+	}
+	writeJSON(w, newMatchDetail(m, matchDecks))
 	return nil
 }
 

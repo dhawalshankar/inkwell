@@ -93,11 +93,14 @@ export type MatchTable = {
 };
 
 export type MatchDeck = {
+  // The order the team submitted its decks in, not the table.
   slotIndex: number;
   playerName: string | null;
   deckName: string | null;
   inks: string[];
+  cardCount: number;
   deckId: number;
+  playerSlug: string;
 };
 
 export type MatchTeam = { name: string; slug: string; logoSlug: string | null };

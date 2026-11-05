@@ -1,0 +1,350 @@
+[
+ {
+  "id": "crd_1755646d14394fc69c64fcae17bf5f44",
+  "name": "Gosalyn Mallard",
+  "version": "The Quiverwing Quack",
+  "layout": "normal",
+  "released_at": "2026-05-08",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_1755646d14394fc69c64fcae17bf5f44.avif?1777687107",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_1755646d14394fc69c64fcae17bf5f44.avif?1777687107",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_1755646d14394fc69c64fcae17bf5f44.avif?1777687107"
+   }
+  },
+  "cost": 2,
+  "inkwell": false,
+  "ink": "Amber",
+  "inks": [
+   "Amber"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "1",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_bd17976749ec48359e1957f2bed51e83",
+   "code": "12",
+   "name": "Wilds Unknown"
+  }
+ },
+ {
+  "id": "crd_029d768f40084d1ca1f66a01a5e6981e",
+  "name": "Bullseye",
+  "version": "Loyal Horse",
+  "layout": "normal",
+  "released_at": "2026-05-08",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_029d768f40084d1ca1f66a01a5e6981e.avif?1777687180",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_029d768f40084d1ca1f66a01a5e6981e.avif?1777687180",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_029d768f40084d1ca1f66a01a5e6981e.avif?1777687180"
+   }
+  },
+  "cost": 3,
+  "inkwell": true,
+  "ink": "Amber",
+  "inks": [
+   "Amber"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "17",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_bd17976749ec48359e1957f2bed51e83",
+   "code": "12",
+   "name": "Wilds Unknown"
+  }
+ },
+ {
+  "id": "crd_06e1e4bd136e4a5b8cd9c93e478f2c4f",
+  "name": "Dale",
+  "version": "Excited Friend",
+  "layout": "normal",
+  "released_at": "2026-05-08",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_06e1e4bd136e4a5b8cd9c93e478f2c4f.avif?1777687121",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_06e1e4bd136e4a5b8cd9c93e478f2c4f.avif?1777687121",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_06e1e4bd136e4a5b8cd9c93e478f2c4f.avif?1777687121"
+   }
+  },
+  "cost": 3,
+  "inkwell": true,
+  "ink": "Amber",
+  "inks": [
+   "Amber"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "4",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_bd17976749ec48359e1957f2bed51e83",
+   "code": "12",
+   "name": "Wilds Unknown"
+  }
+ },
+ {
+  "id": "crd_01acad281686403cabf7d98f5026bc7a",
+  "name": "Dolores Madrigal",
+  "version": "Hears Everything",
+  "layout": "normal",
+  "released_at": "2026-05-08",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_01acad281686403cabf7d98f5026bc7a.avif?1777687145",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_01acad281686403cabf7d98f5026bc7a.avif?1777687145",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_01acad281686403cabf7d98f5026bc7a.avif?1777687145"
+   }
+  },
+  "cost": 5,
+  "inkwell": true,
+  "ink": "Amber",
+  "inks": [
+   "Amber"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "9",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_bd17976749ec48359e1957f2bed51e83",
+   "code": "12",
+   "name": "Wilds Unknown"
+  }
+ },
+ {
+  "id": "crd_0035be6616d844e58e6b42d1d804ac0b",
+  "name": "Hamish, Hubert & Harris",
+  "version": "Troublemaking Triplets",
+  "layout": "normal",
+  "released_at": "2026-05-08",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_0035be6616d844e58e6b42d1d804ac0b.avif?1777687433",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_0035be6616d844e58e6b42d1d804ac0b.avif?1777687433",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_0035be6616d844e58e6b42d1d804ac0b.avif?1777687433"
+   }
+  },
+  "cost": 3,
+  "inkwell": true,
+  "ink": "Emerald",
+  "inks": [
+   "Emerald"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "70",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_bd17976749ec48359e1957f2bed51e83",
+   "code": "12",
+   "name": "Wilds Unknown"
+  }
+ },
+ {
+  "id": "crd_3aa82fb3fcf848a2aaefcce88f0383db",
+  "name": "Buzz Lightyear",
+  "version": "Jungle Ranger",
+  "layout": "normal",
+  "released_at": "2026-05-08",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_3aa82fb3fcf848a2aaefcce88f0383db.avif?1777687517",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_3aa82fb3fcf848a2aaefcce88f0383db.avif?1777687517",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_3aa82fb3fcf848a2aaefcce88f0383db.avif?1777687517"
+   }
+  },
+  "cost": 7,
+  "inkwell": false,
+  "ink": "Emerald",
+  "inks": [
+   "Emerald"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Legendary",
+  "collector_number": "91",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_bd17976749ec48359e1957f2bed51e83",
+   "code": "12",
+   "name": "Wilds Unknown"
+  }
+ },
+ {
+  "id": "crd_2a4015409c2d48788a2885b200a080e4",
+  "name": "Like A Bird In the Sky",
+  "layout": "normal",
+  "released_at": "2026-05-08",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_2a4015409c2d48788a2885b200a080e4.avif?1777687672",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_2a4015409c2d48788a2885b200a080e4.avif?1777687672",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_2a4015409c2d48788a2885b200a080e4.avif?1777687672"
+   }
+  },
+  "cost": 2,
+  "inkwell": true,
+  "ink": "Ruby",
+  "inks": [
+   "Ruby"
+  ],
+  "type": [
+   "Action",
+   "Song"
+  ],
+  "rarity": "Common",
+  "collector_number": "131",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_bd17976749ec48359e1957f2bed51e83",
+   "code": "12",
+   "name": "Wilds Unknown"
+  }
+ },
+ {
+  "id": "crd_6627e7f006944e7a80d5e0ac3dfa3506",
+  "name": "Dangerous Plan",
+  "layout": "normal",
+  "released_at": "2026-05-08",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_6627e7f006944e7a80d5e0ac3dfa3506.avif?1777687679",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_6627e7f006944e7a80d5e0ac3dfa3506.avif?1777687679",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_6627e7f006944e7a80d5e0ac3dfa3506.avif?1777687679"
+   }
+  },
+  "cost": 1,
+  "inkwell": true,
+  "ink": "Ruby",
+  "inks": [
+   "Ruby"
+  ],
+  "type": [
+   "Action"
+  ],
+  "rarity": "Common",
+  "collector_number": "133",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_bd17976749ec48359e1957f2bed51e83",
+   "code": "12",
+   "name": "Wilds Unknown"
+  }
+ },
+ {
+  "id": "crd_1a2311c3639d464d9eb638a08d535276",
+  "name": "Ursula",
+  "version": "Deal Maker",
+  "layout": "normal",
+  "released_at": "2026-05-08",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_1a2311c3639d464d9eb638a08d535276.avif?1777687789",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_1a2311c3639d464d9eb638a08d535276.avif?1777687789",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_1a2311c3639d464d9eb638a08d535276.avif?1777687789"
+   }
+  },
+  "cost": 3,
+  "inkwell": true,
+  "ink": "Sapphire",
+  "inks": [
+   "Sapphire"
+  ],
+  "type": [
+   "Character"
+  ],
+  "rarity": "Legendary",
+  "collector_number": "161",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_bd17976749ec48359e1957f2bed51e83",
+   "code": "12",
+   "name": "Wilds Unknown"
+  }
+ },
+ {
+  "id": "crd_3d1982b9cb5d4ed0bae53c2db2c92fd8",
+  "name": "Plunger Crossbow",
+  "layout": "normal",
+  "released_at": "2026-05-08",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_3d1982b9cb5d4ed0bae53c2db2c92fd8.avif?1777687933",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_3d1982b9cb5d4ed0bae53c2db2c92fd8.avif?1777687933",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_3d1982b9cb5d4ed0bae53c2db2c92fd8.avif?1777687933"
+   }
+  },
+  "cost": 1,
+  "inkwell": true,
+  "ink": "Steel",
+  "inks": [
+   "Steel"
+  ],
+  "type": [
+   "Item"
+  ],
+  "rarity": "Common",
+  "collector_number": "200",
+  "lang": "en",
+  "legalities": {
+   "core": "legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_bd17976749ec48359e1957f2bed51e83",
+   "code": "12",
+   "name": "Wilds Unknown"
+  }
+ }
+]

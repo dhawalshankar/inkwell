@@ -1,5 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Route, Routes, useLocation } from "react-router";
+import Deck from "./routes/Deck";
+import Decklisten from "./routes/Decklisten";
 import Home from "./routes/Home";
 import Kalender from "./routes/Kalender";
 import Match from "./routes/Match";
@@ -30,6 +32,8 @@ export default function App() {
             <Route path="/team/:slug" element={<Team />} />
             <Route path="/players" element={<Players />} />
             <Route path="/player/:slug" element={<Player />} />
+            <Route path="/decklisten" element={<Decklisten />} />
+            <Route path="/deck/:id" element={<Deck />} />
             {Kit && <Route path="/_kit" element={<Kit />} />}
             <Route path="*" element={<NotFound />} />
           </Routes>

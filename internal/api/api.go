@@ -32,6 +32,9 @@ func New(s *store.Store, publicURL string) *API {
 	a.mux.Handle("GET /api/public/team/{slug}", a.cached(handlerFunc(a.team)))
 	a.mux.Handle("GET /api/players/index", a.cached(handlerFunc(a.players)))
 	a.mux.Handle("GET /api/player/{slug}", a.cached(handlerFunc(a.player)))
+	a.mux.Handle("GET /api/public/decks", a.cached(handlerFunc(a.decks)))
+	a.mux.Handle("GET /api/public/deck/{id}", a.cached(handlerFunc(a.deck)))
+	a.mux.Handle("GET /api/public/decklists-status", handlerFunc(a.decklistsStatus))
 	a.mux.Handle("GET /calendar.ics", a.cached(handlerFunc(a.calendar)))
 	a.mux.Handle("GET /api/", handlerFunc(func(w http.ResponseWriter, r *http.Request) error {
 		return NotFound("Unbekannter API-Pfad")

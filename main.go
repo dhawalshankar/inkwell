@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"inkwell/internal/api"
+	"inkwell/internal/cards"
 	"inkwell/internal/store"
 )
 
@@ -22,6 +23,15 @@ type config struct {
 	webDir    string
 	port      string
 	publicURL string
+	// Where cards are synced from: the Lorcast API, or a directory like testdata/lorcast.
+	lorcast  string
+	cardSync bool
+}
+
+func (c config) userAgent() string { return "Inkwell (+" + c.publicURL + ")" }
+
+func (c config) images(st *store.Store) *cards.Images {
+	return &cards.Images{Dir: filepath.Join(c.dataDir, "cache", "cards"), Store: st, UserAgent: c.userAgent()}
 }
 
 func main() {
@@ -30,6 +40,8 @@ func main() {
 		webDir:    envOr("WEB_DIR", "web/dist"),
 		port:      envOr("PORT", "8080"),
 		publicURL: strings.TrimRight(envOr("PUBLIC_URL", "https://inkwell.siebert.ai"), "/"),
+		lorcast:   envOr("LORCAST_URL", "https://api.lorcast.com/v0"),
+		cardSync:  os.Getenv("CARD_SYNC") != "off",
 	}
 	if err := os.MkdirAll(cfg.dataDir, 0o755); err != nil {
 		log.Fatal(err)
@@ -41,20 +53,24 @@ func main() {
 	defer st.Close()
 
 	if len(os.Args) > 1 {
-		if err := runCommand(st, os.Args[1:]); err != nil {
+		if err := runCommand(st, cfg, os.Args[1:]); err != nil {
 			log.Fatal(err)
 		}
 		return
 	}
 
+	images := cfg.images(st)
 	httpSrv := &http.Server{
 		Addr:              ":" + cfg.port,
-		Handler:           routes(st, cfg),
+		Handler:           routes(st, cfg, images),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if cfg.cardSync {
+		go cards.Keep(ctx, st, cards.NewSource(cfg.lorcast, cfg.userAgent()), images)
+	}
 	drained := make(chan struct{})
 	go func() {
 		defer close(drained)
@@ -73,7 +89,7 @@ func main() {
 	<-drained
 }
 
-func runCommand(st *store.Store, args []string) error {
+func runCommand(st *store.Store, cfg config, args []string) error {
 	switch args[0] {
 	case "seed":
 		path := "testdata/seed.sql"
@@ -81,8 +97,21 @@ func runCommand(st *store.Store, args []string) error {
 			path = args[1]
 		}
 		return seed(context.Background(), st, path)
+	case "cards-sync":
+		// From $LORCAST_URL, or the URL or directory given.
+		from := cfg.lorcast
+		if len(args) > 1 {
+			from = args[1]
+		}
+		res, err := cards.Sync(context.Background(), st, cards.NewSource(from, cfg.userAgent()))
+		if err != nil {
+			return fmt.Errorf("cards-sync %s: %w", from, err)
+		}
+		cfg.images(st).Forget(res.ChangedImages)
+		log.Printf("synced %d cards in %d sets from %s", res.Cards, res.Sets, from)
+		return nil
 	default:
-		return fmt.Errorf("unknown command %q (known: seed)", args[0])
+		return fmt.Errorf("unknown command %q (known: seed, cards-sync)", args[0])
 	}
 }
 
@@ -105,12 +134,13 @@ func envOr(key, fallback string) string {
 	return fallback
 }
 
-func routes(st *store.Store, cfg config) http.Handler {
+func routes(st *store.Store, cfg config, images *cards.Images) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 	a := api.New(st, cfg.publicURL)
 	mux.Handle("/api/", a)
 	mux.Handle("GET /calendar.ics", a)
+	mux.Handle("GET /media/cards/{id}", images)
 	mux.Handle("/", &spa{dir: cfg.webDir, publicURL: cfg.publicURL, lookup: a})
 	return secureHeaders(mux)
 }

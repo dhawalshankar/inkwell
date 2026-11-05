@@ -29,10 +29,10 @@ func newTestHandler(t *testing.T) (http.Handler, config) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	cfg := config{webDir: t.TempDir(), publicURL: "https://liga.example"}
+	cfg := config{dataDir: t.TempDir(), webDir: t.TempDir(), publicURL: "https://liga.example"}
 	writeFile(t, filepath.Join(cfg.webDir, "index.html"), testIndex)
 	writeFile(t, filepath.Join(cfg.webDir, "assets", "app.js"), "console.log(1)")
-	return routes(st, cfg), cfg
+	return routes(st, cfg, cfg.images(st)), cfg
 }
 
 func writeFile(t *testing.T, name, body string) {
@@ -203,14 +203,14 @@ func TestSeedCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := runCommand(st, []string{"seed"}); err != nil {
+	if err := runCommand(st, config{}, []string{"seed"}); err != nil {
 		t.Fatal(err)
 	}
 	after, err := st.DataVersion(context.Background())
 	if err != nil || after <= before {
 		t.Fatalf("data_version %d -> %d (%v), want a bump so running servers drop cached ETags", before, after, err)
 	}
-	if err := runCommand(st, []string{"nope"}); err == nil {
+	if err := runCommand(st, config{}, []string{"nope"}); err == nil {
 		t.Fatal("unknown command accepted")
 	}
 }
@@ -230,9 +230,12 @@ func seededHandler(t *testing.T) http.Handler {
 	if err := st.Seed(context.Background(), string(script)); err != nil {
 		t.Fatal(err)
 	}
-	cfg := config{webDir: t.TempDir(), publicURL: "https://liga.example"}
+	if err := runCommand(st, config{}, []string{"cards-sync", "testdata/lorcast"}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config{dataDir: t.TempDir(), webDir: t.TempDir(), publicURL: "https://liga.example"}
 	writeFile(t, filepath.Join(cfg.webDir, "index.html"), testIndex)
-	return routes(st, cfg)
+	return routes(st, cfg, cfg.images(st))
 }
 
 func TestMatchPagesAndCalendar(t *testing.T) {
@@ -293,6 +296,36 @@ func TestTeamAndPlayerPages(t *testing.T) {
 		rec := get(t, h, p)
 		if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "canonical") {
 			t.Errorf("GET %s = %d, want the SPA without a canonical URL:\n%s", p, rec.Code, rec.Body)
+		}
+	}
+}
+
+func TestDeckPages(t *testing.T) {
+	h := seededHandler(t)
+	// Deck 1 is in match 1 (Saison 1, Spieltag 1); live and unpublished matches' decks get no head.
+	body := get(t, h, "/deck/1").Body.String()
+	for _, want := range []string{
+		`<link rel="canonical" href="https://liga.example/deck/1" />`,
+		"gespielt für ",
+		"(Saison 1).",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("GET /deck/1 lacks %q:\n%s", want, body)
+		}
+	}
+	if body := get(t, h, "/decklisten").Body.String(); !strings.Contains(body, "<title>Decklisten · Inkwell</title>") {
+		t.Errorf("GET /decklisten:\n%s", body)
+	}
+	for _, p := range []string{"/deck/999999", "/deck/01", "/deck/x"} {
+		rec := get(t, h, p)
+		if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "canonical") {
+			t.Errorf("GET %s = %d, want the SPA without a canonical URL:\n%s", p, rec.Code, rec.Body)
+		}
+	}
+	// An unknown card has no image, and nothing outside card ids is fetched.
+	for _, p := range []string{"/media/cards/crd_00000000000000000000000000000000", "/media/cards/x"} {
+		if rec := get(t, h, p); rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s = %d", p, rec.Code)
 		}
 	}
 }

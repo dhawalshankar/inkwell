@@ -1,0 +1,67 @@
+{
+ "results": [
+  {
+   "id": "set_c254adfcbf6d4e3482a675ecece86dcc",
+   "name": "Promo Set 1",
+   "code": "P1",
+   "released_at": "2023-08-18",
+   "prereleased_at": "2023-08-18"
+  },
+  {
+   "id": "set_7ecb0e0c71af496a9e0110e23824e0a5",
+   "name": "The First Chapter",
+   "code": "1",
+   "released_at": "2023-08-18",
+   "prereleased_at": "2023-08-18"
+  },
+  {
+   "id": "set_8f4cbf5aef324eb295c4add5673e684f",
+   "name": "Ursula's Return",
+   "code": "4",
+   "released_at": "2024-05-17",
+   "prereleased_at": "2024-05-17"
+  },
+  {
+   "id": "set_ec81a739fb204f10b31dc649c535c82e",
+   "name": "D23 Collection",
+   "code": "D23",
+   "released_at": "2024-08-09",
+   "prereleased_at": "2024-08-09"
+  },
+  {
+   "id": "set_42a2e9232c43494dab2c72945ea6879e",
+   "name": "Fabled",
+   "code": "9",
+   "released_at": "2025-08-29",
+   "prereleased_at": "2025-08-29"
+  },
+  {
+   "id": "set_8b7f731a52bf4478a0c41f09c7f74a2a",
+   "name": "Whispers in the Well",
+   "code": "10",
+   "released_at": "2025-11-07",
+   "prereleased_at": "2025-11-07"
+  },
+  {
+   "id": "set_c794231df3e14fce9f63c19c59241ee3",
+   "name": "Winterspell",
+   "code": "11",
+   "released_at": "2026-02-13",
+   "prereleased_at": "2026-02-13"
+  },
+  {
+   "id": "set_bd17976749ec48359e1957f2bed51e83",
+   "name": "Wilds Unknown",
+   "code": "12",
+   "released_at": "2026-05-08",
+   "prereleased_at": "2026-05-08"
+  },
+  {
+   "id": "set_57c6817823c14dda8eccbca4b555d858",
+   "name": "Attack of the Vine!",
+   "code": "13",
+   "released_at": "2026-07-17",
+   "prereleased_at": "2026-07-17"
+  }
+ ]
+}

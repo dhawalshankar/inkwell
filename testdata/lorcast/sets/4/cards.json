@@ -1,0 +1,68 @@
+[
+ {
+  "id": "crd_bbec90ced5704bd6b427c55fcfc0e3bf",
+  "name": "Li Shang",
+  "version": "General’s Son",
+  "layout": "normal",
+  "released_at": "2024-05-17",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_bbec90ced5704bd6b427c55fcfc0e3bf.avif?1716052430",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_bbec90ced5704bd6b427c55fcfc0e3bf.avif?1716052430",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_bbec90ced5704bd6b427c55fcfc0e3bf.avif?1716052430"
+   }
+  },
+  "cost": 1,
+  "inkwell": true,
+  "ink": "Ruby",
+  "inks": null,
+  "type": [
+   "Character"
+  ],
+  "rarity": "Common",
+  "collector_number": "111",
+  "lang": "en",
+  "legalities": {
+   "core": "not_legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_8f4cbf5aef324eb295c4add5673e684f",
+   "code": "4",
+   "name": "Ursula's Return"
+  }
+ },
+ {
+  "id": "crd_294d9cff39f64e0394a0af134957afc3",
+  "name": "Félix Madrigal",
+  "version": "Fun-Loving Family Man",
+  "layout": "normal",
+  "released_at": "2024-05-17",
+  "image_uris": {
+   "digital": {
+    "small": "https://cards.lorcast.io/card/digital/small/crd_294d9cff39f64e0394a0af134957afc3.avif?1716052430",
+    "normal": "https://cards.lorcast.io/card/digital/normal/crd_294d9cff39f64e0394a0af134957afc3.avif?1716052430",
+    "large": "https://cards.lorcast.io/card/digital/large/crd_294d9cff39f64e0394a0af134957afc3.avif?1716052430"
+   }
+  },
+  "cost": 3,
+  "inkwell": true,
+  "ink": "Amber",
+  "inks": null,
+  "type": [
+   "Character"
+  ],
+  "rarity": "Uncommon",
+  "collector_number": "9",
+  "lang": "en",
+  "legalities": {
+   "core": "not_legal",
+   "infinity": "legal"
+  },
+  "set": {
+   "id": "set_8f4cbf5aef324eb295c4add5673e684f",
+   "code": "4",
+   "name": "Ursula's Return"
+  }
+ }
+]
