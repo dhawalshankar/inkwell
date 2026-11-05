@@ -23,17 +23,32 @@ export function InkIcon({ ink, className }: { ink: Ink; className?: string }) {
 
 // InkPair shows a deck's inks, e.g. for the combo id "amber_steel", as their
 // icons with the label next to them.
-export function InkPair({ combo, label, className }: { combo: string | null; label?: string | null; className?: string }) {
+export function InkPair({
+  combo,
+  label,
+  reverse,
+  className,
+}: {
+  combo: string | null;
+  label?: string | null;
+  reverse?: boolean;
+  className?: string;
+}) {
   const inks = (combo ?? "").split("_").filter(isInk);
   if (inks.length === 0) return null;
+  const text = label ?? inks.map(inkName).join(" / ");
+  // On phones the icons stand alone; the label stays for screen readers and as a tooltip.
   return (
-    <span className={cn("inline-flex min-w-0 items-center gap-1.5 text-xs text-muted", className)}>
+    <span
+      title={text}
+      className={cn("inline-flex max-w-full min-w-0 items-center gap-1.5 text-xs text-muted", reverse && "flex-row-reverse", className)}
+    >
       <span className="inline-flex shrink-0 gap-0.5">
         {inks.map((ink) => (
           <InkIcon key={ink} ink={ink} />
         ))}
       </span>
-      <span className="truncate">{label ?? inks.map(inkName).join(" / ")}</span>
+      <span className="truncate max-sm:sr-only">{text}</span>
     </span>
   );
 }

@@ -1,7 +1,7 @@
-import { ArrowLeft, Check, Equal, ExternalLink, Play } from "lucide-react";
+import { ArrowLeft, ExternalLink } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { ApiError } from "../api/client";
-import { useMatch, type MatchDeck, type MatchDetail, type MatchTable, type Side, type TableGame } from "../api/matches";
+import { useMatch, type MatchDeck, type MatchDetail, type MatchTable, type Side, type TableGame, type TableSide } from "../api/matches";
 import { InkPair } from "../features/InkPair";
 import { StatusBadge } from "../features/MatchCard";
 import { TeamCrest } from "../features/TeamCrest";
@@ -9,7 +9,7 @@ import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
 import { formatLongMatchDate } from "../lib/format";
 import { useTitle } from "../lib/useTitle";
-import { Badge, Button, Card, CardBody, CardHeader, CardTitle, EmptyState, ErrorState, Skeleton } from "../ui";
+import { Badge, Button, Card, CardBody, EmptyState, ErrorState, Skeleton } from "../ui";
 
 const t = de.match;
 const s = de.status;
@@ -88,88 +88,127 @@ function External({ href, label, primary }: { href: string; label: string; prima
   );
 }
 
-function GameCell({ game, side }: { game: TableGame | undefined; side: Side }) {
-  if (!game) return <span className="text-muted">·</span>;
-  const won = game.winner === side;
-  const label = game.winner === "D" ? t.drawGame : won ? (game.awarded ? t.awardedGame : t.won) : t.lost;
-  return (
-    <span role="img" aria-label={game.onPlay === side ? `${label}, ${t.onPlay}` : label} title={label} className="inline-flex items-center justify-center gap-1">
-      {game.onPlay === side && <Play aria-hidden className="size-2.5 fill-current text-muted" />}
-      {game.winner === "D" ? (
-        <Equal aria-hidden className="size-4 text-ink-amethyst" />
-      ) : won ? (
-        <Check aria-hidden className={cn("size-4", game.awarded ? "text-muted" : "text-ink-emerald")} />
-      ) : (
-        <span aria-hidden className="text-muted">–</span>
+// GamePill shows one game as two halves, A's on the left: the winner's half is
+// filled (muted when awarded), a draw fills both, a dot marks who started and a
+// ring marks overtime.
+function GamePill({ game, names, n }: { game: TableGame | undefined; names: Record<Side, string>; n: number }) {
+  if (!game) {
+    return <span role="img" aria-label={`${t.game(n)}: ${t.notPlayed}`} className="h-4 w-9 rounded-full border border-dashed border-border" />;
+  }
+  const draw = game.winner === "D";
+  const result = draw ? t.drawGame : game.awarded ? t.awardedFor(names[game.winner as Side]) : t.wonBy(names[game.winner as Side]);
+  const label = [`${t.game(n)}: ${result}`, game.overtime && !draw ? s.overtimeLong(1) : null, t.startedBy(names[game.onPlay])]
+    .filter(Boolean)
+    .join(", ");
+  const half = (side: Side) => (
+    <span
+      className={cn(
+        "relative flex flex-1 items-center justify-center",
+        draw ? "bg-ink-amethyst-soft" : game.winner === side && (game.awarded ? "bg-muted/50" : "bg-ink-emerald"),
       )}
+    >
+      {game.onPlay === side && (
+        <span className={cn("size-1.5 rounded-full", game.winner === side && !draw && !game.awarded ? "bg-surface" : "bg-muted")} />
+      )}
+    </span>
+  );
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className={cn("flex h-4 w-9 overflow-hidden rounded-full border border-border", game.overtime && "ring-2 ring-ink-amethyst ring-offset-1 ring-offset-surface")}
+    >
+      {half("A")}
+      <span className="w-px bg-border" />
+      {half("B")}
     </span>
   );
 }
 
-function TableCard({ table, m }: { table: MatchTable; m: MatchDetail }) {
+function PlayerSide({ ts, won, align }: { ts: TableSide; won: boolean; align: "left" | "right" }) {
+  const right = align === "right";
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-1", right ? "items-end text-right" : "items-start text-left")}>
+      <span className={cn("max-w-full break-words", !ts.player && "text-muted italic", won ? "font-semibold" : "font-medium")}>
+        {ts.player ?? t.noPlayer}
+      </span>
+      {ts.nickname && <span className="-mt-1 text-xs text-muted">„{ts.nickname}“</span>}
+      <InkPair combo={ts.ink} label={ts.inkLabel} reverse={right} />
+    </div>
+  );
+}
+
+function TableRow({ table, m }: { table: MatchTable; m: MatchDetail }) {
   const games = table.isDecider ? 1 : Math.max(2, table.games.length);
   const title = table.isDecider ? t.decider(table.tisch) : t.table(table.tisch);
-  const row = (side: Side) => {
-    const ts = side === "A" ? table.a : table.b;
-    const team = side === "A" ? m.teamA : m.teamB;
-    const other = side === "A" ? table.b : table.a;
-    return (
-      <tr className="border-b border-border last:border-b-0">
-        <th scope="row" className="py-2 pr-2 text-left font-normal">
-          <span className="block text-xs text-muted">{team.name}</span>
-          <span className="flex flex-wrap items-baseline gap-x-1.5">
-            <span className={cn("font-medium", !ts.player && "text-muted italic", table.hasResult && ts.wins > other.wins && "font-semibold")}>
-              {ts.player ?? t.noPlayer}
-            </span>
-            {ts.nickname && <span className="text-xs text-muted">„{ts.nickname}“</span>}
-          </span>
-          <InkPair combo={ts.ink} label={ts.inkLabel} className="mt-1" />
-        </th>
-        {Array.from({ length: games }, (_, i) => (
-          <td key={i} className="w-12 px-1 text-center">
-            <GameCell game={table.games[i]} side={side} />
-          </td>
-        ))}
-        <td className="w-10 pl-2 text-right font-display text-lg font-semibold tabular-nums">{ts.wins}</td>
-      </tr>
-    );
-  };
+  const names = { A: table.a.player ?? m.teamA.name, B: table.b.player ?? m.teamB.name };
+  const decided = table.hasResult && table.a.wins !== table.b.wins;
   return (
-    <Card role="region" aria-label={title}>
-      <CardHeader>
-        <CardTitle className="text-base">{title}</CardTitle>
-        {!table.hasResult && <span className="text-xs text-muted">{m.isLive ? t.playing : t.notPlayed}</span>}
-      </CardHeader>
-      <CardBody className="pt-2">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-xs text-muted">
-              <th className="sr-only">{de.calendar.team}</th>
-              {Array.from({ length: games }, (_, i) => {
-                const g = table.games[i];
-                return (
-                  <th key={i} className="px-1 pb-1 text-center font-medium whitespace-nowrap">
-                    {table.isDecider ? "" : t.game(i + 1)}
-                    {g?.overtime && (
-                      <Badge tone="amethyst" className="mt-0.5 flex w-fit px-1.5 mx-auto" title={s.overtimeLong(1)}>
-                        {s.overtime}
-                      </Badge>
-                    )}
-                  </th>
-                );
-              })}
-              <th className="pb-1 text-right font-medium">
-                <abbr title={t.gamesWon} className="no-underline">
-                  Σ
-                </abbr>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {row("A")}
-            {row("B")}
-          </tbody>
-        </table>
+    <li role="group" aria-label={title} className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 py-4 sm:gap-6">
+      <PlayerSide ts={table.a} won={decided && table.a.wins > table.b.wins} align="left" />
+      <div className="flex flex-col items-center gap-1.5">
+        <span className={cn("text-[11px] font-semibold tracking-wide uppercase", table.isDecider ? "text-ink-amethyst" : "text-muted")}>
+          {title}
+        </span>
+        <span className="font-display text-2xl leading-none font-semibold tabular-nums">
+          {table.a.wins}:{table.b.wins}
+        </span>
+        <span className="flex gap-1.5">
+          {Array.from({ length: games }, (_, i) => (
+            <GamePill key={i} game={table.games[i]} names={names} n={i + 1} />
+          ))}
+        </span>
+        {!table.hasResult && <span className="text-[11px] text-muted">{m.isLive ? t.playing : t.notPlayed}</span>}
+      </div>
+      <PlayerSide ts={table.b} won={decided && table.b.wins > table.a.wins} align="right" />
+    </li>
+  );
+}
+
+function Legend() {
+  const pill = (cls: string, dot?: boolean) => (
+    <span aria-hidden className={cn("flex h-3 w-7 overflow-hidden rounded-full border border-border", cls)}>
+      <span className="flex flex-1 items-center justify-center bg-ink-emerald">{dot && <span className="size-1 rounded-full bg-surface" />}</span>
+      <span className="w-px bg-border" />
+      <span className="flex-1" />
+    </span>
+  );
+  return (
+    <p className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-border pt-3 text-xs text-muted">
+      <span className="inline-flex items-center gap-1.5">{pill("")} {t.legend.won}</span>
+      <span className="inline-flex items-center gap-1.5">{pill("", true)} {t.legend.started}</span>
+      <span className="inline-flex items-center gap-1.5">{pill("ring-2 ring-ink-amethyst ring-offset-1 ring-offset-surface")} {t.legend.overtime}</span>
+      <span className="inline-flex items-center gap-1.5">
+        <span aria-hidden className="h-3 w-7 rounded-full border border-border bg-ink-amethyst-soft" /> {t.legend.draw}
+      </span>
+    </p>
+  );
+}
+
+function TablesSheet({ m }: { m: MatchDetail }) {
+  return (
+    <Card role="region" aria-labelledby="tables-title">
+      <CardBody>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 border-b border-border pb-3 text-sm font-medium sm:gap-6">
+          <span className="flex min-w-0 items-center gap-2">
+            <TeamCrest slug={m.teamA.slug} name={m.teamA.name} className="size-6" />
+            <span className="truncate">{m.teamA.name}</span>
+          </span>
+          <h2 id="tables-title" className="text-base">
+            {t.tables}
+          </h2>
+          <span className="flex min-w-0 flex-row-reverse items-center gap-2 text-right">
+            <TeamCrest slug={m.teamB.slug} name={m.teamB.name} className="size-6" />
+            <span className="truncate">{m.teamB.name}</span>
+          </span>
+        </div>
+        <ol className="divide-y divide-border">
+          {m.tables.map((table) => (
+            <TableRow key={table.tisch} table={table} m={m} />
+          ))}
+        </ol>
+        <Legend />
       </CardBody>
     </Card>
   );
@@ -202,16 +241,7 @@ function MatchView({ m }: { m: MatchDetail }) {
       <h1 className="sr-only">{t.title(m.teamA.name, m.teamB.name)}</h1>
       <Scoreboard m={m} />
       {m.tables.length > 0 ? (
-        <section aria-labelledby="tables-title">
-          <h2 id="tables-title" className="mb-3 text-xl">
-            {t.tables}
-          </h2>
-          <div className="grid gap-3 md:grid-cols-2">
-            {m.tables.map((table) => (
-              <TableCard key={table.tisch} table={table} m={m} />
-            ))}
-          </div>
-        </section>
+        <TablesSheet m={m} />
       ) : (
         !m.awarded && <p className="text-center text-muted">{m.status === "pending" ? t.pending : t.preview}</p>
       )}

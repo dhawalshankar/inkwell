@@ -127,21 +127,24 @@ test("recaps a finished match table by table", async () => {
   expect(screen.getByRole("link", { name: /Aufzeichnung ansehen/ })).toHaveAttribute("href", "https://vod.example/x");
   expect(document.title).toBe("Ink Crows – Battle Bears · Inkwell");
 
-  const t1 = screen.getByRole("region", { name: "Tisch 1" });
+  const t1 = screen.getByRole("group", { name: "Tisch 1" });
   expect(t1).toHaveTextContent("Amber / Steel");
-  expect(within(t1).getAllByRole("img", { name: "Gewonnen, beginnt" })).toHaveLength(1);
-  expect(within(t1).getAllByRole("img", { name: /^Gewonnen/ })).toHaveLength(2);
+  expect(t1).toHaveTextContent("2:0");
+  expect(within(t1).getByRole("img", { name: "Game 1: gewonnen von Anna Alt, Anna Alt beginnt" })).toBeInTheDocument();
+  expect(within(t1).getByRole("img", { name: "Game 2: gewonnen von Anna Alt, Bo Berg beginnt" })).toBeInTheDocument();
 
-  const t2 = screen.getByRole("region", { name: "Tisch 2" });
-  expect(within(t2).getAllByRole("img", { name: /Remis nach Overtime/ })).toHaveLength(2);
-  expect(t2).toHaveTextContent("OT");
+  const t2 = within(screen.getByRole("group", { name: "Tisch 2" })).getAllByRole("img");
+  expect(t2.map((i) => i.getAttribute("aria-label"))).toEqual(["Game 1: Remis nach Overtime, Dana Dorn beginnt", "Game 2: nicht gespielt"]);
+  expect(t2[0]).toHaveClass("ring-2");
 
-  const t3 = screen.getByRole("region", { name: "Tisch 3" });
+  const t3 = screen.getByRole("group", { name: "Tisch 3" });
   expect(t3).toHaveTextContent("Nicht angetreten");
-  expect(within(t3).getAllByRole("img", { name: /Gewertet, nicht gespielt/ })).toHaveLength(2);
+  expect(within(t3).getAllByRole("img", { name: /gewertet für Eva Eck, nicht gespielt/ })).toHaveLength(2);
 
-  const decider = screen.getByRole("region", { name: "Decider 1" });
-  expect(within(decider).getAllByRole("img")).toHaveLength(2);
+  const decider = within(screen.getByRole("group", { name: "Decider 1" })).getAllByRole("img");
+  expect(decider).toHaveLength(1);
+  expect(decider[0]).toHaveAccessibleName("Game 1: gewonnen von Bo Berg, Anna Alt beginnt");
+  expect(screen.getByRole("region", { name: "Tische" })).toHaveTextContent(/Ink Crows.*Battle Bears/);
   expect(screen.getByRole("region", { name: "Decks von Ink Crows" })).toHaveTextContent("Anna Alt");
 });
 
@@ -161,7 +164,7 @@ test("shows a live match's running score and stream", async () => {
   renderMatch("/match/7");
   expect(await screen.findByLabelText("Ergebnis")).toHaveTextContent("2:0");
   expect(screen.getByRole("link", { name: /Live ansehen/ })).toHaveAttribute("href", "https://twitch.example/x");
-  expect(screen.getByRole("region", { name: "Tisch 2" })).toHaveTextContent("läuft");
+  expect(screen.getByRole("group", { name: "Tisch 2" })).toHaveTextContent("läuft");
   expect(screen.queryByRole("region", { name: /Decks/ })).not.toBeInTheDocument();
 });
 
