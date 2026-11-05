@@ -9,19 +9,26 @@ import (
 )
 
 type API struct {
-	store *store.Store
-	build string
-	mux   *http.ServeMux
+	store     *store.Store
+	publicURL string
+	build     string
+	mux       *http.ServeMux
 }
 
-func New(s *store.Store) *API {
+// New serves /api/ and /calendar.ics; publicURL is the site's base URL for links
+// in the calendar.
+func New(s *store.Store, publicURL string) *API {
 	a := &API{
-		store: s,
-		build: strconv.FormatInt(time.Now().UnixNano(), 36),
-		mux:   http.NewServeMux(),
+		store:     s,
+		publicURL: publicURL,
+		build:     strconv.FormatInt(time.Now().UnixNano(), 36),
+		mux:       http.NewServeMux(),
 	}
 	a.mux.Handle("GET /api/table/{division}", a.cached(handlerFunc(a.table)))
 	a.mux.Handle("GET /api/public/postseason", a.cached(handlerFunc(a.postseason)))
+	a.mux.Handle("GET /api/public/matches", a.cached(handlerFunc(a.matches)))
+	a.mux.Handle("GET /api/public/match/{id}", a.cached(handlerFunc(a.match)))
+	a.mux.Handle("GET /calendar.ics", a.cached(handlerFunc(a.calendar)))
 	a.mux.Handle("GET /api/", handlerFunc(func(w http.ResponseWriter, r *http.Request) error {
 		return NotFound("Unbekannter API-Pfad")
 	}))

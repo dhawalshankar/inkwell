@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -28,6 +29,15 @@ var pageMetas = map[string]pageMeta{
 		Title:       "Tabelle · Inkwell",
 		Description: "Der aktuelle Stand aller Divisionen der Lorcana-Teamliga.",
 	},
+	"/kalender": {
+		Title:       "Kalender · Inkwell",
+		Description: "Alle Spieltage und Matches der Lorcana-Teamliga, mit Ergebnissen und Streams.",
+	},
+}
+
+// matchTitles looks up a match page's head; *api.API implements it.
+type matchTitles interface {
+	MatchTitle(r *http.Request, id int64) (title, description string, ok bool, err error)
 }
 
 var headTemplate = template.Must(template.New("head").Parse(`<title>{{.Title}}</title>
@@ -47,6 +57,7 @@ var headTemplate = template.Must(template.New("head").Parse(`<title>{{.Title}}</
 type spa struct {
 	dir       string
 	publicURL string
+	lookup    matchTitles
 }
 
 func (s *spa) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -71,12 +82,12 @@ func (s *spa) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	s.index(w, clean)
+	s.index(w, r, clean)
 }
 
 // index is read per request rather than cached, so a rebuilt frontend is picked up
 // without a restart; the file is small.
-func (s *spa) index(w http.ResponseWriter, clean string) {
+func (s *spa) index(w http.ResponseWriter, r *http.Request, clean string) {
 	page, err := os.ReadFile(filepath.Join(s.dir, "index.html"))
 	if err != nil {
 		log.Printf("spa: %v", err)
@@ -88,6 +99,8 @@ func (s *spa) index(w http.ResponseWriter, clean string) {
 	if clean == "/" {
 		url = s.publicURL + "/"
 	} else if m, ok := pageMetas[clean]; ok {
+		meta, url = m, s.publicURL+clean
+	} else if m, ok := s.matchMeta(r, clean); ok {
 		meta, url = m, s.publicURL+clean
 	}
 	nonce := base64.RawURLEncoding.EncodeToString(randomBytes(16))
@@ -106,6 +119,27 @@ func (s *spa) index(w http.ResponseWriter, clean string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Write(spliceHead(page, head.Bytes()))
+}
+
+// matchMeta is the head of /match/{id} for an existing match. A failed lookup only
+// costs the page its specific title, so it is logged and the default used.
+func (s *spa) matchMeta(r *http.Request, clean string) (pageMeta, bool) {
+	rest, found := strings.CutPrefix(clean, "/match/")
+	if !found || s.lookup == nil {
+		return pageMeta{}, false
+	}
+	id, err := strconv.ParseInt(rest, 10, 64)
+	if err != nil || id < 1 || strconv.FormatInt(id, 10) != rest {
+		return pageMeta{}, false
+	}
+	title, description, ok, err := s.lookup.MatchTitle(r, id)
+	if err != nil {
+		log.Printf("spa: match %d: %v", id, err)
+	}
+	if !ok {
+		return pageMeta{}, false
+	}
+	return pageMeta{Title: title + " · Inkwell", Description: description}, true
 }
 
 // spliceHead replaces the build's static <title> with the per-route head, or

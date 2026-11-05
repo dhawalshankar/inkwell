@@ -214,3 +214,48 @@ func TestSeedCommand(t *testing.T) {
 		t.Fatal("unknown command accepted")
 	}
 }
+
+func TestMatchPagesAndCalendar(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	script, err := os.ReadFile("testdata/seed.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Seed(context.Background(), string(script)); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config{webDir: t.TempDir(), publicURL: "https://liga.example"}
+	writeFile(t, filepath.Join(cfg.webDir, "index.html"), testIndex)
+	h := routes(st, cfg)
+
+	body := get(t, h, "/match/93").Body.String()
+	for _, want := range []string{
+		"<title>Nachtfalter – Mondlicht Mainz · Inkwell</title>",
+		`content="Saison 1, Finale, Division 1, Endstand 3:4."`,
+		`<link rel="canonical" href="https://liga.example/match/93" />`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("GET /match/93 lacks %q:\n%s", want, body)
+		}
+	}
+	// Unpublished results stay out of the head too.
+	if body := get(t, h, "/match/124").Body.String(); strings.Contains(body, "Endstand") || !strings.Contains(body, "Spieltag 5") {
+		t.Errorf("GET /match/124:\n%s", body)
+	}
+	for _, p := range []string{"/match/999", "/match/093", "/match/x"} {
+		rec := get(t, h, p)
+		if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "canonical") {
+			t.Errorf("GET %s = %d, want the SPA without a canonical URL:\n%s", p, rec.Code, rec.Body)
+		}
+	}
+	if body := get(t, h, "/kalender").Body.String(); !strings.Contains(body, "<title>Kalender · Inkwell</title>") {
+		t.Errorf("GET /kalender:\n%s", body)
+	}
+	if rec := get(t, h, "/calendar.ics"); rec.Code != http.StatusOK || !strings.HasPrefix(rec.Body.String(), "BEGIN:VCALENDAR") {
+		t.Errorf("GET /calendar.ics = %d %.40q", rec.Code, rec.Body)
+	}
+}

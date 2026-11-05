@@ -9,9 +9,16 @@ import (
 	"testing"
 
 	"inkwell/internal/league"
+	"inkwell/internal/store"
 )
 
 func seededAPI(t *testing.T) *API {
+	t.Helper()
+	a, _ := seeded(t)
+	return a
+}
+
+func seeded(t *testing.T) (*API, *store.Store) {
 	t.Helper()
 	a, s := newTestAPI(t)
 	script, err := os.ReadFile("../../testdata/seed.sql")
@@ -21,7 +28,7 @@ func seededAPI(t *testing.T) *API {
 	if err := s.Seed(context.Background(), string(script)); err != nil {
 		t.Fatal(err)
 	}
-	return a
+	return a, s
 }
 
 func zoneList(rows []tableRow) string {

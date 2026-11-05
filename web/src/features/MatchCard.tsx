@@ -1,0 +1,82 @@
+import { Star, Tv } from "lucide-react";
+import { Link } from "react-router";
+import type { MatchListItem } from "../api/matches";
+import { de } from "../i18n/de";
+import { cn } from "../lib/cn";
+import { formatMatchDate } from "../lib/format";
+import { Badge } from "../ui";
+import { TeamCrest } from "./TeamCrest";
+
+const s = de.status;
+
+export function StatusBadge({ status }: { status: MatchListItem["status"] }) {
+  switch (status) {
+    case "live":
+      return (
+        <Badge tone="danger" className="animate-pulse motion-reduce:animate-none">
+          <span aria-hidden className="size-1.5 rounded-full bg-current" />
+          {s.live}
+        </Badge>
+      );
+    case "pending":
+      return <Badge tone="warning">{s.pending}</Badge>;
+    case "finished":
+      return <Badge>{s.finished}</Badge>;
+    default:
+      return <Badge tone="accent">{s.scheduled}</Badge>;
+  }
+}
+
+function TeamSide({ name, slug, won, align }: { name: string; slug: string; won: boolean; align: "left" | "right" }) {
+  return (
+    <span className={cn("flex min-w-0 items-center gap-2", align === "right" && "flex-row-reverse text-right")}>
+      <TeamCrest slug={slug} name={name} />
+      <span className={cn("min-w-0 truncate", won && "font-semibold")}>{name}</span>
+    </span>
+  );
+}
+
+export function MatchCard({ match, highlight }: { match: MatchListItem; highlight?: string }) {
+  const showScore = match.status === "finished" || match.status === "live";
+  const decided = match.status === "finished" && match.winsA !== match.winsB;
+  const date = match.scheduledAt ? formatMatchDate(match.scheduledAt) : null;
+  const dim = (slug: string) => highlight !== undefined && highlight !== slug;
+  return (
+    <Link
+      to={`/match/${match.id}`}
+      aria-label={`${match.teamA} ${de.calendar.versus} ${match.teamB}`}
+      className={cn(
+        "block rounded-lg border border-border bg-surface px-3 py-2.5 text-sm text-text no-underline transition-colors duration-150",
+        "hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-accent",
+        match.isLive && "border-ink-ruby",
+      )}
+    >
+      <div className="mb-1.5 flex items-center gap-2 text-xs text-muted">
+        <span className="tabular-nums">{date ?? s.noDate}</span>
+        {match.stageLabel && <span>· {match.stageLabel}</span>}
+        <span>· {de.table.division(match.divisionNo)}</span>
+        <span className="ml-auto flex items-center gap-1.5">
+          {match.featured && <Star aria-label={de.calendar.featured} className="size-3.5 text-ink-amber" />}
+          {match.streamUrl && <Tv aria-label={de.calendar.stream} className="size-3.5" />}
+          {match.overtime > 0 && match.status === "finished" && (
+            <Badge tone="amethyst" title={s.overtimeLong(match.overtime)}>
+              {s.overtime}
+            </Badge>
+          )}
+          <StatusBadge status={match.status} />
+        </span>
+      </div>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
+        <span className={cn(dim(match.slugA) && "opacity-70")}>
+          <TeamSide name={match.teamA} slug={match.slugA} won={decided && match.winsA > match.winsB} align="left" />
+        </span>
+        <span className="min-w-12 text-center font-display text-lg font-semibold tabular-nums">
+          {showScore ? `${match.winsA}:${match.winsB}` : <span className="text-muted">–</span>}
+        </span>
+        <span className={cn(dim(match.slugB) && "opacity-70")}>
+          <TeamSide name={match.teamB} slug={match.slugB} won={decided && match.winsB > match.winsA} align="right" />
+        </span>
+      </div>
+    </Link>
+  );
+}

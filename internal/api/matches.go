@@ -1,0 +1,405 @@
+package api
+
+import (
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+	_ "time/tzdata" // the image has no zoneinfo
+
+	"inkwell/internal/league"
+	"inkwell/internal/store"
+)
+
+var berlin = mustLoadLocation("Europe/Berlin")
+
+func mustLoadLocation(name string) *time.Location {
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		panic(err)
+	}
+	return loc
+}
+
+// localMatchDate is the original's matchDate: German local time without a zone,
+// e.g. "2026-11-04T19:30". Unparseable values pass through unchanged.
+func localMatchDate(scheduledAt *string) *string {
+	if scheduledAt == nil {
+		return nil
+	}
+	t, err := time.Parse(time.RFC3339, *scheduledAt)
+	if err != nil {
+		return scheduledAt
+	}
+	s := t.In(berlin).Format("2006-01-02T15:04")
+	return &s
+}
+
+var stageLabels = map[string]string{
+	"semi1":                "Halbfinale 1",
+	"semi2":                "Halbfinale 2",
+	"final":                "Finale",
+	"third":                "Spiel um Platz 3",
+	"div1_relegation":      "Relegation",
+	"qualifier_relegation": "Quali-Relegation",
+}
+
+func isPlayoff(stage string) bool {
+	return stage == "semi1" || stage == "semi2" || stage == "final" || stage == "third"
+}
+
+func stageLabel(stage string) *string {
+	if l, ok := stageLabels[stage]; ok {
+		return &l
+	}
+	return nil
+}
+
+// spieltag is the matchday number, or the stage for knockout matches, as on the original.
+func spieltag(m store.MatchSummary) string {
+	if l := stageLabel(m.Stage); l != nil {
+		return *l
+	}
+	if m.MatchdayNo != nil {
+		return strconv.Itoa(*m.MatchdayNo)
+	}
+	return ""
+}
+
+// status is ours: "scheduled", "live", "pending" (result entered, not yet published)
+// or "finished".
+func status(m store.MatchSummary) string {
+	switch {
+	case m.IsLive:
+		return "live"
+	case m.Final():
+		return "finished"
+	case m.HasResult:
+		return "pending"
+	}
+	return "scheduled"
+}
+
+// The original's fields first, then ours. division is the bare number as a string,
+// as in the original's league matches.
+type matchListItem struct {
+	ID         int64   `json:"id"`
+	TeamA      string  `json:"teamA"`
+	TeamB      string  `json:"teamB"`
+	Division   string  `json:"division"`
+	LogoA      *string `json:"logoA"`
+	LogoB      *string `json:"logoB"`
+	MatchDate  *string `json:"matchDate"`
+	Published  bool    `json:"published"`
+	Spieltag   string  `json:"spieltag"`
+	IsPlayoff  bool    `json:"isPlayoff"`
+	StageLabel *string `json:"stageLabel"`
+	StreamURL  *string `json:"streamUrl"`
+	IsLive     bool    `json:"isLive"`
+	Featured   bool    `json:"featured"`
+	WinsA      int     `json:"winsA"`
+	WinsB      int     `json:"winsB"`
+	HasResult  bool    `json:"hasResult"`
+	Season     int64   `json:"season"`
+
+	SlugA       string  `json:"slugA"`
+	SlugB       string  `json:"slugB"`
+	DivisionNo  int     `json:"divisionNo"`
+	Stage       string  `json:"stage"`
+	MatchdayID  *int64  `json:"matchdayId"`
+	Status      string  `json:"status"`
+	ScheduledAt *string `json:"scheduledAt"`
+	VodURL      *string `json:"vodUrl"`
+	Deciders    int     `json:"deciders"`
+	Overtime    int     `json:"overtime"`
+}
+
+func newMatchListItem(m store.MatchSummary) matchListItem {
+	return matchListItem{
+		ID: m.ID, TeamA: m.TeamA.Name, TeamB: m.TeamB.Name, Division: strconv.Itoa(m.Division),
+		LogoA: logoSlug(m.TeamA), LogoB: logoSlug(m.TeamB), MatchDate: localMatchDate(m.ScheduledAt),
+		Published: m.Published, Spieltag: spieltag(m), IsPlayoff: isPlayoff(m.Stage), StageLabel: stageLabel(m.Stage),
+		StreamURL: m.StreamURL, IsLive: m.IsLive, Featured: m.Featured, WinsA: m.GamesA, WinsB: m.GamesB,
+		HasResult: m.Final(), Season: m.SeasonID,
+		SlugA: m.TeamA.Slug, SlugB: m.TeamB.Slug, DivisionNo: m.Division, Stage: m.Stage, MatchdayID: m.MatchdayID,
+		Status: status(m), ScheduledAt: m.ScheduledAt, VodURL: m.VodURL, Deciders: m.Deciders, Overtime: m.Overtime,
+	}
+}
+
+type matchesResponse struct {
+	Matches     []matchListItem `json:"matches"`
+	GeneratedAt int64           `json:"generatedAt"`
+
+	Season        *int64           `json:"season"`
+	CurrentSeason *int64           `json:"currentSeason"`
+	SeasonOptions []store.Season   `json:"seasonOptions"`
+	Matchdays     []store.Matchday `json:"matchdays"`
+}
+
+// matches lists every season's matches like the original, or one season's with
+// ?season= (an id or "current").
+func (a *API) matches(w http.ResponseWriter, r *http.Request) error {
+	sc, err := a.seasons(r)
+	if err != nil {
+		return err
+	}
+	var filter *int64
+	if r.URL.Query().Get("season") != "" {
+		if sc.selected == nil {
+			writeJSON(w, matchesResponse{Matches: []matchListItem{}, SeasonOptions: sc.all,
+				Matchdays: []store.Matchday{}, GeneratedAt: time.Now().UnixMilli()})
+			return nil
+		}
+		filter = &sc.selected.ID
+	}
+	ctx := r.Context()
+	list, err := a.store.Matches(ctx, filter)
+	if err != nil {
+		return err
+	}
+	matchdays, err := a.store.Matchdays(ctx, filter)
+	if err != nil {
+		return err
+	}
+	resp := matchesResponse{
+		Matches:       make([]matchListItem, 0, len(list)),
+		GeneratedAt:   time.Now().UnixMilli(),
+		Season:        filter,
+		CurrentSeason: seasonID(sc.current),
+		SeasonOptions: sc.all,
+		Matchdays:     matchdays,
+	}
+	for _, m := range list {
+		resp.Matches = append(resp.Matches, newMatchListItem(m))
+	}
+	writeJSON(w, resp)
+	return nil
+}
+
+type matchTeam struct {
+	Name     string  `json:"name"`
+	Slug     string  `json:"slug"`
+	LogoSlug *string `json:"logoSlug"`
+}
+
+type tableSide struct {
+	Player     *string `json:"player"`
+	PlayerSlug *string `json:"playerSlug"`
+	// Player photos are only served with consent, which nobody has given yet.
+	ImageURL *string `json:"imageUrl"`
+	Ink      *string `json:"ink"`
+	InkLabel *string `json:"inkLabel"`
+	Wins     int     `json:"wins"`
+
+	Nickname *string  `json:"nickname"`
+	Inks     []string `json:"inks"`
+}
+
+type tableGame struct {
+	GameNumber int    `json:"gameNumber"`
+	Winner     string `json:"winner"` // "A", "B" or "D" (drawn in overtime)
+	Overtime   bool   `json:"overtime"`
+
+	OnPlay  string `json:"onPlay"`
+	Awarded bool   `json:"awarded"`
+}
+
+type matchTable struct {
+	Tisch     int         `json:"tisch"`
+	IsDecider bool        `json:"isDecider"`
+	A         tableSide   `json:"a"`
+	B         tableSide   `json:"b"`
+	Games     []tableGame `json:"games"`
+	HasResult bool        `json:"hasResult"`
+}
+
+type matchDeck struct {
+	SlotIndex  int      `json:"slotIndex"`
+	PlayerName *string  `json:"playerName"`
+	DeckName   *string  `json:"deckName"`
+	Inks       []string `json:"inks"`
+
+	DeckID int64 `json:"deckId"`
+}
+
+type matchDetailResponse struct {
+	Mode          string                 `json:"mode"`
+	ID            int64                  `json:"id"`
+	TeamA         matchTeam              `json:"teamA"`
+	TeamB         matchTeam              `json:"teamB"`
+	Division      string                 `json:"division"`
+	DivisionLabel string                 `json:"divisionLabel"`
+	Spieltag      string                 `json:"spieltag"`
+	MatchDate     *string                `json:"matchDate"`
+	IsPlayoff     bool                   `json:"isPlayoff"`
+	ScoreA        *int                   `json:"scoreA"`
+	ScoreB        *int                   `json:"scoreB"`
+	Tables        []matchTable           `json:"tables"`
+	StreamURL     *string                `json:"streamUrl"`
+	IsLive        bool                   `json:"isLive"`
+	Decks         map[string][]matchDeck `json:"decks"`
+	GeneratedAt   int64                  `json:"generatedAt"`
+
+	Status      string          `json:"status"`
+	Stage       string          `json:"stage"`
+	StageLabel  *string         `json:"stageLabel"`
+	Season      int64           `json:"season"`
+	SeasonName  string          `json:"seasonName"`
+	DivisionNo  int             `json:"divisionNo"`
+	Matchday    *store.Matchday `json:"matchday"`
+	ScheduledAt *string         `json:"scheduledAt"`
+	VodURL      *string         `json:"vodUrl"`
+	Featured    bool            `json:"featured"`
+	// "A", "B", "D" for a draw, or null until the result is published.
+	Winner   *string `json:"winner"`
+	Awarded  bool    `json:"awarded"`
+	Deciders int     `json:"deciders"`
+}
+
+func newMatchTeam(t league.Team) matchTeam {
+	return matchTeam{Name: t.Name, Slug: t.Slug, LogoSlug: logoSlug(t)}
+}
+
+func newTableSide(p *store.Player, ink *string, wins int) tableSide {
+	s := tableSide{Ink: ink, Wins: wins, Inks: []string{}}
+	if p != nil {
+		s.Player, s.PlayerSlug, s.Nickname = &p.Name, &p.Slug, p.Nickname
+	}
+	if ink != nil {
+		label := league.InkLabel(*ink)
+		s.InkLabel, s.Inks = &label, league.Inks(*ink)
+	}
+	return s
+}
+
+// A table is done after two games, a decider after one, and any table once the
+// match's result is in (overtime can end a table after one game).
+func tableDone(t store.Table, matchDone bool) bool {
+	if t.IsDecider() {
+		return len(t.Games) > 0
+	}
+	return matchDone || len(t.Games) >= 2
+}
+
+func newMatchTable(t store.Table, matchDone bool) matchTable {
+	mt := matchTable{Tisch: t.No, IsDecider: t.IsDecider(), Games: []tableGame{}, HasResult: tableDone(t, matchDone)}
+	winsA, winsB := 0, 0
+	for _, g := range t.Games {
+		tg := tableGame{GameNumber: g.No, Overtime: g.Overtime, OnPlay: "B", Awarded: g.Awarded}
+		if g.AOnPlay {
+			tg.OnPlay = "A"
+		}
+		switch g.Winner {
+		case "a":
+			tg.Winner = "A"
+			winsA++
+		case "b":
+			tg.Winner = "B"
+			winsB++
+		default:
+			tg.Winner = "D"
+		}
+		mt.Games = append(mt.Games, tg)
+	}
+	mt.A = newTableSide(t.PlayerA, t.InkA, winsA)
+	mt.B = newTableSide(t.PlayerB, t.InkB, winsB)
+	return mt
+}
+
+func deckEntry(slot int, p *store.Player, deck *int64, ink *string) (matchDeck, bool) {
+	if deck == nil {
+		return matchDeck{}, false
+	}
+	d := matchDeck{SlotIndex: slot, DeckID: *deck, Inks: []string{}}
+	if p != nil {
+		d.PlayerName = &p.Name
+	}
+	if ink != nil {
+		d.Inks = league.Inks(*ink)
+	}
+	return d, true
+}
+
+func newMatchDetail(m *store.MatchDetail) matchDetailResponse {
+	resp := matchDetailResponse{
+		Mode: "preview", ID: m.ID, TeamA: newMatchTeam(m.TeamA), TeamB: newMatchTeam(m.TeamB),
+		Division: strconv.Itoa(m.Division), DivisionLabel: divisionLabel(m.Division), Spieltag: spieltag(m.MatchSummary),
+		MatchDate: localMatchDate(m.ScheduledAt), IsPlayoff: isPlayoff(m.Stage), Tables: []matchTable{},
+		StreamURL: m.StreamURL, IsLive: m.IsLive, Decks: map[string][]matchDeck{"a": {}, "b": {}},
+		GeneratedAt: time.Now().UnixMilli(),
+		Status:      status(m.MatchSummary), Stage: m.Stage, StageLabel: stageLabel(m.Stage), Season: m.SeasonID,
+		SeasonName: m.SeasonName, DivisionNo: m.Division, Matchday: m.Matchday, ScheduledAt: m.ScheduledAt,
+		VodURL: m.VodURL, Featured: m.Featured, Awarded: m.Awarded && m.Published, Deciders: m.Deciders,
+	}
+	switch {
+	case m.IsLive:
+		resp.Mode = "live"
+	case m.Final():
+		resp.Mode = "recap"
+	}
+	if m.Published {
+		resp.ScoreA, resp.ScoreB = &m.GamesA, &m.GamesB
+	}
+	if m.Final() {
+		w := "D"
+		switch {
+		case m.GamesA > m.GamesB:
+			w = "A"
+		case m.GamesB > m.GamesA:
+			w = "B"
+		}
+		resp.Winner = &w
+	}
+	for _, t := range m.Tables {
+		resp.Tables = append(resp.Tables, newMatchTable(t, m.Final()))
+		// Decks are shown once the match is over; until deck submissions (Phase 3)
+		// have their own reveal time, that is the reveal.
+		if !m.Final() || t.IsDecider() {
+			continue
+		}
+		if d, ok := deckEntry(t.No, t.PlayerA, t.DeckA, t.InkA); ok {
+			resp.Decks["a"] = append(resp.Decks["a"], d)
+		}
+		if d, ok := deckEntry(t.No, t.PlayerB, t.DeckB, t.InkB); ok {
+			resp.Decks["b"] = append(resp.Decks["b"], d)
+		}
+	}
+	return resp
+}
+
+func (a *API) match(w http.ResponseWriter, r *http.Request) error {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id < 1 {
+		return BadRequest("Die Match-ID muss eine positive Zahl sein")
+	}
+	m, err := a.store.Match(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	if m == nil {
+		return NotFound("Dieses Match gibt es nicht")
+	}
+	writeJSON(w, newMatchDetail(m))
+	return nil
+}
+
+// MatchTitle is a match's page title and description for the SPA's head, or ok
+// false if there is no such match.
+func (a *API) MatchTitle(r *http.Request, id int64) (title, description string, ok bool, err error) {
+	m, err := a.store.Match(r.Context(), id)
+	if err != nil || m == nil {
+		return "", "", false, err
+	}
+	title = m.TeamA.Name + " – " + m.TeamB.Name
+	parts := []string{m.SeasonName}
+	if l := stageLabel(m.Stage); l != nil {
+		parts = append(parts, *l)
+	} else if m.MatchdayNo != nil {
+		parts = append(parts, "Spieltag "+strconv.Itoa(*m.MatchdayNo))
+	}
+	parts = append(parts, divisionLabel(m.Division))
+	if m.Final() {
+		parts = append(parts, "Endstand "+strconv.Itoa(m.GamesA)+":"+strconv.Itoa(m.GamesB))
+	}
+	return title, strings.Join(parts, ", ") + ".", true, nil
+}

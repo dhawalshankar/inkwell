@@ -21,7 +21,7 @@ func newTestAPI(t *testing.T) (*API, *store.Store) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	return New(s), s
+	return New(s, "https://liga.example"), s
 }
 
 func exec(t *testing.T, s *store.Store, query string) {

@@ -108,8 +108,10 @@ func envOr(key, fallback string) string {
 func routes(st *store.Store, cfg config) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
-	mux.Handle("/api/", api.New(st))
-	mux.Handle("/", &spa{dir: cfg.webDir, publicURL: cfg.publicURL})
+	a := api.New(st, cfg.publicURL)
+	mux.Handle("/api/", a)
+	mux.Handle("GET /calendar.ics", a)
+	mux.Handle("/", &spa{dir: cfg.webDir, publicURL: cfg.publicURL, lookup: a})
 	return secureHeaders(mux)
 }
 
