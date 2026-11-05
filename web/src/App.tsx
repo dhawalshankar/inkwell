@@ -2,17 +2,21 @@ import { lazy, Suspense } from "react";
 import { Route, Routes, useLocation } from "react-router";
 import Deck from "./routes/Deck";
 import Decklisten from "./routes/Decklisten";
+import ContentPage from "./routes/ContentPage";
 import Home from "./routes/Home";
 import Kalender from "./routes/Kalender";
 import Match from "./routes/Match";
+import News from "./routes/News";
 import NotFound from "./routes/NotFound";
 import Player from "./routes/Player";
 import Players from "./routes/Players";
 import Ranking from "./routes/Ranking";
+import Rueckblick from "./routes/Rueckblick";
 import Statistik from "./routes/Statistik";
 import Tabelle from "./routes/Tabelle";
 import Team from "./routes/Team";
 import Teamuebersicht from "./routes/Teamuebersicht";
+import { pageSlugs } from "./shell/nav";
 import { Shell } from "./shell/Shell";
 import { ErrorBoundary } from "./ui";
 
@@ -27,6 +31,7 @@ export default function App() {
         <Suspense>
           <Routes>
             <Route path="/" element={<Home />} />
+            <Route path="/home" element={<Home />} />
             <Route path="/tabelle" element={<Tabelle />} />
             <Route path="/kalender" element={<Kalender />} />
             <Route path="/match/:id" element={<Match />} />
@@ -38,6 +43,11 @@ export default function App() {
             <Route path="/deck/:id" element={<Deck />} />
             <Route path="/statistik" element={<Statistik />} />
             <Route path="/ranking" element={<Ranking />} />
+            <Route path="/news" element={<News />} />
+            <Route path="/rueckblick" element={<Rueckblick />} />
+            {pageSlugs.map((slug) => (
+              <Route key={slug} path={`/${slug}`} element={<ContentPage key={slug} slug={slug} />} />
+            ))}
             {Kit && <Route path="/_kit" element={<Kit />} />}
             <Route path="*" element={<NotFound />} />
           </Routes>

@@ -48,3 +48,11 @@ const berlinDay = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-
 export function dayInBerlin(at: Date) {
   return berlinDay.format(at);
 }
+
+const longDay = new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Berlin" });
+
+// formatDay is a moment's German calendar day, e.g. "1. September 2026".
+export function formatDay(value: string) {
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : longDay.format(d);
+}

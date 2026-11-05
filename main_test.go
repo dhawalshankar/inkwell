@@ -253,11 +253,7 @@ func seededHandler(t *testing.T) http.Handler {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	script, err := os.ReadFile("testdata/seed.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := st.Seed(context.Background(), string(script)); err != nil {
+	if _, err := st.SeedDemo(context.Background(), os.DirFS(demoDir)); err != nil {
 		t.Fatal(err)
 	}
 	if err := runCommand(st, config{}, []string{"cards-sync", "testdata/lorcast"}); err != nil {

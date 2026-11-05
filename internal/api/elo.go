@@ -2,6 +2,7 @@ package api
 
 import (
 	"cmp"
+	"context"
 	"math"
 	"net/http"
 	"slices"
@@ -59,10 +60,7 @@ type eloResponse struct {
 var eloScore = map[string]float64{"a": 1, "b": 0, "draw": 0.5}
 
 // eloRanking is /api/public/elo?season=: every player of the season by rating,
-// per division, the original's shape. Ratings are replayed from the games on
-// every request (a season is a few hundred games), so result corrections apply
-// at once. A rostered player without games has the start rating; one only on a
-// qualifier team is left out until they play.
+// per division, the original's shape (see eloDivisions).
 func (a *API) eloRanking(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	sc, err := a.seasons(r)
@@ -76,15 +74,29 @@ func (a *API) eloRanking(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 	resp.IsCurrent = sc.selected.Current
-	cfg, err := a.store.EloSettings(ctx, sc.selected.ID)
+	cfg, divisions, err := a.eloDivisions(ctx, sc.selected.ID)
 	if err != nil {
 		return err
 	}
 	resp.StartElo, resp.KFactor, resp.Prizes, resp.IncludesPlayoffs = cfg.Start, cfg.K, cfg.Prizes, cfg.IncludesPlayoffs
+	resp.Divisions = divisions
+	writeJSON(w, resp)
+	return nil
+}
 
-	games, err := a.store.EloGames(ctx, sc.selected.ID, cfg.IncludesPlayoffs)
+// eloDivisions replays a season's games and ranks its players per division.
+// Ratings are replayed on every request (a season is a few hundred games), so
+// result corrections apply at once. A rostered player without games has the
+// start rating; one only on a qualifier team is left out until they play.
+func (a *API) eloDivisions(ctx context.Context, seasonID int64) (store.EloSettings, []eloDivision, error) {
+	cfg, err := a.store.EloSettings(ctx, seasonID)
 	if err != nil {
-		return err
+		return cfg, nil, err
+	}
+
+	games, err := a.store.EloGames(ctx, seasonID, cfg.IncludesPlayoffs)
+	if err != nil {
+		return cfg, nil, err
 	}
 	replay := make([]elo.Game, len(games))
 	for i, g := range games {
@@ -92,9 +104,9 @@ func (a *API) eloRanking(w http.ResponseWriter, r *http.Request) error {
 	}
 	ratings := elo.Replay(elo.Config{Start: float64(cfg.Start), K: float64(cfg.K)}, replay)
 
-	players, err := a.store.SeasonPlayers(ctx, sc.selected.ID)
+	players, err := a.store.SeasonPlayers(ctx, seasonID)
 	if err != nil {
-		return err
+		return cfg, nil, err
 	}
 	type rated struct {
 		store.SeasonPlayer
@@ -116,6 +128,7 @@ func (a *API) eloRanking(w http.ResponseWriter, r *http.Request) error {
 		divs = append(divs, d)
 	}
 	slices.Sort(divs)
+	out := []eloDivision{}
 	for _, d := range divs {
 		list := byDivision[d]
 		// The original's order: exact rating, then games played, then name.
@@ -136,8 +149,7 @@ func (a *API) eloRanking(w http.ResponseWriter, r *http.Request) error {
 			}
 			div.Players = append(div.Players, ep)
 		}
-		resp.Divisions = append(resp.Divisions, div)
+		out = append(out, div)
 	}
-	writeJSON(w, resp)
-	return nil
+	return cfg, out, nil
 }

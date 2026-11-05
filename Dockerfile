@@ -18,9 +18,9 @@ FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c
 COPY --from=build /server /server
 COPY --from=web /web/dist /web
 # The fixture league, for SEED=demo on staging and `/server seed`.
-COPY testdata/seed.sql /testdata/seed.sql
+COPY testdata/demo /testdata/demo
 ENV DATA_DIR=/data WEB_DIR=/web
-# distroless nonroot starts in /home/nonroot; testdata/seed.sql is relative to /.
+# distroless nonroot starts in /home/nonroot; testdata/demo is relative to /.
 WORKDIR /
 USER nonroot
 EXPOSE 8080

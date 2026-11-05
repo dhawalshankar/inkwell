@@ -4,7 +4,7 @@ import { NavLink, useLocation } from "react-router";
 import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
 import { Button, Sheet, SheetContent, SheetTrigger } from "../ui";
-import { navItems } from "./nav";
+import { navItems, pageSlugs } from "./nav";
 import { ThemeMenu } from "./ThemeMenu";
 
 const container = "mx-auto w-full max-w-5xl px-4";
@@ -87,8 +87,19 @@ export function Shell({ children }: { children: ReactNode }) {
         {children}
       </main>
       <footer className="border-t border-border">
-        <div className={cn(container, "flex flex-col gap-2 py-8 text-sm text-muted")}>
+        <div className={cn(container, "flex flex-col gap-4 py-8 text-sm text-muted")}>
           <p className="font-medium text-text">{de.site.title}</p>
+          <nav aria-label={de.footer.pagesLabel}>
+            <ul className="flex flex-wrap gap-x-4 gap-y-2">
+              {pageSlugs.map((slug) => (
+                <li key={slug}>
+                  <NavLink to={`/${slug}`} className="text-muted hover:text-text">
+                    {de.pages.titles[slug]}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </nav>
           <p className="max-w-2xl">{de.footer.disclaimer}</p>
         </div>
       </footer>

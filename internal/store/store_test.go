@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 func open(t *testing.T, path string) *Store {
@@ -208,13 +209,9 @@ func TestMigrate003RefusesPlayoffMatches(t *testing.T) {
 
 func seeded(t *testing.T) *Store {
 	t.Helper()
-	script, err := os.ReadFile("../../testdata/seed.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
 	s := open(t, filepath.Join(t.TempDir(), "test.db"))
 	t.Cleanup(func() { s.Close() })
-	if err := s.Seed(context.Background(), string(script)); err != nil {
+	if _, err := s.SeedDemo(context.Background(), os.DirFS("../../testdata/demo")); err != nil {
 		t.Fatal(err)
 	}
 	return s
@@ -353,17 +350,95 @@ func TestSeedRunningSeasonCountsOnlyPublishedResults(t *testing.T) {
 	}
 }
 
-func TestSeedRefusesNonEmptyDatabase(t *testing.T) {
-	s := seeded(t)
-	before, err := s.DataVersion(context.Background())
+func demoFS(files map[string]string) fstest.MapFS {
+	m := fstest.MapFS{}
+	for name, body := range files {
+		m[name] = &fstest.MapFile{Data: []byte(body)}
+	}
+	return m
+}
+
+func TestSeedDemoAddsNewFilesToADemoDatabase(t *testing.T) {
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "test.db"))
+	defer s.Close()
+	dir := demoFS(map[string]string{
+		"001_league.sql": "INSERT INTO teams (slug, name) VALUES ('a', 'A')",
+		"README.md":      "not a demo file",
+	})
+	if got, err := s.SeedDemo(ctx, dir); err != nil || fmt.Sprint(got) != "[001_league.sql]" {
+		t.Fatalf("first seed = %v, %v", got, err)
+	}
+	before, _ := s.DataVersion(ctx)
+	if got, err := s.SeedDemo(ctx, dir); err != nil || got != nil {
+		t.Fatalf("seed without new files = %v, %v; want nothing", got, err)
+	}
+	if after, _ := s.DataVersion(ctx); after != before {
+		t.Fatalf("data_version moved from %d to %d with nothing to seed", before, after)
+	}
+
+	// A later file reaches the demo database; the loaded one isn't run again
+	// (it would fail on the unique slug).
+	dir["003_more.sql"] = &fstest.MapFile{Data: []byte("INSERT INTO teams (slug, name) VALUES ('b', 'B')")}
+	if got, err := s.SeedDemo(ctx, dir); err != nil || fmt.Sprint(got) != "[003_more.sql]" {
+		t.Fatalf("seed with a new file = %v, %v", got, err)
+	}
+	// A file numbered below the last one loaded is never picked up.
+	dir["002_late.sql"] = &fstest.MapFile{Data: []byte("INSERT INTO teams (slug, name) VALUES ('c', 'C')")}
+	if got, err := s.SeedDemo(ctx, dir); err != nil || got != nil {
+		t.Fatalf("seed with a file below the marker = %v, %v", got, err)
+	}
+	var teams int
+	if err := s.db.QueryRow("SELECT COUNT(*) FROM teams").Scan(&teams); err != nil || teams != 2 {
+		t.Fatalf("teams = %d (%v), want 2", teams, err)
+	}
+}
+
+func TestSeedDemoRefusesOtherData(t *testing.T) {
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "test.db"))
+	defer s.Close()
+	// Real data: never seeded from empty, so it has no demo marker.
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec("INSERT INTO teams (slug, name) VALUES ('real', 'Real Team')")
+		return err
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Seed(context.Background(), "INSERT INTO teams (slug, name) VALUES ('x', 'X')"); !errors.Is(err, ErrNotEmpty) {
-		t.Fatalf("second seed: %v, want ErrNotEmpty", err)
+	before, _ := s.DataVersion(ctx)
+	dir := demoFS(map[string]string{"001_x.sql": "INSERT INTO seasons (name) VALUES ('Demo')"})
+	if _, err := s.SeedDemo(ctx, dir); !errors.Is(err, ErrNotEmpty) {
+		t.Fatalf("seed into real data: %v, want ErrNotEmpty", err)
 	}
-	if after, err := s.DataVersion(context.Background()); err != nil || after != before {
-		t.Fatalf("data_version moved from %d to %d (%v) on a refused seed", before, after, err)
+	var seasons int
+	if err := s.db.QueryRow("SELECT COUNT(*) FROM seasons").Scan(&seasons); err != nil || seasons != 0 {
+		t.Fatalf("seasons = %d (%v), want none", seasons, err)
+	}
+	if after, _ := s.DataVersion(ctx); after != before {
+		t.Fatalf("data_version moved from %d to %d on a refused seed", before, after)
+	}
+}
+
+func TestSeedDemoFailsWhole(t *testing.T) {
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "test.db"))
+	defer s.Close()
+	dir := demoFS(map[string]string{
+		"001_ok.sql":     "INSERT INTO teams (slug, name) VALUES ('a', 'A')",
+		"002_broken.sql": "INSERT INTO nope VALUES (1)",
+	})
+	if _, err := s.SeedDemo(ctx, dir); err == nil || !strings.Contains(err.Error(), "002_broken.sql") {
+		t.Fatalf("broken seed: %v, want an error naming the file", err)
+	}
+	var teams, marked int
+	s.db.QueryRow("SELECT COUNT(*) FROM teams").Scan(&teams)
+	s.db.QueryRow("SELECT COUNT(*) FROM meta WHERE key = 'demo_seed'").Scan(&marked)
+	if teams != 0 || marked != 0 {
+		t.Fatalf("after a failed seed: %d teams, marker %d; want everything rolled back", teams, marked)
+	}
+	if _, err := s.SeedDemo(ctx, demoFS(map[string]string{"001_a.sql": "", "001_b.sql": ""})); err == nil {
+		t.Fatal("two files with one number accepted")
 	}
 }
 
