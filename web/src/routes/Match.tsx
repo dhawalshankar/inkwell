@@ -81,15 +81,15 @@ function Scoreboard({ m }: { m: MatchDetail }) {
 }
 
 // GamePill shows one game as two halves, A's on the left: the winner's half is
-// filled (muted when awarded), a draw fills both, a dot marks who started and a
-// ring marks overtime.
+// filled (muted when awarded), a draw fills both, a dot marks who started (if
+// recorded) and a ring marks overtime.
 function GamePill({ game, names, n }: { game: TableGame | undefined; names: Record<Side, string>; n: number }) {
   if (!game) {
     return <span role="img" aria-label={`${t.game(n)}: ${t.notPlayed}`} className="h-4 w-9 rounded-full border border-dashed border-border" />;
   }
   const draw = game.winner === "D";
   const result = draw ? t.drawGame : game.awarded ? t.awardedFor(names[game.winner as Side]) : t.wonBy(names[game.winner as Side]);
-  const label = [`${t.game(n)}: ${result}`, game.overtime && !draw ? s.overtimeLong(1) : null, t.startedBy(names[game.onPlay])]
+  const label = [`${t.game(n)}: ${result}`, game.overtime && !draw ? s.overtimeLong(1) : null, game.onPlay && t.startedBy(names[game.onPlay])]
     .filter(Boolean)
     .join(", ");
   const half = (side: Side) => (

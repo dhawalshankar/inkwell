@@ -79,7 +79,7 @@ export type TableGame = {
   gameNumber: number;
   winner: Side | "D";
   overtime: boolean;
-  onPlay: Side;
+  onPlay: Side | null;
   awarded: boolean;
 };
 

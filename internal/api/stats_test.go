@@ -9,8 +9,8 @@ import (
 
 const statsFixture = `
 	INSERT INTO seasons (id, name, is_current) VALUES (1, 'Saison 1', 1);
-	INSERT INTO teams (id, slug, name) VALUES (1, 'crows', 'Ink Crows'), (2, 'bears', 'Battle Bears'),
-		(3, 'ducks', 'Playing Ducks'), (4, 'owls', 'Night Owls');
+	INSERT INTO teams (id, slug, name) VALUES (1, 'crows', 'Soot Crows'), (2, 'bears', 'Bramble Badgers'),
+		(3, 'ducks', 'Puddle Ducks'), (4, 'owls', 'Night Owls');
 	INSERT INTO season_teams (season_id, team_id, division) VALUES (1, 1, 1), (1, 2, 1), (1, 3, 2), (1, 4, 2);
 	INSERT INTO players (id, slug, name) VALUES (1, 'a', 'A'), (2, 'b', 'B'), (3, 'c', 'C'), (4, 'd', 'D');
 	INSERT INTO matchdays (id, season_id, no, set_no) VALUES (1, 1, 1, 10), (2, 1, 2, 11), (3, 1, 3, 11);

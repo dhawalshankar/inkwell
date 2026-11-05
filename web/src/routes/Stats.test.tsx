@@ -198,7 +198,7 @@ test("ranks players per division with prizes and the rules", async () => {
   expect(within(rows[1]).getByRole("link", { name: "Bo Berg" })).toHaveAttribute("href", "/player/bo-berg");
   expect(screen.getByText(/mit 1200 Punkten/)).toBeInTheDocument();
   expect(screen.getByText(/um 32 × \(Ergebnis − Erwartung\)/)).toBeInTheDocument();
-  expect(screen.getByText("Playoffs und Relegation zählen mit.")).toBeInTheDocument();
+  expect(screen.getByText("Playoffs zählen mit, die Relegation nicht.")).toBeInTheDocument();
   expect(screen.getByText("Preise je Division für die Plätze 1 bis 2: 25 €, 15 €.")).toBeInTheDocument();
 
   await user.type(screen.getByRole("searchbox", { name: "Suche" }), "bears");

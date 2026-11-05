@@ -1,0 +1,867 @@
+package importer
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+
+	"inkwell/internal/store"
+)
+
+var ErrDemoDatabase = errors.New("the database holds the demo seed (meta.demo_seed); import into a database without it")
+
+var errNoChange = errors.New("import changes nothing")
+
+// Apply writes plan into st in one transaction and reports what changed. Rows
+// are found again by source_id; an imported match's pairings and games and an
+// imported season's rosters are replaced; a player imported under a slug that
+// is now an alias is merged into the canonical player. Nothing else is
+// deleted. Files are saved through sink first (nil: no files), and with dry
+// set the sink writes none. A plan that changes nothing leaves data_version
+// as it was.
+func Apply(ctx context.Context, st *store.Store, plan *Plan, sink FileSink, dry bool) (*Diff, error) {
+	if err := checkUnique(plan); err != nil {
+		return nil, err
+	}
+	demo, err := st.HasDemoSeed(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if demo {
+		return nil, ErrDemoDatabase
+	}
+	diff := &Diff{Warnings: slices.Clone(plan.Warnings)}
+	paths, err := saveFiles(ctx, plan, sink, dry, diff)
+	if err != nil {
+		return nil, err
+	}
+	err = st.Write(ctx, func(tx *sql.Tx) error {
+		w := &writer{ctx: ctx, tx: tx, plan: plan, paths: paths, diff: diff,
+			teams: map[string]int64{}, players: map[string]int64{}, matchdays: map[string]int64{}, teamKeys: map[string]string{}}
+		demo, err := store.DemoSeeded(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if demo {
+			return ErrDemoDatabase
+		}
+		before, err := snapshotAll(ctx, tx)
+		if err != nil {
+			return err
+		}
+		for _, step := range []func() error{w.writeSeasons, w.writeTeams, w.writeSeasonTeams, w.writePlayers,
+			w.writeRosters, w.writeMatchdays, w.writeMatches, w.writeDecks, w.writeTables, w.mergeAliases} {
+			if err := step(); err != nil {
+				return err
+			}
+		}
+		after, err := snapshotAll(ctx, tx)
+		if err != nil {
+			return err
+		}
+		compare(diff, plan, w.teamKeys, before, after)
+		if diff.Empty() {
+			return errNoChange
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, errNoChange) {
+		return nil, err
+	}
+	return diff, nil
+}
+
+func checkUnique(plan *Plan) error {
+	seen := map[string]bool{}
+	var dup []string
+	add := func(id string) {
+		if seen[id] {
+			dup = append(dup, id)
+		}
+		seen[id] = true
+	}
+	for _, r := range plan.Seasons {
+		add(r.SourceID)
+	}
+	for _, r := range plan.Teams {
+		add(r.SourceID)
+	}
+	for _, r := range plan.Players {
+		add(r.SourceID)
+	}
+	for _, r := range plan.Matches {
+		add(r.SourceID)
+	}
+	for _, r := range plan.Decks {
+		add(r.SourceID)
+	}
+	if len(dup) > 0 {
+		slices.Sort(dup)
+		return fmt.Errorf("the plan has these source_ids more than once: %s", strings.Join(slices.Compact(dup), ", "))
+	}
+	return nil
+}
+
+type fileKey struct{ kind, owner string }
+
+func saveFiles(ctx context.Context, plan *Plan, sink FileSink, dry bool, diff *Diff) (map[fileKey]string, error) {
+	paths := map[fileKey]string{}
+	if sink == nil {
+		return paths, nil
+	}
+	seen := map[string]bool{}
+	for _, f := range plan.Files {
+		saved, err := sink.Save(ctx, f, dry)
+		var problem *FileProblem
+		if errors.As(err, &problem) {
+			diff.Warnings = append(diff.Warnings, fmt.Sprintf("%s %s %s: %s", f.OwnerSourceID, f.Kind, problem.URL, problem.Reason))
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s of %s: %w", f.Kind, f.OwnerSourceID, err)
+		}
+		paths[fileKey{f.Kind, f.OwnerSourceID}] = saved.Path
+		if seen[saved.Path] {
+			continue
+		}
+		seen[saved.Path] = true
+		if saved.New {
+			diff.Files.New = append(diff.Files.New, saved.Path)
+		} else {
+			diff.Files.Existing++
+		}
+	}
+	slices.Sort(diff.Files.New)
+	return paths, nil
+}
+
+type writer struct {
+	ctx   context.Context
+	tx    *sql.Tx
+	plan  *Plan
+	paths map[fileKey]string
+	diff  *Diff
+
+	teams, players, matchdays map[string]int64
+	nextFreeMatchID           int64
+	// A plan team's source_id → the one its row keeps (see adoptTeam).
+	teamKeys map[string]string
+}
+
+func (w *writer) exec(query string, args ...any) error {
+	_, err := w.tx.ExecContext(w.ctx, query, args...)
+	return err
+}
+
+// upsert writes the row with sourceID and returns its id. id is the row's
+// fixed id, or 0 to let the database assign one.
+func (w *writer) upsert(table, sourceID string, id int64, cols []string, vals []any) (int64, error) {
+	var have int64
+	err := w.tx.QueryRowContext(w.ctx, "SELECT id FROM "+table+" WHERE source_id = ?", sourceID).Scan(&have)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		if id != 0 {
+			var taken bool
+			if err := w.tx.QueryRowContext(w.ctx, "SELECT EXISTS (SELECT 1 FROM "+table+" WHERE id = ?)", id).Scan(&taken); err != nil {
+				return 0, err
+			}
+			if taken {
+				return 0, fmt.Errorf("%s %s: id %d belongs to a row the import didn't write", table, sourceID, id)
+			}
+			cols = append([]string{"id"}, cols...)
+			vals = append([]any{id}, vals...)
+		}
+		marks := strings.Repeat(", ?", len(cols))
+		query := fmt.Sprintf("INSERT INTO %s (source_id, %s) VALUES (?%s) RETURNING id", table, strings.Join(cols, ", "), marks)
+		if err := w.tx.QueryRowContext(w.ctx, query, append([]any{sourceID}, vals...)...).Scan(&have); err != nil {
+			return 0, fmt.Errorf("%s %s: %w", table, sourceID, err)
+		}
+		return have, nil
+	case err != nil:
+		return 0, err
+	}
+	if id != 0 && have != id {
+		return 0, fmt.Errorf("%s %s: is row %d here, but the source says %d", table, sourceID, have, id)
+	}
+	set := make([]string, len(cols))
+	for i, c := range cols {
+		set[i] = c + " = ?"
+	}
+	query := fmt.Sprintf("UPDATE %s SET %s WHERE id = ?", table, strings.Join(set, ", "))
+	if err := w.exec(query, append(vals, have)...); err != nil {
+		return 0, fmt.Errorf("%s %s: %w", table, sourceID, err)
+	}
+	return have, nil
+}
+
+func (w *writer) writeSeasons() error {
+	for _, s := range w.plan.Seasons {
+		if s.IsCurrent {
+			if err := w.exec("UPDATE seasons SET is_current = 0 WHERE is_current AND id <> ?", s.ID); err != nil {
+				return err
+			}
+		}
+	}
+	for _, s := range w.plan.Seasons {
+		_, err := w.upsert("seasons", s.SourceID, s.ID,
+			[]string{"name", "starts_on", "is_current", "playoff_divisions", "direct_moves", "start_elo", "k_factor",
+				"elo_includes_playoffs", "elo_prizes"},
+			[]any{s.Name, s.StartsOn, s.IsCurrent, s.PlayoffDivisions, s.DirectMoves, s.StartElo, s.KFactor,
+				s.EloIncludesPlayoffs, s.EloPrizes})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (w *writer) writeTeams() error {
+	for _, t := range w.plan.Teams {
+		cols := []string{"slug", "name", "short", "logo_scale", "active", "sort_order"}
+		vals := []any{t.Slug, t.Name, t.Short, t.LogoScale, t.Active, t.SortOrder}
+		if p, ok := w.paths[fileKey{FileLogo, t.SourceID}]; ok {
+			cols, vals = append(cols, "logo_path"), append(vals, p)
+		}
+		key, err := w.adoptTeam(t)
+		if err != nil {
+			return err
+		}
+		id, err := w.upsert("teams", key, 0, cols, vals)
+		if err != nil {
+			return err
+		}
+		w.teams[t.SourceID] = id
+	}
+	return nil
+}
+
+// adoptTeam returns the source_id to write t under. A team is "team:<id>" while
+// /api/teams lists it and "team:name:<name>" otherwise, so it can switch between
+// imports: its row is found by slug then. It takes "team:<id>" once known and
+// keeps it when the team drops out of /api/teams.
+func (w *writer) adoptTeam(t TeamRow) (string, error) {
+	var exists bool
+	if err := w.tx.QueryRowContext(w.ctx, "SELECT EXISTS (SELECT 1 FROM teams WHERE source_id = ?)", t.SourceID).Scan(&exists); err != nil || exists {
+		return t.SourceID, err
+	}
+	var id int64
+	var have sql.NullString
+	err := w.tx.QueryRowContext(w.ctx, "SELECT id, source_id FROM teams WHERE slug = ?", t.Slug).Scan(&id, &have)
+	if errors.Is(err, sql.ErrNoRows) {
+		return t.SourceID, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	byName := func(s string) bool { return strings.HasPrefix(s, "team:name:") }
+	switch {
+	case !have.Valid || !strings.HasPrefix(have.String, "team:"):
+		return t.SourceID, nil
+	case byName(t.SourceID) && !byName(have.String):
+		w.teamKeys[t.SourceID] = have.String
+		return have.String, nil
+	case byName(have.String) && !byName(t.SourceID):
+		if err := w.exec("UPDATE teams SET source_id = ? WHERE id = ?", t.SourceID, id); err != nil {
+			return "", err
+		}
+		w.diff.Warnings = append(w.diff.Warnings, fmt.Sprintf("%s is %s now", have.String, t.SourceID))
+	}
+	return t.SourceID, nil
+}
+
+func (w *writer) team(sourceID string) (int64, error) {
+	id, ok := w.teams[sourceID]
+	if !ok {
+		return 0, fmt.Errorf("the plan refers to team %s, which it doesn't have", sourceID)
+	}
+	return id, nil
+}
+
+func (w *writer) player(sourceID string) (int64, error) {
+	id, ok := w.players[sourceID]
+	if !ok {
+		return 0, fmt.Errorf("the plan refers to player %s, which it doesn't have", sourceID)
+	}
+	return id, nil
+}
+
+func (w *writer) optionalPlayer(sourceID *string) (*int64, error) {
+	if sourceID == nil {
+		return nil, nil
+	}
+	id, err := w.player(*sourceID)
+	return &id, err
+}
+
+func (w *writer) writeSeasonTeams() error {
+	for _, st := range w.plan.SeasonTeams {
+		team, err := w.team(st.TeamSourceID)
+		if err != nil {
+			return err
+		}
+		err = w.exec(`INSERT INTO season_teams (season_id, team_id, division, is_qualifier) VALUES (?, ?, ?, ?)
+			ON CONFLICT (season_id, team_id) DO UPDATE SET division = excluded.division, is_qualifier = excluded.is_qualifier`,
+			st.SeasonID, team, st.Division, st.IsQualifier)
+		if err != nil {
+			return fmt.Errorf("season_teams %d %s: %w", st.SeasonID, st.TeamSourceID, err)
+		}
+	}
+	return nil
+}
+
+func (w *writer) writePlayers() error {
+	for _, p := range w.plan.Players {
+		cols := []string{"slug", "name", "nickname"}
+		vals := []any{p.Slug, p.Name, p.Nickname}
+		if path, ok := w.paths[fileKey{FilePhoto, p.SourceID}]; ok {
+			cols, vals = append(cols, "image_path"), append(vals, path)
+		}
+		id, err := w.upsert("players", p.SourceID, 0, cols, vals)
+		if err != nil {
+			return err
+		}
+		w.players[p.SourceID] = id
+	}
+	return nil
+}
+
+func (w *writer) writeRosters() error {
+	for _, s := range w.plan.Seasons {
+		if err := w.exec("DELETE FROM rosters WHERE season_id = ?", s.ID); err != nil {
+			return err
+		}
+	}
+	for _, r := range w.plan.Rosters {
+		player, err := w.player(r.PlayerSourceID)
+		if err != nil {
+			return err
+		}
+		team, err := w.team(r.TeamSourceID)
+		if err != nil {
+			return err
+		}
+		if err := w.exec("INSERT INTO rosters (season_id, player_id, team_id, role) VALUES (?, ?, ?, ?)",
+			r.SeasonID, player, team, r.Role); err != nil {
+			return fmt.Errorf("rosters %d %s: %w", r.SeasonID, r.PlayerSourceID, err)
+		}
+	}
+	return nil
+}
+
+func (w *writer) writeMatchdays() error {
+	for _, md := range w.plan.Matchdays {
+		id, err := w.upsert("matchdays", md.SourceID, 0, []string{"season_id", "no", "date_from", "date_to", "set_no"},
+			[]any{md.SeasonID, md.No, md.DateFrom, md.DateTo, md.SetNo})
+		if err != nil {
+			return err
+		}
+		w.matchdays[md.SourceID] = id
+	}
+	return nil
+}
+
+func (w *writer) writeMatches() error {
+	ordered := slices.Clone(w.plan.Matches)
+	// Matches with the original's ids first: a relegation match inserted after
+	// them gets an id none of them has.
+	slices.SortStableFunc(ordered, func(a, b MatchRow) int {
+		return boolOrder(a.ID == 0) - boolOrder(b.ID == 0)
+	})
+	for _, m := range ordered {
+		if m.ID != 0 {
+			if err := w.freeMatchID(m.ID, m.SourceID); err != nil {
+				return err
+			}
+			if err := w.rekeyRelegation(m); err != nil {
+				return err
+			}
+		}
+		var matchday *int64
+		if m.MatchdaySourceID != nil {
+			id, ok := w.matchdays[*m.MatchdaySourceID]
+			if !ok {
+				return fmt.Errorf("match %s: the plan has no matchday %s", m.SourceID, *m.MatchdaySourceID)
+			}
+			matchday = &id
+		}
+		a, err := w.team(m.TeamASourceID)
+		if err != nil {
+			return err
+		}
+		b, err := w.team(m.TeamBSourceID)
+		if err != nil {
+			return err
+		}
+		id, err := w.upsert("matches", m.SourceID, m.ID,
+			[]string{"season_id", "matchday_id", "stage", "team_a", "team_b", "scheduled_at", "published", "has_result",
+				"score_a", "score_b", "stream_url", "featured", "is_live"},
+			[]any{m.SeasonID, matchday, m.Stage, a, b, m.ScheduledAt, m.Published, m.HasResult,
+				m.ScoreA, m.ScoreB, m.StreamURL, m.Featured, false})
+		if err != nil {
+			return err
+		}
+		if err := w.exec("DELETE FROM pairings WHERE match_id = ?", id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func boolOrder(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// freeMatchID moves a relegation match out of the way of a match the source
+// numbers id: relegation ids are assigned here, and the source may later
+// reach them with its own matches. It moves past every id of the plan, so a
+// relegation match moves at most once.
+func (w *writer) freeMatchID(id int64, sourceID string) error {
+	var holder sql.NullString
+	err := w.tx.QueryRowContext(w.ctx, "SELECT source_id FROM matches WHERE id = ?", id).Scan(&holder)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && holder.String == sourceID {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !strings.HasPrefix(holder.String, "relegation:") {
+		return nil
+	}
+	if w.nextFreeMatchID == 0 {
+		if err := w.tx.QueryRowContext(w.ctx, "SELECT coalesce(max(id), 0) FROM matches").Scan(&w.nextFreeMatchID); err != nil {
+			return err
+		}
+		for _, m := range w.plan.Matches {
+			w.nextFreeMatchID = max(w.nextFreeMatchID, m.ID)
+		}
+	}
+	w.nextFreeMatchID++
+	moved := w.nextFreeMatchID
+	if err := w.moveMatch(id, moved); err != nil {
+		return fmt.Errorf("move %s out of the way of %s: %w", holder.String, sourceID, err)
+	}
+	w.diff.Warnings = append(w.diff.Warnings, fmt.Sprintf("%s moved from id %d to %d for %s", holder.String, id, moved, sourceID))
+	return nil
+}
+
+// rekeyRelegation gives a relegation match the original's id once the source
+// has it: imported before, it got an id from the database.
+func (w *writer) rekeyRelegation(m MatchRow) error {
+	if !strings.HasPrefix(m.SourceID, "relegation:") {
+		return nil
+	}
+	var have int64
+	err := w.tx.QueryRowContext(w.ctx, "SELECT id FROM matches WHERE source_id = ?", m.SourceID).Scan(&have)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && have == m.ID {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var taken bool
+	if err := w.tx.QueryRowContext(w.ctx, "SELECT EXISTS (SELECT 1 FROM matches WHERE id = ?)", m.ID).Scan(&taken); err != nil {
+		return err
+	}
+	if taken {
+		return fmt.Errorf("matches %s: id %d belongs to a row the import didn't write", m.SourceID, m.ID)
+	}
+	if err := w.moveMatch(have, m.ID); err != nil {
+		return fmt.Errorf("move %s to id %d: %w", m.SourceID, m.ID, err)
+	}
+	w.diff.Warnings = append(w.diff.Warnings, fmt.Sprintf("%s moved from id %d to %d, the original's", m.SourceID, have, m.ID))
+	return nil
+}
+
+// moveMatch renumbers a match with its tables, games and decks. The foreign
+// keys can't hold between the statements, so they are checked at commit.
+func (w *writer) moveMatch(from, to int64) error {
+	for _, q := range []string{
+		"PRAGMA defer_foreign_keys = ON",
+		"UPDATE matches SET id = ?2 WHERE id = ?1",
+		"UPDATE pairings SET match_id = ?2 WHERE match_id = ?1",
+		"UPDATE games SET match_id = ?2 WHERE match_id = ?1",
+		"UPDATE deck_submissions SET match_id = ?2 WHERE match_id = ?1",
+	} {
+		if err := w.exec(q, from, to); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (w *writer) writeDecks() error {
+	matchIDs := map[int64]int64{}
+	for _, m := range w.plan.Matches {
+		if m.ID != 0 {
+			matchIDs[m.ID] = m.ID
+		}
+	}
+	for _, d := range w.plan.Decks {
+		if _, ok := matchIDs[d.MatchID]; !ok {
+			return fmt.Errorf("deck %s: the plan has no match %d", d.SourceID, d.MatchID)
+		}
+		team, err := w.team(d.TeamSourceID)
+		if err != nil {
+			return err
+		}
+		player, err := w.player(d.PlayerSourceID)
+		if err != nil {
+			return err
+		}
+		_, err = w.upsert("deck_submissions", d.SourceID, d.ID,
+			[]string{"match_id", "team_id", "slot", "player_id", "name", "inks", "list"},
+			[]any{d.MatchID, team, d.Slot, player, d.Name, d.Inks, d.List})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (w *writer) writeTables() error {
+	for _, m := range w.plan.Matches {
+		if len(m.Tables) == 0 {
+			continue
+		}
+		var id int64
+		if err := w.tx.QueryRowContext(w.ctx, "SELECT id FROM matches WHERE source_id = ?", m.SourceID).Scan(&id); err != nil {
+			return err
+		}
+		for _, t := range m.Tables {
+			a, err := w.optionalPlayer(t.PlayerASourceID)
+			if err != nil {
+				return err
+			}
+			b, err := w.optionalPlayer(t.PlayerBSourceID)
+			if err != nil {
+				return err
+			}
+			if err := w.exec(`INSERT INTO pairings (match_id, table_no, player_a, player_b, deck_a, deck_b, ink_a, ink_b)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, t.TableNo, a, b, t.DeckA, t.DeckB, t.InkA, t.InkB); err != nil {
+				return fmt.Errorf("%s table %d: %w", m.SourceID, t.TableNo, err)
+			}
+			for _, g := range t.Games {
+				if err := w.exec(`INSERT INTO games (match_id, table_no, game_no, winner, awarded, overtime)
+					VALUES (?, ?, ?, ?, 0, ?)`, id, t.TableNo, g.GameNo, g.Winner, g.Overtime); err != nil {
+					return fmt.Errorf("%s table %d game %d: %w", m.SourceID, t.TableNo, g.GameNo, err)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// mergeAliases folds every imported player whose slug is now an alias into the
+// canonical player, then deletes it.
+func (w *writer) mergeAliases() error {
+	rows, err := w.tx.QueryContext(w.ctx, `SELECT p.id, p.source_id, a.slug, (SELECT id FROM players WHERE slug = a.slug)
+		FROM players p JOIN player_aliases a ON a.alias = p.slug
+		WHERE p.source_id = 'player:' || p.slug ORDER BY p.slug`)
+	if err != nil {
+		return err
+	}
+	type merge struct {
+		alias     int64
+		sourceID  string
+		slug      string
+		canonical sql.NullInt64
+	}
+	var merges []merge
+	for rows.Next() {
+		var m merge
+		if err := rows.Scan(&m.alias, &m.sourceID, &m.slug, &m.canonical); err != nil {
+			rows.Close()
+			return err
+		}
+		merges = append(merges, m)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, m := range merges {
+		if !m.canonical.Valid {
+			w.diff.Warnings = append(w.diff.Warnings, fmt.Sprintf("%s is an alias of %s, who isn't here: kept", m.sourceID, m.slug))
+			continue
+		}
+		a, c := m.alias, m.canonical.Int64
+		for _, q := range []string{
+			"UPDATE rosters SET player_id = ?2 WHERE player_id = ?1 AND season_id NOT IN (SELECT season_id FROM rosters WHERE player_id = ?2)",
+			"DELETE FROM rosters WHERE player_id = ?1",
+			"UPDATE pairings SET player_a = ?2 WHERE player_a = ?1",
+			"UPDATE pairings SET player_b = ?2 WHERE player_b = ?1",
+			"UPDATE deck_submissions SET player_id = ?2 WHERE player_id = ?1",
+		} {
+			if err := w.exec(q, a, c); err != nil {
+				return fmt.Errorf("merge %s into %s: %w", m.sourceID, m.slug, err)
+			}
+		}
+		var left int
+		err := w.tx.QueryRowContext(w.ctx, `SELECT (SELECT count(*) FROM rosters WHERE player_id = ?1)
+			+ (SELECT count(*) FROM pairings WHERE ?1 IN (player_a, player_b))
+			+ (SELECT count(*) FROM deck_submissions WHERE player_id = ?1)`, a).Scan(&left)
+		if err != nil {
+			return err
+		}
+		if left != 0 {
+			return fmt.Errorf("merge %s into %s: %d references left", m.sourceID, m.slug, left)
+		}
+		if err := w.exec("DELETE FROM players WHERE id = ?", a); err != nil {
+			return fmt.Errorf("merge %s into %s: %w", m.sourceID, m.slug, err)
+		}
+	}
+	return nil
+}
+
+type tableSpec struct {
+	name    string
+	columns []string
+	query   string
+}
+
+var diffTables = []tableSpec{
+	{"seasons", []string{"id", "name", "starts_on", "is_current", "playoff_divisions", "direct_moves", "start_elo",
+		"k_factor", "elo_includes_playoffs", "elo_prizes"},
+		`SELECT coalesce(source_id, 'seasons#' || id), name, id, name, starts_on, is_current, playoff_divisions,
+			direct_moves, start_elo, k_factor, elo_includes_playoffs, elo_prizes FROM seasons`},
+	{"teams", []string{"slug", "name", "short", "logo_path", "logo_scale", "active", "sort_order"},
+		`SELECT coalesce(source_id, 'teams#' || id), name, slug, name, short, logo_path, logo_scale, active, sort_order FROM teams`},
+	{"season_teams", []string{"division", "is_qualifier"},
+		`SELECT st.season_id || ' ' || coalesce(t.source_id, 'teams#' || t.id), t.name, st.division, st.is_qualifier
+			FROM season_teams st JOIN teams t ON t.id = st.team_id`},
+	{"players", []string{"slug", "name", "nickname", "image_path"},
+		`SELECT coalesce(source_id, 'players#' || id), name, slug, name, nickname, image_path FROM players`},
+	{"rosters", []string{"team", "role"},
+		`SELECT r.season_id || ' ' || coalesce(p.source_id, 'players#' || p.id), p.name || ', ' || t.name,
+			coalesce(t.source_id, 'teams#' || t.id), r.role
+			FROM rosters r JOIN players p ON p.id = r.player_id JOIN teams t ON t.id = r.team_id`},
+	{"matchdays", []string{"season_id", "no", "date_from", "date_to", "set_no"},
+		`SELECT coalesce(source_id, 'matchdays#' || id), 'Saison ' || season_id || ', Spieltag ' || no,
+			season_id, no, date_from, date_to, set_no FROM matchdays`},
+	{"matches", []string{"id", "season_id", "matchday", "stage", "team_a", "team_b", "scheduled_at", "published",
+		"has_result", "score_a", "score_b", "stream_url", "featured", "is_live", "vod_url"},
+		`SELECT coalesce(m.source_id, 'matches#' || m.id),
+			coalesce(substr(m.scheduled_at, 1, 10) || ' ', '') || ta.name || ' – ' || tb.name
+				|| ' (' || m.stage || coalesce(', Spieltag ' || md.no, '') || ')',
+			m.id, m.season_id, coalesce(md.source_id, md.id), m.stage, ta.slug, tb.slug, m.scheduled_at, m.published,
+			m.has_result, m.score_a, m.score_b, m.stream_url, m.featured, m.is_live, m.vod_url
+			FROM matches m JOIN teams ta ON ta.id = m.team_a JOIN teams tb ON tb.id = m.team_b
+			LEFT JOIN matchdays md ON md.id = m.matchday_id`},
+	{"decks", []string{"id", "match_id", "team", "slot", "player", "name", "inks", "list"},
+		`SELECT coalesce(d.source_id, 'deck_submissions#' || d.id), p.name || coalesce(': ' || d.name, ''),
+			d.id, d.match_id, t.slug, d.slot, p.slug, d.name, d.inks, d.list
+			FROM deck_submissions d JOIN teams t ON t.id = d.team_id JOIN players p ON p.id = d.player_id`},
+}
+
+type snapRow struct {
+	label  string
+	values []string
+}
+
+type matchTables struct{ pairings, games []string }
+
+type dbSnapshot struct {
+	tables map[string]map[string]snapRow
+	games  map[string]matchTables
+}
+
+func snapshotAll(ctx context.Context, tx *sql.Tx) (*dbSnapshot, error) {
+	s := &dbSnapshot{tables: map[string]map[string]snapRow{}, games: map[string]matchTables{}}
+	for _, spec := range diffTables {
+		rows, err := snapshotTable(ctx, tx, spec)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", spec.name, err)
+		}
+		s.tables[spec.name] = rows
+	}
+	err := eachRow(ctx, tx, `SELECT coalesce(m.source_id, 'matches#' || m.id), 'p', pr.table_no || ' ' || coalesce(pa.slug, '-')
+			|| ' ' || coalesce(pb.slug, '-') || ' ' || coalesce(pr.deck_a, '-') || ' ' || coalesce(pr.deck_b, '-')
+			|| ' ' || coalesce(pr.ink_a, '-') || ' ' || coalesce(pr.ink_b, '-')
+		FROM pairings pr JOIN matches m ON m.id = pr.match_id
+		LEFT JOIN players pa ON pa.id = pr.player_a LEFT JOIN players pb ON pb.id = pr.player_b
+		UNION ALL
+		SELECT coalesce(m.source_id, 'matches#' || m.id), 'g', g.table_no || '.' || g.game_no || ' ' || g.winner
+			|| ' ' || g.overtime || ' ' || g.awarded || ' ' || coalesce(g.a_on_play, '-')
+		FROM games g JOIN matches m ON m.id = g.match_id`, func(v []string) {
+		t := s.games[v[0]]
+		if v[1] == "p" {
+			t.pairings = append(t.pairings, v[2])
+		} else {
+			t.games = append(t.games, v[2])
+		}
+		s.games[v[0]] = t
+	})
+	if err != nil {
+		return nil, fmt.Errorf("pairings and games: %w", err)
+	}
+	for k, t := range s.games {
+		slices.Sort(t.pairings)
+		slices.Sort(t.games)
+		s.games[k] = t
+	}
+	return s, nil
+}
+
+func snapshotTable(ctx context.Context, tx *sql.Tx, spec tableSpec) (map[string]snapRow, error) {
+	out := map[string]snapRow{}
+	err := eachRow(ctx, tx, spec.query, func(v []string) {
+		out[v[0]] = snapRow{label: v[1], values: v[2:]}
+	})
+	return out, err
+}
+
+func eachRow(ctx context.Context, tx *sql.Tx, query string, fn func([]string)) error {
+	rows, err := tx.QueryContext(ctx, query)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	cols, err := rows.Columns()
+	if err != nil {
+		return err
+	}
+	raw := make([]any, len(cols))
+	ptrs := make([]any, len(cols))
+	for i := range raw {
+		ptrs[i] = &raw[i]
+	}
+	for rows.Next() {
+		if err := rows.Scan(ptrs...); err != nil {
+			return err
+		}
+		v := make([]string, len(raw))
+		for i, r := range raw {
+			v[i] = formatValue(r)
+		}
+		fn(v)
+	}
+	return rows.Err()
+}
+
+func formatValue(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return "NULL"
+	case []byte:
+		return string(x)
+	case string:
+		return x
+	case int64:
+		return strconv.FormatInt(x, 10)
+	case float64:
+		return strconv.FormatFloat(x, 'g', -1, 64)
+	case bool:
+		if x {
+			return "1"
+		}
+		return "0"
+	}
+	return fmt.Sprint(v)
+}
+
+func planKeys(plan *Plan, teamKeys map[string]string) map[string]map[string]bool {
+	team := func(sourceID string) string {
+		if k, ok := teamKeys[sourceID]; ok {
+			return k
+		}
+		return sourceID
+	}
+	keys := map[string]map[string]bool{}
+	add := func(table, key string) {
+		if keys[table] == nil {
+			keys[table] = map[string]bool{}
+		}
+		keys[table][key] = true
+	}
+	for _, s := range plan.Seasons {
+		add("seasons", s.SourceID)
+	}
+	for _, t := range plan.Teams {
+		add("teams", team(t.SourceID))
+	}
+	for _, st := range plan.SeasonTeams {
+		add("season_teams", fmt.Sprintf("%d %s", st.SeasonID, team(st.TeamSourceID)))
+	}
+	for _, p := range plan.Players {
+		add("players", p.SourceID)
+	}
+	for _, r := range plan.Rosters {
+		add("rosters", fmt.Sprintf("%d %s", r.SeasonID, r.PlayerSourceID))
+	}
+	for _, md := range plan.Matchdays {
+		add("matchdays", md.SourceID)
+	}
+	for _, m := range plan.Matches {
+		add("matches", m.SourceID)
+	}
+	for _, d := range plan.Decks {
+		add("decks", d.SourceID)
+	}
+	return keys
+}
+
+func compare(diff *Diff, plan *Plan, teamKeys map[string]string, before, after *dbSnapshot) {
+	keys := planKeys(plan, teamKeys)
+	for _, spec := range diffTables {
+		b, a, inPlan := before.tables[spec.name], after.tables[spec.name], keys[spec.name]
+		td := TableDiff{Table: spec.name}
+		for key, row := range a {
+			old, existed := b[key]
+			switch {
+			case !existed:
+				td.Added = append(td.Added, RowChange{Key: key, Label: row.label})
+			case !slices.Equal(old.values, row.values):
+				ch := RowChange{Key: key, Label: row.label}
+				for i, col := range spec.columns {
+					if old.values[i] != row.values[i] {
+						ch.Columns = append(ch.Columns, ColumnChange{col, old.values[i], row.values[i]})
+					}
+				}
+				td.Changed = append(td.Changed, ch)
+			case inPlan[key]:
+				td.Unchanged++
+			}
+			if !inPlan[key] {
+				td.Stale = append(td.Stale, RowChange{Key: key, Label: row.label})
+			}
+		}
+		for key, row := range b {
+			if _, ok := a[key]; !ok {
+				td.Removed = append(td.Removed, RowChange{Key: key, Label: row.label})
+			}
+		}
+		for _, rows := range [][]RowChange{td.Added, td.Changed, td.Removed, td.Stale} {
+			sortRows(rows)
+		}
+		diff.Tables = append(diff.Tables, td)
+	}
+
+	for _, key := range slices.SortedFunc(maps.Keys(keys["matches"]), naturalCompare) {
+		old, cur := before.games[key], after.games[key]
+		if slices.Equal(old.pairings, cur.pairings) && slices.Equal(old.games, cur.games) {
+			continue
+		}
+		diff.Games.Matches = append(diff.Games.Matches, key)
+		diff.Games.Added += countMissing(cur.games, old.games)
+		diff.Games.Removed += countMissing(old.games, cur.games)
+	}
+}
+
+// countMissing counts the entries of xs that aren't in ys; both are sorted.
+func countMissing(xs, ys []string) int {
+	n := 0
+	for _, x := range xs {
+		if _, found := slices.BinarySearch(ys, x); !found {
+			n++
+		}
+	}
+	return n
+}

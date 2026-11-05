@@ -126,7 +126,7 @@ type Player struct {
 
 type Game struct {
 	No       int
-	AOnPlay  bool
+	AOnPlay  *bool
 	Winner   string // "a", "b" or "draw"
 	Awarded  bool
 	Overtime bool

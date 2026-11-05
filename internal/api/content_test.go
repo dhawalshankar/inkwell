@@ -14,8 +14,8 @@ import (
 // Saison 1: one finished match and its final. Plus posts in every state.
 const contentFixture = `
 	INSERT INTO seasons (id, name, starts_on, is_current) VALUES (1, 'Saison 1', '2025-09-01', 0), (2, 'Saison 2', '2026-09-01', 1);
-	INSERT INTO teams (id, slug, name) VALUES (1, 'crows', 'Ink Crows'), (2, 'bears', 'Battle Bears'),
-		(3, 'ducks', 'Playing Ducks'), (4, 'owls', 'Night Owls');
+	INSERT INTO teams (id, slug, name) VALUES (1, 'crows', 'Soot Crows'), (2, 'bears', 'Bramble Badgers'),
+		(3, 'ducks', 'Puddle Ducks'), (4, 'owls', 'Night Owls');
 	INSERT INTO season_teams (season_id, team_id, division) VALUES
 		(2, 1, 1), (2, 2, 1), (2, 3, 2), (2, 4, 2), (1, 1, 1), (1, 2, 1);
 	INSERT INTO players (id, slug, name) VALUES (1, 'a', 'A'), (2, 'b', 'B'), (3, 'c', 'C'), (4, 'd', 'D');
@@ -83,17 +83,17 @@ func TestNews(t *testing.T) {
 	if md2.Spieltag != "2" || md2.Scheduled != 2 || len(md2.Matches) != 1 || md2.Draws != 1 {
 		t.Errorf("matchday 2 = %+v", md2)
 	}
-	if want := "Spieltag 2: Battle Bears und Ink Crows trennen sich 1:1"; md2.Headline != want {
+	if want := "Spieltag 2: Bramble Badgers und Soot Crows trennen sich 1:1"; md2.Headline != want {
 		t.Errorf("headline = %q, want %q", md2.Headline, want)
 	}
 	if want := "Vom 2. Spieltag sind 1 von 2 Matches gespielt, in Division 1."; md2.Intro != want {
 		t.Errorf("intro = %q, want %q", md2.Intro, want)
 	}
-	if want := "Spieltag 1: Night Owls gewinnt 4:0 gegen Playing Ducks"; md1.Headline != want {
+	if want := "Spieltag 1: Night Owls gewinnt 4:0 gegen Puddle Ducks"; md1.Headline != want {
 		t.Errorf("headline = %q, want %q", md1.Headline, want)
 	}
 	if want := "Am 1. Spieltag wurden 2 Matches in Division 1 und 2 gespielt. " +
-		"Den deutlichsten Sieg holte Night Owls mit 4:0 gegen Playing Ducks."; md1.Intro != want {
+		"Den deutlichsten Sieg holte Night Owls mit 4:0 gegen Puddle Ducks."; md1.Intro != want {
 		t.Errorf("intro = %q, want %q", md1.Intro, want)
 	}
 	if md1.HeadlineMatchID != 2 || *md1.DateFrom != "2026-09-07" || *md1.SetNo != 10 {
@@ -101,7 +101,7 @@ func TestNews(t *testing.T) {
 	}
 	m := md1.Matches[0]
 	if got := fmt.Sprintf("%s %d %d %s %s %s %s %d", m.TeamA, m.WinsA, m.WinsB, m.TeamB, m.Division, *m.MatchDate, m.SlugA, m.Overtime); got !=
-		"Ink Crows 3 1 Battle Bears 1 2026-09-08T20:00 crows 1" {
+		"Soot Crows 3 1 Bramble Badgers 1 2026-09-08T20:00 crows 1" {
 		t.Errorf("match = %s", got)
 	}
 
@@ -109,7 +109,7 @@ func TestNews(t *testing.T) {
 	if got := postSlugs(old); got != "pinned,s1,old" {
 		t.Errorf("Saison 1 posts = %s", got)
 	}
-	if len(old.Items) != 1 || old.Items[0].Headline != "Spieltag 1: Battle Bears gewinnt 6:0 gegen Ink Crows" ||
+	if len(old.Items) != 1 || old.Items[0].Headline != "Spieltag 1: Bramble Badgers gewinnt 6:0 gegen Soot Crows" ||
 		!old.Items[0].Matches[0].Awarded {
 		t.Errorf("Saison 1 items = %+v", old.Items)
 	}

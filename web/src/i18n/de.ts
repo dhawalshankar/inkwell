@@ -464,7 +464,7 @@ export const de = {
       "Am grünen Tisch vergebene Games zählen nicht. Die Games werden in der Reihenfolge gewertet, in der sie gespielt wurden.",
     ],
     playoffs: (included: boolean) =>
-      included ? "Playoffs und Relegation zählen mit." : "Nur die reguläre Saison zählt, Playoffs und Relegation nicht.",
+      included ? "Playoffs zählen mit, die Relegation nicht." : "Nur die reguläre Saison zählt, Playoffs und Relegation nicht.",
     prizes: (amounts: number[]) =>
       `Preise je Division für die Plätze 1 bis ${amounts.length}: ${amounts.map((a) => `${a} €`).join(", ")}.`,
   },

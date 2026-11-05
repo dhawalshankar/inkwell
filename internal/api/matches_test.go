@@ -95,7 +95,7 @@ func TestMatchRecap(t *testing.T) {
 		fmt.Sprint(t1.B.Inks) != "[Emerald Steel]" || t1.A.ImageURL != nil || *t1.A.PlayerSlug == "" {
 		t.Errorf("table 1 = %+v", t1)
 	}
-	if len(t3.Games) != 1 || !t3.Games[0].Overtime || t3.Games[0].Winner != "B" || t3.Games[0].OnPlay != "A" || !t3.HasResult {
+	if len(t3.Games) != 1 || !t3.Games[0].Overtime || t3.Games[0].Winner != "B" || *t3.Games[0].OnPlay != "A" || !t3.HasResult {
 		t.Errorf("table 3 = %+v, want one overtime game won by B, finished", t3)
 	}
 
@@ -238,5 +238,18 @@ func TestICSFoldingKeepsUTF8Whole(t *testing.T) {
 	}
 	if icsText("a,b;c\\d\ne") != `a\,b\;c\\d\ne` {
 		t.Errorf("icsText = %q", icsText("a,b;c\\d\ne"))
+	}
+}
+
+func TestMatchOnPlayIsNullWhenNotRecorded(t *testing.T) {
+	a, s := seeded(t)
+	exec(t, s, "UPDATE games SET a_on_play = NULL WHERE match_id = 106 AND table_no = 1 AND game_no = 1")
+	m := getJSON[matchDetailResponse](t, a, "/api/public/match/106")
+	g1, g2 := m.Tables[0].Games[0], m.Tables[0].Games[1]
+	if g1.OnPlay != nil || g2.OnPlay == nil {
+		t.Errorf("table 1 games = %+v, want onPlay null for game 1 only", m.Tables[0].Games)
+	}
+	if body := get(t, a, "/api/public/match/106").Body.String(); !strings.Contains(body, `"onPlay":null`) {
+		t.Errorf("match 106 doesn't send onPlay null:\n%s", body)
 	}
 }

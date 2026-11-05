@@ -12,13 +12,15 @@ import (
 const eloFixture = `
 	INSERT INTO seasons (id, name, is_current, start_elo, k_factor, elo_includes_playoffs, elo_prizes) VALUES
 		(1, 'Saison 1', 0, 1000, 20, 0, NULL), (2, 'Saison 2', 1, 1200, 32, 1, '[25,15]');
-	INSERT INTO teams (id, slug, name) VALUES (1, 'crows', 'Ink Crows'), (2, 'bears', 'Battle Bears'),
-		(3, 'ducks', 'Playing Ducks'), (4, 'quali', 'Quali Team');
+	INSERT INTO teams (id, slug, name) VALUES (1, 'crows', 'Soot Crows'), (2, 'bears', 'Bramble Badgers'),
+		(3, 'ducks', 'Puddle Ducks'), (4, 'quali', 'Quali Team');
 	INSERT INTO season_teams (season_id, team_id, division, is_qualifier) VALUES
 		(2, 1, 1, 0), (2, 2, 1, 0), (2, 3, 2, 0), (2, 4, 1, 1), (1, 1, 1, 0), (1, 2, 1, 0);
 	INSERT INTO players (id, slug, name) VALUES (1, 'ann', 'Ann'), (2, 'ben', 'Ben'), (3, 'cem', 'Cem'),
-		(4, 'dana', 'dana'), (5, 'eve', 'Eve'), (6, 'finn', 'Finn'), (7, 'gus', 'Gus');
+		(4, 'dana', 'dana'), (5, 'eve', 'Eve'), (6, 'finn', 'Finn'), (7, 'gus', 'Gus'),
+		(8, 'hal', 'Hal'), (9, 'ida', 'Ida');
 	-- Finn is on the qualifier team and never plays; Gus plays without a roster spot.
+	-- Hal and Ida play without one only in matches that don't count.
 	INSERT INTO rosters (season_id, player_id, team_id) VALUES
 		(2, 1, 1), (2, 2, 2), (2, 3, 2), (2, 4, 1), (2, 5, 3), (2, 6, 4), (1, 1, 1), (1, 2, 2);
 	INSERT INTO matchdays (id, season_id, no) VALUES (1, 2, 1), (2, 2, 2), (3, 1, 1);
@@ -28,9 +30,11 @@ const eloFixture = `
 		(3, 2, NULL, 'semi1', 1, 2, '2026-12-01T18:00:00Z', 1, 1),
 		(4, 2, 2, 'regular', 1, 2, '2026-09-16T18:00:00Z', 0, 1),
 		(5, 1, 3, 'regular', 1, 2, '2025-09-08T18:00:00Z', 1, 1),
-		(6, 1, NULL, 'final', 1, 2, '2025-12-08T18:00:00Z', 1, 1);
+		(6, 1, NULL, 'final', 1, 2, '2025-12-08T18:00:00Z', 1, 1),
+		(7, 2, NULL, 'div1_relegation', 1, 2, '2026-12-08T18:00:00Z', 1, 1);
 	INSERT INTO pairings (match_id, table_no, player_a, player_b) VALUES
-		(1, 1, 1, 2), (1, 2, 4, 3), (2, 1, 2, 1), (2, 2, 7, 4), (3, 1, 1, 3), (4, 1, 1, 2), (5, 1, 1, 2), (6, 1, 2, 1);
+		(1, 1, 1, 2), (1, 2, 4, 3), (2, 1, 2, 1), (2, 2, 7, 4), (3, 1, 1, 3), (4, 1, 1, 2), (5, 1, 1, 2), (6, 1, 2, 1), (7, 1, 1, 2),
+		(7, 2, 8, 3), (6, 2, 9, 2);
 	INSERT INTO games (match_id, table_no, game_no, a_on_play, winner, overtime, awarded) VALUES
 		(1, 1, 1, 1, 'a', 0, 0),     -- Ann beats Ben
 		(1, 1, 2, 0, 'a', 0, 1),     -- awarded: doesn't count
@@ -40,7 +44,8 @@ const eloFixture = `
 		(3, 1, 1, 1, 'a', 0, 0),     -- playoff: Ann beats Cem, counts in Saison 2
 		(4, 1, 1, 1, 'b', 0, 0),     -- not published
 		(5, 1, 1, 1, 'a', 0, 0),     -- Saison 1: Ann beats Ben
-		(6, 1, 1, 1, 'a', 0, 0);     -- Saison 1 final: doesn't count there
+		(6, 1, 1, 1, 'a', 0, 0),     -- Saison 1 final: doesn't count there
+		(7, 1, 1, 1, 'a', 0, 0);     -- relegation: never counts, as on the original
 `
 
 func expected(a, b float64) float64 { return 1 / (1 + math.Pow(10, (b-a)/400)) }
@@ -62,7 +67,8 @@ func TestEloRanking(t *testing.T) {
 	d = 32 * (1 - expected(ann, cem))
 	ann, cem = ann+d, cem-d
 	r := math.Round
-	// Ann peaked after her first win; Dana and Cem round alike, Dana is a hair ahead.
+	// Ann peaked after her first win. Dana and Cem round alike with as many games,
+	// so the name decides, though Dana is a hair ahead: the original's order.
 
 	if resp.Season == nil || *resp.Season != 2 || !resp.IsCurrent || resp.StartElo != 1200 || resp.KFactor != 32 ||
 		!resp.IncludesPlayoffs || fmt.Sprint(resp.Prizes) != "[25 15]" || fmt.Sprint(resp.AvailableSeasons) != "[2 1]" {
@@ -83,8 +89,8 @@ func TestEloRanking(t *testing.T) {
 	want := fmt.Sprintf("1 gus bears %d 1/1/0/0 peak %d prize 25\n", int(r(gus)), int(r(gus))) +
 		fmt.Sprintf("2 ann crows %d 3/2/1/0 peak 1216 prize 15\n", int(r(ann))) +
 		fmt.Sprintf("3 ben bears %d 2/1/1/0 peak %d prize -\n", int(r(ben)), int(r(ben))) +
-		fmt.Sprintf("4 dana crows %d 2/0/1/1 peak 1200 prize -\n", int(r(dana))) +
-		fmt.Sprintf("5 cem bears %d 2/0/1/1 peak 1200 prize -\n", int(r(cem)))
+		fmt.Sprintf("4 cem bears %d 2/0/1/1 peak 1200 prize -\n", int(r(cem))) +
+		fmt.Sprintf("5 dana crows %d 2/0/1/1 peak 1200 prize -\n", int(r(dana)))
 	if got != want {
 		t.Errorf("division 1:\n%s\nwant\n%s", got, want)
 	}

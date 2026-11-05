@@ -1,0 +1,165 @@
+package importer
+
+// Plan is what an import writes: every row derived from a Snapshot, before any
+// database id exists. Rows reference each other by source_id (TeamSourceID,
+// PlayerSourceID, …), and every reference names a row of the same plan. Season,
+// match and deck ids are the original's and fixed; other ids are the database's.
+// Pointers are nullable columns. Players are by canonical slug: aliases are
+// already applied everywhere.
+type Plan struct {
+	Seasons     []SeasonRow
+	Teams       []TeamRow
+	SeasonTeams []SeasonTeamRow
+	Players     []PlayerRow
+	// Fully derived, so an imported season's rosters are replaced as a whole.
+	Rosters   []RosterRow
+	Matchdays []MatchdayRow
+	Matches   []MatchRow
+	Decks     []DeckRow
+	Files     []FileRow
+	// The aliases that changed a slug of the source: alias → canonical slug.
+	Aliases map[string]string
+	// Every team name seen in the source → its slug.
+	TeamSlugByName map[string]string
+	Warnings       []string
+}
+
+type SeasonRow struct {
+	ID                  int64
+	SourceID            string
+	Name                string
+	StartsOn            *string
+	IsCurrent           bool
+	PlayoffDivisions    int
+	DirectMoves         int
+	StartElo            int
+	KFactor             int
+	EloIncludesPlayoffs bool
+	// A JSON array such as "[25,15,10]".
+	EloPrizes *string
+}
+
+// TeamRow's SourceID is "team:<id>", or "team:name:<name>" for a team the
+// source only names. logo_path comes from the FileRow of kind logo.
+type TeamRow struct {
+	SourceID  string
+	Slug      string
+	Name      string
+	Short     *string
+	LogoScale float64
+	Active    bool
+	SortOrder int
+}
+
+type SeasonTeamRow struct {
+	SeasonID     int64
+	TeamSourceID string
+	Division     int
+	IsQualifier  bool
+}
+
+// PlayerRow's SourceID is "player:<canonical slug>". image_path comes from the
+// FileRow of kind photo; discord and role aren't imported.
+type PlayerRow struct {
+	SourceID string
+	Slug     string
+	Name     string
+	Nickname *string
+}
+
+type RosterRow struct {
+	SeasonID       int64
+	PlayerSourceID string
+	TeamSourceID   string
+	// "captain" or "player".
+	Role string
+}
+
+type MatchdayRow struct {
+	SourceID string
+	SeasonID int64
+	No       int
+	DateFrom *string
+	DateTo   *string
+	SetNo    *int
+}
+
+// MatchRow's SourceID is "match:<id>", or "relegation:<season>:<id>" for a
+// relegation match, numbered by the original's postseason. A relegation match
+// with a match detail has that match's id as ID, like any match; one without
+// has ID 0 (the database assigns it on the first import and SourceID finds it
+// again). MatchdaySourceID is nil for knockout and relegation matches.
+// is_live and vod_url aren't imported (always 0 and NULL).
+type MatchRow struct {
+	ID               int64
+	SourceID         string
+	SeasonID         int64
+	MatchdaySourceID *string
+	// regular, semi1, semi2, final, third, div1_relegation or qualifier_relegation.
+	Stage         string
+	TeamASourceID string
+	TeamBSourceID string
+	// RFC 3339 in UTC.
+	ScheduledAt *string
+	Published   bool
+	HasResult   bool
+	// Set only when the games don't add up to the original's score: a relegation
+	// match without a detail, or a match whose tables are missing.
+	ScoreA    *int
+	ScoreB    *int
+	StreamURL *string
+	Featured  bool
+	// The match's pairings and games, which replace whatever the match had.
+	Tables []PairingRow
+}
+
+// A PairingRow side without a player is nil.
+type PairingRow struct {
+	TableNo         int
+	PlayerASourceID *string
+	PlayerBSourceID *string
+	DeckA           *int64
+	DeckB           *int64
+	// Sorted combo ids (league.Combo).
+	InkA  *string
+	InkB  *string
+	Games []GameRow
+}
+
+// The original records neither awarded nor who was on the play, so they are
+// always 0 and NULL.
+type GameRow struct {
+	GameNo int
+	// "a", "b" or "draw"; a draw has Overtime set.
+	Winner   string
+	Overtime bool
+}
+
+// DeckRow's ID is the original's deck id. The team plays in the match.
+type DeckRow struct {
+	ID             int64
+	SourceID       string
+	MatchID        int64
+	TeamSourceID   string
+	Slot           int
+	PlayerSourceID string
+	Name           *string
+	// A sorted combo id.
+	Inks string
+	// One "<count> <card name>" line per card, in the original's group order.
+	List string
+}
+
+const (
+	FileLogo  = "logo"
+	FilePhoto = "photo"
+)
+
+// FileRow is a file to download for a row: a team's logo (FileLogo, owner a
+// team's source_id) or a player's photo (FilePhoto, owner a player's). URL is
+// as the source gives it, absolute or relative to the site.
+type FileRow struct {
+	Kind          string
+	OwnerSourceID string
+	URL           string
+}
