@@ -198,6 +198,7 @@ Each phase is several PRs of reviewable size. From Phase 0 step 1 on, CI runs th
    - rate-limited to about 2 req/s with an honest User-Agent
    - upserts by `source_id`; `--dry-run` prints a diff
    - downloads player photos to `/data/private/players` with no consent recorded; team logos to `/data/uploads/teams`
+   - can read from a local archive instead (`--from-archive DIR`), in case the original is gone by then. On 2026-11-05 the original's photos, logos and public JSON were archived on Sebastian's machine, in `projects/inkwell-original-assets/` (git-ignored, never committed). It holds 201 player photos (44 of them former players found only in match lineups), 21 logos, and a `manifest.json` with each file's source URL and sha256. Its README lists what the importer has to handle: five people who have two slugs each, and a team slug that differs from its `logoSlug`.
    - ends with a report comparing our standings and ELO against the original's `/api/table` and `/api/public/elo`; they must match
 2. Auth: `/login`, logout, `/api/auth/me`, change password, `/passwort-reset/:token` (SMTP), `/account-signup/:token` invites, roles.
 3. `/admin`:
