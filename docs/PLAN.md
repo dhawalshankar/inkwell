@@ -73,7 +73,7 @@ The live draft room is not its own route. `/match/:id` returns `mode` (`recap` f
   - `importer`, `api` (handlers, one file per area)
   The Dockerfile's Go stage copies `*.go` and `internal/` (not `COPY . .`, so frontend changes don't invalidate the Go layers).
 - **HTTP:** stdlib `ServeMux` method+pattern routing as now. JSON helpers grow from `writeJSON`/`fail` in `main.go` into `api/respond.go` with typed errors (`400`/`401`/`403`/`404`/`409`). Public GETs set an `ETag` based on a DB change counter (`meta.data_version`, bumped by every write), so caching is free.
-- **DB:** keep hand-written SQL on `database/sql` + `modernc.org/sqlite` and the migration runner in `internal/store`. New migrations are `003_…` onwards (`002_meta.sql` holds `data_version`); `001` is deployed and must not change. Use one writer connection (`SetMaxOpenConns` on a separate write handle) to avoid `SQLITE_BUSY`, and a pooled read handle.
+- **DB:** keep hand-written SQL on `database/sql` + `modernc.org/sqlite` and the migration runner in `internal/store`. The schema is `001_schema.sql` (squashed, see Data model); new migrations are `002_…` onwards, and a deployed migration must not change. Use one writer connection (`SetMaxOpenConns` on a separate write handle) to avoid `SQLITE_BUSY`, and a pooled read handle.
 - **Auth:** `accounts` (email, bcrypt hash via `golang.org/x/crypto/bcrypt`) with **roles**: admin, manager (team-bound), judge, streamer, caster. Sessions are a random 32-byte id in an `HttpOnly; Secure; SameSite=Lax` cookie, stored hashed, 30-day sliding expiry. CSRF protection: mutating requests must carry `X-Requested-With` plus a same-origin `Origin` check. Login is rate-limited per IP+email. Invite, reset, roster, caster, judge-test and recruit links are all one `tokens` table (kind, hash, subject, expiry, used_at).
 - **Realtime:** a per-match SSE hub (`/api/room/:id/events`) with an in-memory broadcaster, `Last-Event-ID` replay from a `room_events` table and a heartbeat every 25 s. Writes go through REST and are then broadcast.
 - **Jobs:** an in-process ticker scheduler with persisted `job_runs` so restarts don't double-send:
@@ -130,29 +130,26 @@ Concept: **"ink on paper at night."** Deep blue-black ink surfaces in dark mode,
 - **Home:** hero with the current matchday and live/next matches; standings snippets for both divisions; latest news; top ELO; featured stream; join call-to-action.
 - **Dashboards** (admin/manager/judge/streamer) share an app layout: sidebar sections, dense tables, inline edit, optimistic updates with toasts, and confirm dialogs for destructive actions.
 
-## Data model (migrations 003+)
+## Data model
 
-Extend, don't rebuild, where possible. Every imported row keeps `source_id` for idempotent re-import. The ELO settings got their own migration (006) in Phase 1, so every later number moved up by one, and content (007) came before auth (008) because Phase 1 needed it first; the comments in the deployed `003_league.sql` still say 006 for accounts and 010 for judges and streamers.
+Extend, don't rebuild, where possible. Every imported row keeps `source_id` for idempotent re-import.
 
-- `003_league.sql`
-  - `teams`: `short`, `logo_path`, `logo_scale`, `active`, `sort_order`, `discord`, `founded`.
-  - `players`: `nickname`, `discord`, `image_path`, `image_consent_at`, `role`.
-  - `rosters`: `role` (captain, player, sub).
-  - `matchdays` (season, no, date_from, date_to, set_no).
-  - `matches`: `matchday_id`, `stage` (`regular`, `semi1`, `semi2`, `final`, `third`, `div1_relegation`, `qualifier_relegation`), `stream_url`, `vod_url`, `is_live`, `featured`, `blind_mode`, `judge_id`, `streamer_id`.
-  - `pairings`: `is_decider` (table 4+), `ink_a`, `ink_b`.
-  - `games`: `overtime`, `recorded_by`, `recorded_at`, `winner` may be `draw` (overtime only).
-  - `season_teams`: `is_qualifier`.
-- `004_season_rules.sql`: `seasons.playoff_divisions` and `seasons.direct_moves` (Phase 1 step 1).
-- `005_decks_cards.sql` ✅: `sets`, `cards`, and `decks` renamed to `deck_submissions` (kept columns plus match, team, slot, name, submitted_at, source_id). The list text is the source of truth and is parsed when read, not stored as JSON, so decks resolve against cards synced later. Approval and reveal columns (`approved_by/at`, `rejected_reason`, `revealed_at`) come with Phase 3, once the review rules are settled (open question 2).
-- `006_elo.sql` ✅: `seasons.start_elo`, `k_factor`, `elo_includes_playoffs`, `elo_prizes` (Phase 1 step 5).
-- `007_content.sql` ✅: `pages` (slug, title, Markdown body, `updated_by` as a plain integer until accounts exist), one row per static page created by the migration with an empty body; `news` (posts written by hand: slug, title, Markdown body, optional season, `published_at`, `pinned`, `source_id`). Matchday recaps aren't stored; they are built from the results on read (Phase 1 step 6). `calendar_events` and `seasons.decklists_public` come with the steps that use them.
-- `008_auth.sql`: `accounts`, `account_roles`, `sessions`, `tokens`, `audit_log`.
-- `009_managers.sql`: `team_managers`, `onboarding_steps`, `schedule_slots`, `schedule_proposals`, `match_chat`, `team_billing` (status only, no payments), `surveys`.
-- `010_draft.sql`: `room_events`, `warnings`, `warning_categories`, `point_deductions` (counted by the standings).
-- `011_staff.sql`: `judges` (availability), `judge_tests`, `streamers` (channel, type, Twitch tokens encrypted with `INKWELL_SECRET_KEY`), `streamer_availability`, `streams`, `stream_stats`, `shipping_addresses` (encrypted, purged after use).
-- `012_tournaments.sql`: `tournaments`, `participants`, `rounds`, `t_pairings`, `t_decks`, `quali_registrations`.
-- `013_community.sql`: `stores` (lat/lng), `community_events`, `community_results`, `set_champs_events`, `set_champs_top8`, `contests`, `contest_entries`, `sponsors`, `recruit_links`, `page_views` (day, path, count).
+**Squashed on 2026-11-05.** Before any database held real data, the skeleton's `001_init.sql` and Phase 0–1's `002_meta` … `007_content` were folded into one `001_schema.sql`. That dropped the conversions from the skeleton's schema (the table rebuilds in the old 003, the `decks` → `deck_submissions` rename and backfill in the old 005) and let `deck_submissions` get what `ALTER TABLE` couldn't add: `match_id`, `team_id` and `slot` are `NOT NULL`, and triggers check that the team plays in the match. A schema comparison against the old chain showed no other difference. The baseline writes `meta.schema_baseline`; `store.Open` refuses a database that has applied migrations without it (`ErrPreSquash`), so a database migrated by the old files fails loudly instead of being taken for the new schema. Staging and production each need their database deleted once when this deploys (README, Staging). The Phase steps below still name the old file numbers (003–007) for what they added.
+
+- `001_schema.sql` ✅: what the old files added, by step:
+  - Phase 0 step 2: `meta` (`data_version`, bumped by every `Store.Write`).
+  - Phase 0 step 4: the league. `teams` (`short`, `logo_path`, `logo_scale`, `active`, `sort_order`, `discord`, `founded`), `players` (`nickname`, `discord`, `image_path`, `image_consent_at`, `role`), `rosters.role` (captain, player, sub), `matchdays` (season, no, date_from, date_to, set_no), `matches` (`matchday_id`, `stage` (`regular`, `semi1`, `semi2`, `final`, `third`, `div1_relegation`, `qualifier_relegation`), `stream_url`, `vod_url`, `is_live`, `featured`, `blind_mode`, `judge_id`, `streamer_id`), `pairings` (`is_decider` for table 4+, `ink_a`, `ink_b`), `games` (`overtime`, `recorded_by`, `recorded_at`, `winner` may be `draw`, overtime only), `season_teams.is_qualifier`.
+  - Phase 1 step 1: `seasons.playoff_divisions` and `seasons.direct_moves`.
+  - Phase 1 step 4: `sets`, `cards`, `deck_submissions` (match, team, slot, player, name, inks, list, submitted_at). The list text is the source of truth and is parsed when read, so decks resolve against cards synced later. Approval and reveal columns (`approved_by/at`, `rejected_reason`, `revealed_at`) come with Phase 3, once the review rules are settled (open question 2).
+  - Phase 1 step 5: `seasons.start_elo`, `k_factor`, `elo_includes_playoffs`, `elo_prizes`.
+  - Phase 1 step 6: `pages` (one row per static page, empty body), `news` (posts written by hand). Matchday recaps aren't stored. `calendar_events` and `seasons.decklists_public` come with the steps that use them.
+  - `judge_id`, `streamer_id`, `games.recorded_by` and `pages.updated_by` stay plain integers until their tables exist.
+- `002_auth.sql`: `accounts`, `account_roles`, `sessions`, `tokens`, `audit_log`.
+- `003_managers.sql`: `team_managers`, `onboarding_steps`, `schedule_slots`, `schedule_proposals`, `match_chat`, `team_billing` (status only, no payments), `surveys`.
+- `004_draft.sql`: `room_events`, `warnings`, `warning_categories`, `point_deductions` (counted by the standings).
+- `005_staff.sql`: `judges` (availability), `judge_tests`, `streamers` (channel, type, Twitch tokens encrypted with `INKWELL_SECRET_KEY`), `streamer_availability`, `streams`, `stream_stats`, `shipping_addresses` (encrypted, purged after use).
+- `006_tournaments.sql`: `tournaments`, `participants`, `rounds`, `t_pairings`, `t_decks`, `quali_registrations`.
+- `007_community.sql`: `stores` (lat/lng), `community_events`, `community_results`, `set_champs_events`, `set_champs_top8`, `contests`, `contest_entries`, `sponsors`, `recruit_links`, `page_views` (day, path, count).
 
 ## API surface
 

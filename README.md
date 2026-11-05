@@ -65,7 +65,7 @@ The demo data is numbered files, like migrations: `testdata/demo/NNN_*.sql`. The
 
 - Feature PRs target `staging`. After merging, check the staging site, then open a PR `staging` → `main` to promote. One promotion can carry several features.
 - Renovate's PRs target `main`, so `staging` falls behind on dependency pins. Merge `main` into `staging` (a PR `main` → `staging`) before promoting, so the promotion PR has no conflicts and staging tests what production runs.
-- To start over with demo data (or once, for a database seeded before the demo files were numbered, which has no marker): `docker compose -p inkwell-staging stop`, then `sudo rm /opt/apps/inkwell/staging/inkwell.db*`, then `docker compose -p inkwell-staging start`.
+- To start over with demo data (also needed once for a database created before the 2026-11-05 migration squash, which the server refuses to open): `docker compose -p inkwell-staging stop`, then `sudo rm /opt/apps/inkwell/staging/inkwell.db*`, then `docker compose -p inkwell-staging start`.
 - To test a migration on real data, copy production data into staging while the staging stack is stopped: `docker compose -p inkwell-staging stop`, then `sudo rsync -a --delete /opt/apps/inkwell/data/ /opt/apps/inkwell/staging/`, then `docker compose -p inkwell-staging start`.
 - Secrets added later should be per instance (`env_file: /opt/doco-cd/secrets/${INSTANCE:-inkwell}.env`), so staging doesn't share production's.
 - Staging takes another 512 MB and 1 CPU on the shared VM. Remove it when it isn't needed with `docker compose -p inkwell-staging down`.
