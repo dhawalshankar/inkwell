@@ -9,7 +9,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
+	"time"
 
+	"inkwell/internal/auth"
 	"inkwell/internal/store"
 )
 
@@ -498,5 +501,65 @@ func TestAuthPagesServeTheApp(t *testing.T) {
 		if strings.Contains(rec.Body.String(), `rel="canonical"`) {
 			t.Errorf("GET %s has a canonical URL", p)
 		}
+	}
+}
+
+// The demo seed's starting admin (testdata/demo/003_admin.sql) can log in with
+// the password its file documents.
+func TestDemoAdmin(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, err := st.SeedDemo(ctx, os.DirFS(demoDir)); err != nil {
+		t.Fatal(err)
+	}
+	acc, err := st.AccountByEmail(ctx, "admin@example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := auth.Verify(ctx, acc.PasswordHash, "inkwell-demo-admin"); err != nil || !ok {
+		t.Fatalf("demo admin password: %v %v", ok, err)
+	}
+	if !acc.HasRole("admin") || acc.Disabled {
+		t.Fatalf("demo admin = %+v", acc)
+	}
+}
+
+// A demo database that already has an account with the demo admin's email
+// (invited by hand) still takes the file: the account keeps its state and
+// gets the admin role, and the server starts.
+func TestDemoAdminEmailTaken(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	older := fstest.MapFS{}
+	for _, name := range []string{"001_league.sql", "002_content.sql"} {
+		body, err := os.ReadFile(filepath.Join(demoDir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		older[name] = &fstest.MapFile{Data: body}
+	}
+	if _, err := st.SeedDemo(ctx, older); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Invite(ctx, "admin@example.org", []string{"judge"}, nil, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := seedOnStart(ctx, st, "demo"); err != nil {
+		t.Fatal(err)
+	}
+	acc, err := st.AccountByEmail(ctx, "admin@example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if acc.PasswordHash != "" || !acc.HasRole("admin") || !acc.HasRole("judge") {
+		t.Fatalf("existing account = %+v", acc)
 	}
 }
