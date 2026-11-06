@@ -10,6 +10,7 @@ const t = de.admin;
 const sections = [
   { to: "/admin/konten", label: t.sections.accounts },
   { to: "/admin/saisons", label: t.sections.seasons },
+  { to: "/admin/spieltage", label: t.sections.matchdays },
   { to: "/admin/aktivitaet", label: t.sections.activity },
 ];
 

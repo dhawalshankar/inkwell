@@ -28,6 +28,7 @@ func (a *API) routeAdmin() {
 	a.mux.Handle("POST /api/admin/accounts/{id}/reset", admin(a.mutation(a.adminReset)))
 	a.mux.Handle("GET /api/admin/audit", admin(a.adminAudit))
 	a.routeAdminSeasons(admin)
+	a.routeAdminMatchdays(admin)
 }
 
 // Account states as the admin pages show them.

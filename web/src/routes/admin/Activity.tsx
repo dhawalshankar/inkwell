@@ -102,7 +102,7 @@ function Detail({ entry }: { entry: AuditEntry }) {
   let text: string;
   if (entry.action === "account.roles") text = `${roleList(d.from)} → ${roleList(d.to)}`;
   else if (entry.action === "account.invite") text = `${t.rolesLabel}: ${roleList(d.roles)}`;
-  else if (entry.action === "season.update" && isRecord(d.from) && isRecord(d.to)) {
+  else if (entry.action.endsWith(".update") && isRecord(d.from) && isRecord(d.to)) {
     const from = d.from;
     text = Object.entries(d.to)
       .map(([k, v]) => `${field(k)}: ${value(from[k])} → ${value(v)}`)
