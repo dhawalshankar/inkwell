@@ -1,0 +1,58 @@
+import { expect, test, type Browser } from "@playwright/test";
+import { de } from "../src/i18n/de";
+import { adminPages, adminState } from "./admin";
+
+// Kept as files for a look by eye (CI lists them in its log); nothing compares them.
+const dir = "test-results/screenshots";
+
+const publicPages = [
+  { name: "home", path: "/" },
+  { name: "tabelle", path: "/tabelle" },
+  { name: "kalender", path: "/kalender" },
+  { name: "match", path: "/match/167" },
+  { name: "teamuebersicht", path: "/teamuebersicht" },
+  { name: "team", path: "/team/tintenfische-koeln" },
+  { name: "players", path: "/players" },
+  { name: "player", path: "/player/anton-wolf" },
+  { name: "decklisten", path: "/decklisten" },
+  { name: "deck", path: "/deck/861" },
+  { name: "statistik", path: "/statistik" },
+  { name: "ranking", path: "/ranking" },
+  { name: "news", path: "/news" },
+  { name: "rueckblick", path: "/rueckblick" },
+  { name: "regelwerk", path: "/regelwerk" },
+  { name: "login", path: "/login" },
+];
+
+const admin = adminPages.map(({ path, title }) => ({ name: path.slice(1).replaceAll("/", "-"), path, title }));
+
+const widths = [375, 1280];
+const schemes = ["light", "dark"] as const;
+
+async function shoot(browser: Browser, pages: { name: string; path: string; title?: string }[], storageState?: string) {
+  for (const width of widths) {
+    for (const colorScheme of schemes) {
+      const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme, storageState, locale: "de-DE", timezoneId: "Europe/Berlin" });
+      const page = await context.newPage();
+      for (const { name, path, title } of pages) {
+        const response = await page.goto(path);
+        expect(response?.ok(), path).toBe(true);
+        if (title) await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+        await page.waitForLoadState("networkidle");
+        await expect(page.getByText(de.errors.loadFailed)).toHaveCount(0);
+        await page.screenshot({ path: `${dir}/${name}-${width}-${colorScheme}.png`, fullPage: true, animations: "disabled" });
+      }
+      await context.close();
+    }
+  }
+}
+
+test("public pages", async ({ browser }) => {
+  test.setTimeout(180_000);
+  await shoot(browser, publicPages);
+});
+
+test("admin pages", async ({ browser }) => {
+  test.setTimeout(180_000);
+  await shoot(browser, admin, adminState);
+});
