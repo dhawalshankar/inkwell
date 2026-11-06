@@ -110,29 +110,30 @@ func (req matchdayRequest) settings() (store.MatchdaySettings, error) {
 		return store.MatchdaySettings{}, BadRequest("Es fehlen Angaben zum Spieltag.")
 	}
 	md := store.MatchdaySettings{No: *req.No, DateFrom: strings.TrimSpace(*req.DateFrom), DateTo: strings.TrimSpace(*req.DateTo), SetNo: req.SetNo}
-	if msg := checkMatchday(md); msg != "" {
-		return md, BadRequest(msg)
+	if field, msg := checkMatchday(md); msg != "" {
+		return md, BadRequest(msg).On(field)
 	}
 	return md, nil
 }
 
-// checkMatchday says what's wrong with a matchday on its own, or "".
-func checkMatchday(md store.MatchdaySettings) string {
+// checkMatchday says what's wrong with a matchday on its own and in which
+// field, or "".
+func checkMatchday(md store.MatchdaySettings) (field, msg string) {
 	from, errFrom := time.Parse(time.DateOnly, md.DateFrom)
 	to, errTo := time.Parse(time.DateOnly, md.DateTo)
 	switch {
 	case md.No < 1 || md.No > maxMatchdayNo:
-		return "Die Nummer des Spieltags muss zwischen 1 und " + strconv.Itoa(maxMatchdayNo) + " liegen."
+		return "no", "Die Nummer des Spieltags muss zwischen 1 und " + strconv.Itoa(maxMatchdayNo) + " liegen."
 	case errFrom != nil || errTo != nil:
-		return "Bitte gib Beginn und Ende als Datum an."
+		return "dateFrom", "Bitte gib Beginn und Ende als Datum an."
 	case to.Before(from):
-		return "Der Spieltag endet vor seinem Beginn."
+		return "dateTo", "Der Spieltag endet vor seinem Beginn."
 	case to.Sub(from) > maxMatchdayDays*24*time.Hour:
-		return "Ein Spieltag dauert höchstens " + strconv.Itoa(maxMatchdayDays) + " Tage."
+		return "dateTo", "Ein Spieltag dauert höchstens " + strconv.Itoa(maxMatchdayDays) + " Tage."
 	case md.SetNo != nil && (*md.SetNo < 1 || *md.SetNo > maxSetNo):
-		return "Die Set-Nummer muss zwischen 1 und " + strconv.Itoa(maxSetNo) + " liegen."
+		return "setNo", "Die Set-Nummer muss zwischen 1 und " + strconv.Itoa(maxSetNo) + " liegen."
 	}
-	return ""
+	return "", ""
 }
 
 func matchdayError(err error) error {
@@ -145,7 +146,7 @@ func matchdayError(err error) error {
 	case errors.Is(err, store.ErrNoMatchday):
 		return NotFound("Kein solcher Spieltag.")
 	case errors.Is(err, store.ErrMatchdayNoTaken):
-		return Conflict("Diese Saison hat schon einen Spieltag mit dieser Nummer.")
+		return Conflict("Diese Saison hat schon einen Spieltag mit dieser Nummer.").On("no")
 	case errors.Is(err, store.ErrMatchdayInUse):
 		return Conflict("Auf diesem Spieltag gibt es schon Spiele. Er bleibt.")
 	}
@@ -301,7 +302,7 @@ func seasonName(r *http.Request, s *store.Store, id int64) (string, error) {
 
 func (a *API) adminImportMatchdays(w http.ResponseWriter, r *http.Request) error {
 	if a.originalCalendar == nil {
-		return &Error{http.StatusServiceUnavailable, "unavailable", "Der Kalenderimport ist nicht eingerichtet."}
+		return &Error{Status: http.StatusServiceUnavailable, Code: "unavailable", Message: "Der Kalenderimport ist nicht eingerichtet."}
 	}
 	var req importRequest
 	if err := decodeBody(r, &req); err != nil {
@@ -328,13 +329,13 @@ func (a *API) adminImportMatchdays(w http.ResponseWriter, r *http.Request) error
 	cal, err := a.originalCalendar(ctx, original)
 	if err != nil {
 		log.Printf("calendar import: %v", err)
-		return &Error{http.StatusBadGateway, "bad_gateway", "Der Kalender der alten Seite ließ sich nicht laden. Bitte versuch es später noch einmal."}
+		return &Error{Status: http.StatusBadGateway, Code: "bad_gateway", Message: "Der Kalender der alten Seite ließ sich nicht laden. Bitte versuch es später noch einmal."}
 	}
 	if len(cal.Seasons) == 0 {
 		return NotFound("Im Kalender der alten Seite stehen keine Spieltage.")
 	}
 	for _, md := range cal.Matchdays {
-		if msg := checkMatchday(md); msg != "" {
+		if _, msg := checkMatchday(md); msg != "" {
 			return BadRequest(fmt.Sprintf("Spieltag %d im Kalender der alten Seite: %s", md.No, msg))
 		}
 	}

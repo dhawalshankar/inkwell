@@ -122,6 +122,23 @@ func (s *Store) TeamLogo(ctx context.Context, slug string) (path string, ok bool
 	return p.String, p.Valid, err
 }
 
+func (s *Store) TeamLogos(ctx context.Context) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT slug, logo_path FROM teams WHERE logo_path IS NOT NULL")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var slug, path string
+		if err := rows.Scan(&slug, &path); err != nil {
+			return nil, err
+		}
+		out[slug] = path
+	}
+	return out, rows.Err()
+}
+
 // LogoInUse says whether any team still has this logo file; files are named
 // by content, so two teams can share one.
 func (s *Store) LogoInUse(ctx context.Context, path string) (bool, error) {

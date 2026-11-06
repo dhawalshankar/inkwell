@@ -252,6 +252,10 @@ func TestAdminTeamLogo(t *testing.T) {
 	if got := getJSON[[]map[string]any](t, a, "/api/teams"); got[0]["logoSlug"] != "a" {
 		t.Fatalf("public teams = %v", got)
 	}
+	v := strings.TrimSuffix(*team.Logo, ".png")
+	if got := getJSON[map[string]map[string]string](t, a, "/api/public/logos")["teams"]; len(got) != 2 || got["a"] != v || got["b"] != v {
+		t.Fatalf("logos = %v", got)
+	}
 
 	// A new logo for A keeps the file B still uses; removing B's drops it.
 	rec = postImage(t, a, "/api/admin/teams/1/logo", "image/png", pngBytes(t, 16, 16), c...)
@@ -272,6 +276,9 @@ func TestAdminTeamLogo(t *testing.T) {
 	}
 	wantStatus(t, get(t, a, "/media/teams/b"), http.StatusNotFound, "")
 	wantStatus(t, get(t, a, "/media/teams/a"), http.StatusOK, "")
+	if got := getJSON[map[string]map[string]string](t, a, "/api/public/logos")["teams"]; len(got) != 1 || got["a"] == "" {
+		t.Fatalf("logos after delete = %v", got)
+	}
 
 	// A path outside the logo directory isn't served.
 	exec(t, s, `UPDATE teams SET logo_path = 'private/players/x.png' WHERE id = 2`)

@@ -34,6 +34,7 @@ func (a *API) routeAdminTeams(admin func(handlerFunc) http.Handler) {
 	a.mux.Handle("POST /api/admin/teams/{id}/seasons/{season}", admin(a.mutation(a.adminSetEntry)))
 	a.mux.Handle("POST /api/admin/teams/{id}/seasons/{season}/delete", admin(a.mutation(a.adminRemoveEntry)))
 	a.mux.Handle("GET /media/teams/{slug}", handlerFunc(a.teamLogo))
+	a.mux.Handle("GET /api/public/logos", a.cached(handlerFunc(a.teamLogos)))
 }
 
 // WithDataDir sets where uploaded files go (uploads/ below it); without it,
@@ -198,21 +199,21 @@ func (req teamRequest) settings() (store.TeamSettings, error) {
 	}
 	switch {
 	case t.Name == "":
-		return t, BadRequest("Bitte gib dem Team einen Namen.")
+		return t, BadRequest("Bitte gib dem Team einen Namen.").On("name")
 	case tooLong(&t.Name, maxTeamName):
-		return t, BadRequest("Der Name ist zu lang (höchstens " + strconv.Itoa(maxTeamName) + " Zeichen).")
+		return t, BadRequest("Der Name ist zu lang (höchstens " + strconv.Itoa(maxTeamName) + " Zeichen).").On("name")
 	case len(t.Slug) > maxTeamSlug || !teamSlug.MatchString(t.Slug):
-		return t, BadRequest("Die Adresse besteht aus Kleinbuchstaben, Ziffern und einzelnen Bindestrichen (höchstens " + strconv.Itoa(maxTeamSlug) + " Zeichen).")
+		return t, BadRequest("Die Adresse besteht aus Kleinbuchstaben, Ziffern und einzelnen Bindestrichen (höchstens " + strconv.Itoa(maxTeamSlug) + " Zeichen).").On("slug")
 	case tooLong(t.Short, maxTeamShort):
-		return t, BadRequest("Das Kürzel hat höchstens " + strconv.Itoa(maxTeamShort) + " Zeichen.")
+		return t, BadRequest("Das Kürzel hat höchstens " + strconv.Itoa(maxTeamShort) + " Zeichen.").On("short")
 	case tooLong(t.Founded, maxFounded):
-		return t, BadRequest("Die Angabe zur Gründung hat höchstens " + strconv.Itoa(maxFounded) + " Zeichen.")
+		return t, BadRequest("Die Angabe zur Gründung hat höchstens " + strconv.Itoa(maxFounded) + " Zeichen.").On("founded")
 	case t.Discord != nil && !isHTTPS(*t.Discord, maxDiscord):
-		return t, BadRequest("Der Discord-Link muss eine https-Adresse sein (höchstens " + strconv.Itoa(maxDiscord) + " Zeichen).")
+		return t, BadRequest("Der Discord-Link muss eine https-Adresse sein (höchstens " + strconv.Itoa(maxDiscord) + " Zeichen).").On("discord")
 	case t.LogoScale < minLogoScale || t.LogoScale > maxLogoScale:
-		return t, BadRequest("Die Logo-Größe muss zwischen 0,25 und 4 liegen.")
+		return t, BadRequest("Die Logo-Größe muss zwischen 0,25 und 4 liegen.").On("logoScale")
 	case t.SortOrder < -maxSortOrder || t.SortOrder > maxSortOrder:
-		return t, BadRequest("Die Reihenfolge muss zwischen -" + strconv.Itoa(maxSortOrder) + " und " + strconv.Itoa(maxSortOrder) + " liegen.")
+		return t, BadRequest("Die Reihenfolge muss zwischen -" + strconv.Itoa(maxSortOrder) + " und " + strconv.Itoa(maxSortOrder) + " liegen.").On("sortOrder")
 	}
 	return t, nil
 }
@@ -230,9 +231,9 @@ func teamError(err error) error {
 	case errors.Is(err, store.ErrNoTeam):
 		return NotFound("Kein solches Team.")
 	case errors.Is(err, store.ErrTeamSlugTaken):
-		return Conflict("Ein anderes Team hat schon diese Adresse.")
+		return Conflict("Ein anderes Team hat schon diese Adresse.").On("slug")
 	case errors.Is(err, store.ErrTeamNameTaken):
-		return Conflict("Ein anderes Team heißt schon so.")
+		return Conflict("Ein anderes Team heißt schon so.").On("name")
 	case errors.Is(err, store.ErrTeamInUse):
 		return Conflict("Das Team spielt in einer Saison mit. Es bleibt.")
 	case errors.Is(err, store.ErrNoEntry):
@@ -334,7 +335,7 @@ func (a *API) adminSetEntry(w http.ResponseWriter, r *http.Request) error {
 	case req.Division == nil || req.Qualifier == nil:
 		return BadRequest("Es fehlen Angaben zur Division.")
 	case *req.Division < 1 || *req.Division > maxDivision:
-		return BadRequest("Die Division muss zwischen 1 und " + strconv.Itoa(maxDivision) + " liegen.")
+		return BadRequest("Die Division muss zwischen 1 und " + strconv.Itoa(maxDivision) + " liegen.").On("division")
 	}
 	e := store.TeamEntry{Division: *req.Division, IsQualifier: *req.Qualifier}
 	if err := a.store.SetTeamEntry(r.Context(), id, season, e, &accountFrom(r).ID); err != nil {
@@ -370,7 +371,7 @@ func (a *API) upload(h handlerFunc) handlerFunc {
 		switch r.Header.Get("Content-Type") {
 		case "image/png", "image/jpeg", "image/webp", "image/gif":
 		default:
-			return &Error{http.StatusUnsupportedMediaType, "unsupported_media_type", "Erwartet ein Bild (PNG, JPEG, WebP oder GIF)."}
+			return &Error{Status: http.StatusUnsupportedMediaType, Code: "unsupported_media_type", Message: "Erwartet ein Bild (PNG, JPEG, WebP oder GIF)."}
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, maxLogoUpload)
 		return h(w, r)
@@ -379,7 +380,7 @@ func (a *API) upload(h handlerFunc) handlerFunc {
 
 func (a *API) adminUploadLogo(w http.ResponseWriter, r *http.Request) error {
 	if a.dataDir == "" {
-		return &Error{http.StatusServiceUnavailable, "unavailable", "Uploads sind nicht eingerichtet."}
+		return &Error{Status: http.StatusServiceUnavailable, Code: "unavailable", Message: "Uploads sind nicht eingerichtet."}
 	}
 	id, err := pathTeam(r)
 	if err != nil {
@@ -423,7 +424,7 @@ func (a *API) saveImage(r *http.Request, dir, what string) (string, error) {
 	data, err := io.ReadAll(r.Body)
 	var tooBig *http.MaxBytesError
 	if errors.As(err, &tooBig) {
-		return "", &Error{http.StatusRequestEntityTooLarge, "too_large", "Das Bild ist zu groß (höchstens 8 MB)."}
+		return "", &Error{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Message: "Das Bild ist zu groß (höchstens 8 MB)."}
 	}
 	if err != nil {
 		return "", BadRequest("Das Bild kam nicht vollständig an.")
@@ -517,6 +518,23 @@ func (a *API) teamLogo(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 	return serveFile(w, r, full, rel, "public, max-age=300")
+}
+
+// teamLogos is GET /api/public/logos: each team with a logo, by slug, and the
+// logo's version, which a page adds to /media/teams/{slug} as ?v=. Pages
+// look a team's logo up here instead of every answer carrying it.
+func (a *API) teamLogos(w http.ResponseWriter, r *http.Request) error {
+	logos, err := a.store.TeamLogos(r.Context())
+	if err != nil {
+		return err
+	}
+	out := make(map[string]string, len(logos))
+	for slug, rel := range logos {
+		name := path.Base(rel)
+		out[slug] = strings.TrimSuffix(name, path.Ext(name))
+	}
+	writeJSON(w, map[string]any{"teams": out})
+	return nil
 }
 
 func writeFileAtomic(name string, data []byte) error {

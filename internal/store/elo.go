@@ -105,7 +105,7 @@ func (s *Store) SeasonPlayers(ctx context.Context, seasonID int64, knockouts boo
 			FROM played
 			WHERE season_id = ?1 AND player_id NOT IN (SELECT player_id FROM rosters WHERE season_id = ?1)
 		)
-		SELECT pl.id, pl.slug, pl.name, pl.nickname, t.slug, t.name, t.logo_path IS NOT NULL,
+		SELECT pl.id, pl.slug, pl.name, pl.nickname, `+shownPhoto+`, t.slug, t.name, t.logo_path IS NOT NULL,
 		       st.division, st.is_qualifier
 		FROM entries e
 		JOIN players pl ON pl.id = e.player_id
@@ -120,7 +120,7 @@ func (s *Store) SeasonPlayers(ctx context.Context, seasonID int64, knockouts boo
 	out := []SeasonPlayer{}
 	for rows.Next() {
 		var p SeasonPlayer
-		err := rows.Scan(&p.ID, &p.Slug, &p.Name, &p.Nickname, &p.Team.Slug, &p.Team.Name, &p.Team.HasLogo,
+		err := rows.Scan(&p.ID, &p.Slug, &p.Name, &p.Nickname, &p.Photo, &p.Team.Slug, &p.Team.Name, &p.Team.HasLogo,
 			&p.Division, &p.Qualifier)
 		if err != nil {
 			return nil, err

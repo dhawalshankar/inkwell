@@ -25,6 +25,7 @@
   --animate-fade-in: fade-in 150ms var(--ease-out);
   --animate-sheet-up: sheet-up 250ms var(--ease-out);
   --animate-pop-in: pop-in 150ms var(--ease-out);
+  --animate-progress: progress 1.2s var(--ease-out) infinite;
 
   @keyframes fade-in {
     from { opacity: 0; }
@@ -34,6 +35,10 @@
   }
   @keyframes pop-in {
     from { opacity: 0; transform: scale(0.97); }
+  }
+  @keyframes progress {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(250%); }
   }
 }
 

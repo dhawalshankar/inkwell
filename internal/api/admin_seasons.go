@@ -114,25 +114,25 @@ func (req seasonRequest) settings() (store.SeasonSettings, error) {
 	}
 	switch {
 	case se.Name == "":
-		return se, BadRequest("Bitte gib der Saison einen Namen.")
+		return se, BadRequest("Bitte gib der Saison einen Namen.").On("name")
 	case utf8.RuneCountInString(se.Name) > maxSeasonName:
-		return se, BadRequest("Der Name ist zu lang (höchstens " + strconv.Itoa(maxSeasonName) + " Zeichen).")
+		return se, BadRequest("Der Name ist zu lang (höchstens " + strconv.Itoa(maxSeasonName) + " Zeichen).").On("name")
 	case !isDay(se.StartsOn):
-		return se, BadRequest("Bitte gib den Saisonstart als Datum an.")
+		return se, BadRequest("Bitte gib den Saisonstart als Datum an.").On("startsOn")
 	case se.PlayoffDivisions < 0 || se.PlayoffDivisions > maxPlayoffDivisions:
-		return se, BadRequest("Die Zahl der Divisionen mit Playoffs muss zwischen 0 und " + strconv.Itoa(maxPlayoffDivisions) + " liegen.")
+		return se, BadRequest("Die Zahl der Divisionen mit Playoffs muss zwischen 0 und " + strconv.Itoa(maxPlayoffDivisions) + " liegen.").On("playoffDivisions")
 	case se.DirectMoves != 1 && se.DirectMoves != 2:
-		return se, BadRequest("Direkt auf- und absteigen können ein oder zwei Teams.")
+		return se, BadRequest("Direkt auf- und absteigen können ein oder zwei Teams.").On("directMoves")
 	case se.StartElo < 1 || se.StartElo > maxStartElo:
-		return se, BadRequest("Der ELO-Startwert muss zwischen 1 und " + strconv.Itoa(maxStartElo) + " liegen.")
+		return se, BadRequest("Der ELO-Startwert muss zwischen 1 und " + strconv.Itoa(maxStartElo) + " liegen.").On("startElo")
 	case se.KFactor < 1 || se.KFactor > maxKFactor:
-		return se, BadRequest("Der K-Faktor muss zwischen 1 und " + strconv.Itoa(maxKFactor) + " liegen.")
+		return se, BadRequest("Der K-Faktor muss zwischen 1 und " + strconv.Itoa(maxKFactor) + " liegen.").On("kFactor")
 	case len(se.EloPrizes) > maxPrizes:
-		return se, BadRequest("Höchstens " + strconv.Itoa(maxPrizes) + " Preise.")
+		return se, BadRequest("Höchstens " + strconv.Itoa(maxPrizes) + " Preise.").On("eloPrizes")
 	}
 	for _, p := range se.EloPrizes {
 		if p < 0 || p > maxPrize {
-			return se, BadRequest("Preise müssen zwischen 0 und " + strconv.Itoa(maxPrize) + " liegen.")
+			return se, BadRequest("Preise müssen zwischen 0 und " + strconv.Itoa(maxPrize) + " liegen.").On("eloPrizes")
 		}
 	}
 	return se, nil
@@ -148,7 +148,7 @@ func seasonError(err error) error {
 	case errors.Is(err, store.ErrNoSeason):
 		return NotFound("Keine solche Saison.")
 	case errors.Is(err, store.ErrSeasonNameTaken):
-		return Conflict("Eine andere Saison heißt schon so.")
+		return Conflict("Eine andere Saison heißt schon so.").On("name")
 	case errors.Is(err, store.ErrSeasonInUse):
 		return Conflict("Zu dieser Saison gibt es schon Teams, Spieltage, Spiele oder News. Sie bleibt.")
 	}

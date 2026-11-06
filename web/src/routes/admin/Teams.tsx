@@ -1,5 +1,5 @@
 import { ImageUp, MoreHorizontal, Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import {
   useAdminTeams,
@@ -14,6 +14,9 @@ import {
   type AdminTeams,
   type TeamSettings,
 } from "../../api/admin";
+import { fieldError, formError } from "../../api/client";
+import { ConfirmDialog } from "../../features/admin/ConfirmDialog";
+import { ImageField, useImagePick } from "../../features/admin/ImageField";
 import { onSubmit } from "../../features/AuthCard";
 import { TeamCrest } from "../../features/TeamCrest";
 import { de } from "../../i18n/de";
@@ -24,6 +27,7 @@ import {
   Button,
   Card,
   Dialog,
+  DialogCancel,
   DialogClose,
   DialogContent,
   DropdownMenu,
@@ -60,19 +64,6 @@ type Open =
   | null;
 
 const positiveInt = (v: string | null) => (v && /^\d+$/.test(v) && Number(v) > 0 ? Number(v) : undefined);
-
-// TeamLogo is the team's uploaded logo, or its crest until it has one. The
-// file name in the URL loads a new logo at once.
-export function TeamLogo({ team, className }: { team: Pick<AdminTeam, "slug" | "name" | "logo">; className?: string }) {
-  if (!team.logo) return <TeamCrest slug={team.slug} name={team.name} className={className} />;
-  return (
-    <img
-      src={`/media/teams/${encodeURIComponent(team.slug)}?v=${encodeURIComponent(team.logo)}`}
-      alt=""
-      className={cn("size-7 shrink-0 object-contain", className)}
-    />
-  );
-}
 
 // Teams is /admin/teams: every team with its details and logo, and its
 // division in the season shown.
@@ -167,7 +158,7 @@ function TeamTable({ data, onOpen }: { data: AdminTeams; onOpen: (o: Open) => vo
               <TR key={team.id}>
                 <TD align="left" wrap>
                   <div className="flex items-center gap-3">
-                    <TeamLogo team={team} className="size-8" />
+                    <TeamCrest slug={team.slug} name={team.name} className="size-8" />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2 font-medium">
                         {team.name}
@@ -232,7 +223,9 @@ function TeamMenu({ team, season, onOpen }: { team: AdminTeam; season: Season | 
             {team.entry && <DropdownMenuItem onSelect={roster}>{t.roster}</DropdownMenuItem>}
             {team.entry &&
               (team.players > 0 || team.matches > 0 ? (
-                <DropdownMenuItem disabled>{t.leaveBlocked}</DropdownMenuItem>
+                <DropdownMenuItem disabled hint={t.leaveBlocked}>
+                  {t.leave(season.name)}
+                </DropdownMenuItem>
               ) : (
                 <DropdownMenuItem onSelect={() => onOpen({ kind: "leave", team })}>{t.leave(season.name)}</DropdownMenuItem>
               ))}
@@ -240,7 +233,9 @@ function TeamMenu({ team, season, onOpen }: { team: AdminTeam; season: Season | 
         )}
         <DropdownMenuSeparator />
         {team.seasons > 0 ? (
-          <DropdownMenuItem disabled>{t.deleteBlocked}</DropdownMenuItem>
+          <DropdownMenuItem disabled hint={t.deleteBlocked}>
+            {common.deleteSeason}
+          </DropdownMenuItem>
         ) : (
           <DropdownMenuItem className="text-danger" onSelect={() => onOpen({ kind: "delete", team })}>
             {common.deleteSeason}
@@ -264,6 +259,8 @@ const toForm = (team?: AdminTeam): Form => ({
   sortOrder: String(team?.sortOrder ?? 0),
 });
 
+const teamFields = ["name", "slug", "short", "founded", "discord", "logoScale", "sortOrder"];
+
 const orNull = (s: string) => (s.trim() === "" ? null : s.trim());
 
 function TeamDialog({ team, onDone }: { team?: AdminTeam; onDone: () => void }) {
@@ -275,7 +272,8 @@ function TeamDialog({ team, onDone }: { team?: AdminTeam; onDone: () => void }) 
   const [slugTouched, setSlugTouched] = useState(Boolean(team));
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
   const pending = createTeam.isPending || updateTeam.isPending;
-  const error = (team ? updateTeam.error : createTeam.error)?.message;
+  const err = team ? updateTeam.error : createTeam.error;
+  const dirty = JSON.stringify(form) !== JSON.stringify(toForm(team));
 
   const save = () => {
     const settings: TeamSettings = {
@@ -301,6 +299,7 @@ function TeamDialog({ team, onDone }: { team?: AdminTeam; onDone: () => void }) 
       title={team ? t.editTitle(team.name) : t.createTitle}
       description={team ? t.editIntro : t.createIntro}
       className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+      dirty={dirty}
     >
       <form className="flex flex-col gap-4" onSubmit={onSubmit(save)}>
         <Field
@@ -308,6 +307,7 @@ function TeamDialog({ team, onDone }: { team?: AdminTeam; onDone: () => void }) 
           required
           maxLength={60}
           value={form.name}
+          error={fieldError(err, "name")}
           onChange={(e) => {
             const name = e.target.value;
             setForm((f) => ({ ...f, name, slug: slugTouched ? f.slug : slugify(name) }));
@@ -319,6 +319,7 @@ function TeamDialog({ team, onDone }: { team?: AdminTeam; onDone: () => void }) 
           maxLength={60}
           pattern="[a-z0-9]+(-[a-z0-9]+)*"
           value={form.slug}
+          error={fieldError(err, "slug")}
           onChange={(e) => {
             setSlugTouched(true);
             set("slug", e.target.value);
@@ -326,8 +327,8 @@ function TeamDialog({ team, onDone }: { team?: AdminTeam; onDone: () => void }) 
           hint={team && form.slug !== team.slug ? t.slugChanged(team.slug) : t.slugHint(form.slug)}
         />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t.shortLabel} maxLength={8} value={form.short} onChange={(e) => set("short", e.target.value)} hint={t.shortHint} />
-          <Field label={t.foundedLabel} maxLength={20} value={form.founded} onChange={(e) => set("founded", e.target.value)} hint={t.foundedHint} />
+          <Field label={t.shortLabel} maxLength={8} value={form.short} error={fieldError(err, "short")} onChange={(e) => set("short", e.target.value)} hint={t.shortHint} />
+          <Field label={t.foundedLabel} maxLength={20} value={form.founded} error={fieldError(err, "founded")} onChange={(e) => set("founded", e.target.value)} hint={t.foundedHint} />
         </div>
         <Field
           label={t.discordLabel}
@@ -335,6 +336,7 @@ function TeamDialog({ team, onDone }: { team?: AdminTeam; onDone: () => void }) 
           maxLength={200}
           placeholder="https://"
           value={form.discord}
+          error={fieldError(err, "discord")}
           onChange={(e) => set("discord", e.target.value)}
           hint={t.discordHint}
         />
@@ -348,6 +350,7 @@ function TeamDialog({ team, onDone }: { team?: AdminTeam; onDone: () => void }) 
             max={4}
             required
             value={form.logoScale}
+            error={fieldError(err, "logoScale")}
             onChange={(e) => set("logoScale", e.target.value)}
             hint={t.logoScaleHint}
           />
@@ -359,6 +362,7 @@ function TeamDialog({ team, onDone }: { team?: AdminTeam; onDone: () => void }) 
             max={999}
             required
             value={form.sortOrder}
+            error={fieldError(err, "sortOrder")}
             onChange={(e) => set("sortOrder", e.target.value)}
             hint={t.sortOrderHint}
           />
@@ -367,11 +371,9 @@ function TeamDialog({ team, onDone }: { team?: AdminTeam; onDone: () => void }) 
           <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={form.active} onChange={(e) => set("active", e.target.checked)} />
           {t.activeLabel}
         </label>
-        <FormError>{error}</FormError>
+        <FormError>{formError(err, teamFields)}</FormError>
         <div className="flex justify-end gap-2">
-          <DialogClose asChild>
-            <Button variant="secondary">{common.cancel}</Button>
-          </DialogClose>
+          <DialogCancel>{common.cancel}</DialogCancel>
           <Button type="submit" disabled={pending}>
             {team ? common.save : common.create}
           </Button>
@@ -385,59 +387,51 @@ function LogoDialog({ team, onDone }: { team: AdminTeam; onDone: () => void }) {
   const upload = useUploadLogo();
   const remove = useDeleteLogo();
   const toast = useToast();
-  const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
-  useEffect(() => {
-    if (!file) return setPreview(null);
-    const url = URL.createObjectURL(file);
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
-  const pending = upload.isPending || remove.isPending;
+  const image = useImagePick();
+  const [confirming, setConfirming] = useState(false);
   const done = (title: string) => () => {
     toast({ title, tone: "success" });
     onDone();
   };
 
   return (
-    <DialogContent title={t.logoTitle(team.name)} description={t.logoIntro}>
-      <form className="flex flex-col gap-4" onSubmit={onSubmit(() => file && upload.mutate({ id: team.id, file }, { onSuccess: done(t.logoSaved) }))}>
+    <DialogContent title={t.logoTitle(team.name)} description={t.logoIntro} dirty={image.file !== null}>
+      <form className="flex flex-col gap-4" onSubmit={onSubmit(() => image.file && upload.mutate({ id: team.id, file: image.file }, { onSuccess: done(t.logoSaved) }))}>
         <div className="flex items-center gap-4">
-          {preview ? (
-            <img src={preview} alt={t.logoPreview} className="size-20 rounded-lg border border-border object-contain" />
+          {image.preview ? (
+            <img src={image.preview} alt={t.logoPreview} className="size-20 rounded-lg border border-border object-contain" />
           ) : (
-            <TeamLogo team={team} className="size-20" />
+            <TeamCrest slug={team.slug} name={team.name} className="size-20" />
           )}
-          {!team.logo && !preview && <p className="text-sm text-muted">{t.logoNone}</p>}
+          {!team.logo && !image.preview && <p className="text-sm text-muted">{t.logoNone}</p>}
         </div>
-        <div className="flex flex-col gap-1">
-          <label htmlFor="logo-file" className="text-sm font-medium">
-            {t.logoFile}
-          </label>
-          <input
-            id="logo-file"
-            type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
-            className="text-sm file:mr-3 file:rounded-lg file:border file:border-border file:bg-surface-2 file:px-3 file:py-2 file:text-sm file:font-medium"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          />
-        </div>
-        <FormError>{(upload.error ?? remove.error)?.message}</FormError>
+        <ImageField label={t.logoFile} error={image.error} onPick={image.pick} />
+        <FormError>{upload.error?.message}</FormError>
         <div className="flex flex-wrap justify-end gap-2">
           {team.logo && (
-            <Button variant="danger" className="sm:mr-auto" disabled={pending} onClick={() => remove.mutate(team.id, { onSuccess: done(t.logoRemoved) })}>
+            <Button variant="danger" className="sm:mr-auto" disabled={upload.isPending} onClick={() => setConfirming(true)}>
               {t.logoRemove}
             </Button>
           )}
-          <DialogClose asChild>
-            <Button variant="secondary">{common.cancel}</Button>
-          </DialogClose>
-          <Button type="submit" disabled={!file || pending}>
+          <DialogCancel>{common.cancel}</DialogCancel>
+          <Button type="submit" disabled={!image.file || upload.isPending}>
             <ImageUp />
             {t.logoUpload}
           </Button>
         </div>
       </form>
+      <Dialog open={confirming} onOpenChange={setConfirming}>
+        {confirming && (
+          <ConfirmDialog
+            title={t.logoRemoveConfirm(team.name)}
+            description={team.imported ? t.logoRemoveImported : t.logoRemoveHint}
+            action={t.logoRemove}
+            pending={remove.isPending}
+            error={remove.error?.message}
+            onConfirm={() => remove.mutate(team.id, { onSuccess: done(t.logoRemoved) })}
+          />
+        )}
+      </Dialog>
     </DialogContent>
   );
 }
@@ -448,6 +442,7 @@ function EntryDialog({ team, season, onDone }: { team: AdminTeam; season: Season
   const [division, setDivision] = useState(String(team.entry?.division ?? 1));
   const [qualifier, setQualifier] = useState(team.entry?.qualifier ?? false);
   const locked = team.entry !== null && team.matches > 0;
+  const dirty = division !== String(team.entry?.division ?? 1) || qualifier !== (team.entry?.qualifier ?? false);
   const save = () =>
     setEntry.mutate(
       { id: team.id, season: season.id, division: Number(division), qualifier },
@@ -459,7 +454,7 @@ function EntryDialog({ team, season, onDone }: { team: AdminTeam; season: Season
       },
     );
   return (
-    <DialogContent title={t.entryTitle(team.name, season.name)} description={locked ? t.entryLocked : t.entryIntro}>
+    <DialogContent title={t.entryTitle(team.name, season.name)} description={locked ? t.entryLocked : t.entryIntro} dirty={dirty}>
       <form className="flex flex-col gap-4" onSubmit={onSubmit(save)}>
         <Field
           label={t.divisionLabel}
@@ -470,6 +465,7 @@ function EntryDialog({ team, season, onDone }: { team: AdminTeam; season: Season
           required
           disabled={locked}
           value={division}
+          error={fieldError(setEntry.error, "division")}
           onChange={(e) => setDivision(e.target.value)}
         />
         <div className="flex flex-col gap-1">
@@ -485,11 +481,9 @@ function EntryDialog({ team, season, onDone }: { team: AdminTeam; season: Season
           </label>
           <p className="text-xs text-muted">{t.qualifierHint}</p>
         </div>
-        <FormError>{setEntry.error?.message}</FormError>
+        <FormError>{formError(setEntry.error, ["division"])}</FormError>
         <div className="flex justify-end gap-2">
-          <DialogClose asChild>
-            <Button variant="secondary">{common.cancel}</Button>
-          </DialogClose>
+          <DialogCancel>{common.cancel}</DialogCancel>
           <Button type="submit" disabled={locked || setEntry.isPending}>
             {team.entry ? common.save : t.enter(season.name)}
           </Button>

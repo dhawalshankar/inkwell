@@ -119,7 +119,7 @@ test("a new matchday is suggested after the last one; one with matches can't be 
   expect(calls.find((c) => c.method === "POST")?.body).toEqual({ season: 3, no: 3, dateFrom: "2026-10-05", dateTo: "2026-10-18", setNo: 10 });
 
   await user.click(screen.getByRole("button", { name: "Aktionen für Spieltag 1" }));
-  expect(await screen.findByRole("menuitem", { name: /löschen geht nicht mehr/ })).toHaveAttribute("aria-disabled", "true");
+  expect(await screen.findByRole("menuitem", { name: /^Löschen.*schon Spiele/ })).toHaveAttribute("aria-disabled", "true");
   await user.keyboard("{Escape}");
   await user.click(screen.getByRole("button", { name: "Aktionen für Spieltag 2" }));
   await user.click(await screen.findByRole("menuitem", { name: "Löschen" }));

@@ -100,7 +100,7 @@ func (a *API) mutation(h handlerFunc) handlerFunc {
 			return err
 		}
 		if ct := r.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
-			return &Error{http.StatusUnsupportedMediaType, "unsupported_media_type", "Erwartet JSON."}
+			return &Error{Status: http.StatusUnsupportedMediaType, Code: "unsupported_media_type", Message: "Erwartet JSON."}
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 		return h(w, r)
@@ -156,9 +156,9 @@ func clientIP(r *http.Request) string {
 	return host
 }
 
-var tooMany = &Error{http.StatusTooManyRequests, "too_many_requests", "Zu viele Versuche. Bitte warte ein paar Minuten."}
+var tooMany = &Error{Status: http.StatusTooManyRequests, Code: "too_many_requests", Message: "Zu viele Versuche. Bitte warte ein paar Minuten."}
 
-var errLinkInvalid = &Error{http.StatusGone, "link_invalid", "Dieser Link ist ungültig, abgelaufen oder wurde schon benutzt."}
+var errLinkInvalid = &Error{Status: http.StatusGone, Code: "link_invalid", Message: "Dieser Link ist ungültig, abgelaufen oder wurde schon benutzt."}
 
 type accountJSON struct {
 	ID    int64    `json:"id"`
@@ -303,7 +303,7 @@ func (a *API) changePassword(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if !ok {
-		return &Error{http.StatusBadRequest, "wrong_password", "Das aktuelle Passwort stimmt nicht."}
+		return &Error{Status: http.StatusBadRequest, Code: "wrong_password", Message: "Das aktuelle Passwort stimmt nicht."}
 	}
 	a.limits.undo(key)
 	if err := auth.CheckPassword(req.Password); err != nil {

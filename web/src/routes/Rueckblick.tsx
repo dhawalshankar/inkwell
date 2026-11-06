@@ -89,7 +89,7 @@ function DivisionCard({ d, complete }: { d: RecapDivision; complete: boolean }) 
               {d.topPlayers.map((p) => (
                 <li key={p.slug} className="flex items-center gap-3">
                   <span className="w-4 text-center text-sm font-semibold text-muted tabular-nums">{p.rank}</span>
-                  <PlayerAvatar slug={p.slug} name={p.name} className="size-8" />
+                  <PlayerAvatar slug={p.slug} name={p.name} image={p.imageUrl} className="size-8" />
                   <span className="min-w-0">
                     <Link to={`/player/${p.slug}`} className="block truncate font-medium">
                       {p.name}

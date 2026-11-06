@@ -10,6 +10,7 @@ import {
   Button,
   Card,
   Dialog,
+  DialogCancel,
   DialogClose,
   DialogContent,
   DropdownMenu,
@@ -178,15 +179,13 @@ function InviteDialog({ roles, onDone }: { roles: Role[]; onDone: (r: AdminLink)
   const [email, setEmail] = useState("");
   const [picked, setPicked] = useState<Role[]>([]);
   return (
-    <DialogContent title={t.inviteTitle} description={t.inviteIntro}>
+    <DialogContent title={t.inviteTitle} description={t.inviteIntro} dirty={email !== "" || picked.length > 0}>
       <form className="flex flex-col gap-4" onSubmit={onSubmit(() => invite.mutate({ email, roles: picked }, { onSuccess: onDone }))}>
         <Field label={t.emailLabel} type="email" autoComplete="off" required value={email} onChange={(e) => setEmail(e.target.value)} />
         <RoleChecks roles={roles} value={picked} onChange={setPicked} />
         <FormError>{invite.error?.message}</FormError>
         <div className="flex justify-end gap-2">
-          <DialogClose asChild>
-            <Button variant="secondary">{t.cancel}</Button>
-          </DialogClose>
+          <DialogCancel>{t.cancel}</DialogCancel>
           <Button type="submit" disabled={invite.isPending}>
             {t.inviteSubmit}
           </Button>

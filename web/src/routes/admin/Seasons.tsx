@@ -9,6 +9,7 @@ import {
   type AdminSeason,
   type SeasonSettings,
 } from "../../api/admin";
+import { fieldError, formError } from "../../api/client";
 import { onSubmit } from "../../features/AuthCard";
 import { de } from "../../i18n/de";
 import { formatDay } from "../../lib/format";
@@ -17,6 +18,7 @@ import {
   Button,
   Card,
   Dialog,
+  DialogCancel,
   DialogClose,
   DialogContent,
   DropdownMenu,
@@ -152,7 +154,9 @@ function SeasonTable({ seasons, onOpen }: { seasons: AdminSeason[]; onOpen: (o: 
                     {!s.current && <DropdownMenuItem onSelect={() => current(s)}>{t.makeCurrent}</DropdownMenuItem>}
                     <DropdownMenuSeparator />
                     {inUse(s) ? (
-                      <DropdownMenuItem disabled>{t.inUse}</DropdownMenuItem>
+                      <DropdownMenuItem disabled hint={t.inUse}>
+                        {t.deleteSeason}
+                      </DropdownMenuItem>
                     ) : (
                       <DropdownMenuItem className="text-danger" onSelect={() => onOpen({ kind: "delete", season: s })}>
                         {t.deleteSeason}
@@ -188,6 +192,8 @@ const toForm = (s: SeasonSettings): Form => ({
   current: false,
 });
 
+const seasonFields = ["name", "startsOn", "playoffDivisions", "startElo", "kFactor", "eloPrizes"];
+
 // parsePrizes reads "25, 15, 10" (spaces and semicolons allowed); null if a part isn't a whole number.
 function parsePrizes(text: string): number[] | null {
   const parts = text.split(/[,;\s]+/).filter(Boolean);
@@ -203,7 +209,8 @@ function SeasonDialog({ season, initial, onDone }: { season?: AdminSeason; initi
   const [invalid, setInvalid] = useState<string>();
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
   const pending = createSeason.isPending || updateSeason.isPending;
-  const error = invalid ?? (season ? updateSeason.error : createSeason.error)?.message;
+  const err = season ? updateSeason.error : createSeason.error;
+  const dirty = JSON.stringify(form) !== JSON.stringify(toForm(initial));
 
   const save = () => {
     const prizes = parsePrizes(form.prizes);
@@ -232,11 +239,12 @@ function SeasonDialog({ season, initial, onDone }: { season?: AdminSeason; initi
       title={season ? t.editTitle(season.name) : t.createTitle}
       description={season ? t.editIntro : t.createIntro}
       className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+      dirty={dirty}
     >
       <form className="flex flex-col gap-4" onSubmit={onSubmit(save)}>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t.nameLabel} required maxLength={60} placeholder={t.namePlaceholder} value={form.name} onChange={(e) => set("name", e.target.value)} />
-          <Field label={t.startLabel} type="date" required value={form.startsOn} onChange={(e) => set("startsOn", e.target.value)} />
+          <Field label={t.nameLabel} required maxLength={60} placeholder={t.namePlaceholder} value={form.name} error={fieldError(err, "name")} onChange={(e) => set("name", e.target.value)} />
+          <Field label={t.startLabel} type="date" required value={form.startsOn} error={fieldError(err, "startsOn")} onChange={(e) => set("startsOn", e.target.value)} />
         </div>
         <fieldset className="flex flex-col gap-4">
           <legend className="mb-1 text-sm font-semibold">{t.rulesLegend}</legend>
@@ -248,6 +256,7 @@ function SeasonDialog({ season, initial, onDone }: { season?: AdminSeason; initi
             max={10}
             required
             value={form.playoffDivisions}
+            error={fieldError(err, "playoffDivisions")}
             onChange={(e) => set("playoffDivisions", e.target.value)}
             hint={t.playoffDivisionsHint}
           />
@@ -271,6 +280,7 @@ function SeasonDialog({ season, initial, onDone }: { season?: AdminSeason; initi
               max={5000}
               required
               value={form.startElo}
+              error={fieldError(err, "startElo")}
               onChange={(e) => set("startElo", e.target.value)}
             />
             <Field
@@ -281,6 +291,7 @@ function SeasonDialog({ season, initial, onDone }: { season?: AdminSeason; initi
               max={200}
               required
               value={form.kFactor}
+              error={fieldError(err, "kFactor")}
               onChange={(e) => set("kFactor", e.target.value)}
             />
           </div>
@@ -293,7 +304,14 @@ function SeasonDialog({ season, initial, onDone }: { season?: AdminSeason; initi
             />
             {t.eloPlayoffsLabel}
           </label>
-          <Field label={t.prizesLabel} inputMode="numeric" value={form.prizes} onChange={(e) => set("prizes", e.target.value)} hint={t.prizesHint} />
+          <Field
+            label={t.prizesLabel}
+            inputMode="numeric"
+            value={form.prizes}
+            error={invalid ?? fieldError(err, "eloPrizes")}
+            onChange={(e) => set("prizes", e.target.value)}
+            hint={t.prizesHint}
+          />
         </fieldset>
         {!season && (
           <label className="flex items-center gap-2 text-sm">
@@ -301,11 +319,9 @@ function SeasonDialog({ season, initial, onDone }: { season?: AdminSeason; initi
             {t.currentLabel}
           </label>
         )}
-        <FormError>{error}</FormError>
+        <FormError>{formError(err, seasonFields)}</FormError>
         <div className="flex justify-end gap-2">
-          <DialogClose asChild>
-            <Button variant="secondary">{t.cancel}</Button>
-          </DialogClose>
+          <DialogCancel>{t.cancel}</DialogCancel>
           <Button type="submit" disabled={pending}>
             {season ? t.save : t.create}
           </Button>

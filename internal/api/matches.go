@@ -199,7 +199,7 @@ type matchTeam struct {
 type tableSide struct {
 	Player     *string `json:"player"`
 	PlayerSlug *string `json:"playerSlug"`
-	// Player photos are only served with consent, which nobody has given yet.
+	// Always null: match pages show no photos.
 	ImageURL *string `json:"imageUrl"`
 	Ink      *string `json:"ink"`
 	InkLabel *string `json:"inkLabel"`

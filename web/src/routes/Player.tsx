@@ -30,7 +30,7 @@ function Header({ d }: { d: PlayerDetail }) {
   const captain = d.teamHistory.find((h) => h.isCurrent)?.rosterRole;
   return (
     <div className="mb-6 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
-      <PlayerAvatar slug={d.slug} name={d.player.name} className="size-16 text-xl sm:size-20 sm:text-2xl" />
+      <PlayerAvatar slug={d.slug} name={d.player.name} image={d.player.imageUrl} className="size-16 text-xl sm:size-20 sm:text-2xl" />
       <div className="min-w-0">
         <h1 className="text-3xl break-words sm:text-4xl">{d.player.name}</h1>
         {d.player.nickname && d.player.nickname !== d.player.name && <p className="text-muted">„{d.player.nickname}“</p>}

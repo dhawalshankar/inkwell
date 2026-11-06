@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { useTeamLogos } from "../api/teams";
 import { cn } from "../lib/cn";
 import { hash, monogram, seededInk } from "../lib/seed";
 
@@ -19,7 +21,19 @@ function blobPath(seed: number) {
   return d + "Z";
 }
 
+// TeamCrest is the team's logo once it has one, else, or until the list of
+// logos is there or if the logo fails to load, its crest.
 export function TeamCrest({ slug, name, className }: { slug: string; name: string; className?: string }) {
+  const version = useTeamLogos().data?.[slug];
+  const src = version ? `/media/teams/${encodeURIComponent(slug)}?v=${encodeURIComponent(version)}` : null;
+  const [failed, setFailed] = useState<string | null>(null);
+  if (src && failed !== src) {
+    return <img src={src} alt="" loading="lazy" onError={() => setFailed(src)} className={cn("size-7 shrink-0 object-contain", className)} />;
+  }
+  return <Crest slug={slug} name={name} className={className} />;
+}
+
+function Crest({ slug, name, className }: { slug: string; name: string; className?: string }) {
   const seed = hash(slug);
   const ink = seededInk(seed);
   return (

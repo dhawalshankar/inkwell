@@ -88,7 +88,7 @@ function RosterRow({ p }: { p: RosterPlayer }) {
         to={`/player/${p.slug}`}
         className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-1.5 text-text no-underline hover:bg-surface-2/60"
       >
-        <PlayerAvatar slug={p.slug} name={p.name} />
+        <PlayerAvatar slug={p.slug} name={p.name} image={p.imageUrl} />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{p.name}</span>
           {p.nickname && <span className="block truncate text-xs text-muted">„{p.nickname}“</span>}

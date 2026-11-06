@@ -189,7 +189,7 @@ function TopElo() {
                 {d.players.slice(0, 3).map((p) => (
                   <li key={p.slug} className="flex items-center gap-2.5 text-sm">
                     <span className="w-4 text-right text-muted tabular-nums">{p.rank}</span>
-                    <PlayerAvatar slug={p.slug} name={p.name} className="size-7" />
+                    <PlayerAvatar slug={p.slug} name={p.name} image={p.imageUrl} className="size-7" />
                     <Link to={`/player/${p.slug}`} className="min-w-0 flex-1 truncate">
                       {p.name}
                     </Link>

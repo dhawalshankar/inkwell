@@ -139,7 +139,7 @@ func (a *API) eloDivisions(ctx context.Context, seasonID int64) (store.EloSettin
 		div := eloDivision{Division: divisionLabel(d), DivisionNo: d, Players: make([]eloPlayer, 0, len(list))}
 		for i, p := range list {
 			ep := eloPlayer{
-				PlayerID: p.ID, Name: p.Name, TeamName: p.Team.Name, Slug: p.Slug, Division: div.Division,
+				PlayerID: p.ID, Name: p.Name, TeamName: p.Team.Name, Slug: p.Slug, Division: div.Division, ImageURL: photoURL(p.Player),
 				Elo: int(math.Round(p.Rating.Rating)), Games: p.Games, Wins: p.Wins, Losses: p.Losses,
 				Peak: int(math.Round(p.Peak)), LogoSlug: logoSlug(p.Team), Rank: i + 1,
 				Draws: p.Draws, TeamSlug: p.Team.Slug, DivisionNo: d,

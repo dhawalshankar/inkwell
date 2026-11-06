@@ -4,12 +4,15 @@ import { cn } from "../lib/cn";
 type FieldProps = Omit<ComponentProps<"input">, "id"> & {
   label: string;
   hint?: ReactNode;
+  error?: string;
 };
 
-// Field is a labelled text input with an optional hint below it.
-export function Field({ label, hint, className, ...props }: FieldProps) {
+// Field is a labelled text input with an optional hint and error below it.
+export function Field({ label, hint, error, className, ...props }: FieldProps) {
   const id = useId();
   const hintId = `${id}-hint`;
+  const errorId = `${id}-error`;
+  const describedBy = [hint && hintId, error && errorId].filter(Boolean).join(" ") || undefined;
   return (
     <div className={cn("flex flex-col gap-1", className)}>
       <label htmlFor={id} className="text-sm font-medium">
@@ -17,13 +20,22 @@ export function Field({ label, hint, className, ...props }: FieldProps) {
       </label>
       <input
         id={id}
-        aria-describedby={hint ? hintId : undefined}
-        className="h-10 w-full rounded-lg border border-border bg-surface px-3 placeholder:text-muted hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
+        aria-describedby={describedBy}
+        aria-invalid={error ? true : undefined}
+        className={cn(
+          "h-10 w-full rounded-lg border bg-surface px-3 placeholder:text-muted hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent",
+          error ? "border-danger" : "border-border",
+        )}
         {...props}
       />
       {hint && (
         <p id={hintId} className="text-xs text-muted">
           {hint}
+        </p>
+      )}
+      {error && (
+        <p id={errorId} role="alert" className="text-xs text-danger">
+          {error}
         </p>
       )}
     </div>

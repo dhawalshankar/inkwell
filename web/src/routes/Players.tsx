@@ -27,7 +27,7 @@ function PlayerTile({ p }: { p: PlayerListItem }) {
       to={`/player/${p.slug}`}
       className="flex items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2.5 text-text no-underline transition-colors duration-150 hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-accent"
     >
-      <PlayerAvatar slug={p.slug} name={p.name} className="size-10" />
+      <PlayerAvatar slug={p.slug} name={p.name} image={p.imageUrl} className="size-10" />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2">
           <span className="truncate font-medium">{p.name}</span>

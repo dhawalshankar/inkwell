@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { Route, Routes, useLocation } from "react-router";
 import Deck from "./routes/Deck";
 import Decklisten from "./routes/Decklisten";
@@ -22,25 +22,27 @@ import Team from "./routes/Team";
 import Teamuebersicht from "./routes/Teamuebersicht";
 import { pageSlugs } from "./shell/nav";
 import { Shell } from "./shell/Shell";
-import { ErrorBoundary } from "./ui";
+import { lazyRoute } from "./lib/lazyRoute";
+import { ErrorBoundary, RouteProgress } from "./ui";
 
 // The admin area is its own chunk: visitors never load it.
-const AdminLayout = lazy(() => import("./routes/admin/AdminLayout"));
-const AdminOverview = lazy(() => import("./routes/admin/Overview"));
-const AdminAccounts = lazy(() => import("./routes/admin/Accounts"));
-const AdminActivity = lazy(() => import("./routes/admin/Activity"));
-const AdminSeasons = lazy(() => import("./routes/admin/Seasons"));
-const AdminMatchdays = lazy(() => import("./routes/admin/Matchdays"));
-const AdminTeams = lazy(() => import("./routes/admin/Teams"));
-const AdminPlayers = lazy(() => import("./routes/admin/Players"));
+const AdminLayout = lazyRoute(() => import("./routes/admin/AdminLayout"));
+const AdminOverview = lazyRoute(() => import("./routes/admin/Overview"));
+const AdminAccounts = lazyRoute(() => import("./routes/admin/Accounts"));
+const AdminActivity = lazyRoute(() => import("./routes/admin/Activity"));
+const AdminSeasons = lazyRoute(() => import("./routes/admin/Seasons"));
+const AdminMatchdays = lazyRoute(() => import("./routes/admin/Matchdays"));
+const AdminTeams = lazyRoute(() => import("./routes/admin/Teams"));
+const AdminPlayers = lazyRoute(() => import("./routes/admin/Players"));
 
 const showKit = import.meta.env.DEV || import.meta.env.VITE_KIT === "1";
-const Kit = showKit ? lazy(() => import("./routes/Kit")) : null;
+const Kit = showKit ? lazyRoute(() => import("./routes/Kit")) : null;
 
 export default function App() {
   const { pathname } = useLocation();
   return (
     <Shell>
+      <RouteProgress />
       <ErrorBoundary key={pathname}>
         <Suspense>
           <Routes>
