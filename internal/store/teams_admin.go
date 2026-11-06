@@ -35,7 +35,8 @@ type TeamAdmin struct {
 	TeamSettings
 	// Relative to the data directory, e.g. "uploads/teams/<hash>.png".
 	LogoPath *string
-	// Imported from the original site; a later import run overwrites it.
+	// Imported from the original site; a later import run updates it until an
+	// admin changes it.
 	Imported bool
 	// Seasons the team plays; one that plays none can be deleted.
 	Seasons int
@@ -213,7 +214,7 @@ func (s *Store) UpdateTeam(ctx context.Context, id int64, t TeamSettings, by *in
 			return nil
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE teams SET slug = ?, name = ?, short = ?, founded = ?, discord = ?,
-			logo_scale = ?, active = ?, sort_order = ? WHERE id = ?`,
+			logo_scale = ?, active = ?, sort_order = ?, edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`,
 			t.Slug, t.Name, t.Short, t.Founded, t.Discord, t.LogoScale, t.Active, t.SortOrder, id); err != nil {
 			return err
 		}
@@ -254,7 +255,7 @@ func (s *Store) SetTeamLogo(ctx context.Context, id int64, path *string, by *int
 		if (old == nil && path == nil) || (old != nil && path != nil && *old == *path) {
 			return nil
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE teams SET logo_path = ? WHERE id = ?", path, id); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE teams SET logo_path = ?, edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?", path, id); err != nil {
 			return err
 		}
 		action := "team.logo"
@@ -287,7 +288,8 @@ func (s *Store) SetTeamEntry(ctx context.Context, id, seasonID int64, e TeamEntr
 		}
 		target := entryTarget(t.Name, season)
 		if t.Entry == nil {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO season_teams (season_id, team_id, division, is_qualifier) VALUES (?, ?, ?, ?)",
+			if _, err := tx.ExecContext(ctx, `INSERT INTO season_teams (season_id, team_id, division, is_qualifier, edited_at)
+				VALUES (?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))`,
 				seasonID, id, e.Division, e.IsQualifier); err != nil {
 				return err
 			}
@@ -299,7 +301,8 @@ func (s *Store) SetTeamEntry(ctx context.Context, id, seasonID int64, e TeamEntr
 		if t.Matches > 0 {
 			return ErrDivisionInUse
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE season_teams SET division = ?, is_qualifier = ? WHERE season_id = ? AND team_id = ?",
+		if _, err := tx.ExecContext(ctx, `UPDATE season_teams SET division = ?, is_qualifier = ?, edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+			WHERE season_id = ? AND team_id = ?`,
 			e.Division, e.IsQualifier, seasonID, id); err != nil {
 			return err
 		}

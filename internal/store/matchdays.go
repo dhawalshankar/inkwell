@@ -25,7 +25,8 @@ type MatchdaySettings struct {
 type MatchdayAdmin struct {
 	ID int64
 	MatchdaySettings
-	// Imported from the original site; a later import run overwrites it.
+	// Imported from the original site; a later import run updates it until an
+	// admin changes it.
 	Imported bool
 	// Matches on this matchday; one that has none can be deleted.
 	Matches int
@@ -259,7 +260,8 @@ func (s *Store) UpdateMatchday(ctx context.Context, id int64, md MatchdaySetting
 		if sameMatchday(old, md) {
 			return nil
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE matchdays SET no = ?, date_from = ?, date_to = ?, set_no = ? WHERE id = ?",
+		if _, err := tx.ExecContext(ctx, `UPDATE matchdays SET no = ?, date_from = ?, date_to = ?, set_no = ?,
+			edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`,
 			md.No, md.DateFrom, md.DateTo, md.SetNo, id); err != nil {
 			return err
 		}

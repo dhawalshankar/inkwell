@@ -21,9 +21,11 @@ var errNoChange = errors.New("import changes nothing")
 // are found again by source_id; an imported match's pairings and games and an
 // imported season's rosters are replaced; a player imported under a slug that
 // is now an alias is merged into the canonical player. Nothing else is
-// deleted. Files are saved through sink first (nil: no files), and with dry
-// set the sink writes none. A plan that changes nothing leaves data_version
-// as it was.
+// deleted. Rows an admin has changed (edited_at), and a team's roster in a
+// season an admin has changed (season_teams.roster_edited_at), are kept as
+// they are and reported as kept; results still refer to them. Files are saved
+// through sink first (nil: no files), and with dry set the sink writes none. A
+// plan that changes nothing leaves data_version as it was.
 func Apply(ctx context.Context, st *store.Store, plan *Plan, sink FileSink, dry bool) (*Diff, error) {
 	if err := checkUnique(plan); err != nil {
 		return nil, err
@@ -46,7 +48,8 @@ func Apply(ctx context.Context, st *store.Store, plan *Plan, sink FileSink, dry 
 	}
 	err = st.Write(ctx, func(tx *sql.Tx) error {
 		w := &writer{ctx: ctx, tx: tx, plan: plan, paths: paths, diff: diff,
-			teams: map[string]int64{}, players: map[string]int64{}, matchdays: map[string]int64{}, teamKeys: map[string]string{}}
+			teams: map[string]int64{}, players: map[string]int64{}, matchdays: map[string]int64{}, teamKeys: map[string]string{},
+			kept: map[string]map[string]string{}}
 		demo, err := store.DemoSeeded(ctx, tx)
 		if err != nil {
 			return err
@@ -68,7 +71,7 @@ func Apply(ctx context.Context, st *store.Store, plan *Plan, sink FileSink, dry 
 		if err != nil {
 			return err
 		}
-		compare(diff, plan, w.teamKeys, before, after)
+		compare(diff, plan, w.teamKeys, w.kept, before, after)
 		if diff.Empty() {
 			return errNoChange
 		}
@@ -160,6 +163,34 @@ type writer struct {
 	nextFreeMatchID           int64
 	// A plan team's source_id → the one its row keeps (see adoptTeam).
 	teamKeys map[string]string
+	// Table → the diff key of a row not written → why.
+	kept map[string]map[string]string
+}
+
+const keptByAdmin = "admin edit"
+
+func (w *writer) keep(table, key, reason string) {
+	if w.kept[table] == nil {
+		w.kept[table] = map[string]string{}
+	}
+	w.kept[table][key] = reason
+}
+
+// edited finds the row with sourceID (id 0 if there is none) and says whether
+// an admin has changed it.
+func (w *writer) edited(table, sourceID string) (id int64, edited bool, err error) {
+	err = w.tx.QueryRowContext(w.ctx, "SELECT id, edited_at IS NOT NULL FROM "+table+" WHERE source_id = ?", sourceID).Scan(&id, &edited)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	return id, edited, err
+}
+
+func (w *writer) teamKey(sourceID string) string {
+	if k, ok := w.teamKeys[sourceID]; ok {
+		return k
+	}
+	return sourceID
 }
 
 func (w *writer) exec(query string, args ...any) error {
@@ -209,24 +240,66 @@ func (w *writer) upsert(table, sourceID string, id int64, cols []string, vals []
 }
 
 func (w *writer) writeSeasons() error {
+	edited := map[string]bool{}
 	for _, s := range w.plan.Seasons {
-		if s.IsCurrent {
-			if err := w.exec("UPDATE seasons SET is_current = 0 WHERE is_current AND id <> ?", s.ID); err != nil {
-				return err
-			}
+		_, e, err := w.edited("seasons", s.SourceID)
+		if err != nil {
+			return err
 		}
+		edited[s.SourceID] = e
+	}
+	current, err := w.currentSeason(edited)
+	if err != nil {
+		return err
+	}
+	if err := w.exec("UPDATE seasons SET is_current = 0 WHERE is_current AND id <> ?", current); err != nil {
+		return err
 	}
 	for _, s := range w.plan.Seasons {
+		if edited[s.SourceID] {
+			w.keep("seasons", s.SourceID, keptByAdmin)
+			continue
+		}
 		_, err := w.upsert("seasons", s.SourceID, s.ID,
 			[]string{"name", "starts_on", "is_current", "playoff_divisions", "direct_moves", "start_elo", "k_factor",
 				"elo_includes_playoffs", "elo_prizes"},
-			[]any{s.Name, s.StartsOn, s.IsCurrent, s.PlayoffDivisions, s.DirectMoves, s.StartElo, s.KFactor,
+			[]any{s.Name, s.StartsOn, s.ID == current, s.PlayoffDivisions, s.DirectMoves, s.StartElo, s.KFactor,
 				s.EloIncludesPlayoffs, s.EloPrizes})
 		if err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// currentSeason is the id of the season to be current after the import (0 for
+// none): the plan's, unless an admin chose the current season (made one current,
+// or created it) or edited the plan's.
+func (w *writer) currentSeason(edited map[string]bool) (int64, error) {
+	var current int64
+	var adminChose bool
+	err := w.tx.QueryRowContext(w.ctx, "SELECT id, source_id IS NULL OR edited_at IS NOT NULL FROM seasons WHERE is_current").
+		Scan(&current, &adminChose)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, err
+	}
+	if adminChose {
+		return current, nil
+	}
+	inPlan := false
+	for _, s := range w.plan.Seasons {
+		if s.IsCurrent && edited[s.SourceID] {
+			return current, nil
+		}
+		if s.IsCurrent {
+			return s.ID, nil
+		}
+		inPlan = inPlan || s.ID == current
+	}
+	if inPlan {
+		return 0, nil
+	}
+	return current, nil
 }
 
 func (w *writer) writeTeams() error {
@@ -240,7 +313,16 @@ func (w *writer) writeTeams() error {
 		if err != nil {
 			return err
 		}
-		id, err := w.upsert("teams", key, 0, cols, vals)
+		id, edited, err := w.edited("teams", key)
+		if err != nil {
+			return err
+		}
+		if edited {
+			w.teams[t.SourceID] = id
+			w.keep("teams", key, keptByAdmin)
+			continue
+		}
+		id, err = w.upsert("teams", key, 0, cols, vals)
 		if err != nil {
 			return err
 		}
@@ -252,7 +334,8 @@ func (w *writer) writeTeams() error {
 // adoptTeam returns the source_id to write t under. A team is "team:<id>" while
 // /api/teams lists it and "team:name:<name>" otherwise, so it can switch between
 // imports: its row is found by slug then. It takes "team:<id>" once known and
-// keeps it when the team drops out of /api/teams.
+// keeps it when the team drops out of /api/teams. A team whose slug an admin
+// changed is found by its name, or by the source_id its name gives.
 func (w *writer) adoptTeam(t TeamRow) (string, error) {
 	var exists bool
 	if err := w.tx.QueryRowContext(w.ctx, "SELECT EXISTS (SELECT 1 FROM teams WHERE source_id = ?)", t.SourceID).Scan(&exists); err != nil || exists {
@@ -260,7 +343,11 @@ func (w *writer) adoptTeam(t TeamRow) (string, error) {
 	}
 	var id int64
 	var have sql.NullString
-	err := w.tx.QueryRowContext(w.ctx, "SELECT id, source_id FROM teams WHERE slug = ?", t.Slug).Scan(&id, &have)
+	err := w.tx.QueryRowContext(w.ctx, `SELECT id, source_id FROM (
+			SELECT id, source_id, 0 AS rank FROM teams WHERE slug = ?1
+			UNION ALL SELECT id, source_id, 1 FROM teams
+			WHERE edited_at IS NOT NULL AND (source_id = 'team:name:' || ?2 OR name = ?2 AND source_id NOT LIKE 'team:name:%'))
+		ORDER BY rank LIMIT 1`, t.Slug, t.Name).Scan(&id, &have)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t.SourceID, nil
 	}
@@ -313,6 +400,16 @@ func (w *writer) writeSeasonTeams() error {
 		if err != nil {
 			return err
 		}
+		var edited bool
+		err = w.tx.QueryRowContext(w.ctx, "SELECT edited_at IS NOT NULL FROM season_teams WHERE season_id = ? AND team_id = ?",
+			st.SeasonID, team).Scan(&edited)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if edited {
+			w.keep("season_teams", fmt.Sprintf("%d %s", st.SeasonID, w.teamKey(st.TeamSourceID)), keptByAdmin)
+			continue
+		}
 		err = w.exec(`INSERT INTO season_teams (season_id, team_id, division, is_qualifier) VALUES (?, ?, ?, ?)
 			ON CONFLICT (season_id, team_id) DO UPDATE SET division = excluded.division, is_qualifier = excluded.is_qualifier`,
 			st.SeasonID, team, st.Division, st.IsQualifier)
@@ -331,9 +428,19 @@ func (w *writer) writePlayers() error {
 		case err == nil:
 			// Erased on request: the results stay theirs, the details stay gone.
 			w.players[p.SourceID] = erased
+			w.keep("players", p.SourceID, "erased")
 			continue
 		case !errors.Is(err, sql.ErrNoRows):
 			return err
+		}
+		id, edited, err := w.edited("players", p.SourceID)
+		if err != nil {
+			return err
+		}
+		if edited {
+			w.players[p.SourceID] = id
+			w.keep("players", p.SourceID, keptByAdmin)
+			continue
 		}
 		cols := []string{"slug", "name", "nickname"}
 		vals := []any{p.Slug, p.Name, p.Nickname}
@@ -347,7 +454,7 @@ func (w *writer) writePlayers() error {
 				cols, vals = append(cols, "image_path", "image_consent_at"), append(vals, path, nil)
 			}
 		}
-		id, err := w.upsert("players", p.SourceID, 0, cols, vals)
+		id, err = w.upsert("players", p.SourceID, 0, cols, vals)
 		if err != nil {
 			return err
 		}
@@ -373,9 +480,24 @@ func (w *writer) keepPhoto(sourceID, path string) (bool, error) {
 	return setByAdmin || (have.Valid && have.String == path), nil
 }
 
+// writeRosters replaces the plan seasons' rosters, except those of teams whose
+// roster an admin changed. A player an admin put on such a roster stays there.
 func (w *writer) writeRosters() error {
+	type seasonTeam struct{ season, team int64 }
+	kept := map[seasonTeam]bool{}
 	for _, s := range w.plan.Seasons {
-		if err := w.exec("DELETE FROM rosters WHERE season_id = ?", s.ID); err != nil {
+		err := eachRow(w.ctx, w.tx, fmt.Sprintf(`SELECT st.team_id, coalesce(t.source_id, 'teams#' || t.id)
+			FROM season_teams st JOIN teams t ON t.id = st.team_id
+			WHERE st.season_id = %d AND st.roster_edited_at IS NOT NULL`, s.ID), func(v []string) {
+			team, _ := strconv.ParseInt(v[0], 10, 64)
+			kept[seasonTeam{s.ID, team}] = true
+			w.keep("rosters", fmt.Sprintf("%d %s", s.ID, v[1]), keptByAdmin)
+		})
+		if err != nil {
+			return err
+		}
+		if err := w.exec(`DELETE FROM rosters WHERE season_id = ?1 AND team_id NOT IN
+			(SELECT team_id FROM season_teams WHERE season_id = ?1 AND roster_edited_at IS NOT NULL)`, s.ID); err != nil {
 			return err
 		}
 	}
@@ -388,8 +510,11 @@ func (w *writer) writeRosters() error {
 		if err != nil {
 			return err
 		}
-		if err := w.exec("INSERT INTO rosters (season_id, player_id, team_id, role) VALUES (?, ?, ?, ?)",
-			r.SeasonID, player, team, r.Role); err != nil {
+		if kept[seasonTeam{r.SeasonID, team}] {
+			continue
+		}
+		if err := w.exec(`INSERT INTO rosters (season_id, player_id, team_id, role) VALUES (?, ?, ?, ?)
+			ON CONFLICT (season_id, player_id) DO NOTHING`, r.SeasonID, player, team, r.Role); err != nil {
 			return fmt.Errorf("rosters %d %s: %w", r.SeasonID, r.PlayerSourceID, err)
 		}
 	}
@@ -398,7 +523,16 @@ func (w *writer) writeRosters() error {
 
 func (w *writer) writeMatchdays() error {
 	for _, md := range w.plan.Matchdays {
-		id, err := w.upsert("matchdays", md.SourceID, 0, []string{"season_id", "no", "date_from", "date_to", "set_no"},
+		id, edited, err := w.edited("matchdays", md.SourceID)
+		if err != nil {
+			return err
+		}
+		if edited {
+			w.matchdays[md.SourceID] = id
+			w.keep("matchdays", md.SourceID, keptByAdmin)
+			continue
+		}
+		id, err = w.upsert("matchdays", md.SourceID, 0, []string{"season_id", "no", "date_from", "date_to", "set_no"},
 			[]any{md.SeasonID, md.No, md.DateFrom, md.DateTo, md.SetNo})
 		if err != nil {
 			return err
@@ -851,11 +985,28 @@ func planKeys(plan *Plan, teamKeys map[string]string) map[string]map[string]bool
 	return keys
 }
 
-func compare(diff *Diff, plan *Plan, teamKeys map[string]string, before, after *dbSnapshot) {
+// compare fills diff from the snapshots. kept is what the writer didn't write
+// (see writer.kept); a roster is kept per season and team, as season_teams keys.
+func compare(diff *Diff, plan *Plan, teamKeys map[string]string, kept map[string]map[string]string, before, after *dbSnapshot) {
 	keys := planKeys(plan, teamKeys)
 	for _, spec := range diffTables {
 		b, a, inPlan := before.tables[spec.name], after.tables[spec.name], keys[spec.name]
 		td := TableDiff{Table: spec.name}
+		labels := a
+		if spec.name == "rosters" {
+			labels = after.tables["season_teams"]
+		}
+		for key, reason := range kept[spec.name] {
+			td.Kept = append(td.Kept, RowChange{Key: key, Label: fmt.Sprintf("%s (%s)", labels[key].label, reason)})
+		}
+		isKept := func(key string, row snapRow) bool {
+			if spec.name == "rosters" {
+				season, _, _ := strings.Cut(key, " ")
+				key = season + " " + row.values[0]
+			}
+			_, ok := kept[spec.name][key]
+			return ok
+		}
 		for key, row := range a {
 			old, existed := b[key]
 			switch {
@@ -869,7 +1020,7 @@ func compare(diff *Diff, plan *Plan, teamKeys map[string]string, before, after *
 					}
 				}
 				td.Changed = append(td.Changed, ch)
-			case inPlan[key]:
+			case inPlan[key] && !isKept(key, row):
 				td.Unchanged++
 			}
 			if !inPlan[key] {
@@ -881,7 +1032,7 @@ func compare(diff *Diff, plan *Plan, teamKeys map[string]string, before, after *
 				td.Removed = append(td.Removed, RowChange{Key: key, Label: row.label})
 			}
 		}
-		for _, rows := range [][]RowChange{td.Added, td.Changed, td.Removed, td.Stale} {
+		for _, rows := range [][]RowChange{td.Added, td.Changed, td.Removed, td.Stale, td.Kept} {
 			sortRows(rows)
 		}
 		diff.Tables = append(diff.Tables, td)

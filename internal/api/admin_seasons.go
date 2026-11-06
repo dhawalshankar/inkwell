@@ -45,7 +45,8 @@ type adminSeasonJSON struct {
 	KFactor             int    `json:"kFactor"`
 	EloIncludesPlayoffs bool   `json:"eloIncludesPlayoffs"`
 	EloPrizes           []int  `json:"eloPrizes"`
-	// Imported from the original site; a later import run overwrites its settings.
+	// Imported from the original site; a later import run updates its settings
+	// until an admin changes them.
 	Imported bool `json:"imported"`
 	Counts   struct {
 		Teams     int `json:"teams"`

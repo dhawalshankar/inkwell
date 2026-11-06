@@ -36,8 +36,8 @@ type PlayerAdmin struct {
 	ImagePath *string
 	// When the player agreed to their photo being shown; nil without consent.
 	ConsentAt *string
-	// Imported from the original site; a later import run overwrites the
-	// details (the photo only until an admin has changed it).
+	// Imported from the original site; a later import run updates the details
+	// and the photo, each until an admin has changed it.
 	Imported bool
 	// Old slugs that lead to this player (player_aliases).
 	Aliases []string
@@ -190,7 +190,8 @@ func (s *Store) UpdatePlayer(ctx context.Context, id int64, p PlayerSettings, by
 		if len(diff["to"].(map[string]any)) == 0 {
 			return nil
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE players SET slug = ?, name = ?, nickname = ?, discord = ? WHERE id = ?",
+		if _, err := tx.ExecContext(ctx, `UPDATE players SET slug = ?, name = ?, nickname = ?, discord = ?,
+			edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`,
 			p.Slug, p.Name, p.Nickname, p.Discord, id); err != nil {
 			return err
 		}
@@ -370,6 +371,18 @@ func (s *Store) ShownPhoto(ctx context.Context, slug string) (path string, ok bo
 	return p.String, p.Valid, err
 }
 
+// markRoster records that an admin changed the teams' rosters in the season,
+// which the importer then keeps.
+func markRoster(ctx context.Context, tx *sql.Tx, seasonID int64, teamIDs ...int64) error {
+	for _, team := range teamIDs {
+		if _, err := tx.ExecContext(ctx, "UPDATE season_teams SET roster_edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE season_id = ? AND team_id = ?",
+			seasonID, team); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func auditRoster(team, role string) map[string]any { return map[string]any{"team": team, "role": role} }
 
 // SetRoster puts a player on a team's roster in a season, or changes their
@@ -400,6 +413,9 @@ func (s *Store) SetRoster(ctx context.Context, playerID, seasonID, teamID int64,
 				seasonID, playerID, teamID, role); err != nil {
 				return err
 			}
+			if err := markRoster(ctx, tx, seasonID, teamID); err != nil {
+				return err
+			}
 			return auditPlayerEntry(ctx, tx, by, &playerID, "roster.create", target, auditRoster(team, role))
 		}
 		if p.Roster.TeamID == teamID && p.Roster.Role == role {
@@ -410,6 +426,9 @@ func (s *Store) SetRoster(ctx context.Context, playerID, seasonID, teamID int64,
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE rosters SET team_id = ?, role = ? WHERE season_id = ? AND player_id = ?",
 			teamID, role, seasonID, playerID); err != nil {
+			return err
+		}
+		if err := markRoster(ctx, tx, seasonID, p.Roster.TeamID, teamID); err != nil {
 			return err
 		}
 		return auditPlayerEntry(ctx, tx, by, &playerID, "roster.update", target, changed(auditRoster(p.Roster.Team, p.Roster.Role), auditRoster(team, role)))
@@ -435,6 +454,9 @@ func (s *Store) RemoveRoster(ctx context.Context, playerID, seasonID int64, by *
 			return ErrRosterInUse
 		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM rosters WHERE season_id = ? AND player_id = ?", seasonID, playerID); err != nil {
+			return err
+		}
+		if err := markRoster(ctx, tx, seasonID, p.Roster.TeamID); err != nil {
 			return err
 		}
 		return auditPlayerEntry(ctx, tx, by, &playerID, "roster.delete", entryTarget(p.Name, season), auditRoster(p.Roster.Team, p.Roster.Role))
@@ -536,6 +558,11 @@ func (s *Store) CopyRosters(ctx context.Context, seasonID, teamID int64, by *int
 			}
 			out.Copied += int(n)
 			out.Skipped += skipped
+			if n > 0 {
+				if err := markRoster(ctx, tx, seasonID, tm.id); err != nil {
+					return err
+				}
+			}
 			if n > 0 || skipped > 0 {
 				detail := map[string]any{"from": from, "players": n}
 				if skipped > 0 {

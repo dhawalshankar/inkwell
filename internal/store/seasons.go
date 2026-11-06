@@ -185,14 +185,6 @@ func (s *Store) UpdateSeason(ctx context.Context, id int64, se SeasonSettings, b
 		if err := nameTaken(ctx, tx, se.Name, id); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `
-			UPDATE seasons SET name = ?, starts_on = ?, playoff_divisions = ?, direct_moves = ?,
-			       start_elo = ?, k_factor = ?, elo_includes_playoffs = ?, elo_prizes = ?
-			WHERE id = ?`,
-			se.Name, se.StartsOn, se.PlayoffDivisions, se.DirectMoves, se.StartElo, se.KFactor, se.EloIncludesPlayoffs, prizes, id)
-		if err != nil {
-			return err
-		}
 		before, after := auditSettings(old.SeasonSettings), auditSettings(se)
 		before["name"], after["name"] = old.Name, se.Name
 		from, to := map[string]any{}, map[string]any{}
@@ -203,6 +195,15 @@ func (s *Store) UpdateSeason(ctx context.Context, id int64, se SeasonSettings, b
 		}
 		if len(to) == 0 {
 			return nil
+		}
+		_, err = tx.ExecContext(ctx, `
+			UPDATE seasons SET name = ?, starts_on = ?, playoff_divisions = ?, direct_moves = ?,
+			       start_elo = ?, k_factor = ?, elo_includes_playoffs = ?, elo_prizes = ?,
+			       edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+			WHERE id = ?`,
+			se.Name, se.StartsOn, se.PlayoffDivisions, se.DirectMoves, se.StartElo, se.KFactor, se.EloIncludesPlayoffs, prizes, id)
+		if err != nil {
+			return err
 		}
 		return audit(ctx, tx, by, "season.update", se.Name, map[string]any{"from": from, "to": to})
 	})
@@ -228,7 +229,7 @@ func (s *Store) SetCurrentSeason(ctx context.Context, id int64, by *int64) error
 		if _, err := tx.ExecContext(ctx, "UPDATE seasons SET is_current = 0 WHERE is_current"); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE seasons SET is_current = 1 WHERE id = ?", id); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE seasons SET is_current = 1, edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?", id); err != nil {
 			return err
 		}
 		var detail map[string]any

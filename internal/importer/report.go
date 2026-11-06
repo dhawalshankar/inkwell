@@ -19,7 +19,8 @@ import (
 // served. Expected differences are explained ones, all from Inkwell keeping one
 // ELO per person where the original keeps one per team and season: merged
 // player identities, subs for another team, and players without a roster spot;
-// any other difference is a failure.
+// and what an admin changed, which the import kept. Any other difference is a
+// failure.
 type Report struct {
 	Checks   int
 	Failures []string
@@ -88,13 +89,37 @@ type verifier struct {
 	snap    *Snapshot
 	plan    *Plan
 	report  *Report
+
+	// Teams and players an admin edited: the plan's slug or name → ours.
+	teamSlugs, teamNames, playerSlugs map[string]string
+	// Seasons whose settings, entries or rosters an admin changed: their
+	// differences are expected.
+	editedSeasons map[int64]bool
+	lenient       bool
 }
 
 // Verify serves st through our API in-process and compares every season's
-// tables and ELO lists with the snapshot.
+// tables and ELO lists with the snapshot. Teams and players an admin edited are
+// compared under the slug and name they have here.
 func Verify(ctx context.Context, st *store.Store, snap *Snapshot, plan *Plan) (*Report, error) {
-	v := &verifier{ctx: ctx, handler: api.New(st, "https://inkwell.invalid"), snap: snap, plan: plan, report: &Report{}}
+	edits, err := st.AdminEdits(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v := &verifier{ctx: ctx, handler: api.New(st, "https://inkwell.invalid"), snap: snap, plan: plan, report: &Report{},
+		teamSlugs: map[string]string{}, teamNames: map[string]string{}, playerSlugs: map[string]string{}, editedSeasons: edits.Seasons}
+	for _, t := range plan.Teams {
+		if e, ok := edits.Teams[t.SourceID]; ok {
+			v.teamSlugs[t.Slug], v.teamNames[t.Name] = e.Slug, e.Name
+		}
+	}
+	for _, p := range plan.Players {
+		if slug, ok := edits.Players[p.SourceID]; ok {
+			v.playerSlugs[p.Slug] = slug
+		}
+	}
 	for _, season := range snap.Seasons {
+		v.lenient = v.editedSeasons[int64(season)]
 		if err := v.tables(season); err != nil {
 			return nil, err
 		}
@@ -106,6 +131,10 @@ func Verify(ctx context.Context, st *store.Store, snap *Snapshot, plan *Plan) (*
 }
 
 func (v *verifier) fail(format string, args ...any) {
+	if v.lenient {
+		v.expect(format+" (kept: admin edit)", args...)
+		return
+	}
 	v.report.Failures = append(v.report.Failures, fmt.Sprintf(format, args...))
 }
 
@@ -182,15 +211,34 @@ func (v *verifier) tables(season int) error {
 }
 
 func (v *verifier) teamSlug(name string) string {
-	if slug, ok := v.plan.TeamSlugByName[name]; ok {
-		return slug
+	slug, ok := v.plan.TeamSlugByName[name]
+	if !ok {
+		slug = TeamSlug(name)
 	}
-	return TeamSlug(name)
+	if ours, ok := v.teamSlugs[slug]; ok {
+		return ours
+	}
+	return slug
 }
 
+func (v *verifier) teamName(name string) string {
+	if ours, ok := v.teamNames[name]; ok {
+		return ours
+	}
+	return name
+}
+
+// canonical is the slug a player of the original has here.
 func (v *verifier) canonical(slug string) string {
 	if c, ok := v.plan.Aliases[slug]; ok {
-		return c
+		slug = c
+	}
+	return v.playerSlug(slug)
+}
+
+func (v *verifier) playerSlug(slug string) string {
+	if ours, ok := v.playerSlugs[slug]; ok {
+		return ours
 	}
 	return slug
 }
@@ -417,7 +465,7 @@ func (v *verifier) comparePlayer(where, slug string, p ourEloPlayer, o EloPlayer
 				where, who, f.name, f.here, f.there, f.hiddenAmount, e.counted)
 		}
 	}
-	differs("teamName", p.TeamName, o.TeamName, 0)
+	differs("teamName", p.TeamName, v.teamName(o.TeamName), 0)
 	differs("rank", p.Rank, o.Rank, residualRank)
 }
 
@@ -531,7 +579,7 @@ func (v *verifier) playedElsewhere(season int, orig *EloRanking) map[string]line
 	out := map[string]lineupRecord{}
 	for _, slug := range slices.Concat(slices.Collect(maps.Keys(foreign)), slices.Collect(maps.Keys(hiddenGames))) {
 		_, rostered := rosterTeam[slug]
-		out[slug] = lineupRecord{rostered: rostered, hiddenGames: hiddenGames[slug], hiddenWins: hiddenWins[slug],
+		out[v.playerSlug(slug)] = lineupRecord{rostered: rostered, hiddenGames: hiddenGames[slug], hiddenWins: hiddenWins[slug],
 			hiddenLosses: hiddenLosses[slug], counted: strings.Join(counted[slug], ", "),
 			only: !home[slug], played: strings.Join(foreign[slug], ", ")}
 	}

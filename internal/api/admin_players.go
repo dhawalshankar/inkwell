@@ -109,7 +109,8 @@ type adminPlayersResponse struct {
 	// The season shown: ?season=, else the current one, else the newest.
 	// Null only while there is no season at all.
 	Season *store.Season `json:"season"`
-	// The season shown was imported: another import run replaces its rosters.
+	// The season shown was imported: another import run replaces the rosters
+	// of its teams that no admin has changed.
 	SeasonImported bool           `json:"seasonImported"`
 	Seasons        []store.Season `json:"seasons"`
 	// The teams playing the season shown, by division, for the roster choice.
