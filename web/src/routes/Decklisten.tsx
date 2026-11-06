@@ -8,6 +8,7 @@ import { cn } from "../lib/cn";
 import { inks as allInks } from "../lib/seed";
 import { useTitle } from "../lib/useTitle";
 import { Button, Card, EmptyState, Query, SearchField, Select, Skeleton } from "../ui";
+import { fold } from "../lib/fold";
 
 const t = de.decks;
 const all = "alle";
@@ -18,11 +19,6 @@ const pageSize = 48;
 function positiveInt(value: string | null) {
   const n = Number(value);
   return Number.isInteger(n) && n > 0 ? n : undefined;
-}
-
-// Search ignores case and accents, like the player search.
-function fold(s: string) {
-  return s.toLocaleLowerCase("de-DE").normalize("NFD").replace(/\p{M}/gu, "").replace(/ß/g, "ss");
 }
 
 const inkName = (ink: Ink) => ink[0].toUpperCase() + ink.slice(1);

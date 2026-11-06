@@ -11,6 +11,13 @@ type SelectProps = {
   label: string;
   value: string;
   onValueChange: (value: string) => void;
+  // Shown while value is "", i.e. nothing is picked yet.
+  placeholder?: string;
+  // The label is read out but not shown, e.g. in a table row whose column says it.
+  hideLabel?: boolean;
+  // Compact fits a table row.
+  size?: "md" | "sm";
+  disabled?: boolean;
   className?: string;
 } & ({ options: Option[]; groups?: never } | { groups: { label: string; options: Option[] }[]; options?: never });
 
@@ -28,23 +35,24 @@ function Items({ options }: { options: Option[] }) {
   ));
 }
 
-export function Select({ label, value, onValueChange, options, groups, className }: SelectProps) {
+export function Select({ label, value, onValueChange, placeholder, hideLabel, size = "md", disabled, options, groups, className }: SelectProps) {
   const id = useId();
   return (
     <div className="inline-flex flex-col gap-1">
-      <label htmlFor={id} className="text-xs font-medium text-muted">
+      <label htmlFor={id} className={cn("text-xs font-medium text-muted", hideLabel && "sr-only")}>
         {label}
       </label>
-      <S.Root value={value} onValueChange={onValueChange}>
+      <S.Root value={value} onValueChange={onValueChange} disabled={disabled}>
         <S.Trigger
           id={id}
           className={cn(
-            "inline-flex h-10 min-w-40 items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 text-sm",
-            "hover:bg-surface-2",
+            "inline-flex items-center justify-between gap-2 rounded-lg border border-border bg-surface text-sm",
+            size === "md" ? "h-10 min-w-40 px-3" : "h-8 min-w-26 px-2",
+            "hover:bg-surface-2 disabled:opacity-50",
             className,
           )}
         >
-          <S.Value />
+          <S.Value placeholder={<span className="text-muted">{placeholder}</span>} />
           <S.Icon>
             <ChevronDown className="size-4 text-muted" />
           </S.Icon>

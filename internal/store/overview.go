@@ -5,9 +5,12 @@ import "context"
 // The admin overview (/admin): what still needs doing, so an admin doesn't have
 // to look through every section to find it.
 
-// MinRoster is the fewest people a team's roster needs (Regelwerk §1.0: 5–8
-// playing members).
-const MinRoster = 5
+// MinRoster and MaxRoster bound a team's playing members (Regelwerk §1.0:
+// 5–8, and at most 10 people with manager and captain).
+const (
+	MinRoster = 5
+	MaxRoster = 8
+)
 
 // Named is a team or player as the overview lists it.
 type Named struct {

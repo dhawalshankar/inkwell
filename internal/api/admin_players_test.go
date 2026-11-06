@@ -253,3 +253,73 @@ func sqlString(t *testing.T, s *store.Store, query string) string {
 	}
 	return v.String
 }
+
+func TestAdminCopyRosters(t *testing.T) {
+	a, s, _, c := teamSeason(t)
+	exec(t, s, `INSERT INTO seasons (id, name, starts_on) VALUES (3, 'Saison 1', '2024-09-01');
+		INSERT INTO teams (id, slug, name) VALUES (1, 'a', 'A'), (2, 'b', 'B'), (3, 'c', 'C');
+		INSERT INTO season_teams (season_id, team_id, division) VALUES
+			(3, 1, 1), (3, 3, 1), (2, 1, 1), (2, 2, 1), (1, 1, 1), (1, 2, 1), (1, 3, 1);
+		INSERT INTO players (id, slug, name) VALUES (1, 'p1', 'P1'), (2, 'p2', 'P2'), (3, 'p3', 'P3'), (4, 'p4', 'P4'), (5, 'p5', 'P5');
+		INSERT INTO rosters (season_id, player_id, team_id, role) VALUES
+			(3, 1, 1, 'player'), (3, 5, 3, 'captain'),
+			(2, 1, 1, 'captain'), (2, 2, 1, 'sub'), (2, 3, 2, 'player'),
+			(1, 3, 1, 'player'), (1, 2, 1, 'sub')`)
+
+	// One team: Saison 2 is A's latest roster, and P2 is on A's roster already, so only P1 comes.
+	rec := post(t, a, "/api/admin/seasons/1/rosters/copy", `{"team":1}`, c...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if got := rec.Body.String(); got != `{"copied":1,"skipped":0}`+"\n" {
+		t.Fatalf("copy A = %s", got)
+	}
+	if e := lastAudit(t, a, c); e.Action != "roster.copy" || *e.Target != "A, Saison 3" || string(e.Detail) != `{"from":"Saison 2","players":1}` {
+		t.Fatalf("audit = %s %s %s", e.Action, *e.Target, e.Detail)
+	}
+	if role := sqlString(t, s, `SELECT role FROM rosters WHERE season_id = 1 AND player_id = 1`); role != "captain" {
+		t.Fatalf("P1's role = %q", role)
+	}
+
+	// Every team: B's P3 is on A's roster already, C reaches back to Saison 1.
+	rec = post(t, a, "/api/admin/seasons/1/rosters/copy", `{}`, c...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if got := rec.Body.String(); got != `{"copied":1,"skipped":1}`+"\n" {
+		t.Fatalf("copy all = %s", got)
+	}
+	if role := sqlString(t, s, `SELECT role FROM rosters WHERE season_id = 1 AND team_id = 3 AND player_id = 5`); role != "captain" {
+		t.Fatalf("C's roster: P5 is %q", role)
+	}
+
+	// The oldest season has nothing to copy from.
+	rec = post(t, a, "/api/admin/seasons/3/rosters/copy", `{}`, c...)
+	if got := rec.Body.String(); got != `{"copied":0,"skipped":0}`+"\n" {
+		t.Fatalf("copy oldest = %s", got)
+	}
+	wantStatus(t, post(t, a, "/api/admin/seasons/3/rosters/copy", `{"team":2}`, c...), http.StatusBadRequest, "bad_request")
+	wantStatus(t, post(t, a, "/api/admin/seasons/3/rosters/copy", `{"team":0}`, c...), http.StatusBadRequest, "bad_request")
+	wantStatus(t, post(t, a, "/api/admin/seasons/9/rosters/copy", `{}`, c...), http.StatusNotFound, "not_found")
+	exec(t, s, `UPDATE seasons SET source_id = 3 WHERE id = 3`)
+	wantStatus(t, post(t, a, "/api/admin/seasons/3/rosters/copy", `{}`, c...), http.StatusConflict, "conflict")
+}
+
+func TestAdminCopyRostersSkipsWhoLeft(t *testing.T) {
+	a, s, _, c := teamSeason(t)
+	// A skipped Saison 2; X played for B then, so A's Saison 1 roster doesn't bring X back.
+	// A's captain is already set, so Saison 1's captain Y comes as a player.
+	exec(t, s, `INSERT INTO seasons (id, name, starts_on) VALUES (3, 'Saison 1', '2024-09-01');
+		INSERT INTO teams (id, slug, name) VALUES (1, 'a', 'A'), (2, 'b', 'B');
+		INSERT INTO season_teams (season_id, team_id, division) VALUES (3, 1, 1), (2, 2, 1), (1, 1, 1);
+		INSERT INTO players (id, slug, name) VALUES (1, 'x', 'X'), (2, 'y', 'Y'), (3, 'z', 'Z');
+		INSERT INTO rosters (season_id, player_id, team_id, role) VALUES
+			(3, 1, 1, 'player'), (3, 2, 1, 'captain'), (2, 1, 2, 'player'), (1, 3, 1, 'captain')`)
+	rec := post(t, a, "/api/admin/seasons/1/rosters/copy", `{"team":1}`, c...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if got := rec.Body.String(); got != `{"copied":1,"skipped":1}`+"\n" {
+		t.Fatalf("copy = %s", got)
+	}
+	if role := sqlString(t, s, `SELECT role FROM rosters WHERE season_id = 1 AND player_id = 2`); role != "player" {
+		t.Fatalf("Y's role = %q", role)
+	}
+	if n := sqlString(t, s, `SELECT count(*) FROM rosters WHERE season_id = 1 AND player_id = 1`); n != "0" {
+		t.Fatalf("X copied onto A")
+	}
+}

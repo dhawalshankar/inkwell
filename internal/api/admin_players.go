@@ -29,6 +29,7 @@ func (a *API) routeAdminPlayers(admin func(handlerFunc) http.Handler) {
 	a.mux.Handle("POST /api/admin/players/{id}/consent", admin(a.mutation(a.adminConsent)))
 	a.mux.Handle("POST /api/admin/players/{id}/seasons/{season}", admin(a.mutation(a.adminSetRoster)))
 	a.mux.Handle("POST /api/admin/players/{id}/seasons/{season}/delete", admin(a.mutation(a.adminRemoveRoster)))
+	a.mux.Handle("POST /api/admin/seasons/{id}/rosters/copy", admin(a.mutation(a.adminCopyRosters)))
 }
 
 const (
@@ -108,6 +109,9 @@ type adminPlayersResponse struct {
 	// The teams playing the season shown, by division, for the roster choice.
 	Teams   []rosterTeamJSON  `json:"teams"`
 	Players []adminPlayerJSON `json:"players"`
+	// Regelwerk §1.0's bounds on a roster's size.
+	MinRoster int `json:"minRoster"`
+	MaxRoster int `json:"maxRoster"`
 }
 
 func (a *API) adminPlayers(w http.ResponseWriter, r *http.Request) error {
@@ -120,7 +124,7 @@ func (a *API) adminPlayers(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	resp := adminPlayersResponse{Season: season, Seasons: seasons, Teams: []rosterTeamJSON{}}
+	resp := adminPlayersResponse{Season: season, Seasons: seasons, Teams: []rosterTeamJSON{}, MinRoster: store.MinRoster, MaxRoster: store.MaxRoster}
 	var seasonID int64
 	if season != nil {
 		seasonID = season.ID
@@ -202,6 +206,8 @@ func playerError(err error) error {
 		return Conflict("In dieser Saison schon für das Team gespielt oder ein Deck abgegeben: Der Kaderplatz bleibt bei diesem Team.")
 	case errors.Is(err, store.ErrTeamNotEntered):
 		return BadRequest("Dieses Team spielt in dieser Saison nicht mit.")
+	case errors.Is(err, store.ErrSeasonImported):
+		return Conflict("Diese Saison stammt aus dem Import. Ihre Kader kommen aus dem Import, nicht aus der Vorsaison.")
 	}
 	return seasonError(err)
 }
@@ -392,4 +398,35 @@ func (a *API) adminRemoveRoster(w http.ResponseWriter, r *http.Request) error {
 		return playerError(err)
 	}
 	return a.writeAdminPlayer(w, r, id, season)
+}
+
+// adminCopyRosters fills the season's rosters from each team's previous
+// season: one team's ({"team": id}) or every entered team's ({}).
+func (a *API) adminCopyRosters(w http.ResponseWriter, r *http.Request) error {
+	season, err := pathID(r, "id", "Keine solche Saison.")
+	if err != nil {
+		return err
+	}
+	var req struct {
+		Team *int64 `json:"team"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		return err
+	}
+	var team int64
+	if req.Team != nil {
+		if *req.Team <= 0 {
+			return BadRequest("Kein solches Team.")
+		}
+		team = *req.Team
+	}
+	res, err := a.store.CopyRosters(r.Context(), season, team, &accountFrom(r).ID)
+	if err != nil {
+		return playerError(err)
+	}
+	writeJSON(w, struct {
+		Copied  int `json:"copied"`
+		Skipped int `json:"skipped"`
+	}{res.Copied, res.Skipped})
+	return nil
 }

@@ -6,6 +6,7 @@ import { TeamCrest } from "../features/TeamCrest";
 import { de } from "../i18n/de";
 import { useTitle } from "../lib/useTitle";
 import { Badge, Button, Card, EmptyState, Query, SearchField, Select, Skeleton } from "../ui";
+import { fold } from "../lib/fold";
 
 const t = de.players;
 const all = "alle";
@@ -13,11 +14,6 @@ const all = "alle";
 function positiveInt(value: string | null) {
   const n = Number(value);
   return Number.isInteger(n) && n > 0 ? n : undefined;
-}
-
-// Search ignores case and accents, so "zoe weiss" finds "Zoe Weiß".
-function fold(s: string) {
-  return s.toLocaleLowerCase("de-DE").normalize("NFD").replace(/\p{M}/gu, "").replace(/ß/g, "ss");
 }
 
 function matches(p: PlayerListItem, words: string[]) {

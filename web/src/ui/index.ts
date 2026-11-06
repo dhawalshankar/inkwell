@@ -1,6 +1,7 @@
 export { Badge, type BadgeTone } from "./Badge";
 export { Button } from "./Button";
 export { Card, CardBody, CardHeader, CardTitle } from "./Card";
+export { Combobox, type ComboboxOption } from "./Combobox";
 export { Dialog, DialogClose, DialogContent, DialogTrigger, Sheet, SheetClose, SheetContent, SheetTrigger } from "./Dialog";
 export {
   DropdownMenu,
