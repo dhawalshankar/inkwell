@@ -77,3 +77,50 @@ export function useAudit(hideLogins: boolean) {
     getNextPageParam: (last) => last.next ?? undefined,
   });
 }
+
+// Seasons (/admin/saisons).
+
+export type SeasonSettings = {
+  name: string;
+  startsOn: string;
+  playoffDivisions: number;
+  directMoves: 1 | 2;
+  startElo: number;
+  kFactor: number;
+  eloIncludesPlayoffs: boolean;
+  eloPrizes: number[];
+};
+
+export type AdminSeason = SeasonSettings & {
+  id: number;
+  current: boolean;
+  imported: boolean;
+  counts: { teams: number; matchdays: number; matches: number; news: number };
+};
+
+export function useAdminSeasons() {
+  return useQuery({
+    queryKey: ["admin", "seasons"],
+    queryFn: ({ signal }) => getJSON<{ seasons: AdminSeason[] }>("/api/admin/seasons", signal),
+  });
+}
+
+// Season changes alter what the public pages show, so everything is refetched.
+function useSeasonMutation<V, R>(fn: (vars: V) => Promise<R>) {
+  const client = useQueryClient();
+  return useMutation({ mutationFn: fn, onSuccess: () => void client.invalidateQueries() });
+}
+
+export const useCreateSeason = () =>
+  useSeasonMutation((v: SeasonSettings & { current: boolean }) => postJSON<AdminSeason>("/api/admin/seasons", v));
+
+export const useUpdateSeason = () =>
+  useSeasonMutation((v: SeasonSettings & { id: number }) => {
+    const { id, ...settings } = v;
+    return postJSON<AdminSeason>(`/api/admin/seasons/${id}`, settings);
+  });
+
+export const useMakeCurrent = () =>
+  useSeasonMutation((id: number) => postJSON<AdminSeason>(`/api/admin/seasons/${id}/current`, {}));
+
+export const useDeleteSeason = () => useSeasonMutation((id: number) => postJSON<null>(`/api/admin/seasons/${id}/delete`, {}));

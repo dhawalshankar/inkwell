@@ -92,14 +92,23 @@ function roleList(v: unknown) {
   return v.map((r) => de.auth.roleNames[r as keyof typeof de.auth.roleNames] ?? String(r)).join(", ");
 }
 
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const field = (k: string) => t.seasonFields[k] ?? k;
+const value = (v: unknown) => (typeof v === "boolean" ? (v ? de.common.yes : de.common.no) : typeof v === "string" ? v : JSON.stringify(v));
+
 function Detail({ entry }: { entry: AuditEntry }) {
   const d = entry.detail;
   if (!d) return null;
   let text: string;
   if (entry.action === "account.roles") text = `${roleList(d.from)} → ${roleList(d.to)}`;
   else if (entry.action === "account.invite") text = `${t.rolesLabel}: ${roleList(d.roles)}`;
-  else text = Object.entries(d)
-    .map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`)
+  else if (entry.action === "season.update" && isRecord(d.from) && isRecord(d.to)) {
+    const from = d.from;
+    text = Object.entries(d.to)
+      .map(([k, v]) => `${field(k)}: ${value(from[k])} → ${value(v)}`)
+      .join(", ");
+  } else text = Object.entries(d)
+    .map(([k, v]) => `${field(k)}: ${value(v)}`)
     .join(", ");
   return <span className="text-xs text-muted">{text}</span>;
 }

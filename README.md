@@ -50,7 +50,7 @@ Accounts exist only by invite; there is no open registration. An account has rol
 
 Links (`/account-signup#<token>`, valid 7 days; `/passwort-reset#<token>`, 1 hour) carry the token in the fragment, so it never reaches a server or proxy log. They are single-use, stored as hashes, and a new one replaces the previous one. Reset mails go out by SMTP (`SMTP_HOST`, `SMTP_PORT` default 587 with STARTTLS required, 465 for TLS, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`); without `SMTP_HOST` they are off, or written to the log with `MAIL_LOG=1` (staging). These come from `/opt/doco-cd/secrets/<instance>.env`, which is optional.
 
-The first admin: put `ADMIN_BOOTSTRAP_EMAIL=you@example.org` in the env file. On a start with no accounts in the database, the server invites that address as admin and prints the link to its log, once. From then on admins manage accounts at `/admin/konten`: invite (with roles), change roles, make a new invite or reset link, lock and unlock. A new link is mailed when SMTP is set up and always shown to the admin once, to pass on by hand if the mail doesn't arrive. An admin can't remove their own admin role or lock themselves, so one admin always remains. `/admin/aktivitaet` shows the audit log. The same tasks also work with the image's binary, for when no admin can log in (on staging the container is `inkwell-staging-app-1`):
+The first admin: put `ADMIN_BOOTSTRAP_EMAIL=you@example.org` in the env file. On a start with no accounts in the database, the server invites that address as admin and prints the link to its log, once. From then on admins manage accounts at `/admin/konten`: invite (with roles), change roles, make a new invite or reset link, lock and unlock. A new link is mailed when SMTP is set up and always shown to the admin once, to pass on by hand if the mail doesn't arrive. An admin can't remove their own admin role or lock themselves, so one admin always remains. `/admin/saisons` holds the seasons: rules, ELO settings, which season is current, and new seasons. `/admin/aktivitaet` shows the audit log. The same tasks also work with the image's binary, for when no admin can log in (on staging the container is `inkwell-staging-app-1`):
 
 ```bash
 docker exec inkwell-app-1 /server account list
@@ -60,7 +60,7 @@ docker exec inkwell-app-1 /server account roles kim@example.org manager judge
 docker exec inkwell-app-1 /server account disable kim@example.org        # also: enable
 ```
 
-Logins, failed logins (unknown emails too), invites, resets, password changes, role changes and disabling are recorded in `audit_log`, with the acting account (none for the command line).
+Logins, failed logins (unknown emails too), invites, resets, password changes, role changes, disabling and season changes are recorded in `audit_log`, with the acting account (none for the command line).
 
 ## Roadmap
 
