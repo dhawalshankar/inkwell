@@ -457,7 +457,7 @@ func TestAccountCommandAndBootstrap(t *testing.T) {
 	if err := runCommand(st, cfg, []string{"account", "invite", "kim@example.org", "judge", "streamer"}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "https://liga.example/account-signup/") {
+	if !strings.Contains(out.String(), "https://liga.example/account-signup#") {
 		t.Errorf("invite printed %q", out.String())
 	}
 	if err := runCommand(st, cfg, []string{"account", "reset", "kim@example.org"}); !errors.Is(err, store.ErrAccountPending) {
@@ -489,7 +489,7 @@ func TestAccountCommandAndBootstrap(t *testing.T) {
 
 func TestAuthPagesServeTheApp(t *testing.T) {
 	h, _ := newTestHandler(t)
-	for _, p := range []string{"/login", "/konto", "/passwort-reset", "/passwort-reset/abc", "/account-signup/abc"} {
+	for _, p := range []string{"/login", "/konto", "/passwort-reset", "/account-signup"} {
 		rec := get(t, h, p)
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `<div id=root>`) {
 			t.Errorf("GET %s = %d", p, rec.Code)

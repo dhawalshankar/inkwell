@@ -2,7 +2,7 @@
 -- so writes to them don't bump meta.data_version (Store.writeAuth).
 
 -- An account is created by an invite and has no password until the invite is
--- used (/account-signup/:token). A disabled account can't log in and its
+-- used (/account-signup#<token>). A disabled account can't log in and its
 -- sessions are deleted.
 CREATE TABLE accounts (
     id            INTEGER PRIMARY KEY,
@@ -36,8 +36,8 @@ CREATE TABLE sessions (
 
 CREATE INDEX sessions_by_account ON sessions (account_id);
 
--- One-time links: an invite (/account-signup/:token) or a password reset
--- (/passwort-reset/:token). Stored as SHA-256 like sessions. Using a token sets
+-- One-time links: an invite (/account-signup#<token>) or a password reset
+-- (/passwort-reset#<token>). Stored as SHA-256 like sessions. Using a token sets
 -- used_at; a newer token of the same kind for the account replaces older ones.
 CREATE TABLE tokens (
     token_hash BLOB PRIMARY KEY,

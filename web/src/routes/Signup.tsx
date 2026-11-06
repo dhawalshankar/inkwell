@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
-import { useLink, useSignup } from "../api/auth";
+import { Link, useNavigate } from "react-router";
+import { useLink, useLinkToken, useSignup } from "../api/auth";
 import { AuthCard, onSubmit, usePasswordPair } from "../features/AuthCard";
 import { de } from "../i18n/de";
 import { useTitle } from "../lib/useTitle";
@@ -9,10 +9,10 @@ import { InvalidLink } from "./PasswordReset";
 
 const t = de.auth;
 
-// Signup is /account-signup/:token: an invited account sets its name and password.
+// Signup is /account-signup#<token>: an invited account sets its name and password.
 export default function Signup() {
   useTitle(t.signupTitle);
-  const { token = "" } = useParams();
+  const token = useLinkToken();
   return <SignupForm key={token} token={token} />;
 }
 

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"unicode/utf8"
 
 	"golang.org/x/crypto/argon2"
@@ -26,11 +27,30 @@ const (
 	argonKeyLen  = 32
 	saltLen      = 16
 	hashSlots    = 2
+	// At most this many hashes wait for a slot; more get ErrBusy at once, so a
+	// flood of logins fails fast instead of queueing everyone else behind it.
+	maxQueued = 16
 )
 
-var slots = make(chan struct{}, hashSlots)
+var (
+	slots  = make(chan struct{}, hashSlots)
+	queued atomic.Int32
+)
+
+// ErrBusy: too many hashes are already waiting.
+var ErrBusy = errors.New("auth: too many password checks at once")
 
 func acquire(ctx context.Context) error {
+	select {
+	case slots <- struct{}{}:
+		return nil
+	default:
+	}
+	if queued.Add(1) > maxQueued {
+		queued.Add(-1)
+		return ErrBusy
+	}
+	defer queued.Add(-1)
 	select {
 	case slots <- struct{}{}:
 		return nil
@@ -124,9 +144,12 @@ var dummyHash = func() string {
 	return h
 }()
 
-// VerifyDummy spends the time of one Verify and always fails.
-func VerifyDummy(ctx context.Context, pw string) {
-	Verify(ctx, dummyHash, pw)
+// VerifyDummy spends the time of one Verify and always fails. Its error is
+// Verify's (ErrBusy, a cancelled context), so a caller answers it the same way
+// as for a real account.
+func VerifyDummy(ctx context.Context, pw string) error {
+	_, err := Verify(ctx, dummyHash, pw)
+	return err
 }
 
 // NewToken returns a random URL-safe token (256 bits) and the hash to store.

@@ -2,6 +2,8 @@ package auth
 
 import (
 	"context"
+	"errors"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -44,5 +46,35 @@ func TestTokens(t *testing.T) {
 	b, _ := NewToken()
 	if a == b || len(a) != 43 || string(HashToken(a)) != string(ha) {
 		t.Fatalf("tokens %q %q", a, b)
+	}
+}
+
+// With every slot taken and the queue full, a check fails at once with ErrBusy.
+func TestBusy(t *testing.T) {
+	for range hashSlots {
+		slots <- struct{}{}
+	}
+	defer func() {
+		for range hashSlots {
+			<-slots
+		}
+	}()
+	ctx, cancel := context.WithCancel(context.Background())
+	waiting := make(chan error, maxQueued)
+	for range maxQueued {
+		go func() { waiting <- acquire(ctx) }()
+	}
+	for queued.Load() < maxQueued {
+		runtime.Gosched()
+	}
+	if _, err := Verify(context.Background(), dummyHash, "x"); !errors.Is(err, ErrBusy) {
+		t.Fatalf("Verify with a full queue = %v, want ErrBusy", err)
+	}
+	cancel()
+	for range maxQueued {
+		<-waiting
+	}
+	if queued.Load() != 0 {
+		t.Fatalf("queued = %d after the waiters left", queued.Load())
 	}
 }

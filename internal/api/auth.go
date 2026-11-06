@@ -185,11 +185,16 @@ func (a *API) me(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// Login attempts: per address and per email, failures within the window.
+// Login attempts, counted before the password is checked and taken back when
+// it was right, so only failures remain. The tight limit is per email from one
+// address: someone guessing from elsewhere can't lock the owner out. The
+// per-email limit over all addresses is looser and only bounds guessing spread
+// over many addresses.
 const (
-	loginWindow   = 15 * time.Minute
-	loginPerEmail = 5
-	loginPerIP    = 20
+	loginWindow       = 15 * time.Minute
+	loginPerEmailAddr = 5
+	loginPerEmail     = 50
+	loginPerIP        = 20
 	// Reset mails: per address and per email, requests within the window.
 	resetWindow   = time.Hour
 	resetPerEmail = 3
@@ -208,38 +213,47 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) error {
 	if email == "" || req.Password == "" {
 		return BadRequest("Bitte gib E-Mail und Passwort ein.")
 	}
-	now := a.now()
-	emailKey, ipKey := "login-email:"+email, "login-ip:"+clientIP(r)
-	if a.limits.over(emailKey, loginPerEmail, now) || a.limits.over(ipKey, loginPerIP, now) {
+	now, ip := a.now(), clientIP(r)
+	keys := []limitKey{
+		{"login-email-ip:" + email + "|" + ip, loginPerEmailAddr},
+		{"login-email:" + email, loginPerEmail},
+		{"login-ip:" + ip, loginPerIP},
+	}
+	if !a.limits.take(now, loginWindow, keys...) {
 		return tooMany
 	}
-	wrong := Unauthorized("E-Mail oder Passwort stimmt nicht.")
-	fail := func() {
-		a.limits.add(emailKey, loginWindow, now)
-		a.limits.add(ipKey, loginWindow, now)
+	// undo takes the attempt back: it succeeded, or failed before checking anything.
+	undo := func() {
+		for _, k := range keys {
+			a.limits.undo(k.key)
+		}
 	}
 
 	acc, err := a.store.AccountByEmail(r.Context(), email)
-	if errors.Is(err, store.ErrNoAccount) || (err == nil && (acc.PasswordHash == "" || acc.Disabled)) {
-		auth.VerifyDummy(r.Context(), req.Password)
-		fail()
-		return wrong
+	var ok bool
+	switch {
+	case errors.Is(err, store.ErrNoAccount) || (err == nil && (acc.PasswordHash == "" || acc.Disabled)):
+		err = auth.VerifyDummy(r.Context(), req.Password)
+	case err == nil:
+		ok, err = auth.Verify(r.Context(), acc.PasswordHash, req.Password)
 	}
 	if err != nil {
-		return err
-	}
-	ok, err := auth.Verify(r.Context(), acc.PasswordHash, req.Password)
-	if err != nil {
+		undo()
 		return err
 	}
 	if !ok {
-		fail()
-		if err := a.store.Audit(r.Context(), &acc.ID, "account.login_failed", acc.Email, map[string]any{"ip": clientIP(r)}); err != nil {
+		// Recorded for unknown emails too, so a failure costs the same either
+		// way and its timing doesn't tell whether the account exists.
+		var by *int64
+		if acc != nil {
+			by = &acc.ID
+		}
+		if err := a.store.Audit(r.Context(), by, "account.login_failed", email, map[string]any{"ip": ip}); err != nil {
 			return err
 		}
-		return wrong
+		return Unauthorized("E-Mail oder Passwort stimmt nicht.")
 	}
-	a.limits.reset(emailKey)
+	undo()
 	token, err := a.store.Login(r.Context(), acc.ID, now)
 	if err != nil {
 		return err
@@ -270,18 +284,20 @@ func (a *API) changePassword(w http.ResponseWriter, r *http.Request) error {
 	}
 	acc := accountFrom(r)
 	now := a.now()
-	key := "password:" + acc.Email
-	if a.limits.over(key, loginPerEmail, now) {
+	// Counted before the check, like login, and taken back if it was right.
+	key := fmt.Sprintf("password:%d", acc.ID)
+	if !a.limits.take(now, loginWindow, limitKey{key, loginPerEmailAddr}) {
 		return tooMany
 	}
 	ok, err := auth.Verify(r.Context(), acc.PasswordHash, req.Current)
 	if err != nil {
+		a.limits.undo(key)
 		return err
 	}
 	if !ok {
-		a.limits.add(key, loginWindow, now)
 		return &Error{http.StatusBadRequest, "wrong_password", "Das aktuelle Passwort stimmt nicht."}
 	}
+	a.limits.undo(key)
 	if err := auth.CheckPassword(req.Password); err != nil {
 		return BadRequest(err.Error())
 	}
@@ -313,18 +329,16 @@ func (a *API) resetRequest(w http.ResponseWriter, r *http.Request) error {
 	}
 	now := a.now()
 	emailKey, ipKey := "reset-email:"+email, "reset-ip:"+clientIP(r)
-	if a.limits.over(ipKey, resetPerIP, now) {
+	if !a.limits.take(now, resetWindow, limitKey{ipKey, resetPerIP}) {
 		return tooMany
 	}
-	a.limits.add(ipKey, resetWindow, now)
 	done := func() error {
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}
-	if a.limits.over(emailKey, resetPerEmail, now) {
+	if !a.limits.take(now, resetWindow, limitKey{emailKey, resetPerEmail}) {
 		return done()
 	}
-	a.limits.add(emailKey, resetWindow, now)
 
 	acc, err := a.store.AccountByEmail(r.Context(), email)
 	if errors.Is(err, store.ErrNoAccount) || (err == nil && (acc.PasswordHash == "" || acc.Disabled)) {
@@ -370,8 +384,11 @@ dann, wie es ist.
 `, greeting, link)
 }
 
-func (a *API) ResetURL(token string) string  { return a.publicURL + "/passwort-reset/" + token }
-func (a *API) InviteURL(token string) string { return a.publicURL + "/account-signup/" + token }
+// Link tokens go in the URL's fragment, which browsers never send: opening the
+// page doesn't put the token into a proxy's access log. The page reads it and
+// sends it to the API in a request body (link, reset, signup).
+func (a *API) ResetURL(token string) string  { return a.publicURL + "/passwort-reset#" + token }
+func (a *API) InviteURL(token string) string { return a.publicURL + "/account-signup#" + token }
 
 type linkResponse struct {
 	Kind  string `json:"kind"`

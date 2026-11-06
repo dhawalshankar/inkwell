@@ -5,6 +5,8 @@ import (
 	"errors"
 	"log"
 	"net/http"
+
+	"inkwell/internal/auth"
 )
 
 // Error is a client-facing failure. Handlers return it; any other error is
@@ -25,6 +27,9 @@ func Conflict(msg string) *Error     { return &Error{http.StatusConflict, "confl
 
 var errInternal = &Error{http.StatusInternalServerError, "internal", "Interner Fehler"}
 
+// errBusy answers a password check that found too many others waiting (auth.ErrBusy).
+var errBusy = &Error{http.StatusServiceUnavailable, "busy", "Gerade melden sich zu viele an. Bitte versuch es gleich noch einmal."}
+
 type handlerFunc func(w http.ResponseWriter, r *http.Request) error
 
 func (fn handlerFunc) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -35,7 +40,9 @@ func (fn handlerFunc) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	var e *Error
-	if !errors.As(err, &e) {
+	if errors.Is(err, auth.ErrBusy) {
+		e = errBusy
+	} else if !errors.As(err, &e) {
 		log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
 		e = errInternal
 	}

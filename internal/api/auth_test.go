@@ -3,9 +3,11 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -119,13 +121,65 @@ func TestLoginRateLimit(t *testing.T) {
 
 	now := time.Now()
 	a.now = func() time.Time { return now }
-	for range loginPerEmail {
+	right := `{"email":"kim@example.org","password":"lang genug, wirklich"}`
+	// A right password takes its attempt back, so it doesn't count towards the limit.
+	for range 2 * loginPerEmailAddr {
+		wantStatus(t, post(t, a, "/api/auth/login", right), http.StatusOK, "")
+	}
+	for range loginPerEmailAddr {
 		wantStatus(t, post(t, a, "/api/auth/login", `{"email":"kim@example.org","password":"daneben daneben"}`), http.StatusUnauthorized, "")
 	}
-	// Locked now, even with the right password, until the window has passed.
-	wantStatus(t, post(t, a, "/api/auth/login", `{"email":"kim@example.org","password":"lang genug, wirklich"}`), http.StatusTooManyRequests, "too_many_requests")
+	// Locked now from this address, even with the right password, until the window has passed.
+	wantStatus(t, post(t, a, "/api/auth/login", right), http.StatusTooManyRequests, "too_many_requests")
+	// The owner, logging in from elsewhere, isn't locked out by someone else's guesses.
+	wantStatus(t, post(t, a, "/api/auth/login", right, "X-Forwarded-For", "198.51.100.7"), http.StatusOK, "")
 	now = now.Add(loginWindow)
-	wantStatus(t, post(t, a, "/api/auth/login", `{"email":"kim@example.org","password":"lang genug, wirklich"}`), http.StatusOK, "")
+	wantStatus(t, post(t, a, "/api/auth/login", right), http.StatusOK, "")
+}
+
+// Guesses sent at the same moment are counted before any of them is checked,
+// so they can't all slip past the limit.
+func TestLoginRateLimitConcurrent(t *testing.T) {
+	a, s := newTestAPI(t)
+	invite, _ := s.Invite(context.Background(), "kim@example.org", nil, nil, time.Now())
+	wantStatus(t, post(t, a, "/api/auth/signup", `{"token":"`+invite+`","name":"Kim","password":"lang genug, wirklich"}`), http.StatusOK, "")
+
+	const n = 30
+	codes := make(chan int, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			codes <- post(t, a, "/api/auth/login", fmt.Sprintf(`{"email":"kim@example.org","password":"daneben %d daneben"}`, i)).Code
+		}()
+	}
+	wg.Wait()
+	close(codes)
+	checked := 0
+	for c := range codes {
+		if c == http.StatusUnauthorized {
+			checked++
+		} else if c != http.StatusTooManyRequests && c != http.StatusServiceUnavailable {
+			t.Errorf("status %d", c)
+		}
+	}
+	if checked > loginPerEmailAddr {
+		t.Errorf("%d of %d parallel guesses were checked, limit %d", checked, n, loginPerEmailAddr)
+	}
+}
+
+// A failed login is recorded whether or not the account exists, so both cost the same.
+func TestLoginFailureAudited(t *testing.T) {
+	a, s := newTestAPI(t)
+	wantStatus(t, post(t, a, "/api/auth/login", `{"email":"nobody@example.org","password":"lang genug, wirklich"}`), http.StatusUnauthorized, "")
+	log, err := s.AuditLog(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(log) != 1 || log[0].Action != "account.login_failed" || log[0].AccountID != nil || log[0].Target == nil || *log[0].Target != "nobody@example.org" {
+		t.Fatalf("audit log = %+v", log)
+	}
 }
 
 func TestMutationGuard(t *testing.T) {
@@ -165,7 +219,7 @@ func TestPasswordReset(t *testing.T) {
 		t.Fatalf("unexpected mail %+v", extra)
 	default:
 	}
-	_, token, ok := strings.Cut(m.body, "https://liga.example/passwort-reset/")
+	_, token, ok := strings.Cut(m.body, "https://liga.example/passwort-reset#")
 	if !ok {
 		t.Fatalf("no link in %q", m.body)
 	}

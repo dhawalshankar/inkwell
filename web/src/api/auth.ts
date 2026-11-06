@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation } from "react-router";
 import { getJSON, postJSON } from "./client";
 
 export type Role = "admin" | "manager" | "judge" | "streamer";
@@ -12,6 +13,13 @@ export type LinkKind = "invite" | "reset";
 export type LinkResponse = { kind: LinkKind; email: string; name: string };
 
 const meKey = ["auth", "me"] as const;
+
+// useLinkToken is the token of an invite or reset link. It sits in the URL's
+// fragment (/passwort-reset#<token>), which browsers don't send, so it never
+// shows up in a server or proxy log; only the API calls carry it, in the body.
+export function useLinkToken(): string {
+  return useLocation().hash.replace(/^#/, "");
+}
 
 // useMe is the logged-in account, null for a visitor. A failed request counts as
 // logged out rather than breaking the page around it.

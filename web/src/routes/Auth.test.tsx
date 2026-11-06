@@ -67,8 +67,7 @@ function withRoutes(route: string) {
         <Route path="/login" element={<Login />} />
         <Route path="/konto" element={<Konto />} />
         <Route path="/passwort-reset" element={<PasswordReset />} />
-        <Route path="/passwort-reset/:token" element={<PasswordReset />} />
-        <Route path="/account-signup/:token" element={<Signup />} />
+        <Route path="/account-signup" element={<Signup />} />
         <Route path="*" element={null} />
       </Routes>
       <Where />
@@ -104,7 +103,7 @@ test("next only ever leads to a path on this site", () => {
 test("signup checks the link and the repeated password", async () => {
   const calls = fakeAuth({ links: { tok: "kim@example.org" } });
   const user = userEvent.setup();
-  withRoutes("/account-signup/tok");
+  withRoutes("/account-signup#tok");
   expect(await screen.findByText(/mit kim@example.org eingeladen/)).toBeInTheDocument();
   await user.type(screen.getByLabelText("Name"), "Kim");
   await user.type(screen.getByLabelText("Neues Passwort"), "lang genug, wirklich");
@@ -123,7 +122,7 @@ test("signup checks the link and the repeated password", async () => {
 
 test("a used or unknown link says so", async () => {
   fakeAuth();
-  withRoutes("/passwort-reset/alt");
+  withRoutes("/passwort-reset#alt");
   expect(await screen.findByRole("heading", { level: 1, name: /ungültig, abgelaufen/ })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Neuen Link anfordern" })).toHaveAttribute("href", "/passwort-reset");
 });

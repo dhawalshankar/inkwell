@@ -52,8 +52,7 @@ export default function App() {
             <Route path="/login" element={<Login />} />
             <Route path="/konto" element={<Konto />} />
             <Route path="/passwort-reset" element={<PasswordReset />} />
-            <Route path="/passwort-reset/:token" element={<PasswordReset />} />
-            <Route path="/account-signup/:token" element={<Signup />} />
+            <Route path="/account-signup" element={<Signup />} />
             {pageSlugs.map((slug) => (
               <Route key={slug} path={`/${slug}`} element={<ContentPage key={slug} slug={slug} />} />
             ))}

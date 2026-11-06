@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router";
-import { useLink, useReset, useResetRequest } from "../api/auth";
+import { Link, useNavigate } from "react-router";
+import { useLink, useLinkToken, useReset, useResetRequest } from "../api/auth";
 import { AuthCard, onSubmit, usePasswordPair } from "../features/AuthCard";
 import { de } from "../i18n/de";
 import { useTitle } from "../lib/useTitle";
@@ -8,10 +8,10 @@ import { Button, EmptyState, Field, FormError, Skeleton, useToast } from "../ui"
 
 const t = de.auth;
 
-// PasswordReset is /passwort-reset (ask for a link) and /passwort-reset/:token (use it).
+// PasswordReset is /passwort-reset (ask for a link) and /passwort-reset#<token> (use it).
 export default function PasswordReset() {
   useTitle(t.resetTitle);
-  const { token } = useParams();
+  const token = useLinkToken();
   return token ? <SetPassword key={token} token={token} /> : <RequestLink />;
 }
 
