@@ -140,14 +140,6 @@ func (s *Store) TeamLogos(ctx context.Context) (map[string]string, error) {
 	return out, rows.Err()
 }
 
-// LogoInUse says whether any team still has this logo file; files are named
-// by content, so two teams can share one.
-func (s *Store) LogoInUse(ctx context.Context, path string) (bool, error) {
-	var used bool
-	err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM teams WHERE logo_path = ?)", path).Scan(&used)
-	return used, err
-}
-
 func teamTaken(ctx context.Context, tx *sql.Tx, t TeamSettings, except int64) error {
 	var slug, name bool
 	err := tx.QueryRowContext(ctx, `SELECT

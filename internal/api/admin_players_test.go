@@ -289,8 +289,8 @@ func TestAdminErasePlayer(t *testing.T) {
 		len(got.Aliases) != 0 || !got.Erased || got.Games != 1 || got.Seasons != 1 {
 		t.Fatalf("erased = %+v", got)
 	}
-	if files, _ := filepath.Glob(filepath.Join(dir, "private", "players", "*")); len(files) != 1 {
-		t.Fatalf("files = %v, want the photo left for the sweep", files)
+	if files, _ := filepath.Glob(filepath.Join(dir, "private", "players", "*")); len(files) != 0 {
+		t.Fatalf("photo kept: %v", files)
 	}
 	if n := sqlString(t, s, `SELECT count(*) FROM audit_log WHERE player_id = 1 AND (target LIKE '%Kim%' OR detail LIKE '%kim%')`); n != "0" {
 		t.Fatalf("%s log entries still name Kim", n)
@@ -310,6 +310,29 @@ func TestAdminErasePlayer(t *testing.T) {
 	wantStatus(t, post(t, a, "/api/admin/players/1", `{"slug":"kim","name":"Kim"}`, c...), http.StatusConflict, "conflict")
 	wantStatus(t, postImage(t, a, "/api/admin/players/1/photo", "image/png", pngBytes(t, 8, 8), c...), http.StatusConflict, "conflict")
 	wantStatus(t, post(t, a, "/api/admin/players/1/erase", `{}`, c...), http.StatusConflict, "conflict")
+}
+
+func TestAdminEraseKeepsASharedPhoto(t *testing.T) {
+	a, s, dir, c := teamSeason(t)
+	exec(t, s, `INSERT INTO teams (id, slug, name) VALUES (1, 'a', 'A'), (2, 'b', 'B');
+		INSERT INTO season_teams (season_id, team_id, division) VALUES (1, 1, 1), (1, 2, 1);
+		INSERT INTO players (id, slug, name) VALUES (1, 'kim', 'Kim'), (2, 'lou', 'Lou');
+		INSERT INTO matchdays (id, season_id, no) VALUES (1, 1, 1);
+		INSERT INTO matches (id, season_id, matchday_id, team_a, team_b) VALUES (1, 1, 1, 1, 2);
+		INSERT INTO pairings (match_id, table_no, player_a, player_b) VALUES (1, 1, 1, 2)`)
+	photo := pngBytes(t, 8, 8)
+	wantStatus(t, postImage(t, a, "/api/admin/players/1/photo", "image/png", photo, c...), http.StatusOK, "")
+	wantStatus(t, postImage(t, a, "/api/admin/players/2/photo", "image/png", photo, c...), http.StatusOK, "")
+	glob := filepath.Join(dir, "private", "players", "*")
+
+	wantStatus(t, post(t, a, "/api/admin/players/1/erase", `{}`, c...), http.StatusOK, "")
+	if files, _ := filepath.Glob(glob); len(files) != 1 {
+		t.Fatalf("files = %v, want Lou's photo kept", files)
+	}
+	wantStatus(t, post(t, a, "/api/admin/players/2/erase", `{}`, c...), http.StatusOK, "")
+	if files, _ := filepath.Glob(glob); len(files) != 0 {
+		t.Fatalf("photo kept: %v", files)
+	}
 }
 
 // sqlString is the first column of the first row, as text ("" for NULL).

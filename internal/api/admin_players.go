@@ -1,10 +1,13 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
+	"os"
 	"path"
 	"regexp"
 	"strconv"
@@ -286,10 +289,30 @@ func (a *API) adminErasePlayer(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if _, err := a.store.ErasePlayer(r.Context(), id, &accountFrom(r).ID); err != nil {
+	photo, err := a.store.ErasePlayer(r.Context(), id, &accountFrom(r).ID)
+	if err != nil {
 		return playerError(err)
 	}
+	// Erasing is a deletion on request, so the photo can't wait for the
+	// nightly sweep; that accepts the rare same-image upload racing this.
+	if photo != nil {
+		a.removeUnusedPhoto(r.Context(), *photo)
+	}
 	return a.writeAdminPlayer(w, r, id, 0)
+}
+
+func (a *API) removeUnusedPhoto(ctx context.Context, rel string) {
+	full := a.storedFile(photoDir, rel)
+	if full == "" {
+		return
+	}
+	used, err := a.store.PhotoInUse(ctx, rel)
+	if err == nil && !used {
+		err = os.Remove(full)
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Printf("remove %s: %v", rel, err)
+	}
 }
 
 // adminPhoto serves a player's photo to admins only, whether or not the
