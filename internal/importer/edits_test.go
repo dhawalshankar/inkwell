@@ -293,6 +293,76 @@ func TestRunVerifiesAndAppliesAroundAdminEdits(t *testing.T) {
 	}
 }
 
+// withoutTeam is the fixture with a team no longer in /api/teams.
+type withoutTeam struct {
+	Source
+	name string
+}
+
+func (w withoutTeam) JSON(ctx context.Context, path string, v any) error {
+	err := w.Source.JSON(ctx, path, v)
+	if teams, ok := v.(*[]Team); ok && err == nil && path == "/api/teams" {
+		*teams = slices.DeleteFunc(*teams, func(t Team) bool { return t.Name == w.name })
+	}
+	return err
+}
+
+func TestRunVerifiesATeamThatLeftAPITeamsAfterAnAdminEdit(t *testing.T) {
+	ctx := context.Background()
+	db := newTestDB(t)
+	must(t, db.st.AddAlias(ctx, "nova", "owl-nova", ""))
+	var log strings.Builder
+	opt := fixtureOptions(t, t.TempDir(), &log)
+	opt.NoFiles = true
+	run(t, db, opt)
+	foxes := db.id(t, "SELECT id FROM teams WHERE name = 'Copper Foxes'")
+	ta, err := db.st.TeamAdmin(ctx, foxes, 0)
+	must(t, err)
+	ta.Slug = "kupferfuechse"
+	must(t, db.st.UpdateTeam(ctx, foxes, ta.TeamSettings, nil))
+
+	opt.Source = withoutTeam{opt.Source, "Copper Foxes"}
+	res := run(t, db, opt)
+	if res.Report.Failed() || !res.Applied {
+		t.Fatalf("applied %v, report:\n%s", res.Applied, res.Report)
+	}
+	if got := db.query(t, "SELECT count(*) || ' ' || max(slug) FROM teams WHERE name = 'Copper Foxes'"); got != "1 kupferfuechse" {
+		t.Errorf("foxes = %s", got)
+	}
+}
+
+func TestVerifyDowngradesOnlyWhatAnAdminEdit(t *testing.T) {
+	ctx := context.Background()
+	db := newTestDB(t)
+	must(t, db.st.AddAlias(ctx, "nova", "owl-nova", ""))
+	var log strings.Builder
+	opt := fixtureOptions(t, t.TempDir(), &log)
+	opt.NoFiles = true
+	run(t, db, opt)
+	owls := db.id(t, "SELECT id FROM teams WHERE name = 'Amber Owls'")
+	rex, err := db.st.CreatePlayer(ctx, store.PlayerSettings{Slug: "rex", Name: "Rex"}, nil)
+	must(t, err)
+	must(t, db.st.SetRoster(ctx, rex, 1, owls, "sub", nil))
+	se, err := db.st.SeasonAdmin(ctx, 2)
+	must(t, err)
+	se.KFactor = 20
+	must(t, db.st.UpdateSeason(ctx, 2, se.SeasonSettings, nil))
+
+	opt.Source = wrongTable{opt.Source}
+	res := run(t, db, opt)
+	if !slices.ContainsFunc(res.Report.Failures, func(f string) bool { return strings.HasPrefix(f, "table S1 D1 ") }) {
+		t.Errorf("the wrong table S1 D1 passed in a season with an edited roster:\n%s", res.Report)
+	}
+	if !slices.ContainsFunc(res.Report.Expected, func(e string) bool {
+		return strings.HasPrefix(e, "elo S2: kFactor 20 here") && strings.HasSuffix(e, "(kept: admin edit)")
+	}) {
+		t.Errorf("K-factor edit not expected:\n%s", res.Report)
+	}
+	if res.Report.Kept == 0 || !strings.Contains(res.Report.String(), fmt.Sprintf(", %d of them from admin edits\n", res.Report.Kept)) {
+		t.Errorf("no count of admin edits:\n%s", res.Report)
+	}
+}
+
 func TestApplyStillImportsTheNewPhotoOfAnEditedPlayer(t *testing.T) {
 	ctx := context.Background()
 	db := newTestDB(t)

@@ -25,14 +25,20 @@ type Report struct {
 	Checks   int
 	Failures []string
 	Expected []string
+	// Of Expected, the differences that come from admin edits the import kept.
+	Kept int
 }
 
 func (r *Report) Failed() bool { return len(r.Failures) > 0 }
 
 func (r *Report) String() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%-*s%d checks, %d failures, %d expected differences\n", diffColumn, "verify",
-		r.Checks, len(r.Failures), len(r.Expected))
+	kept := ""
+	if r.Kept > 0 {
+		kept = fmt.Sprintf(", %d of them from admin edits", r.Kept)
+	}
+	fmt.Fprintf(&b, "%-*s%d checks, %d failures, %d expected differences%s\n", diffColumn, "verify",
+		r.Checks, len(r.Failures), len(r.Expected), kept)
 	for _, f := range r.Failures {
 		fmt.Fprintf(&b, "  FAIL %s\n", f)
 	}
@@ -92,24 +98,28 @@ type verifier struct {
 
 	// Teams and players an admin edited: the plan's slug or name → ours.
 	teamSlugs, teamNames, playerSlugs map[string]string
-	// Seasons whose settings, entries or rosters an admin changed: their
-	// differences are expected.
-	editedSeasons map[int64]bool
-	lenient       bool
+	edits                             store.AdminEdits
+	// Failures become expected differences: in a whole season, or for a player
+	// on a roster an admin changed (rosterPlayers, by our slug).
+	seasonWide, lenient bool
+	rosterPlayers       map[string]bool
 }
 
 // Verify serves st through our API in-process and compares every season's
 // tables and ELO lists with the snapshot. Teams and players an admin edited are
-// compared under the slug and name they have here.
+// compared under the slug and name they have here. What an admin's edits
+// explain is expected: a season's tables and ELO list after a team's entry
+// changed, its ELO list after its settings changed, and the players on a
+// roster an admin changed.
 func Verify(ctx context.Context, st *store.Store, snap *Snapshot, plan *Plan) (*Report, error) {
 	edits, err := st.AdminEdits(ctx)
 	if err != nil {
 		return nil, err
 	}
 	v := &verifier{ctx: ctx, handler: api.New(st, "https://inkwell.invalid"), snap: snap, plan: plan, report: &Report{},
-		teamSlugs: map[string]string{}, teamNames: map[string]string{}, playerSlugs: map[string]string{}, editedSeasons: edits.Seasons}
+		teamSlugs: map[string]string{}, teamNames: map[string]string{}, playerSlugs: map[string]string{}, edits: edits}
 	for _, t := range plan.Teams {
-		if e, ok := edits.Teams[t.SourceID]; ok {
+		if e, ok := writtenTeam(t, edits.Teams); ok {
 			v.teamSlugs[t.Slug], v.teamNames[t.Name] = e.Slug, e.Name
 		}
 	}
@@ -119,10 +129,15 @@ func Verify(ctx context.Context, st *store.Store, snap *Snapshot, plan *Plan) (*
 		}
 	}
 	for _, season := range snap.Seasons {
-		v.lenient = v.editedSeasons[int64(season)]
+		s := int64(season)
+		v.seasonWide = edits.Entries[s]
+		v.lenient = v.seasonWide
 		if err := v.tables(season); err != nil {
 			return nil, err
 		}
+		v.seasonWide = edits.Entries[s] || edits.Settings[s]
+		v.lenient = v.seasonWide
+		v.rosterPlayers = v.onEditedRosters(s)
 		if err := v.elo(season); err != nil {
 			return nil, err
 		}
@@ -130,8 +145,46 @@ func Verify(ctx context.Context, st *store.Store, snap *Snapshot, plan *Plan) (*
 	return v.report, nil
 }
 
+// writtenTeam finds the row among teams that the import wrote plan team t to,
+// as writer.adoptTeam does: by source_id, else by slug, else, for a team the
+// original only names, by name.
+func writtenTeam(t TeamRow, teams []store.EditedTeam) (store.EditedTeam, bool) {
+	for _, match := range []func(store.EditedTeam) bool{
+		func(e store.EditedTeam) bool { return e.SourceID == t.SourceID },
+		func(e store.EditedTeam) bool { return e.Slug == t.Slug },
+		func(e store.EditedTeam) bool { return strings.HasPrefix(t.SourceID, "team:name:") && e.Name == t.Name },
+	} {
+		if i := slices.IndexFunc(teams, match); i >= 0 {
+			return teams[i], true
+		}
+	}
+	return store.EditedTeam{}, false
+}
+
+// onEditedRosters is our slugs of the players on the rosters an admin changed
+// in season, as they are here and as the plan has them.
+func (v *verifier) onEditedRosters(season int64) map[string]bool {
+	out := maps.Clone(v.edits.RosterPlayers[season])
+	if out == nil {
+		out = map[string]bool{}
+	}
+	edited := map[string]bool{}
+	for _, t := range v.plan.Teams {
+		if _, ok := writtenTeam(t, v.edits.RosterTeams[season]); ok {
+			edited[t.SourceID] = true
+		}
+	}
+	for _, r := range v.plan.Rosters {
+		if r.SeasonID == season && edited[r.TeamSourceID] {
+			out[v.canonical(strings.TrimPrefix(r.PlayerSourceID, "player:"))] = true
+		}
+	}
+	return out
+}
+
 func (v *verifier) fail(format string, args ...any) {
 	if v.lenient {
+		v.report.Kept++
 		v.expect(format+" (kept: admin edit)", args...)
 		return
 	}
@@ -368,6 +421,7 @@ func (v *verifier) elo(season int) error {
 			return ""
 		}
 		for _, slug := range slices.Sorted(maps.Keys(bySlug)) {
+			v.lenient = v.seasonWide || v.rosterPlayers[slug]
 			rows := bySlug[slug]
 			p, ok := here[slug]
 			if !ok {
@@ -383,6 +437,7 @@ func (v *verifier) elo(season int) error {
 				among(p.Rank, affectedHere)-among(rows[0].Rank, affectedThere), passed(p, rows[0]))
 		}
 		for _, slug := range slices.Sorted(maps.Keys(here)) {
+			v.lenient = v.seasonWide || v.rosterPlayers[slug]
 			switch e, ok := elsewhere[slug]; {
 			case bySlug[slug] != nil:
 			case ok && e.only:
@@ -391,6 +446,7 @@ func (v *verifier) elo(season int) error {
 				v.fail("%s: %s only here", dwhere, slug)
 			}
 		}
+		v.lenient = v.seasonWide
 	}
 	return nil
 }
