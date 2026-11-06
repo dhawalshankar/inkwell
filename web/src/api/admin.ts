@@ -250,3 +250,72 @@ export const useSetEntry = () =>
 
 export const useRemoveEntry = () =>
   useSeasonMutation((v: { id: number; season: number }) => postJSON<AdminTeam>(`/api/admin/teams/${v.id}/seasons/${v.season}/delete`, {}));
+
+// Players and rosters (/admin/spieler).
+
+export type PlayerSettings = { slug: string; name: string; nickname: string | null; discord: string | null };
+
+export type RosterRole = "captain" | "player" | "sub";
+
+export type AdminPlayer = PlayerSettings & {
+  id: number;
+  // The photo's file name, which changes with the file; null without a photo.
+  photo: string | null;
+  // When the player agreed to their photo being shown; null without consent.
+  consentAt: string | null;
+  imported: boolean;
+  // Old addresses that lead to this player.
+  aliases: string[];
+  // Rosters in any season, tables played, decks submitted: with none, the player can be deleted.
+  seasons: number;
+  games: number;
+  decks: number;
+  // The player's place in the season shown; null if not on a roster.
+  roster: { teamId: number; team: string; role: RosterRole } | null;
+  // Tables played and decks submitted in the season shown; with any, the team stays.
+  seasonPlayed: number;
+};
+
+export type AdminPlayers = {
+  season: { id: number; name: string; current: boolean } | null;
+  // Another import run replaces this season's rosters.
+  seasonImported: boolean;
+  seasons: { id: number; name: string; current: boolean }[];
+  // The teams playing the season shown, by division.
+  teams: { id: number; slug: string; name: string; division: number }[];
+  players: AdminPlayer[];
+};
+
+export function useAdminPlayers(season: number | undefined) {
+  return useQuery({
+    queryKey: ["admin", "players", season ?? null],
+    queryFn: ({ signal }) => getJSON<AdminPlayers>(`/api/admin/players${season ? `?season=${season}` : ""}`, signal),
+  });
+}
+
+// Players and rosters show on the public team and player pages, so everything is refetched.
+export const useCreatePlayer = () => useSeasonMutation((v: PlayerSettings) => postJSON<AdminPlayer>("/api/admin/players", v));
+
+export const useUpdatePlayer = () =>
+  useSeasonMutation((v: PlayerSettings & { id: number }) => {
+    const { id, ...settings } = v;
+    return postJSON<AdminPlayer>(`/api/admin/players/${id}`, settings);
+  });
+
+export const useDeletePlayer = () => useSeasonMutation((id: number) => postJSON<null>(`/api/admin/players/${id}/delete`, {}));
+
+export const useUploadPhoto = () =>
+  useSeasonMutation((v: { id: number; file: File }) => postFile<AdminPlayer>(`/api/admin/players/${v.id}/photo`, v.file));
+
+export const useDeletePhoto = () => useSeasonMutation((id: number) => postJSON<AdminPlayer>(`/api/admin/players/${id}/photo/delete`, {}));
+
+export const useSetConsent = () =>
+  useSeasonMutation((v: { id: number; consent: boolean }) => postJSON<AdminPlayer>(`/api/admin/players/${v.id}/consent`, { consent: v.consent }));
+
+export const useSetRoster = () =>
+  useSeasonMutation((v: { id: number; season: number; team: number; role: RosterRole }) =>
+    postJSON<AdminPlayer>(`/api/admin/players/${v.id}/seasons/${v.season}`, { team: v.team, role: v.role }),
+  );
+
+export const useRemoveRoster = () =>
+  useSeasonMutation((v: { id: number; season: number }) => postJSON<AdminPlayer>(`/api/admin/players/${v.id}/seasons/${v.season}/delete`, {}));

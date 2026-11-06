@@ -31,6 +31,7 @@ const AdminActivity = lazy(() => import("./routes/admin/Activity"));
 const AdminSeasons = lazy(() => import("./routes/admin/Seasons"));
 const AdminMatchdays = lazy(() => import("./routes/admin/Matchdays"));
 const AdminTeams = lazy(() => import("./routes/admin/Teams"));
+const AdminPlayers = lazy(() => import("./routes/admin/Players"));
 
 const showKit = import.meta.env.DEV || import.meta.env.VITE_KIT === "1";
 const Kit = showKit ? lazy(() => import("./routes/Kit")) : null;
@@ -67,6 +68,7 @@ export default function App() {
               <Route path="saisons" element={<AdminSeasons />} />
               <Route path="spieltage" element={<AdminMatchdays />} />
               <Route path="teams" element={<AdminTeams />} />
+              <Route path="spieler" element={<AdminPlayers />} />
               <Route path="aktivitaet" element={<AdminActivity />} />
             </Route>
             {pageSlugs.map((slug) => (

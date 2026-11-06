@@ -1,0 +1,395 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"path"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"inkwell/internal/store"
+)
+
+// The admin's players page (/admin/spieler): every player with their details,
+// photo and photo consent, and the team they play for in the season shown.
+// Photos stay private: only admins see them here, at
+// /api/admin/players/{id}/photo. Public pages show none yet.
+
+func (a *API) routeAdminPlayers(admin func(handlerFunc) http.Handler) {
+	a.mux.Handle("GET /api/admin/players", admin(a.adminPlayers))
+	a.mux.Handle("POST /api/admin/players", admin(a.mutation(a.adminCreatePlayer)))
+	a.mux.Handle("POST /api/admin/players/{id}", admin(a.mutation(a.adminUpdatePlayer)))
+	a.mux.Handle("POST /api/admin/players/{id}/delete", admin(a.mutation(a.adminDeletePlayer)))
+	a.mux.Handle("GET /api/admin/players/{id}/photo", admin(a.adminPhoto))
+	a.mux.Handle("POST /api/admin/players/{id}/photo", admin(a.upload(a.adminUploadPhoto)))
+	a.mux.Handle("POST /api/admin/players/{id}/photo/delete", admin(a.mutation(a.adminDeletePhoto)))
+	a.mux.Handle("POST /api/admin/players/{id}/consent", admin(a.mutation(a.adminConsent)))
+	a.mux.Handle("POST /api/admin/players/{id}/seasons/{season}", admin(a.mutation(a.adminSetRoster)))
+	a.mux.Handle("POST /api/admin/players/{id}/seasons/{season}/delete", admin(a.mutation(a.adminRemoveRoster)))
+}
+
+const (
+	maxPlayerName = 60
+	maxPlayerSlug = 60
+	maxNickname   = 40
+	// Discord names are at most 32 characters; older ones carry a #1234 tag.
+	maxPlayerDiscord = 40
+	photoDir         = "private/players"
+)
+
+var rosterRoles = map[string]bool{"captain": true, "player": true, "sub": true}
+
+type adminPlayerJSON struct {
+	ID       int64   `json:"id"`
+	Slug     string  `json:"slug"`
+	Name     string  `json:"name"`
+	Nickname *string `json:"nickname"`
+	Discord  *string `json:"discord"`
+	// The photo's file name, which changes with the file; null without a photo.
+	Photo *string `json:"photo"`
+	// When the player agreed to their photo being shown; null without consent.
+	ConsentAt *string  `json:"consentAt"`
+	Imported  bool     `json:"imported"`
+	Aliases   []string `json:"aliases"`
+	// Rosters in any season, tables played and decks submitted; a player with
+	// none can be deleted.
+	Seasons int `json:"seasons"`
+	Games   int `json:"games"`
+	Decks   int `json:"decks"`
+	// The player's place in the season shown; null if they aren't on a roster.
+	Roster *rosterJSON `json:"roster"`
+	// Tables played and decks submitted in the season shown; with any, the
+	// player keeps their team there.
+	SeasonPlayed int `json:"seasonPlayed"`
+}
+
+type rosterJSON struct {
+	TeamID int64  `json:"teamId"`
+	Team   string `json:"team"`
+	Role   string `json:"role"`
+}
+
+func toAdminPlayer(p store.PlayerAdmin) adminPlayerJSON {
+	out := adminPlayerJSON{
+		ID: p.ID, Slug: p.Slug, Name: p.Name, Nickname: p.Nickname, Discord: p.Discord, ConsentAt: p.ConsentAt,
+		Imported: p.Imported, Aliases: p.Aliases, Seasons: p.Seasons, Games: p.Games, Decks: p.Decks,
+		SeasonPlayed: p.SeasonPlayed,
+	}
+	if out.Aliases == nil {
+		out.Aliases = []string{}
+	}
+	if p.ImagePath != nil {
+		name := path.Base(*p.ImagePath)
+		out.Photo = &name
+	}
+	if p.Roster != nil {
+		out.Roster = &rosterJSON{p.Roster.TeamID, p.Roster.Team, p.Roster.Role}
+	}
+	return out
+}
+
+type rosterTeamJSON struct {
+	ID       int64  `json:"id"`
+	Slug     string `json:"slug"`
+	Name     string `json:"name"`
+	Division int    `json:"division"`
+}
+
+type adminPlayersResponse struct {
+	// The season shown: ?season=, else the current one, else the newest.
+	// Null only while there is no season at all.
+	Season *store.Season `json:"season"`
+	// The season shown was imported: another import run replaces its rosters.
+	SeasonImported bool           `json:"seasonImported"`
+	Seasons        []store.Season `json:"seasons"`
+	// The teams playing the season shown, by division, for the roster choice.
+	Teams   []rosterTeamJSON  `json:"teams"`
+	Players []adminPlayerJSON `json:"players"`
+}
+
+func (a *API) adminPlayers(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	seasons, err := a.store.Seasons(ctx)
+	if err != nil {
+		return err
+	}
+	season, err := adminSeason(r, seasons)
+	if err != nil {
+		return err
+	}
+	resp := adminPlayersResponse{Season: season, Seasons: seasons, Teams: []rosterTeamJSON{}}
+	var seasonID int64
+	if season != nil {
+		seasonID = season.ID
+		se, err := a.store.SeasonAdmin(ctx, seasonID)
+		if err != nil {
+			return err
+		}
+		resp.SeasonImported = se.Imported
+		teams, err := a.store.TeamsAdmin(ctx, seasonID)
+		if err != nil {
+			return err
+		}
+		for _, t := range teams {
+			if t.Entry != nil {
+				resp.Teams = append(resp.Teams, rosterTeamJSON{t.ID, t.Slug, t.Name, t.Entry.Division})
+			}
+		}
+	}
+	list, err := a.store.PlayersAdmin(ctx, seasonID)
+	if err != nil {
+		return err
+	}
+	resp.Players = make([]adminPlayerJSON, len(list))
+	for i, p := range list {
+		resp.Players[i] = toAdminPlayer(p)
+	}
+	writeJSON(w, resp)
+	return nil
+}
+
+// playerRequest is the body of a create or update. Name and slug are
+// required; an empty or missing text clears it.
+type playerRequest struct {
+	Slug     *string `json:"slug"`
+	Name     *string `json:"name"`
+	Nickname *string `json:"nickname"`
+	Discord  *string `json:"discord"`
+}
+
+func (req playerRequest) settings() (store.PlayerSettings, error) {
+	if req.Slug == nil || req.Name == nil {
+		return store.PlayerSettings{}, BadRequest("Es fehlen Angaben zur Person.")
+	}
+	p := store.PlayerSettings{
+		Slug: strings.TrimSpace(*req.Slug), Name: strings.TrimSpace(*req.Name),
+		Nickname: optionalText(req.Nickname), Discord: optionalText(req.Discord),
+	}
+	switch {
+	case p.Name == "":
+		return p, BadRequest("Bitte gib den Namen an.")
+	case tooLong(&p.Name, maxPlayerName):
+		return p, BadRequest("Der Name ist zu lang (höchstens " + strconv.Itoa(maxPlayerName) + " Zeichen).")
+	case len(p.Slug) > maxPlayerSlug || !teamSlug.MatchString(p.Slug):
+		return p, BadRequest("Die Adresse besteht aus Kleinbuchstaben, Ziffern und einzelnen Bindestrichen (höchstens " + strconv.Itoa(maxPlayerSlug) + " Zeichen).")
+	case tooLong(p.Nickname, maxNickname):
+		return p, BadRequest("Der Spitzname hat höchstens " + strconv.Itoa(maxNickname) + " Zeichen.")
+	case tooLong(p.Discord, maxPlayerDiscord) || (p.Discord != nil && !discordName.MatchString(*p.Discord)):
+		return p, BadRequest("Der Discord-Name hat höchstens " + strconv.Itoa(maxPlayerDiscord) + " Zeichen und keine Leerzeichen.")
+	}
+	return p, nil
+}
+
+// A Discord name, not a link: no spaces, and no characters that would make it one.
+var discordName = regexp.MustCompile(`^[^\s/:<>@]+$`)
+
+func playerError(err error) error {
+	switch {
+	case errors.Is(err, store.ErrNoPlayer):
+		return NotFound("Kein solcher Spieler.")
+	case errors.Is(err, store.ErrPlayerSlugTaken):
+		return Conflict("Diese Adresse hat schon ein anderer Spieler, oder sie führt als alte Adresse zu einem.")
+	case errors.Is(err, store.ErrPlayerInUse):
+		return Conflict("Wer in einem Kader steht oder schon gespielt hat, bleibt in der Liste.")
+	case errors.Is(err, store.ErrNoPhoto):
+		return Conflict("Ohne Foto gibt es keine Zustimmung festzuhalten.")
+	case errors.Is(err, store.ErrNoRoster):
+		return NotFound("In dieser Saison in keinem Kader.")
+	case errors.Is(err, store.ErrRosterInUse):
+		return Conflict("In dieser Saison schon für das Team gespielt oder ein Deck abgegeben: Der Kaderplatz bleibt bei diesem Team.")
+	case errors.Is(err, store.ErrTeamNotEntered):
+		return BadRequest("Dieses Team spielt in dieser Saison nicht mit.")
+	}
+	return seasonError(err)
+}
+
+func pathPlayer(r *http.Request) (int64, error) { return pathID(r, "id", "Kein solcher Spieler.") }
+
+// writeAdminPlayer answers with the player as listed for a season (0: none).
+func (a *API) writeAdminPlayer(w http.ResponseWriter, r *http.Request, id, seasonID int64) error {
+	p, err := a.store.PlayerAdmin(r.Context(), id, seasonID)
+	if err != nil {
+		return playerError(err)
+	}
+	writeJSON(w, toAdminPlayer(p))
+	return nil
+}
+
+func (a *API) adminCreatePlayer(w http.ResponseWriter, r *http.Request) error {
+	var req playerRequest
+	if err := decodeBody(r, &req); err != nil {
+		return err
+	}
+	p, err := req.settings()
+	if err != nil {
+		return err
+	}
+	id, err := a.store.CreatePlayer(r.Context(), p, &accountFrom(r).ID)
+	if err != nil {
+		return playerError(err)
+	}
+	return a.writeAdminPlayer(w, r, id, 0)
+}
+
+func (a *API) adminUpdatePlayer(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathPlayer(r)
+	if err != nil {
+		return err
+	}
+	var req playerRequest
+	if err := decodeBody(r, &req); err != nil {
+		return err
+	}
+	p, err := req.settings()
+	if err != nil {
+		return err
+	}
+	if err := a.store.UpdatePlayer(r.Context(), id, p, &accountFrom(r).ID); err != nil {
+		return playerError(err)
+	}
+	return a.writeAdminPlayer(w, r, id, 0)
+}
+
+func (a *API) adminDeletePlayer(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathPlayer(r)
+	if err != nil {
+		return err
+	}
+	photo, err := a.store.DeletePlayer(r.Context(), id, &accountFrom(r).ID)
+	if err != nil {
+		return playerError(err)
+	}
+	a.dropPhoto(r.Context(), photo)
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (a *API) dropPhoto(ctx context.Context, rel *string) {
+	a.dropFile(ctx, photoDir, rel, a.store.PhotoInUse)
+}
+
+// adminPhoto serves a player's photo to admins only, whether or not the
+// player agreed to it being shown; nothing caches it on the way.
+func (a *API) adminPhoto(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathPlayer(r)
+	if err != nil {
+		return err
+	}
+	rel, ok, err := a.store.PlayerPhoto(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	full := ""
+	if ok {
+		full = a.storedFile(photoDir, rel)
+	}
+	if full == "" {
+		return NotFound("Kein Foto.")
+	}
+	return serveFile(w, r, full, rel, "private, no-store")
+}
+
+func (a *API) adminUploadPhoto(w http.ResponseWriter, r *http.Request) error {
+	if a.dataDir == "" {
+		return &Error{http.StatusServiceUnavailable, "unavailable", "Uploads sind nicht eingerichtet."}
+	}
+	id, err := pathPlayer(r)
+	if err != nil {
+		return err
+	}
+	if _, err := a.store.PlayerAdmin(r.Context(), id, 0); err != nil {
+		return playerError(err)
+	}
+	rel, err := a.saveImage(r, photoDir, fmt.Sprintf("photo upload for player %d", id))
+	if err != nil {
+		return err
+	}
+	old, err := a.store.SetPlayerPhoto(r.Context(), id, &rel, &accountFrom(r).ID)
+	if err != nil {
+		a.dropPhoto(r.Context(), &rel)
+		return playerError(err)
+	}
+	if old != nil && *old != rel {
+		a.dropPhoto(r.Context(), old)
+	}
+	return a.writeAdminPlayer(w, r, id, 0)
+}
+
+func (a *API) adminDeletePhoto(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathPlayer(r)
+	if err != nil {
+		return err
+	}
+	old, err := a.store.SetPlayerPhoto(r.Context(), id, nil, &accountFrom(r).ID)
+	if err != nil {
+		return playerError(err)
+	}
+	a.dropPhoto(r.Context(), old)
+	return a.writeAdminPlayer(w, r, id, 0)
+}
+
+func (a *API) adminConsent(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathPlayer(r)
+	if err != nil {
+		return err
+	}
+	var req struct {
+		Consent *bool `json:"consent"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		return err
+	}
+	if req.Consent == nil {
+		return BadRequest("Es fehlt die Angabe zur Zustimmung.")
+	}
+	if err := a.store.SetPhotoConsent(r.Context(), id, *req.Consent, &accountFrom(r).ID); err != nil {
+		return playerError(err)
+	}
+	return a.writeAdminPlayer(w, r, id, 0)
+}
+
+func pathPlayerSeason(r *http.Request) (id, season int64, err error) {
+	if id, err = pathPlayer(r); err != nil {
+		return
+	}
+	season, err = pathID(r, "season", "Keine solche Saison.")
+	return
+}
+
+func (a *API) adminSetRoster(w http.ResponseWriter, r *http.Request) error {
+	id, season, err := pathPlayerSeason(r)
+	if err != nil {
+		return err
+	}
+	var req struct {
+		Team *int64  `json:"team"`
+		Role *string `json:"role"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		return err
+	}
+	switch {
+	case req.Team == nil || req.Role == nil:
+		return BadRequest("Es fehlen Angaben zum Kader.")
+	case !rosterRoles[*req.Role]:
+		return BadRequest("Die Rolle ist captain, player oder sub.")
+	}
+	if err := a.store.SetRoster(r.Context(), id, season, *req.Team, *req.Role, &accountFrom(r).ID); err != nil {
+		return playerError(err)
+	}
+	return a.writeAdminPlayer(w, r, id, season)
+}
+
+func (a *API) adminRemoveRoster(w http.ResponseWriter, r *http.Request) error {
+	id, season, err := pathPlayerSeason(r)
+	if err != nil {
+		return err
+	}
+	if err := a.store.RemoveRoster(r.Context(), id, season, &accountFrom(r).ID); err != nil {
+		return playerError(err)
+	}
+	return a.writeAdminPlayer(w, r, id, season)
+}

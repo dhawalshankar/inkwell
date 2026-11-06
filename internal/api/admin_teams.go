@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -387,26 +388,8 @@ func (a *API) adminUploadLogo(w http.ResponseWriter, r *http.Request) error {
 	if _, err := a.store.TeamAdmin(r.Context(), id, 0); err != nil {
 		return teamError(err)
 	}
-	data, err := io.ReadAll(r.Body)
-	var tooBig *http.MaxBytesError
-	if errors.As(err, &tooBig) {
-		return &Error{http.StatusRequestEntityTooLarge, "too_large", "Das Bild ist zu groß (höchstens 8 MB)."}
-	}
+	rel, err := a.saveImage(r, logoDir, fmt.Sprintf("logo upload for team %d", id))
 	if err != nil {
-		return BadRequest("Das Bild kam nicht vollständig an.")
-	}
-	out, ext, problem := imagefile.Reencode(data)
-	if problem != "" {
-		log.Printf("logo upload for team %d: %s", id, problem)
-		return BadRequest("Das Bild ließ sich nicht lesen. Erlaubt sind PNG, JPEG, WebP und GIF bis 4096 × 4096 Pixel.")
-	}
-	rel := path.Join(logoDir, imagefile.Name(out, ext))
-	full := filepath.Join(a.dataDir, filepath.FromSlash(rel))
-	if _, err := os.Stat(full); errors.Is(err, os.ErrNotExist) {
-		if err := writeFileAtomic(full, out); err != nil {
-			return err
-		}
-	} else if err != nil {
 		return err
 	}
 	old, err := a.store.SetTeamLogo(r.Context(), id, &rel, &accountFrom(r).ID)
@@ -433,52 +416,68 @@ func (a *API) adminDeleteLogo(w http.ResponseWriter, r *http.Request) error {
 	return a.writeAdminTeam(w, r, id, 0)
 }
 
-// logoFile is where a stored logo path lives on disk, or "" for a path
-// outside the logo directory (the database is trusted, but not that much).
-func (a *API) logoFile(rel string) string {
-	if a.dataDir == "" || path.Dir(rel) != logoDir || imagefile.ContentType(path.Ext(rel)) == "" {
+// saveImage reads an uploaded image from the body, re-encodes it and stores
+// it in dir below the data directory, named by its content. It returns the
+// file's path relative to the data directory; what names the upload in logs.
+func (a *API) saveImage(r *http.Request, dir, what string) (string, error) {
+	data, err := io.ReadAll(r.Body)
+	var tooBig *http.MaxBytesError
+	if errors.As(err, &tooBig) {
+		return "", &Error{http.StatusRequestEntityTooLarge, "too_large", "Das Bild ist zu groß (höchstens 8 MB)."}
+	}
+	if err != nil {
+		return "", BadRequest("Das Bild kam nicht vollständig an.")
+	}
+	out, ext, problem := imagefile.Reencode(data)
+	if problem != "" {
+		log.Printf("%s: %s", what, problem)
+		return "", BadRequest("Das Bild ließ sich nicht lesen. Erlaubt sind PNG, JPEG, WebP und GIF bis 4096 × 4096 Pixel.")
+	}
+	rel := path.Join(dir, imagefile.Name(out, ext))
+	full := filepath.Join(a.dataDir, filepath.FromSlash(rel))
+	if _, err := os.Stat(full); errors.Is(err, os.ErrNotExist) {
+		if err := writeFileAtomic(full, out); err != nil {
+			return "", err
+		}
+	} else if err != nil {
+		return "", err
+	}
+	return rel, nil
+}
+
+// storedFile is where a stored image path in dir lives on disk, or "" for a
+// path outside dir (the database is trusted, but not that much).
+func (a *API) storedFile(dir, rel string) string {
+	if a.dataDir == "" || path.Dir(rel) != dir || imagefile.ContentType(path.Ext(rel)) == "" {
 		return ""
 	}
 	return filepath.Join(a.dataDir, filepath.FromSlash(rel))
 }
 
-// dropLogo removes a logo file no team uses any more. Files are named by
-// content, so another team may still have the same one.
-func (a *API) dropLogo(ctx context.Context, rel *string) {
+// dropFile removes a stored image no row uses any more. Files are named by
+// content, so another team or player may still have the same one.
+func (a *API) dropFile(ctx context.Context, dir string, rel *string, inUse func(context.Context, string) (bool, error)) {
 	if rel == nil {
 		return
 	}
-	full := a.logoFile(*rel)
+	full := a.storedFile(dir, *rel)
 	if full == "" {
 		return
 	}
-	used, err := a.store.LogoInUse(ctx, *rel)
+	used, err := inUse(ctx, *rel)
 	if err == nil && !used {
 		err = os.Remove(full)
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		log.Printf("remove logo %s: %v", *rel, err)
+		log.Printf("remove %s: %v", *rel, err)
 	}
 }
 
-// teamLogo serves GET /media/teams/{slug}. The file name is a content hash,
-// so it is the ETag; pages add it as ?v= to load a new logo at once.
-func (a *API) teamLogo(w http.ResponseWriter, r *http.Request) error {
-	rel, ok, err := a.store.TeamLogo(r.Context(), r.PathValue("slug"))
-	if err != nil {
-		return err
-	}
-	full := ""
-	if ok {
-		full = a.logoFile(rel)
-	}
-	if full == "" {
-		http.NotFound(w, r)
-		return nil
-	}
+// serveFile serves a stored image. Its name is a content hash, so it is the ETag.
+func serveFile(w http.ResponseWriter, r *http.Request, full, rel, cacheControl string) error {
 	f, err := os.Open(full)
 	if errors.Is(err, os.ErrNotExist) {
-		log.Printf("team logo %s is missing", rel)
+		log.Printf("stored file %s is missing", rel)
 		http.NotFound(w, r)
 		return nil
 	}
@@ -493,9 +492,31 @@ func (a *API) teamLogo(w http.ResponseWriter, r *http.Request) error {
 	h := w.Header()
 	h.Set("Content-Type", imagefile.ContentType(path.Ext(rel)))
 	h.Set("ETag", `"`+strings.TrimSuffix(path.Base(rel), path.Ext(rel))+`"`)
-	h.Set("Cache-Control", "public, max-age=300")
+	h.Set("Cache-Control", cacheControl)
 	http.ServeContent(w, r, "", info.ModTime(), f)
 	return nil
+}
+
+func (a *API) dropLogo(ctx context.Context, rel *string) {
+	a.dropFile(ctx, logoDir, rel, a.store.LogoInUse)
+}
+
+// teamLogo serves GET /media/teams/{slug}. The file name is a content hash,
+// so it is the ETag; pages add it as ?v= to load a new logo at once.
+func (a *API) teamLogo(w http.ResponseWriter, r *http.Request) error {
+	rel, ok, err := a.store.TeamLogo(r.Context(), r.PathValue("slug"))
+	if err != nil {
+		return err
+	}
+	full := ""
+	if ok {
+		full = a.storedFile(logoDir, rel)
+	}
+	if full == "" {
+		http.NotFound(w, r)
+		return nil
+	}
+	return serveFile(w, r, full, rel, "public, max-age=300")
 }
 
 func writeFileAtomic(name string, data []byte) error {

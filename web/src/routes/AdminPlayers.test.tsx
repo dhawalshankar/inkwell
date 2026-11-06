@@ -1,0 +1,257 @@
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import App from "../App";
+import type { AdminPlayer } from "../api/admin";
+import { renderWithProviders } from "../test/render";
+
+afterEach(() => vi.unstubAllGlobals());
+
+// Radix Select opens on pointer events jsdom only half implements.
+beforeAll(() => {
+  Element.prototype.hasPointerCapture ??= () => false;
+  Element.prototype.releasePointerCapture ??= () => {};
+  Element.prototype.scrollIntoView ??= () => {};
+});
+
+type Call = { method: string; url: string; body: unknown };
+
+const seasons = [
+  { id: 3, name: "Saison 3", current: true },
+  { id: 2, name: "Saison 2", current: false },
+];
+
+const teams = [
+  { id: 1, slug: "tintenfische-koeln", name: "Tintenfische Köln", division: 1 },
+  { id: 2, slug: "glimmer-gang", name: "Glimmer Gang", division: 2 },
+];
+
+const player = (over: Partial<AdminPlayer>): AdminPlayer => ({
+  id: 1,
+  slug: "mira-tinte",
+  name: "Mira Tinte",
+  nickname: "Mira",
+  discord: null,
+  photo: null,
+  consentAt: null,
+  imported: false,
+  aliases: [],
+  seasons: 1,
+  games: 4,
+  decks: 2,
+  roster: { teamId: 1, team: "Tintenfische Köln", role: "captain" },
+  seasonPlayed: 3,
+  ...over,
+});
+
+// fakePlayers answers the auth and player API from a little state and records every call.
+function fakePlayers() {
+  const calls: Call[] = [];
+  const players: AdminPlayer[] = [
+    player({ photo: "abc.jpg", imported: true, aliases: ["mira"] }),
+    player({ id: 2, slug: "jo-glanz", name: "Jo Glanz", nickname: null, roster: { teamId: 2, team: "Glimmer Gang", role: "player" }, seasonPlayed: 0, games: 0, decks: 0 }),
+    player({ id: 3, slug: "neu-ling", name: "Neu Ling", nickname: null, roster: null, seasons: 0, games: 0, decks: 0, seasonPlayed: 0 }),
+  ];
+  const json = (body: unknown, status = 200) => Response.json(body, { status });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      const body = typeof init?.body === "string" ? JSON.parse(init.body) : init?.body;
+      calls.push({ method, url, body });
+      const m = url.match(/^\/api\/admin\/players\/(\d+)(.*)$/);
+      if (method === "POST" && m) {
+        const p = players.find((x) => x.id === Number(m[1]))!;
+        if (m[2] === "/delete") {
+          players.splice(players.indexOf(p), 1);
+          return new Response(null, { status: 204 });
+        }
+        if (m[2] === "/photo") return json(Object.assign(p, { photo: "new.jpg", consentAt: null }));
+        if (m[2] === "/photo/delete") return json(Object.assign(p, { photo: null, consentAt: null }));
+        if (m[2] === "/consent") return json(Object.assign(p, { consentAt: body.consent ? "2026-11-06T10:00:00Z" : null }));
+        if (m[2] === "/seasons/3") {
+          const tm = teams.find((x) => x.id === body.team)!;
+          return json(Object.assign(p, { roster: { teamId: tm.id, team: tm.name, role: body.role } }));
+        }
+        if (m[2] === "/seasons/3/delete") return json(Object.assign(p, { roster: null }));
+        return json(Object.assign(p, body));
+      }
+      if (method === "GET" && url.startsWith("/api/admin/players")) {
+        const season = Number(new URL(url, "http://x").searchParams.get("season") ?? 3);
+        return json({ season: seasons.find((s) => s.id === season), seasonImported: season === 2, seasons, teams, players });
+      }
+      if (method === "GET" && url.startsWith("/api/admin/teams")) {
+        return json({ season: seasons[0], seasons, teams: [] });
+      }
+      switch (`${method} ${url}`) {
+        case "GET /api/auth/me":
+          return json({ account: { id: 1, email: "kim@example.org", name: "Kim", roles: ["admin"] } });
+        case "POST /api/admin/players": {
+          const added = player({ ...body, id: 20, seasons: 0, games: 0, decks: 0, roster: null, seasonPlayed: 0 });
+          players.push(added);
+          return json(added);
+        }
+      }
+      return json({ error: { code: "not_found", message: "Gibt es nicht" } }, 404);
+    }),
+  );
+  return calls;
+}
+
+const render = (route: string) => renderWithProviders(<App />, { route });
+
+test("/admin/spieler lists everyone with their roster and photo state", async () => {
+  fakePlayers();
+  render("/admin/spieler");
+  const row = (await screen.findByText("Mira Tinte")).closest("tr")!;
+  expect(within(row).getByText("Tintenfische Köln")).toBeInTheDocument();
+  expect(within(row).getByText(/Captain/)).toBeInTheDocument();
+  expect(within(row).getByText("Importiert")).toBeInTheDocument();
+  expect(within(row).getByText("Foto ohne Zustimmung")).toBeInTheDocument();
+  expect(within(row).getByText(/früher mira/)).toBeInTheDocument();
+  // Photos aren't loaded into the list.
+  expect(row.querySelector("img")).toBeNull();
+  expect(within(screen.getByText("Neu Ling").closest("tr")!).getByText("Kein Kader")).toBeInTheDocument();
+  expect(screen.getByText("3 Personen")).toBeInTheDocument();
+  expect(screen.queryByText(/stammt aus dem Import/)).not.toBeInTheDocument();
+  const adminNav = within(screen.getByRole("navigation", { name: "Verwaltung" }));
+  expect(adminNav.getByRole("link", { name: "Spieler" })).toHaveAttribute("aria-current", "page");
+});
+
+test("?team= shows one team's roster", async () => {
+  fakePlayers();
+  render("/admin/spieler?team=glimmer-gang");
+  expect(await screen.findByText("Jo Glanz")).toBeInTheDocument();
+  expect(screen.queryByText("Mira Tinte")).not.toBeInTheDocument();
+  expect(screen.getByText("1 von 3 Personen")).toBeInTheDocument();
+});
+
+test("the search finds names and old addresses", async () => {
+  fakePlayers();
+  const user = userEvent.setup();
+  render("/admin/spieler");
+  await user.type(await screen.findByLabelText("Suche"), "MIRA");
+  expect(screen.getByText("1 von 3 Personen")).toBeInTheDocument();
+});
+
+test("an imported season says another import replaces its rosters", async () => {
+  fakePlayers();
+  render("/admin/spieler?saison=2");
+  expect(await screen.findByText(/Ein weiterer Import ersetzt ihre Kader/)).toBeInTheDocument();
+});
+
+test("a new player's address follows the name", async () => {
+  const calls = fakePlayers();
+  const user = userEvent.setup();
+  render("/admin/spieler");
+  await user.click(await screen.findByRole("button", { name: "Neue Person" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Neue Person" }));
+  await user.type(dialog.getByLabelText("Name"), "Lea Größe");
+  expect(dialog.getByLabelText("Adresse")).toHaveValue("lea-groesse");
+  await user.type(dialog.getByLabelText("Discord-Name"), "lea.g");
+  await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(calls.find((c) => c.method === "POST")?.body).toEqual({ slug: "lea-groesse", name: "Lea Größe", nickname: null, discord: "lea.g" });
+});
+
+test("a photo is shown to the admin, and consent is recorded after an upload", async () => {
+  const calls = fakePlayers();
+  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:preview", revokeObjectURL: () => {} }));
+  const user = userEvent.setup();
+  render("/admin/spieler");
+  await user.click(await screen.findByRole("button", { name: "Aktionen für Mira Tinte" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Foto und Zustimmung" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Foto von Mira Tinte" }));
+  expect(dialog.getByAltText("Foto von Mira Tinte")).toHaveAttribute("src", "/api/admin/players/1/photo?v=abc.jpg");
+  expect(dialog.getByText("Noch keine Zustimmung.")).toBeInTheDocument();
+
+  const file = new File([new Uint8Array([255, 216, 255])], "mira.jpg", { type: "image/jpeg" });
+  await user.upload(dialog.getByLabelText("Neues Foto"), file);
+  await user.click(dialog.getByRole("button", { name: "Hochladen" }));
+  expect(await screen.findByText("Foto gespeichert")).toBeInTheDocument();
+  expect(calls.find((c) => c.url === "/api/admin/players/1/photo")!.body).toBe(file);
+  // The dialog stays open with the new photo.
+  await vi.waitFor(() => expect(dialog.getByAltText("Foto von Mira Tinte")).toHaveAttribute("src", "/api/admin/players/1/photo?v=new.jpg"));
+
+  await user.click(dialog.getByRole("button", { name: "Zustimmung festhalten" }));
+  expect(await dialog.findByText("Zugestimmt am 06.11.2026, 11:00.")).toBeInTheDocument();
+  expect(calls.find((c) => c.url === "/api/admin/players/1/consent")?.body).toEqual({ consent: true });
+});
+
+test("a player who played this season keeps the team, but the role can change", async () => {
+  const calls = fakePlayers();
+  const user = userEvent.setup();
+  render("/admin/spieler");
+  await user.click(await screen.findByRole("button", { name: "Aktionen für Mira Tinte" }));
+  expect(await screen.findByRole("menuitem", { name: /bleibt im Kader/ })).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByRole("menuitem", { name: /löschen geht nicht/ })).toHaveAttribute("aria-disabled", "true");
+  await user.click(screen.getByRole("menuitem", { name: "Kader in Saison 3" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Mira Tinte in Saison 3" }));
+  expect(dialog.queryByRole("combobox", { name: "Team" })).not.toBeInTheDocument();
+  await user.click(dialog.getByRole("combobox", { name: "Rolle" }));
+  await user.click(await screen.findByRole("option", { name: "Ersatz" }));
+  await user.click(dialog.getByRole("button", { name: "Speichern" }));
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(calls.find((c) => c.url === "/api/admin/players/1/seasons/3")?.body).toEqual({ team: 1, role: "sub" });
+});
+
+test("a player without a roster is put on one, and one who never played can go", async () => {
+  const calls = fakePlayers();
+  const user = userEvent.setup();
+  render("/admin/spieler");
+  await user.click(await screen.findByRole("button", { name: "Aktionen für Neu Ling" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Kader in Saison 3" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Neu Ling in Saison 3" }));
+  await user.click(dialog.getByRole("combobox", { name: "Team" }));
+  await user.click(await screen.findByRole("option", { name: "Glimmer Gang (Division 2)" }));
+  await user.click(dialog.getByRole("button", { name: "Speichern" }));
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(calls.find((c) => c.url === "/api/admin/players/3/seasons/3")?.body).toEqual({ team: 2, role: "player" });
+
+  await user.click(screen.getByRole("button", { name: "Aktionen für Jo Glanz" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Aus dem Kader Saison 3 nehmen" }));
+  await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Aus dem Kader nehmen" }));
+  await vi.waitFor(() => expect(calls.some((c) => c.url === "/api/admin/players/2/seasons/3/delete")).toBe(true));
+});
+
+test("the teams page links to a team's roster", async () => {
+  fakePlayers();
+  const user = userEvent.setup();
+  const json = (body: unknown) => Response.json(body);
+  const players = globalThis.fetch;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) =>
+      url.startsWith("/api/admin/teams")
+        ? json({
+            season: seasons[0],
+            seasons,
+            teams: [
+              {
+                id: 2,
+                slug: "glimmer-gang",
+                name: "Glimmer Gang",
+                short: null,
+                founded: null,
+                discord: null,
+                logoScale: 1,
+                active: true,
+                sortOrder: 0,
+                logo: null,
+                imported: false,
+                seasons: 1,
+                entry: { division: 2, qualifier: false },
+                players: 1,
+                matches: 0,
+              },
+            ],
+          })
+        : players(url, init),
+    ),
+  );
+  render("/admin/teams");
+  await user.click(await screen.findByRole("button", { name: "Aktionen für Glimmer Gang" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Kader bearbeiten" }));
+  expect(await screen.findByText("Jo Glanz")).toBeInTheDocument();
+  expect(screen.queryByText("Mira Tinte")).not.toBeInTheDocument();
+});

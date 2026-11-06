@@ -30,6 +30,7 @@ func (a *API) routeAdmin() {
 	a.routeAdminSeasons(admin)
 	a.routeAdminMatchdays(admin)
 	a.routeAdminTeams(admin)
+	a.routeAdminPlayers(admin)
 }
 
 // Account states as the admin pages show them.

@@ -1,6 +1,6 @@
 import { ImageUp, MoreHorizontal, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import {
   useAdminTeams,
   useCreateTeam,
@@ -187,6 +187,12 @@ function TeamTable({ data, onOpen }: { data: AdminTeams; onOpen: (o: Open) => vo
 }
 
 function TeamMenu({ team, season, onOpen }: { team: AdminTeam; season: Season | null; onOpen: (o: Open) => void }) {
+  const navigate = useNavigate();
+  const roster = () => {
+    const q = new URLSearchParams({ team: team.slug });
+    if (season && !season.current) q.set("saison", String(season.id));
+    navigate(`/admin/spieler?${q}`);
+  };
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -201,6 +207,7 @@ function TeamMenu({ team, season, onOpen }: { team: AdminTeam; season: Season | 
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => onOpen({ kind: "entry", team })}>{team.entry ? t.changeDivision : t.enter(season.name)}</DropdownMenuItem>
+            {team.entry && <DropdownMenuItem onSelect={roster}>{t.roster}</DropdownMenuItem>}
             {team.entry &&
               (team.players > 0 || team.matches > 0 ? (
                 <DropdownMenuItem disabled>{t.leaveBlocked}</DropdownMenuItem>

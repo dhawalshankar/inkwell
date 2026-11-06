@@ -319,7 +319,14 @@ func (w *writer) writePlayers() error {
 		cols := []string{"slug", "name", "nickname"}
 		vals := []any{p.Slug, p.Name, p.Nickname}
 		if path, ok := w.paths[fileKey{FilePhoto, p.SourceID}]; ok {
-			cols, vals = append(cols, "image_path"), append(vals, path)
+			keep, err := w.keepPhoto(p.SourceID, path)
+			if err != nil {
+				return err
+			}
+			if !keep {
+				// Consent was given for the photo it had, so it ends with it.
+				cols, vals = append(cols, "image_path", "image_consent_at"), append(vals, path, nil)
+			}
 		}
 		id, err := w.upsert("players", p.SourceID, 0, cols, vals)
 		if err != nil {
@@ -328,6 +335,23 @@ func (w *writer) writePlayers() error {
 		w.players[p.SourceID] = id
 	}
 	return nil
+}
+
+// keepPhoto says whether a player keeps the photo they have instead of the
+// imported one at path: it is the same file, or an admin has uploaded or removed
+// their photo (players.image_set_at), which the import doesn't undo.
+func (w *writer) keepPhoto(sourceID, path string) (bool, error) {
+	var have sql.NullString
+	var setByAdmin bool
+	err := w.tx.QueryRowContext(w.ctx, "SELECT image_path, image_set_at IS NOT NULL FROM players WHERE source_id = ?", sourceID).
+		Scan(&have, &setByAdmin)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	return setByAdmin || (have.Valid && have.String == path), nil
 }
 
 func (w *writer) writeRosters() error {

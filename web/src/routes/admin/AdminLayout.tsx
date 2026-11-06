@@ -12,6 +12,7 @@ const sections = [
   { to: "/admin/saisons", label: t.sections.seasons },
   { to: "/admin/spieltage", label: t.sections.matchdays },
   { to: "/admin/teams", label: t.sections.teams },
+  { to: "/admin/spieler", label: t.sections.players },
   { to: "/admin/aktivitaet", label: t.sections.activity },
 ];
 
