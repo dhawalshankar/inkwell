@@ -352,13 +352,7 @@ func (w *writer) adoptTeam(t TeamRow) (string, error) {
 	if err := w.tx.QueryRowContext(w.ctx, "SELECT EXISTS (SELECT 1 FROM teams WHERE source_id = ?)", t.SourceID).Scan(&exists); err != nil || exists {
 		return t.SourceID, err
 	}
-	var id int64
-	var have sql.NullString
-	err := w.tx.QueryRowContext(w.ctx, `SELECT id, source_id FROM (
-			SELECT id, source_id, 0 AS rank FROM teams WHERE slug = ?1
-			UNION ALL SELECT id, source_id, 1 FROM teams
-			WHERE edited_at IS NOT NULL AND (source_id = 'team:name:' || ?2 OR name = ?2 AND source_id NOT LIKE 'team:name:%'))
-		ORDER BY rank LIMIT 1`, t.Slug, t.Name).Scan(&id, &have)
+	id, have, err := store.AdoptableTeam(w.ctx, w.tx, t.Slug, t.Name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t.SourceID, nil
 	}

@@ -99,6 +99,8 @@ type verifier struct {
 	// Teams and players an admin edited: the plan's slug or name → ours.
 	teamSlugs, teamNames, playerSlugs map[string]string
 	edits                             store.AdminEdits
+	// A plan team's source_id → the one of the row the import wrote it to.
+	written map[string]string
 	// Failures become expected differences: in a whole season, or for a player
 	// on a roster an admin changed (rosterPlayers, by our slug).
 	seasonWide, lenient bool
@@ -118,8 +120,17 @@ func Verify(ctx context.Context, st *store.Store, snap *Snapshot, plan *Plan) (*
 	}
 	v := &verifier{ctx: ctx, handler: api.New(st, "https://inkwell.invalid"), snap: snap, plan: plan, report: &Report{},
 		teamSlugs: map[string]string{}, teamNames: map[string]string{}, playerSlugs: map[string]string{}, edits: edits}
+	v.written = map[string]string{}
 	for _, t := range plan.Teams {
-		if e, ok := writtenTeam(t, edits.Teams); ok {
+		src, ok, err := st.ImportedTeamSource(ctx, t.SourceID, t.Slug, t.Name)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
+		v.written[t.SourceID] = src
+		if e, ok := editedTeam(src, edits.Teams); ok {
 			v.teamSlugs[t.Slug], v.teamNames[t.Name] = e.Slug, e.Name
 		}
 	}
@@ -145,20 +156,12 @@ func Verify(ctx context.Context, st *store.Store, snap *Snapshot, plan *Plan) (*
 	return v.report, nil
 }
 
-// writtenTeam finds the row among teams that the import wrote plan team t to,
-// as writer.adoptTeam does: by source_id, else by slug, else, for a team the
-// original only names, by name.
-func writtenTeam(t TeamRow, teams []store.EditedTeam) (store.EditedTeam, bool) {
-	for _, match := range []func(store.EditedTeam) bool{
-		func(e store.EditedTeam) bool { return e.SourceID == t.SourceID },
-		func(e store.EditedTeam) bool { return e.Slug == t.Slug },
-		func(e store.EditedTeam) bool { return strings.HasPrefix(t.SourceID, "team:name:") && e.Name == t.Name },
-	} {
-		if i := slices.IndexFunc(teams, match); i >= 0 {
-			return teams[i], true
-		}
+func editedTeam(sourceID string, teams []store.EditedTeam) (store.EditedTeam, bool) {
+	i := slices.IndexFunc(teams, func(e store.EditedTeam) bool { return e.SourceID != "" && e.SourceID == sourceID })
+	if i < 0 {
+		return store.EditedTeam{}, false
 	}
-	return store.EditedTeam{}, false
+	return teams[i], true
 }
 
 // onEditedRosters is our slugs of the players on the rosters an admin changed
@@ -170,7 +173,7 @@ func (v *verifier) onEditedRosters(season int64) map[string]bool {
 	}
 	edited := map[string]bool{}
 	for _, t := range v.plan.Teams {
-		if _, ok := writtenTeam(t, v.edits.RosterTeams[season]); ok {
+		if _, ok := editedTeam(v.written[t.SourceID], v.edits.RosterTeams[season]); ok {
 			edited[t.SourceID] = true
 		}
 	}
@@ -361,11 +364,11 @@ func (v *verifier) elo(season int) error {
 			here[p.Slug] = p
 		}
 		// Players counted differently here (merged, with games on rows the original
-		// doesn't list, or listed only here) move past others; the others' ranks are
-		// compared among themselves.
+		// doesn't list, listed only here, or on a roster an admin changed) move past
+		// others; the others' ranks are compared among themselves.
 		affected := func(slug string) bool {
 			e, ok := elsewhere[slug]
-			return len(bySlug[slug]) != 1 || ok && (e.hiddenGames > 0 || e.only)
+			return len(bySlug[slug]) != 1 || ok && (e.hiddenGames > 0 || e.only) || v.rosterPlayers[slug]
 		}
 		var affectedHere, affectedThere []int
 		for _, p := range oursByDiv[div] {

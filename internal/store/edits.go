@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"strings"
 )
 
 // AdminEdits is what admins changed in imported rows, which an import run keeps
@@ -76,4 +78,38 @@ func (s *Store) AdminEdits(ctx context.Context) (AdminEdits, error) {
 		})
 	}
 	return e, err
+}
+
+// AdoptableTeam is the team row an import writes a team it doesn't find by
+// source_id to: the one with its slug, else one an admin edited, by the
+// source_id its name gives or by its name. sql.ErrNoRows if there is none.
+func AdoptableTeam(ctx context.Context, q Querier, slug, name string) (id int64, sourceID sql.NullString, err error) {
+	err = q.QueryRowContext(ctx, `SELECT id, source_id FROM (
+			SELECT id, source_id, 0 AS rank FROM teams WHERE slug = ?1
+			UNION ALL SELECT id, source_id, 1 FROM teams
+			WHERE edited_at IS NOT NULL AND (source_id = 'team:name:' || ?2 OR name = ?2 AND source_id NOT LIKE 'team:name:%'))
+		ORDER BY rank LIMIT 1`, slug, name).Scan(&id, &sourceID)
+	return id, sourceID, err
+}
+
+// ImportedTeamSource is the source_id of the row an import wrote the team with
+// sourceID, slug and name to: its own, or for a team the original only names
+// (team:name:…), the imported row it was adopted into. ok is false if there is
+// none.
+func (s *Store) ImportedTeamSource(ctx context.Context, sourceID, slug, name string) (string, bool, error) {
+	var exists bool
+	if err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM teams WHERE source_id = ?)", sourceID).Scan(&exists); err != nil || exists {
+		return sourceID, exists, err
+	}
+	_, have, err := AdoptableTeam(ctx, s.db, slug, name)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return "", false, nil
+	case err != nil:
+		return "", false, err
+	case !strings.HasPrefix(sourceID, "team:name:") || !have.Valid || !strings.HasPrefix(have.String, "team:") ||
+		strings.HasPrefix(have.String, "team:name:"):
+		return "", false, nil
+	}
+	return have.String, true, nil
 }

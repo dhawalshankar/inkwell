@@ -2,6 +2,7 @@ package importer
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"slices"
 	"strconv"
@@ -328,6 +329,71 @@ func TestRunVerifiesATeamThatLeftAPITeamsAfterAnAdminEdit(t *testing.T) {
 	}
 	if got := db.query(t, "SELECT count(*) || ' ' || max(slug) FROM teams WHERE name = 'Copper Foxes'"); got != "1 kupferfuechse" {
 		t.Errorf("foxes = %s", got)
+	}
+}
+
+func TestVerifyComparesTheImportedTeamNotAnAdminsNamesake(t *testing.T) {
+	ctx := context.Background()
+	db := newTestDB(t)
+	must(t, db.st.AddAlias(ctx, "nova", "owl-nova", ""))
+	settings := store.TeamSettings{Slug: "kupfer", Name: "Copper Foxes", LogoScale: 1, Active: true}
+	id, err := db.st.CreateTeam(ctx, settings, nil)
+	must(t, err)
+	settings.SortOrder = 9
+	must(t, db.st.UpdateTeam(ctx, id, settings, nil))
+
+	var log strings.Builder
+	opt := fixtureOptions(t, t.TempDir(), &log)
+	opt.NoFiles = true
+	opt.Source = withoutTeam{opt.Source, "Copper Foxes"}
+	res := run(t, db, opt)
+	if res.Report.Failed() || !res.Applied {
+		t.Fatalf("applied %v, report:\n%s", res.Applied, res.Report)
+	}
+	if got := db.query(t, "SELECT coalesce(source_id, '-') || ':' || slug FROM teams WHERE name = 'Copper Foxes' ORDER BY id"); got != "-:kupfer team:name:Copper Foxes:copper-foxes" {
+		t.Errorf("foxes = %s", got)
+	}
+}
+
+// wrongElo is the fixture with one player's rating off in Saison 2.
+type wrongElo struct{ Source }
+
+func (w wrongElo) JSON(ctx context.Context, path string, v any) error {
+	err := w.Source.JSON(ctx, path, v)
+	if e, ok := v.(*EloRanking); ok && err == nil && path == "/api/public/elo?season=2" {
+		e.Divisions[1].Players[0].Elo += 50
+	}
+	return err
+}
+
+func TestVerifyExpectsRankShiftsFromAMovedRosterPlayer(t *testing.T) {
+	ctx := context.Background()
+	db := newTestDB(t)
+	must(t, db.st.AddAlias(ctx, "nova", "owl-nova", ""))
+	var log strings.Builder
+	opt := fixtureOptions(t, t.TempDir(), &log)
+	opt.NoFiles = true
+	run(t, db, opt)
+	// The admin pages refuse to move a player who has played, so this stands
+	// in for a move made before their games were imported.
+	must(t, db.st.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE rosters SET team_id = (SELECT id FROM teams WHERE name = 'Tide Turtles')
+				WHERE season_id = 1 AND player_id = (SELECT id FROM players WHERE slug = 'owl-nova');
+			UPDATE season_teams SET roster_edited_at = '2026-11-01T00:00:00Z'
+				WHERE season_id = 1 AND team_id IN (SELECT id FROM teams WHERE name IN ('Amber Owls', 'Tide Turtles'))`)
+		return err
+	}))
+
+	opt.Source = wrongElo{opt.Source}
+	res := run(t, db, opt)
+	var unexpected []string
+	for _, f := range res.Report.Failures {
+		if !strings.HasPrefix(f, "elo S2 D2 frost: ") {
+			unexpected = append(unexpected, f)
+		}
+	}
+	if len(unexpected) > 0 || len(res.Report.Failures) == 0 {
+		t.Errorf("failures %q, want only the wrong rating in Saison 2:\n%s", unexpected, res.Report)
 	}
 }
 
