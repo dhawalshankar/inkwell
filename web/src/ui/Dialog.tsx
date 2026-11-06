@@ -1,6 +1,6 @@
 import { Dialog as D } from "radix-ui";
 import { X } from "lucide-react";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
 import { Button } from "./Button";
@@ -22,6 +22,11 @@ function Overlay() {
 
 // While a dialog has unsaved changes, closing it asks first.
 const Guard = createContext<(() => void) | null>(null);
+
+// Radix returns focus only to a DialogTrigger. A dialog opened another way
+// (from a row menu, say) gets the element to return to from here; a dialog
+// nested inside it doesn't inherit it.
+export const DialogReturnFocus = createContext<RefObject<HTMLElement | null> | null>(null);
 
 function CloseButton({ className }: { className?: string }) {
   const ask = useContext(Guard);
@@ -79,11 +84,18 @@ function Discard({ onKeep }: { onKeep: () => void }) {
 
 export function DialogContent({ title, description, children, className, dirty = false }: ContentProps & { dirty?: boolean }) {
   const [asking, setAsking] = useState(false);
+  const returnFocus = useContext(DialogReturnFocus);
   const ask = () => setAsking(true);
   const guard = (e: Event) => {
     if (!dirty) return;
     e.preventDefault();
     ask();
+  };
+  const restoreFocus = (e: Event) => {
+    const el = returnFocus?.current;
+    if (!el?.isConnected) return;
+    e.preventDefault();
+    el.focus();
   };
   return (
     <D.Portal>
@@ -92,6 +104,7 @@ export function DialogContent({ title, description, children, className, dirty =
         {...(description ? {} : { "aria-describedby": undefined })}
         onEscapeKeyDown={guard}
         onPointerDownOutside={guard}
+        onCloseAutoFocus={restoreFocus}
         className={cn(
           "fixed top-1/2 left-1/2 z-50 w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2",
           "animate-pop-in rounded-xl border border-border bg-surface p-5 shadow-card",
@@ -99,9 +112,11 @@ export function DialogContent({ title, description, children, className, dirty =
         )}
       >
         <Guard value={dirty ? ask : null}>
-          <Header title={title} description={description} />
-          {dirty && asking && <Discard onKeep={() => setAsking(false)} />}
-          {children}
+          <DialogReturnFocus value={null}>
+            <Header title={title} description={description} />
+            {dirty && asking && <Discard onKeep={() => setAsking(false)} />}
+            {children}
+          </DialogReturnFocus>
         </Guard>
       </D.Content>
     </D.Portal>

@@ -1,6 +1,7 @@
 import { ArrowRight, CircleCheck } from "lucide-react";
 import { Link } from "react-router";
 import { useAdminOverview, type AdminOverview } from "../../api/admin";
+import { inSeason } from "../../features/admin/SeasonPicker";
 import { de } from "../../i18n/de";
 import { Badge, Card, CardBody, CardHeader, CardTitle, Query, Skeleton } from "../../ui";
 
@@ -52,13 +53,6 @@ function TodoCard({ title, hint, items, to, toLabel }: Todo) {
 
 function Cards({ data }: { data: AdminOverview }) {
   const season = data.season;
-  // Section links keep the season when it isn't the current one.
-  const inSeason = (path: string, params: Record<string, string> = {}) => {
-    const q = new URLSearchParams(params);
-    if (season && !season.current) q.set("saison", String(season.id));
-    const qs = q.toString();
-    return qs ? `${path}?${qs}` : path;
-  };
   const photos: Todo = {
     title: t.photos,
     hint: t.photosHint,
@@ -89,24 +83,24 @@ function Cards({ data }: { data: AdminOverview }) {
       items: data.shortRosters.map((r) => ({
         key: r.id,
         label: r.name,
-        to: inSeason("/admin/spieler", { team: r.slug }),
+        to: inSeason("/admin/spieler", season, { team: r.slug }),
         detail: t.rosterSize(r.players),
       })),
-      to: inSeason("/admin/spieler"),
+      to: inSeason("/admin/spieler", season),
       toLabel: t.toPlayers,
     },
     {
       title: t.logos,
       hint: t.logosHint,
       items: data.teamsWithoutLogo.map((x) => ({ key: x.id, label: x.name })),
-      to: inSeason("/admin/teams"),
+      to: inSeason("/admin/teams", season),
       toLabel: t.toTeams,
     },
     {
       title: t.matchdays,
       hint: t.matchdaysHint,
       items: data.matchdaysWithoutDates.map((no) => ({ key: no, label: t.matchday(no) })),
-      to: inSeason("/admin/spieltage"),
+      to: inSeason("/admin/spieltage", season),
       toLabel: t.toMatchdays,
     },
     photos,

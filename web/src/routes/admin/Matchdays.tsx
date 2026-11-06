@@ -1,6 +1,5 @@
-import { CalendarPlus, FileUp, MoreHorizontal } from "lucide-react";
+import { CalendarPlus, FileUp } from "lucide-react";
 import { useState } from "react";
-import { useSearchParams } from "react-router";
 import {
   useAdminMatchdays,
   useCreateMatchday,
@@ -15,6 +14,11 @@ import {
   type MatchdaySettings,
 } from "../../api/admin";
 import { fieldError, formError } from "../../api/client";
+import { AdminTable, DangerItem, RowMenu } from "../../features/admin/AdminTable";
+import { ConfirmDialog } from "../../features/admin/ConfirmDialog";
+import { ImportedBadge } from "../../features/admin/Imported";
+import { SeasonPicker, useSeasonParam } from "../../features/admin/SeasonPicker";
+import { DialogSwitch, useDialog, type DialogControl } from "../../features/admin/useDialog";
 import { onSubmit } from "../../features/AuthCard";
 import { de } from "../../i18n/de";
 import { formatDayRange } from "../../lib/format";
@@ -22,22 +26,17 @@ import {
   Badge,
   Button,
   Card,
-  Dialog,
   DialogCancel,
   DialogClose,
   DialogContent,
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
   EmptyState,
   Field,
   FormError,
   Query,
   Select,
   Skeleton,
-  Table,
   TD,
   TH,
   TR,
@@ -49,12 +48,7 @@ const common = de.admin;
 
 type Sets = AdminMatchdays["sets"];
 
-type Open =
-  | { kind: "create"; from: MatchdaySettings }
-  | { kind: "edit"; matchday: AdminMatchday }
-  | { kind: "delete"; matchday: AdminMatchday }
-  | { kind: "import" }
-  | null;
+type Dialogs = { create: MatchdaySettings; edit: AdminMatchday; delete: AdminMatchday; import: void };
 
 const DAY = 86_400_000;
 const addDays = (day: string, n: number) => new Date(Date.parse(day) + n * DAY).toISOString().slice(0, 10);
@@ -70,18 +64,15 @@ export function nextMatchday(matchdays: AdminMatchday[]): MatchdaySettings {
   return { no: last.no + 1, dateFrom: from, dateTo: addDays(from, length), setNo: last.setNo };
 }
 
-const positiveInt = (v: string | null) => (v && /^\d+$/.test(v) && Number(v) > 0 ? Number(v) : undefined);
-
 const setLabel = (no: number | null, sets: Sets) => (no == null ? t.noSet : t.set(no, sets.find((s) => s.no === no)?.name));
 
 // Matchdays is /admin/spieltage: a season's calendar, edited matchday by
 // matchday or imported as a pasted list.
 export default function Matchdays() {
-  const [params, setParams] = useSearchParams();
-  const query = useAdminMatchdays(positiveInt(params.get("saison")));
-  const [open, setOpen] = useState<Open>(null);
-  const close = () => setOpen(null);
+  const query = useAdminMatchdays(useSeasonParam());
+  const dialog = useDialog<Dialogs>();
   const data = query.data;
+  const season = data?.season;
   return (
     <div className="flex flex-col gap-4">
       <p className="max-w-prose text-sm text-muted">{t.intro}</p>
@@ -92,104 +83,85 @@ export default function Matchdays() {
           ) : (
             <>
               <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                <Select
-                  label={t.seasonLabel}
-                  value={String(data.season.id)}
-                  onValueChange={(v) => setParams(data.seasons.find((s) => String(s.id) === v)?.current ? {} : { saison: v }, { replace: true })}
-                  options={data.seasons.map((s) => ({ value: String(s.id), label: s.current ? `${s.name} (${common.current})` : s.name }))}
-                />
+                <SeasonPicker seasons={data.seasons} value={data.season.id} />
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="secondary" onClick={() => setOpen({ kind: "import" })}>
+                  <Button variant="secondary" onClick={() => dialog.open("import")}>
                     <FileUp />
                     {t.importButton}
                   </Button>
-                  <Button onClick={() => setOpen({ kind: "create", from: nextMatchday(data.matchdays) })}>
+                  <Button onClick={() => dialog.open("create", nextMatchday(data.matchdays))}>
                     <CalendarPlus />
                     {t.add}
                   </Button>
                 </div>
               </div>
-              <MatchdayTable data={data} onOpen={setOpen} />
+              <MatchdayTable data={data} dialog={dialog} />
             </>
           )
         }
       </Query>
-      {data?.season && (
-        <Dialog open={open !== null} onOpenChange={(o) => !o && close()}>
-          {open?.kind === "create" && <MatchdayDialog season={data.season.id} sets={data.sets} initial={open.from} onDone={close} />}
-          {open?.kind === "edit" && <MatchdayDialog season={data.season.id} sets={data.sets} matchday={open.matchday} initial={open.matchday} onDone={close} />}
-          {open?.kind === "delete" && <DeleteDialog matchday={open.matchday} onDone={close} />}
-          {open?.kind === "import" && <ImportDialog season={data.season} sets={data.sets} onDone={close} />}
-        </Dialog>
+      {data && season && (
+        <DialogSwitch
+          dialog={dialog}
+          views={{
+            create: (from) => <MatchdayDialog season={season.id} sets={data.sets} initial={from} onDone={dialog.close} />,
+            edit: (md) => <MatchdayDialog season={season.id} sets={data.sets} matchday={md} initial={md} onDone={dialog.close} />,
+            delete: (md) => <DeleteDialog matchday={md} onDone={dialog.close} />,
+            import: () => <ImportDialog season={season} sets={data.sets} onDone={dialog.close} />,
+          }}
+        />
       )}
     </div>
   );
 }
 
-function MatchdayTable({ data, onOpen }: { data: AdminMatchdays; onOpen: (o: Open) => void }) {
+function MatchdayTable({ data, dialog }: { data: AdminMatchdays; dialog: DialogControl<Dialogs> }) {
   if (data.matchdays.length === 0) return <EmptyState title={t.empty} />;
   return (
-    <Card className="overflow-hidden">
-      <Table>
-        <thead>
-          <tr>
-            <TH align="left">{t.matchdayCol}</TH>
-            <TH align="left">{t.datesCol}</TH>
-            <TH align="left" className="max-sm:hidden">
-              {t.setCol}
-            </TH>
-            <TH className="max-sm:hidden">{t.matchesCol}</TH>
-            <TH>
-              <span className="sr-only">{common.actionsCol}</span>
-            </TH>
-          </tr>
-        </thead>
-        <tbody>
-          {data.matchdays.map((md) => (
-            <TR key={md.id}>
-              <TD align="left" wrap>
-                <div className="flex flex-wrap items-center gap-2 font-medium">
-                  {t.name(md.no)}
-                  {md.imported && <Badge title={t.importedHint}>{common.imported}</Badge>}
-                </div>
-                <div className="text-xs text-muted sm:hidden">
-                  {setLabel(md.setNo, data.sets)} · {t.matches(md.matches)}
-                </div>
-              </TD>
-              <TD align="left" wrap className="text-sm">
-                {formatDayRange(md.dateFrom || null, md.dateTo || null) ?? "–"}
-              </TD>
-              <TD align="left" wrap className="text-sm max-sm:hidden">
-                {setLabel(md.setNo, data.sets)}
-              </TD>
-              <TD className="text-sm text-muted max-sm:hidden">{md.matches}</TD>
-              <TD>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" aria-label={t.actionsFor(md.no)}>
-                      <MoreHorizontal />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent>
-                    <DropdownMenuItem onSelect={() => onOpen({ kind: "edit", matchday: md })}>{common.edit}</DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    {md.matches > 0 ? (
-                      <DropdownMenuItem disabled hint={t.inUse}>
-                        {common.deleteSeason}
-                      </DropdownMenuItem>
-                    ) : (
-                      <DropdownMenuItem className="text-danger" onSelect={() => onOpen({ kind: "delete", matchday: md })}>
-                        {common.deleteSeason}
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </TD>
-            </TR>
-          ))}
-        </tbody>
-      </Table>
-    </Card>
+    <AdminTable
+      head={
+        <>
+          <TH align="left">{t.matchdayCol}</TH>
+          <TH align="left">{t.datesCol}</TH>
+          <TH align="left" className="max-sm:hidden">
+            {t.setCol}
+          </TH>
+          <TH className="max-sm:hidden">{t.matchesCol}</TH>
+        </>
+      }
+    >
+      <tbody>
+        {data.matchdays.map((md) => (
+          <TR key={md.id}>
+            <TD align="left" wrap>
+              <div className="flex flex-wrap items-center gap-2 font-medium">
+                {t.name(md.no)}
+                {md.imported && <ImportedBadge hint={t.importedHint} />}
+              </div>
+              <div className="text-xs text-muted sm:hidden">
+                {setLabel(md.setNo, data.sets)} · {t.matches(md.matches)}
+              </div>
+            </TD>
+            <TD align="left" wrap className="text-sm">
+              {formatDayRange(md.dateFrom || null, md.dateTo || null) ?? "–"}
+            </TD>
+            <TD align="left" wrap className="text-sm max-sm:hidden">
+              {setLabel(md.setNo, data.sets)}
+            </TD>
+            <TD className="text-sm text-muted max-sm:hidden">{md.matches}</TD>
+            <TD>
+              <RowMenu label={t.actionsFor(md.no)}>
+                <DropdownMenuItem onSelect={() => dialog.open("edit", md)}>{common.edit}</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DangerItem blocked={md.matches > 0 ? t.inUse : undefined} onSelect={() => dialog.open("delete", md)}>
+                  {common.delete}
+                </DangerItem>
+              </RowMenu>
+            </TD>
+          </TR>
+        ))}
+      </tbody>
+    </AdminTable>
   );
 }
 
@@ -258,25 +230,22 @@ function MatchdayDialog({
 function DeleteDialog({ matchday, onDone }: { matchday: AdminMatchday; onDone: () => void }) {
   const deleteMatchday = useDeleteMatchday();
   const toast = useToast();
-  const remove = () =>
-    deleteMatchday.mutate(matchday.id, {
-      onSuccess: () => {
-        toast({ title: t.deleted, tone: "success" });
-        onDone();
-      },
-    });
   return (
-    <DialogContent title={t.deleteConfirm(matchday.no)} description={t.deleteHint}>
-      <FormError>{deleteMatchday.error?.message}</FormError>
-      <div className="flex justify-end gap-2">
-        <DialogClose asChild>
-          <Button variant="secondary">{common.cancel}</Button>
-        </DialogClose>
-        <Button variant="danger" onClick={remove} disabled={deleteMatchday.isPending}>
-          {common.deleteSeason}
-        </Button>
-      </div>
-    </DialogContent>
+    <ConfirmDialog
+      title={t.deleteConfirm(matchday.no)}
+      description={t.deleteHint}
+      action={common.delete}
+      pending={deleteMatchday.isPending}
+      error={deleteMatchday.error?.message}
+      onConfirm={() =>
+        deleteMatchday.mutate(matchday.id, {
+          onSuccess: () => {
+            toast({ title: t.deleted, tone: "success" });
+            onDone();
+          },
+        })
+      }
+    />
   );
 }
 

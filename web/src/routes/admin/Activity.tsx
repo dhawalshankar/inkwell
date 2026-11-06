@@ -2,9 +2,10 @@ import { useState } from "react";
 import { useAudit, type AuditEntry } from "../../api/admin";
 import { de } from "../../i18n/de";
 import { formatDateTime } from "../../lib/format";
-import { Button, Card, EmptyState, ErrorState, Skeleton, Table, TD, TH, TR } from "../../ui";
+import { AdminTable } from "../../features/admin/AdminTable";
+import { Button, EmptyState, ErrorState, Skeleton, TD, TH, TR } from "../../ui";
 
-const t = de.admin;
+const t = de.admin.activity;
 
 // Activity is /admin/aktivitaet: the audit log, newest first, paged.
 export default function Activity() {
@@ -14,7 +15,7 @@ export default function Activity() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="max-w-prose text-sm text-muted">{t.activityIntro}</p>
+        <p className="max-w-prose text-sm text-muted">{t.intro}</p>
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -30,34 +31,34 @@ export default function Activity() {
       ) : query.isError && entries.length === 0 ? (
         <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />
       ) : entries.length === 0 ? (
-        <EmptyState title={t.noActivity} />
+        <EmptyState title={t.empty} />
       ) : (
-        <Card className="overflow-hidden">
-          <Table>
-            <thead>
-              <tr>
-                <TH align="left">{t.when}</TH>
-                <TH align="left">{t.who}</TH>
-                <TH align="left">{t.what}</TH>
-              </tr>
-            </thead>
-            <tbody>
-              {entries.map((e) => (
-                <TR key={e.id}>
-                  <TD align="left" className="align-top text-muted">
-                    {formatDateTime(e.at)}
-                  </TD>
-                  <TD align="left" wrap className="align-top">
-                    <Actor entry={e} />
-                  </TD>
-                  <TD align="left" wrap className="align-top">
-                    <What entry={e} />
-                  </TD>
-                </TR>
-              ))}
-            </tbody>
-          </Table>
-        </Card>
+        <AdminTable
+          actions={false}
+          head={
+            <>
+              <TH align="left">{t.when}</TH>
+              <TH align="left">{t.who}</TH>
+              <TH align="left">{t.what}</TH>
+            </>
+          }
+        >
+          <tbody>
+            {entries.map((e) => (
+              <TR key={e.id}>
+                <TD align="left" className="align-top text-muted">
+                  {formatDateTime(e.at)}
+                </TD>
+                <TD align="left" wrap className="align-top">
+                  <Actor entry={e} />
+                </TD>
+                <TD align="left" wrap className="align-top">
+                  <What entry={e} />
+                </TD>
+              </TR>
+            ))}
+          </tbody>
+        </AdminTable>
       )}
       {query.hasNextPage && (
         <Button variant="secondary" className="self-center" onClick={() => void query.fetchNextPage()} disabled={query.isFetchingNextPage}>
@@ -93,7 +94,7 @@ function roleList(v: unknown) {
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-const field = (k: string) => t.seasonFields[k] ?? k;
+const field = (k: string) => de.admin.fieldNames[k] ?? k;
 const value = (v: unknown) => (typeof v === "boolean" ? (v ? de.common.yes : de.common.no) : typeof v === "string" ? v : JSON.stringify(v));
 
 function Detail({ entry }: { entry: AuditEntry }) {
@@ -101,7 +102,7 @@ function Detail({ entry }: { entry: AuditEntry }) {
   if (!d) return null;
   let text: string;
   if (entry.action === "account.roles") text = `${roleList(d.from)} → ${roleList(d.to)}`;
-  else if (entry.action === "account.invite") text = `${t.rolesLabel}: ${roleList(d.roles)}`;
+  else if (entry.action === "account.invite") text = `${de.admin.accounts.rolesLabel}: ${roleList(d.roles)}`;
   else if (entry.action.endsWith(".update") && isRecord(d.from) && isRecord(d.to)) {
     const from = d.from;
     text = Object.entries(d.to)
