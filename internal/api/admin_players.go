@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -275,11 +274,9 @@ func (a *API) adminDeletePlayer(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	photo, err := a.store.DeletePlayer(r.Context(), id, &accountFrom(r).ID)
-	if err != nil {
+	if _, err := a.store.DeletePlayer(r.Context(), id, &accountFrom(r).ID); err != nil {
 		return playerError(err)
 	}
-	a.dropPhoto(r.Context(), photo)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
@@ -289,16 +286,10 @@ func (a *API) adminErasePlayer(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	photo, err := a.store.ErasePlayer(r.Context(), id, &accountFrom(r).ID)
-	if err != nil {
+	if _, err := a.store.ErasePlayer(r.Context(), id, &accountFrom(r).ID); err != nil {
 		return playerError(err)
 	}
-	a.dropPhoto(r.Context(), photo)
 	return a.writeAdminPlayer(w, r, id, 0)
-}
-
-func (a *API) dropPhoto(ctx context.Context, rel *string) {
-	a.dropFile(ctx, photoDir, rel, a.store.PhotoInUse)
 }
 
 // adminPhoto serves a player's photo to admins only, whether or not the
@@ -367,13 +358,8 @@ func (a *API) adminUploadPhoto(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	old, err := a.store.SetPlayerPhoto(r.Context(), id, &rel, &accountFrom(r).ID)
-	if err != nil {
-		a.dropPhoto(r.Context(), &rel)
+	if _, err := a.store.SetPlayerPhoto(r.Context(), id, &rel, &accountFrom(r).ID); err != nil {
 		return playerError(err)
-	}
-	if old != nil && *old != rel {
-		a.dropPhoto(r.Context(), old)
 	}
 	return a.writeAdminPlayer(w, r, id, 0)
 }
@@ -383,11 +369,9 @@ func (a *API) adminDeletePhoto(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	old, err := a.store.SetPlayerPhoto(r.Context(), id, nil, &accountFrom(r).ID)
-	if err != nil {
+	if _, err := a.store.SetPlayerPhoto(r.Context(), id, nil, &accountFrom(r).ID); err != nil {
 		return playerError(err)
 	}
-	a.dropPhoto(r.Context(), old)
 	return a.writeAdminPlayer(w, r, id, 0)
 }
 

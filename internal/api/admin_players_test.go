@@ -28,7 +28,7 @@ func TestAdminPlayersOnlyForAdmins(t *testing.T) {
 }
 
 func TestAdminPlayersCreateEditDelete(t *testing.T) {
-	a, s, _, c := teamSeason(t)
+	a, s, dir, c := teamSeason(t)
 
 	rec := post(t, a, "/api/admin/players", playerBody, c...)
 	wantStatus(t, rec, http.StatusOK, "")
@@ -73,8 +73,12 @@ func TestAdminPlayersCreateEditDelete(t *testing.T) {
 	wantStatus(t, post(t, a, path+"/seasons/2", `{"team":1,"role":"player"}`, c...), http.StatusOK, "")
 	wantStatus(t, post(t, a, path+"/delete", `{}`, c...), http.StatusConflict, "conflict")
 	wantStatus(t, post(t, a, path+"/seasons/2/delete", `{}`, c...), http.StatusOK, "")
+	wantStatus(t, postImage(t, a, path+"/photo", "image/png", pngBytes(t, 8, 8), c...), http.StatusOK, "")
 	if rec := post(t, a, path+"/delete", `{}`, c...); rec.Code != http.StatusNoContent {
 		t.Fatalf("delete = %d %s", rec.Code, rec.Body)
+	}
+	if files, _ := filepath.Glob(filepath.Join(dir, "private", "players", "*")); len(files) != 1 {
+		t.Fatalf("files = %v, want the photo left for the sweep", files)
 	}
 	if e := lastAudit(t, a, c); e.Action != "player.delete" || *e.Target != "Mira Tinte" {
 		t.Fatalf("audit = %s", e.Action)
@@ -231,14 +235,15 @@ func TestAdminPlayerPhoto(t *testing.T) {
 	if _, err := os.Stat(files[0]); err != nil {
 		t.Fatalf("Lou's photo is gone: %v", err)
 	}
-	// Removing Lou's photo drops the file and keeps the importer from bringing it back.
+	// Removing Lou's photo keeps the importer from bringing it back; the file
+	// stays until the sweep (internal/jobs).
 	rec = post(t, a, "/api/admin/players/2/photo/delete", `{}`, c...)
 	wantStatus(t, rec, http.StatusOK, "")
 	if got := decode[adminPlayerJSON](t, rec.Body.Bytes()); got.Photo != nil {
 		t.Fatalf("after delete = %+v", got)
 	}
-	if _, err := os.Stat(files[0]); !os.IsNotExist(err) {
-		t.Fatalf("unused photo kept: %v", err)
+	if _, err := os.Stat(files[0]); err != nil {
+		t.Fatalf("removed photo deleted by the request: %v", err)
 	}
 	if got := sqlString(t, s, "SELECT image_set_at IS NOT NULL FROM players WHERE id = 2"); got != "1" {
 		t.Fatalf("image_set_at not set")
@@ -284,8 +289,8 @@ func TestAdminErasePlayer(t *testing.T) {
 		len(got.Aliases) != 0 || !got.Erased || got.Games != 1 || got.Seasons != 1 {
 		t.Fatalf("erased = %+v", got)
 	}
-	if files, _ := filepath.Glob(filepath.Join(dir, "private", "players", "*")); len(files) != 0 {
-		t.Fatalf("photo kept: %v", files)
+	if files, _ := filepath.Glob(filepath.Join(dir, "private", "players", "*")); len(files) != 1 {
+		t.Fatalf("files = %v, want the photo left for the sweep", files)
 	}
 	if n := sqlString(t, s, `SELECT count(*) FROM audit_log WHERE player_id = 1 AND (target LIKE '%Kim%' OR detail LIKE '%kim%')`); n != "0" {
 		t.Fatalf("%s log entries still name Kim", n)
