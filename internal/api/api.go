@@ -3,8 +3,10 @@ package api
 import (
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
+	"inkwell/internal/mail"
 	"inkwell/internal/store"
 )
 
@@ -13,17 +15,34 @@ type API struct {
 	publicURL string
 	build     string
 	mux       *http.ServeMux
+	// Sends password reset mails; mail.Off until WithMail.
+	mail mail.Sender
+	// The session cookie is Secure (and __Host-) when the public URL is https.
+	secure bool
+	limits limits
+	now    func() time.Time
 }
 
 // New serves /api/ and /calendar.ics; publicURL is the site's base URL for links
-// in the calendar.
+// in the calendar and in mails.
 func New(s *store.Store, publicURL string) *API {
 	a := &API{
 		store:     s,
 		publicURL: publicURL,
 		build:     strconv.FormatInt(time.Now().UnixNano(), 36),
 		mux:       http.NewServeMux(),
+		mail:      mail.Off{},
+		secure:    strings.HasPrefix(publicURL, "https://"),
+		now:       time.Now,
 	}
+	a.mux.Handle("GET /api/auth/me", handlerFunc(a.me))
+	a.mux.Handle("POST /api/auth/login", a.mutation(a.login))
+	a.mux.Handle("POST /api/auth/logout", a.mutation(a.logout))
+	a.mux.Handle("POST /api/auth/password", a.authed("", a.mutation(a.changePassword)))
+	a.mux.Handle("POST /api/auth/reset-request", a.mutation(a.resetRequest))
+	a.mux.Handle("POST /api/auth/link", a.mutation(a.link))
+	a.mux.Handle("POST /api/auth/reset", a.mutation(a.useLink(store.TokenReset)))
+	a.mux.Handle("POST /api/auth/signup", a.mutation(a.useLink(store.TokenInvite)))
 	a.mux.Handle("GET /api/table/{division}", a.cached(handlerFunc(a.table)))
 	a.mux.Handle("GET /api/public/postseason", a.cached(handlerFunc(a.postseason)))
 	a.mux.Handle("GET /api/public/matches", a.cached(handlerFunc(a.matches)))
@@ -44,6 +63,12 @@ func New(s *store.Store, publicURL string) *API {
 	a.mux.Handle("GET /api/", handlerFunc(func(w http.ResponseWriter, r *http.Request) error {
 		return NotFound("Unbekannter API-Pfad")
 	}))
+	return a
+}
+
+// WithMail sets how password reset mails are sent.
+func (a *API) WithMail(m mail.Sender) *API {
+	a.mail = m
 	return a
 }
 

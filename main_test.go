@@ -437,3 +437,66 @@ func TestImporterUserAgentNamesTheSite(t *testing.T) {
 		t.Errorf("importer user agent = %q", got)
 	}
 }
+
+func TestAccountCommandAndBootstrap(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	ctx := context.Background()
+	var out strings.Builder
+	cfg := config{dataDir: t.TempDir(), publicURL: "https://liga.example", out: &out, bootstrapEmail: "Chef@Example.org"}
+
+	if err := bootstrapAdmin(ctx, st, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := bootstrapAdmin(ctx, st, config{bootstrapEmail: "other@example.org"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runCommand(st, cfg, []string{"account", "invite", "kim@example.org", "judge", "streamer"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "https://liga.example/account-signup#") {
+		t.Errorf("invite printed %q", out.String())
+	}
+	if err := runCommand(st, cfg, []string{"account", "reset", "kim@example.org"}); !errors.Is(err, store.ErrAccountPending) {
+		t.Errorf("reset of an invited account: %v", err)
+	}
+	for _, args := range [][]string{
+		{"account", "roles", "kim@example.org", "manager"},
+		{"account", "disable", "chef@example.org"},
+	} {
+		if err := runCommand(st, cfg, args); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+	}
+	out.Reset()
+	if err := runCommand(st, cfg, []string{"account", "list"}); err != nil {
+		t.Fatal(err)
+	}
+	// The bootstrap ran once: the second call saw an account and invited nobody.
+	if want := "chef@example.org\t\tadmin\tdisabled\nkim@example.org\t\tmanager\tinvited\n"; out.String() != want {
+		t.Errorf("account list = %q, want %q", out.String(), want)
+	}
+	if err := runCommand(st, cfg, []string{"account", "roles", "kim@example.org", "owner"}); !errors.Is(err, store.ErrUnknownRole) {
+		t.Errorf("unknown role: %v", err)
+	}
+	if err := runCommand(st, cfg, []string{"account", "reset", "nobody@example.org"}); err == nil {
+		t.Error("reset of a missing account succeeded")
+	}
+}
+
+func TestAuthPagesServeTheApp(t *testing.T) {
+	h, _ := newTestHandler(t)
+	for _, p := range []string{"/login", "/konto", "/passwort-reset", "/account-signup"} {
+		rec := get(t, h, p)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `<div id=root>`) {
+			t.Errorf("GET %s = %d", p, rec.Code)
+		}
+		// No canonical URL, so these pages aren't offered for indexing.
+		if strings.Contains(rec.Body.String(), `rel="canonical"`) {
+			t.Errorf("GET %s has a canonical URL", p)
+		}
+	}
+}

@@ -18,6 +18,7 @@ import (
 	"inkwell/internal/api"
 	"inkwell/internal/cards"
 	"inkwell/internal/importer"
+	"inkwell/internal/mail"
 	"inkwell/internal/store"
 )
 
@@ -29,6 +30,10 @@ type config struct {
 	// Where cards are synced from: the Lorcast API, or a directory like testdata/lorcast.
 	lorcast  string
 	cardSync bool
+	// How password reset mails go out; nil is mail.Off.
+	mail mail.Sender
+	// Invited as the first admin when the database has no accounts yet.
+	bootstrapEmail string
 	// Where commands print their results; nil is stdout.
 	out io.Writer
 }
@@ -56,7 +61,14 @@ func main() {
 		publicURL: strings.TrimRight(envOr("PUBLIC_URL", "https://inkwell.siebert.ai"), "/"),
 		lorcast:   envOr("LORCAST_URL", "https://api.lorcast.com/v0"),
 		cardSync:  os.Getenv("CARD_SYNC") != "off",
+
+		bootstrapEmail: os.Getenv("ADMIN_BOOTSTRAP_EMAIL"),
 	}
+	mailer, err := mail.FromEnv(os.Getenv)
+	if err != nil {
+		log.Fatal(err)
+	}
+	cfg.mail = mailer
 	if err := os.MkdirAll(cfg.dataDir, 0o755); err != nil {
 		log.Fatal(err)
 	}
@@ -74,6 +86,15 @@ func main() {
 	}
 	if err := seedOnStart(context.Background(), st, os.Getenv("SEED")); err != nil {
 		log.Fatal(err)
+	}
+	if err := bootstrapAdmin(context.Background(), st, cfg); err != nil {
+		log.Fatal(err)
+	}
+	switch cfg.mail.(type) {
+	case mail.Off:
+		log.Printf("mail is off (SMTP_HOST unset): password reset mails aren't sent")
+	case mail.Log:
+		log.Printf("MAIL_LOG=1: mails are written to this log, not sent")
 	}
 
 	images := cfg.images(st)
@@ -131,8 +152,10 @@ func runCommand(st *store.Store, cfg config, args []string) error {
 		return importCommand(st, cfg, args[1:])
 	case "alias":
 		return aliasCommand(st, cfg, args[1:])
+	case "account":
+		return accountCommand(st, cfg, args[1:])
 	default:
-		return fmt.Errorf("unknown command %q (known: seed, cards-sync, import, alias)", args[0])
+		return fmt.Errorf("unknown command %q (known: seed, cards-sync, import, alias, account)", args[0])
 	}
 }
 
@@ -222,6 +245,98 @@ func aliasCommand(st *store.Store, cfg config, args []string) error {
 	return usage
 }
 
+// bootstrapAdmin invites $ADMIN_BOOTSTRAP_EMAIL as admin into a database
+// without accounts and prints the link, once: after that the account exists.
+// If the link expires unused, `account invite` makes a new one.
+func bootstrapAdmin(ctx context.Context, st *store.Store, cfg config) error {
+	if cfg.bootstrapEmail == "" {
+		return nil
+	}
+	has, err := st.HasAccounts(ctx)
+	if err != nil || has {
+		return err
+	}
+	token, err := st.Invite(ctx, cfg.bootstrapEmail, []string{"admin"}, nil, time.Now())
+	if err != nil {
+		return fmt.Errorf("ADMIN_BOOTSTRAP_EMAIL: %w", err)
+	}
+	log.Printf("ADMIN_BOOTSTRAP_EMAIL: invited %s as admin; the link is valid for %v and shown only now:\n%s",
+		store.NormalizeEmail(cfg.bootstrapEmail), store.InviteTTL, api.New(st, cfg.publicURL).InviteURL(token))
+	return nil
+}
+
+const accountUsage = `usage: account list
+       account invite <email> [role…]   (roles: admin, manager, judge, streamer)
+       account reset <email>            print a password reset link
+       account roles <email> [role…]    replace the roles
+       account disable|enable <email>`
+
+// accountCommand manages accounts until the admin pages exist; links are printed, not mailed.
+func accountCommand(st *store.Store, cfg config, args []string) error {
+	ctx := context.Background()
+	usage := errors.New(accountUsage)
+	if len(args) == 0 {
+		return usage
+	}
+	links := api.New(st, cfg.publicURL)
+	out := cfg.stdout()
+	byEmail := func() (*store.Account, error) {
+		acc, err := st.AccountByEmail(ctx, args[1])
+		if errors.Is(err, store.ErrNoAccount) {
+			return nil, fmt.Errorf("no account with email %q", store.NormalizeEmail(args[1]))
+		}
+		return acc, err
+	}
+	switch {
+	case args[0] == "list" && len(args) == 1:
+		list, err := st.Accounts(ctx)
+		if err != nil {
+			return err
+		}
+		for _, a := range list {
+			state := "active"
+			if a.Disabled {
+				state = "disabled"
+			} else if a.PasswordHash == "" {
+				state = "invited"
+			}
+			fmt.Fprintf(out, "%s\t%s\t%s\t%s\n", a.Email, a.Name, strings.Join(a.Roles, ","), state)
+		}
+		return nil
+	case args[0] == "invite" && len(args) >= 2:
+		token, err := st.Invite(ctx, args[1], args[2:], nil, time.Now())
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "invite link for %s, valid for %v:\n%s\n", store.NormalizeEmail(args[1]), store.InviteTTL, links.InviteURL(token))
+		return nil
+	case args[0] == "reset" && len(args) == 2:
+		acc, err := byEmail()
+		if err != nil {
+			return err
+		}
+		token, err := st.ResetLink(ctx, acc.ID, nil, time.Now())
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "password reset link for %s, valid for %v:\n%s\n", acc.Email, store.ResetTTL, links.ResetURL(token))
+		return nil
+	case args[0] == "roles" && len(args) >= 2:
+		acc, err := byEmail()
+		if err != nil {
+			return err
+		}
+		return st.SetRoles(ctx, acc.ID, args[2:], nil)
+	case (args[0] == "disable" || args[0] == "enable") && len(args) == 2:
+		acc, err := byEmail()
+		if err != nil {
+			return err
+		}
+		return st.SetDisabled(ctx, acc.ID, args[0] == "disable", nil, time.Now())
+	}
+	return usage
+}
+
 // The fixture league as numbered files, for `seed` and SEED=demo.
 const demoDir = "testdata/demo"
 
@@ -269,6 +384,9 @@ func routes(st *store.Store, cfg config, images *cards.Images) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 	a := api.New(st, cfg.publicURL)
+	if cfg.mail != nil {
+		a.WithMail(cfg.mail)
+	}
 	mux.Handle("/api/", a)
 	mux.Handle("GET /calendar.ics", a)
 	mux.Handle("GET /media/cards/{id}", images)
