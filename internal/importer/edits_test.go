@@ -40,9 +40,7 @@ func TestApplyKeepsWhatAnAdminEdited(t *testing.T) {
 	foxes := db.id(t, "SELECT id FROM teams WHERE source_id = 'team:2'")
 	must(t, st.UpdateTeam(ctx, foxes, store.TeamSettings{Slug: "kupferfuechse", Name: "Kupferfüchse", LogoScale: 1.2, Active: true, SortOrder: 2}, nil))
 	owls := db.id(t, "SELECT id FROM teams WHERE source_id = 'team:1'")
-	if _, err := st.SetTeamLogo(ctx, owls, nil, nil); err != nil {
-		t.Fatal(err)
-	}
+	must(t, st.SetTeamLogo(ctx, owls, nil, nil))
 	pip := db.id(t, "SELECT id FROM players WHERE source_id = 'player:pip'")
 	must(t, st.UpdatePlayer(ctx, pip, store.PlayerSettings{Slug: "pippa", Name: "Pippa"}, nil))
 	md := db.id(t, "SELECT id FROM matchdays WHERE source_id = 'matchday:1:1'")

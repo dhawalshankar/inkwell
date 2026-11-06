@@ -277,7 +277,7 @@ func (a *API) adminDeletePlayer(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if _, err := a.store.DeletePlayer(r.Context(), id, &accountFrom(r).ID); err != nil {
+	if err := a.store.DeletePlayer(r.Context(), id, &accountFrom(r).ID); err != nil {
 		return playerError(err)
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -392,8 +392,13 @@ func (a *API) adminDeletePhoto(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if _, err := a.store.SetPlayerPhoto(r.Context(), id, nil, &accountFrom(r).ID); err != nil {
+	old, err := a.store.SetPlayerPhoto(r.Context(), id, nil, &accountFrom(r).ID)
+	if err != nil {
 		return playerError(err)
+	}
+	// Removed on request, like an erased player's photo; see adminErasePlayer.
+	if old != nil {
+		a.removeUnusedPhoto(r.Context(), *old)
 	}
 	return a.writeAdminPlayer(w, r, id, 0)
 }

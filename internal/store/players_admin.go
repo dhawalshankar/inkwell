@@ -205,10 +205,10 @@ func (s *Store) UpdatePlayer(ctx context.Context, id int64, p PlayerSettings, by
 }
 
 // DeletePlayer removes a player who is on no roster and has neither played
-// nor submitted a deck, with the old slugs that led to them. It returns the
-// player's photo file, which the caller removes once no player uses it.
-func (s *Store) DeletePlayer(ctx context.Context, id int64, by *int64) (photo *string, err error) {
-	err = s.Write(ctx, func(tx *sql.Tx) error {
+// nor submitted a deck, with the old slugs that led to them. Their photo file,
+// once unused, is left to the file sweep (internal/jobs).
+func (s *Store) DeletePlayer(ctx context.Context, id int64, by *int64) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
 		p, err := playerAdmin(ctx, tx, id, 0)
 		if err != nil {
 			return err
@@ -222,10 +222,8 @@ func (s *Store) DeletePlayer(ctx context.Context, id int64, by *int64) (photo *s
 		if _, err := tx.ExecContext(ctx, "DELETE FROM players WHERE id = ?", id); err != nil {
 			return err
 		}
-		photo = p.ImagePath
 		return auditPlayerEntry(ctx, tx, by, &id, "player.delete", p.Name, nil)
 	})
-	return photo, err
 }
 
 // ErasedName is the name an erased player's results show.
@@ -236,7 +234,7 @@ const ErasedName = "Gelöschte Person"
 // slugs and the activity log's mentions of them go. Rosters, tables and decks
 // stay, as they are the teams' results. Log entries from before migration 005
 // carry no player and keep the name. It returns the photo file, which the
-// caller removes once no player uses it.
+// caller removes at once if no other player uses it.
 func (s *Store) ErasePlayer(ctx context.Context, id int64, by *int64) (photo *string, err error) {
 	err = s.Write(ctx, func(tx *sql.Tx) error {
 		p, err := playerAdmin(ctx, tx, id, 0)
@@ -273,9 +271,9 @@ func (s *Store) ErasePlayer(ctx context.Context, id int64, by *int64) (photo *st
 }
 
 // SetPlayerPhoto sets (path non-nil) or removes a player's photo and returns
-// the one they had, which the caller removes once no player uses it. Consent
-// was given for the old photo, so it ends with it. The importer leaves the
-// photo alone from now on.
+// the one they had; the caller removes a removed photo's file at once if no
+// other player uses it. Consent was given for the old photo, so it ends with
+// it. The importer leaves the photo alone from now on.
 func (s *Store) SetPlayerPhoto(ctx context.Context, id int64, path *string, by *int64) (old *string, err error) {
 	err = s.Write(ctx, func(tx *sql.Tx) error {
 		p, err := playerAdmin(ctx, tx, id, 0)

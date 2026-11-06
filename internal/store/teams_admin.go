@@ -214,10 +214,10 @@ func (s *Store) UpdateTeam(ctx context.Context, id int64, t TeamSettings, by *in
 	})
 }
 
-// DeleteTeam removes a team that plays no season. It returns the team's logo
-// file, which the caller removes once no other team uses it.
-func (s *Store) DeleteTeam(ctx context.Context, id int64, by *int64) (logo *string, err error) {
-	err = s.Write(ctx, func(tx *sql.Tx) error {
+// DeleteTeam removes a team that plays no season. Its logo file, once unused,
+// is left to the file sweep (internal/jobs).
+func (s *Store) DeleteTeam(ctx context.Context, id int64, by *int64) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
 		t, err := teamAdmin(ctx, tx, id, 0)
 		if err != nil {
 			return err
@@ -229,21 +229,19 @@ func (s *Store) DeleteTeam(ctx context.Context, id int64, by *int64) (logo *stri
 		if _, err := tx.ExecContext(ctx, "DELETE FROM teams WHERE id = ?", id); err != nil {
 			return err
 		}
-		logo = t.LogoPath
 		return audit(ctx, tx, by, "team.delete", t.Name, nil)
 	})
-	return logo, err
 }
 
-// SetTeamLogo sets (path non-nil) or removes a team's logo file and returns the
-// one it had, which the caller removes once no team uses it.
-func (s *Store) SetTeamLogo(ctx context.Context, id int64, path *string, by *int64) (old *string, err error) {
-	err = s.Write(ctx, func(tx *sql.Tx) error {
+// SetTeamLogo sets (path non-nil) or removes a team's logo file. The old file,
+// once unused, is left to the file sweep (internal/jobs).
+func (s *Store) SetTeamLogo(ctx context.Context, id int64, path *string, by *int64) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
 		t, err := teamAdmin(ctx, tx, id, 0)
 		if err != nil {
 			return err
 		}
-		old = t.LogoPath
+		old := t.LogoPath
 		if (old == nil && path == nil) || (old != nil && path != nil && *old == *path) {
 			return nil
 		}
@@ -256,7 +254,6 @@ func (s *Store) SetTeamLogo(ctx context.Context, id int64, path *string, by *int
 		}
 		return audit(ctx, tx, by, action, t.Name, nil)
 	})
-	return old, err
 }
 
 func entryTarget(team, season string) string { return team + ", " + season }

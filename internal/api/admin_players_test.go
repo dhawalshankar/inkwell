@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -235,15 +236,15 @@ func TestAdminPlayerPhoto(t *testing.T) {
 	if _, err := os.Stat(files[0]); err != nil {
 		t.Fatalf("Lou's photo is gone: %v", err)
 	}
-	// Removing Lou's photo keeps the importer from bringing it back; the file
-	// stays until the sweep (internal/jobs).
+	// Removing Lou's photo keeps the importer from bringing it back, and the
+	// file, now unused, goes at once.
 	rec = post(t, a, "/api/admin/players/2/photo/delete", `{}`, c...)
 	wantStatus(t, rec, http.StatusOK, "")
 	if got := decode[adminPlayerJSON](t, rec.Body.Bytes()); got.Photo != nil {
 		t.Fatalf("after delete = %+v", got)
 	}
-	if _, err := os.Stat(files[0]); err != nil {
-		t.Fatalf("removed photo deleted by the request: %v", err)
+	if _, err := os.Stat(files[0]); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("removed photo still there: %v", err)
 	}
 	if got := sqlString(t, s, "SELECT image_set_at IS NOT NULL FROM players WHERE id = 2"); got != "1" {
 		t.Fatalf("image_set_at not set")
@@ -330,6 +331,24 @@ func TestAdminEraseKeepsASharedPhoto(t *testing.T) {
 		t.Fatalf("files = %v, want Lou's photo kept", files)
 	}
 	wantStatus(t, post(t, a, "/api/admin/players/2/erase", `{}`, c...), http.StatusOK, "")
+	if files, _ := filepath.Glob(glob); len(files) != 0 {
+		t.Fatalf("photo kept: %v", files)
+	}
+}
+
+func TestAdminDeletePhotoRemovesTheFileOnceUnused(t *testing.T) {
+	a, s, dir, c := teamSeason(t)
+	exec(t, s, `INSERT INTO players (id, slug, name) VALUES (1, 'kim', 'Kim'), (2, 'lou', 'Lou')`)
+	photo := pngBytes(t, 8, 8)
+	wantStatus(t, postImage(t, a, "/api/admin/players/1/photo", "image/png", photo, c...), http.StatusOK, "")
+	wantStatus(t, postImage(t, a, "/api/admin/players/2/photo", "image/png", photo, c...), http.StatusOK, "")
+	glob := filepath.Join(dir, "private", "players", "*")
+
+	wantStatus(t, post(t, a, "/api/admin/players/1/photo/delete", `{}`, c...), http.StatusOK, "")
+	if files, _ := filepath.Glob(glob); len(files) != 1 {
+		t.Fatalf("files = %v, want Lou's photo kept", files)
+	}
+	wantStatus(t, post(t, a, "/api/admin/players/2/photo/delete", `{}`, c...), http.StatusOK, "")
 	if files, _ := filepath.Glob(glob); len(files) != 0 {
 		t.Fatalf("photo kept: %v", files)
 	}

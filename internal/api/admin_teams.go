@@ -291,7 +291,7 @@ func (a *API) adminDeleteTeam(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if _, err := a.store.DeleteTeam(r.Context(), id, &accountFrom(r).ID); err != nil {
+	if err := a.store.DeleteTeam(r.Context(), id, &accountFrom(r).ID); err != nil {
 		return teamError(err)
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -357,7 +357,7 @@ func (a *API) adminUploadLogo(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if _, err := a.store.SetTeamLogo(r.Context(), id, &rel, &accountFrom(r).ID); err != nil {
+	if err := a.store.SetTeamLogo(r.Context(), id, &rel, &accountFrom(r).ID); err != nil {
 		return teamError(err)
 	}
 	return a.writeAdminTeam(w, r, id, 0)
@@ -368,7 +368,7 @@ func (a *API) adminDeleteLogo(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if _, err := a.store.SetTeamLogo(r.Context(), id, nil, &accountFrom(r).ID); err != nil {
+	if err := a.store.SetTeamLogo(r.Context(), id, nil, &accountFrom(r).ID); err != nil {
 		return teamError(err)
 	}
 	return a.writeAdminTeam(w, r, id, 0)
