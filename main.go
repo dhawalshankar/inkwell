@@ -271,7 +271,8 @@ const accountUsage = `usage: account list
        account roles <email> [role…]    replace the roles
        account disable|enable <email>`
 
-// accountCommand manages accounts until the admin pages exist; links are printed, not mailed.
+// accountCommand manages accounts from the command line, for when no admin can
+// log in (/admin/konten does the same); links are printed, not mailed.
 func accountCommand(st *store.Store, cfg config, args []string) error {
 	ctx := context.Background()
 	usage := errors.New(accountUsage)

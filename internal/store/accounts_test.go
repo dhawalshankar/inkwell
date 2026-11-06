@@ -71,7 +71,7 @@ func TestInviteAndSignup(t *testing.T) {
 	}
 
 	var actions []string
-	log, err := s.AuditLog(ctx, 10)
+	log, err := s.AuditLog(ctx, 10, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

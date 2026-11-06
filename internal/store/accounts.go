@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -35,6 +36,7 @@ var (
 	ErrAccountPending = errors.New("account has no password yet; it needs an invite, not a reset link")
 	ErrBadToken       = errors.New("link is unknown, used or expired")
 	ErrUnknownRole    = errors.New("unknown role")
+	ErrBadEmail       = errors.New("not an email address")
 )
 
 type Account struct {
@@ -169,7 +171,7 @@ func checkRoles(roles []string) error {
 func (s *Store) Invite(ctx context.Context, email string, roles []string, by *int64, now time.Time) (string, error) {
 	email = NormalizeEmail(email)
 	if !strings.Contains(email, "@") {
-		return "", fmt.Errorf("%q is not an email address", email)
+		return "", fmt.Errorf("%w: %q", ErrBadEmail, email)
 	}
 	if err := checkRoles(roles); err != nil {
 		return "", err
@@ -477,6 +479,7 @@ func audit(ctx context.Context, tx *sql.Tx, by *int64, action, target string, de
 }
 
 type AuditEntry struct {
+	ID        int64
 	At        string
 	AccountID *int64
 	Action    string
@@ -484,9 +487,20 @@ type AuditEntry struct {
 	Detail    *string
 }
 
-// AuditLog is the newest entries first.
-func (s *Store) AuditLog(ctx context.Context, limit int) ([]AuditEntry, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT at, account_id, action, target, detail FROM audit_log ORDER BY id DESC LIMIT ?", limit)
+// AuditLog is the newest entries first, at most limit of them; before > 0
+// starts below that entry's id, for paging. Entries with an action in skip
+// are left out.
+func (s *Store) AuditLog(ctx context.Context, limit int, before int64, skip ...string) ([]AuditEntry, error) {
+	if before <= 0 {
+		before = math.MaxInt64
+	}
+	skipJSON, err := json.Marshal(append([]string{}, skip...))
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id, at, account_id, action, target, detail FROM audit_log
+		WHERE id < ? AND action NOT IN (SELECT value FROM json_each(?))
+		ORDER BY id DESC LIMIT ?`, before, string(skipJSON), limit)
 	if err != nil {
 		return nil, err
 	}
@@ -494,7 +508,7 @@ func (s *Store) AuditLog(ctx context.Context, limit int) ([]AuditEntry, error) {
 	out := []AuditEntry{}
 	for rows.Next() {
 		var e AuditEntry
-		if err := rows.Scan(&e.At, &e.AccountID, &e.Action, &e.Target, &e.Detail); err != nil {
+		if err := rows.Scan(&e.ID, &e.At, &e.AccountID, &e.Action, &e.Target, &e.Detail); err != nil {
 			return nil, err
 		}
 		out = append(out, e)

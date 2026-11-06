@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Navigate, useNavigate } from "react-router";
+import { Link, Navigate, useNavigate } from "react-router";
 import { useChangePassword, useLogout, useMe } from "../api/auth";
 import { onSubmit, usePasswordPair } from "../features/AuthCard";
 import { de } from "../i18n/de";
@@ -41,9 +41,16 @@ export default function Konto() {
               {account.roles.length === 0 ? t.noRoles : account.roles.map((r) => <Badge key={r}>{t.roleNames[r]}</Badge>)}
             </dd>
           </dl>
-          <Button variant="secondary" className="self-start" onClick={doLogout} disabled={logout.isPending}>
-            {t.logout}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {account.roles.includes("admin") && (
+              <Button asChild>
+                <Link to="/admin">{de.admin.toAdmin}</Link>
+              </Button>
+            )}
+            <Button variant="secondary" onClick={doLogout} disabled={logout.isPending}>
+              {t.logout}
+            </Button>
+          </div>
         </CardBody>
       </Card>
       <ChangePassword email={account.email} />

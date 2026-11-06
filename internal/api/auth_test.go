@@ -173,7 +173,7 @@ func TestLoginRateLimitConcurrent(t *testing.T) {
 func TestLoginFailureAudited(t *testing.T) {
 	a, s := newTestAPI(t)
 	wantStatus(t, post(t, a, "/api/auth/login", `{"email":"nobody@example.org","password":"lang genug, wirklich"}`), http.StatusUnauthorized, "")
-	log, err := s.AuditLog(context.Background(), 1)
+	log, err := s.AuditLog(context.Background(), 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
