@@ -23,7 +23,8 @@ var errNoChange = errors.New("import changes nothing")
 // is now an alias is merged into the canonical player. Nothing else is
 // deleted. Rows an admin has changed (edited_at), and a team's roster in a
 // season an admin has changed (season_teams.roster_edited_at), are kept as
-// they are and reported as kept; results still refer to them. Files are saved
+// they are and reported as kept; results still refer to them. An edited
+// player's photo still follows players.image_set_at (keepPhoto). Files are saved
 // through sink first (nil: no files), and with dry set the sink writes none. A
 // plan that changes nothing leaves data_version as it was.
 func Apply(ctx context.Context, st *store.Store, plan *Plan, sink FileSink, dry bool) (*Diff, error) {
@@ -173,6 +174,9 @@ func (w *writer) keep(table, key, reason string) {
 	if w.kept[table] == nil {
 		w.kept[table] = map[string]string{}
 	}
+	if have := w.kept[table][key]; have != "" {
+		reason = have + "; " + reason
+	}
 	w.kept[table][key] = reason
 }
 
@@ -248,7 +252,7 @@ func (w *writer) writeSeasons() error {
 		}
 		edited[s.SourceID] = e
 	}
-	current, err := w.currentSeason(edited)
+	current, err := w.currentSeason()
 	if err != nil {
 		return err
 	}
@@ -258,6 +262,11 @@ func (w *writer) writeSeasons() error {
 	for _, s := range w.plan.Seasons {
 		if edited[s.SourceID] {
 			w.keep("seasons", s.SourceID, keptByAdmin)
+			if s.ID == current {
+				if err := w.exec("UPDATE seasons SET is_current = 1 WHERE id = ?", s.ID); err != nil {
+					return err
+				}
+			}
 			continue
 		}
 		_, err := w.upsert("seasons", s.SourceID, s.ID,
@@ -273,28 +282,30 @@ func (w *writer) writeSeasons() error {
 }
 
 // currentSeason is the id of the season to be current after the import (0 for
-// none): the plan's, unless an admin chose the current season (made one current,
-// or created it) or edited the plan's.
-func (w *writer) currentSeason(edited map[string]bool) (int64, error) {
+// none): the plan's, edited or not, unless an admin chose the current season
+// (made one current, created it or edited it).
+func (w *writer) currentSeason() (int64, error) {
 	var current int64
+	var name string
 	var adminChose bool
-	err := w.tx.QueryRowContext(w.ctx, "SELECT id, source_id IS NULL OR edited_at IS NOT NULL FROM seasons WHERE is_current").
-		Scan(&current, &adminChose)
+	err := w.tx.QueryRowContext(w.ctx, "SELECT id, name, source_id IS NULL OR edited_at IS NOT NULL FROM seasons WHERE is_current").
+		Scan(&current, &name, &adminChose)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return 0, err
 	}
-	if adminChose {
-		return current, nil
-	}
 	inPlan := false
 	for _, s := range w.plan.Seasons {
-		if s.IsCurrent && edited[s.SourceID] {
+		switch {
+		case s.IsCurrent && adminChose && s.ID != current:
+			w.keep("seasons", s.SourceID, "not made current: an admin chose "+name)
 			return current, nil
-		}
-		if s.IsCurrent {
+		case s.IsCurrent && !adminChose:
 			return s.ID, nil
 		}
 		inPlan = inPlan || s.ID == current
+	}
+	if adminChose {
+		return current, nil
 	}
 	if inPlan {
 		return 0, nil
@@ -437,13 +448,13 @@ func (w *writer) writePlayers() error {
 		if err != nil {
 			return err
 		}
+		var cols []string
+		var vals []any
 		if edited {
-			w.players[p.SourceID] = id
 			w.keep("players", p.SourceID, keptByAdmin)
-			continue
+		} else {
+			cols, vals = []string{"slug", "name", "nickname"}, []any{p.Slug, p.Name, p.Nickname}
 		}
-		cols := []string{"slug", "name", "nickname"}
-		vals := []any{p.Slug, p.Name, p.Nickname}
 		if path, ok := w.paths[fileKey{FilePhoto, p.SourceID}]; ok {
 			keep, err := w.keepPhoto(p.SourceID, path)
 			if err != nil {
@@ -453,6 +464,10 @@ func (w *writer) writePlayers() error {
 				// Consent was given for the photo it had, so it ends with it.
 				cols, vals = append(cols, "image_path", "image_consent_at"), append(vals, path, nil)
 			}
+		}
+		if edited && len(cols) == 0 {
+			w.players[p.SourceID] = id
+			continue
 		}
 		id, err = w.upsert("players", p.SourceID, 0, cols, vals)
 		if err != nil {

@@ -186,8 +186,11 @@ func TestApplyKeepsAnEntryAndTheCurrentSeasonAnAdminChose(t *testing.T) {
 	if got := db.query(t, "SELECT id FROM seasons WHERE is_current"); got != strconv.FormatInt(next, 10) {
 		t.Errorf("current season %s, want the admin's %d", got, next)
 	}
-	if !strings.Contains(diff.String(), "  kept 1 team:3  Jade Otters (admin edit)\n") {
-		t.Errorf("diff:\n%s", diff)
+	for _, want := range []string{"  kept 1 team:3  Jade Otters (admin edit)\n",
+		"  kept season:5  Saison 5 (not made current: an admin chose Saison 9)\n"} {
+		if !strings.Contains(diff.String(), want) {
+			t.Errorf("diff lacks %q:\n%s", want, diff)
+		}
 	}
 
 	// Made current again by an admin, an imported season stays current.
@@ -195,9 +198,34 @@ func TestApplyKeepsAnEntryAndTheCurrentSeasonAnAdminChose(t *testing.T) {
 	plan.Seasons = append(plan.Seasons, SeasonRow{ID: 6, SourceID: "season:6", Name: "Saison 6", IsCurrent: true,
 		PlayoffDivisions: 2, DirectMoves: 2, StartElo: 1200, KFactor: 32})
 	plan.Seasons[1].IsCurrent = false
-	apply(t, db, plan)
+	diff = apply(t, db, plan)
 	if got := db.query(t, "SELECT id FROM seasons WHERE is_current"); got != "1" {
 		t.Errorf("current season %s, want 1", got)
+	}
+	if want := "  kept season:6  Saison 6 (not made current: an admin chose Saison 1)\n"; !strings.Contains(diff.String(), want) {
+		t.Errorf("diff lacks %q:\n%s", want, diff)
+	}
+}
+
+func TestApplyMovesTheCurrentSeasonToAnEditedOne(t *testing.T) {
+	ctx := context.Background()
+	db := newTestDB(t)
+	plan := testPlan()
+	plan.Seasons = append(plan.Seasons, SeasonRow{ID: 2, SourceID: "season:2", Name: "Saison 2",
+		PlayoffDivisions: 2, DirectMoves: 2, StartElo: 1200, KFactor: 32})
+	apply(t, db, plan)
+	se, err := db.st.SeasonAdmin(ctx, 2)
+	must(t, err)
+	se.Name = "Saison Zwei"
+	must(t, db.st.UpdateSeason(ctx, 2, se.SeasonSettings, nil))
+
+	plan.Seasons[0].IsCurrent, plan.Seasons[1].IsCurrent = false, true
+	diff := apply(t, db, plan)
+	if got := db.query(t, "SELECT id, name, is_current FROM seasons ORDER BY id"); got != "1|Saison 1|0 2|Saison Zwei|1" {
+		t.Errorf("seasons = %s", got)
+	}
+	if want := "  kept season:2  Saison Zwei (admin edit)\n"; !strings.Contains(diff.String(), want) {
+		t.Errorf("diff lacks %q:\n%s", want, diff)
 	}
 }
 
@@ -262,5 +290,28 @@ func TestRunVerifiesAndAppliesAroundAdminEdits(t *testing.T) {
 	}
 	if got := db.query(t, "SELECT slug FROM teams WHERE id = ?", team); got != "umbenannt" {
 		t.Errorf("team slug %s", got)
+	}
+}
+
+func TestApplyStillImportsTheNewPhotoOfAnEditedPlayer(t *testing.T) {
+	ctx := context.Background()
+	db := newTestDB(t)
+	apply(t, db, testPlan())
+	pip := db.id(t, "SELECT id FROM players WHERE source_id = 'player:pip'")
+	must(t, db.st.UpdatePlayer(ctx, pip, store.PlayerSettings{Slug: "pippa", Name: "Pippa"}, nil))
+
+	plan := testPlan()
+	plan.Files = append(plan.Files, FileRow{Kind: FilePhoto, OwnerSourceID: "player:pip", URL: "/pip.png"})
+	sink := stubSink{"/pip.png": {Path: "private/players/pip.png", New: true}}
+	diff, err := Apply(ctx, db.st, plan, sink, false)
+	must(t, err)
+	if got := db.query(t, "SELECT slug, name, image_path FROM players WHERE id = ?", pip); got != "pippa|Pippa|private/players/pip.png" {
+		t.Errorf("pip = %s", got)
+	}
+	out := diff.String()
+	for _, want := range []string{"  ~ player:pip  image_path NULL→private/players/pip.png\n", "  kept player:pip  Pippa (admin edit)\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("diff lacks %q:\n%s", want, out)
+		}
 	}
 }
