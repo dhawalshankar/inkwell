@@ -386,7 +386,7 @@ function LogoDialog({ team, onDone }: { team: AdminTeam; onDone: () => void }) {
         {confirming && (
           <ConfirmDialog
             title={t.logoRemoveConfirm(team.name)}
-            description={team.imported ? t.logoRemoveImported : t.logoRemoveHint}
+            description={t.logoRemoveHint}
             action={t.logoRemove}
             pending={remove.isPending}
             error={remove.error?.message}
