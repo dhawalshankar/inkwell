@@ -11,6 +11,7 @@ const sections = [
   { to: "/admin/konten", label: t.sections.accounts },
   { to: "/admin/saisons", label: t.sections.seasons },
   { to: "/admin/spieltage", label: t.sections.matchdays },
+  { to: "/admin/teams", label: t.sections.teams },
   { to: "/admin/aktivitaet", label: t.sections.activity },
 ];
 
@@ -27,14 +28,14 @@ export default function AdminLayout() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <h1 className="text-3xl">{t.title}</h1>
-        <nav aria-label={t.title} className="inline-flex gap-1 self-start rounded-lg bg-surface-2 p-1">
+        <nav aria-label={t.title} className="inline-flex max-w-full gap-1 self-start overflow-x-auto rounded-lg bg-surface-2 p-1">
           {sections.map((s) => (
             <NavLink
               key={s.to}
               to={s.to}
               className={({ isActive }) =>
                 cn(
-                  "rounded-md px-3 py-1.5 text-sm font-medium no-underline transition duration-150",
+                  "shrink-0 rounded-md px-3 py-1.5 text-sm font-medium no-underline transition duration-150",
                   isActive ? "bg-surface text-text shadow-card" : "text-muted hover:text-text",
                 )
               }

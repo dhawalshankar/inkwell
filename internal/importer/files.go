@@ -1,25 +1,16 @@
 package importer
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"image"
-	_ "image/gif"
-	"image/jpeg"
-	"image/png"
 	"io/fs"
-	"net/http"
 	"os"
 	"path"
 	"path/filepath"
 	"sync"
 
-	"golang.org/x/image/draw"
-	_ "golang.org/x/image/webp"
+	"inkwell/internal/imagefile"
 )
 
 // SavedFile is where a file is, relative to the data directory, and whether
@@ -43,18 +34,6 @@ type FileProblem struct {
 }
 
 func (p *FileProblem) Error() string { return p.URL + ": " + p.Reason }
-
-var acceptedImages = map[string]bool{"image/png": true, "image/jpeg": true, "image/webp": true, "image/gif": true}
-
-const (
-	maxSourceImageBytes = 25 << 20
-	maxImageBytes       = 5 << 20
-	maxImageSide        = 1024
-	// A small file can claim a huge image, and decoding one costs up to 8 bytes
-	// per pixel (16-bit PNG) before scaling.
-	maxImagePixels = 4096 * 4096
-	jpegQuality    = 85
-)
 
 type diskSink struct {
 	src     Source
@@ -142,71 +121,9 @@ func (s *diskSink) fetch(ctx context.Context, url string) (name string, data []b
 		}
 		return "", nil, &FileProblem{URL: url, Reason: reason}
 	}
-	out, ext, reason := reencode(data)
+	out, ext, reason := imagefile.Reencode(data)
 	if reason != "" {
 		return "", nil, &FileProblem{URL: url, Reason: reason}
 	}
-	sum := sha256.Sum256(out)
-	return hex.EncodeToString(sum[:])[:32] + "." + ext, out, nil
-}
-
-// decoding lets one image at a time be decoded, as a full-size photo takes
-// tens of MB once decoded.
-var decoding sync.Mutex
-
-// reencode decodes an image and encodes it again, scaled down to fit
-// maxImageSide: JPEG stays JPEG, anything else becomes PNG. That also drops
-// whatever metadata the original file carried. The output is deterministic, so
-// the same source gives the same name on every import.
-func reencode(data []byte) (out []byte, ext, problem string) {
-	decoding.Lock()
-	defer decoding.Unlock()
-	if len(data) > maxSourceImageBytes {
-		return nil, "", fmt.Sprintf("%d bytes, over %d", len(data), maxSourceImageBytes)
-	}
-	if ct := http.DetectContentType(data); !acceptedImages[ct] {
-		return nil, "", "not a PNG, JPEG, WebP or GIF image (" + ct + ")"
-	}
-	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return nil, "", "can't decode: " + err.Error()
-	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width*cfg.Height > maxImagePixels {
-		return nil, "", fmt.Sprintf("%d×%d pixels", cfg.Width, cfg.Height)
-	}
-	img, _, err := image.Decode(bytes.NewReader(data))
-	if err != nil {
-		return nil, "", "can't decode: " + err.Error()
-	}
-	img = fit(img, maxImageSide)
-	var buf bytes.Buffer
-	if format == "jpeg" {
-		ext, err = "jpg", jpeg.Encode(&buf, img, &jpeg.Options{Quality: jpegQuality})
-	} else {
-		ext, err = "png", png.Encode(&buf, img)
-	}
-	if err != nil {
-		return nil, "", "can't encode: " + err.Error()
-	}
-	if buf.Len() > maxImageBytes {
-		return nil, "", fmt.Sprintf("%d bytes after re-encoding, over %d", buf.Len(), maxImageBytes)
-	}
-	return buf.Bytes(), ext, ""
-}
-
-func fit(img image.Image, side int) image.Image {
-	b := img.Bounds()
-	w, h := b.Dx(), b.Dy()
-	if w <= side && h <= side {
-		return img
-	}
-	nw, nh := side, side
-	if w >= h {
-		nh = max(1, (h*side+w/2)/w)
-	} else {
-		nw = max(1, (w*side+h/2)/h)
-	}
-	dst := image.NewRGBA(image.Rect(0, 0, nw, nh))
-	draw.CatmullRom.Scale(dst, dst.Bounds(), img, b, draw.Src, nil)
-	return dst
+	return imagefile.Name(out, ext), out, nil
 }

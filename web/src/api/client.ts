@@ -25,6 +25,15 @@ export async function postJSON<T>(path: string, body: unknown): Promise<T> {
   });
 }
 
+// postFile sends a file as the request body, typed by its own type.
+export async function postFile<T>(path: string, file: Blob): Promise<T> {
+  return request<T>(path, {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": file.type },
+    body: file,
+  });
+}
+
 async function request<T>(path: string, init: RequestInit, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {

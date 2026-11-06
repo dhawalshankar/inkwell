@@ -96,11 +96,8 @@ func (a *API) authed(role string, h handlerFunc) http.Handler {
 func (a *API) mutation(h handlerFunc) handlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		w.Header().Set("Cache-Control", "no-store")
-		if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
-			return Forbidden("Anfrage von einer fremden Seite abgelehnt.")
-		}
-		if origin := r.Header.Get("Origin"); origin != "" && !a.ownOrigin(origin, r.Host) {
-			return Forbidden("Anfrage von einer fremden Seite abgelehnt.")
+		if err := a.sameSite(r); err != nil {
+			return err
 		}
 		if ct := r.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
 			return &Error{http.StatusUnsupportedMediaType, "unsupported_media_type", "Erwartet JSON."}
@@ -108,6 +105,17 @@ func (a *API) mutation(h handlerFunc) handlerFunc {
 		r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 		return h(w, r)
 	}
+}
+
+// sameSite refuses a request another site's page sent.
+func (a *API) sameSite(r *http.Request) error {
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
+		return Forbidden("Anfrage von einer fremden Seite abgelehnt.")
+	}
+	if origin := r.Header.Get("Origin"); origin != "" && !a.ownOrigin(origin, r.Host) {
+		return Forbidden("Anfrage von einer fremden Seite abgelehnt.")
+	}
+	return nil
 }
 
 // ownOrigin accepts the public URL's origin and the request's own host (the

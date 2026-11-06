@@ -399,7 +399,7 @@ func envOr(key, fallback string) string {
 func routes(st *store.Store, cfg config, images *cards.Images) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
-	a := api.New(st, cfg.publicURL)
+	a := api.New(st, cfg.publicURL).WithDataDir(cfg.dataDir)
 	if cfg.mail != nil {
 		a.WithMail(cfg.mail)
 	}
@@ -415,6 +415,7 @@ func routes(st *store.Store, cfg config, images *cards.Images) http.Handler {
 	mux.Handle("/api/", a)
 	mux.Handle("GET /calendar.ics", a)
 	mux.Handle("GET /media/cards/{id}", images)
+	mux.Handle("GET /media/teams/{slug}", a)
 	mux.Handle("/", &spa{dir: cfg.webDir, publicURL: cfg.publicURL, lookup: a})
 	return secureHeaders(mux)
 }

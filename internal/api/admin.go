@@ -29,6 +29,7 @@ func (a *API) routeAdmin() {
 	a.mux.Handle("GET /api/admin/audit", admin(a.adminAudit))
 	a.routeAdminSeasons(admin)
 	a.routeAdminMatchdays(admin)
+	a.routeAdminTeams(admin)
 }
 
 // Account states as the admin pages show them.

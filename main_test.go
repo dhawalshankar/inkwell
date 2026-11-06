@@ -378,8 +378,9 @@ func TestDeckPages(t *testing.T) {
 			t.Errorf("GET %s = %d, want the SPA without a canonical URL:\n%s", p, rec.Code, rec.Body)
 		}
 	}
-	// An unknown card has no image, and nothing outside card ids is fetched.
-	for _, p := range []string{"/media/cards/crd_00000000000000000000000000000000", "/media/cards/x"} {
+	// An unknown card has no image, and nothing outside card ids is fetched; an
+	// unknown team has no logo.
+	for _, p := range []string{"/media/cards/crd_00000000000000000000000000000000", "/media/cards/x", "/media/teams/no-such-team"} {
 		if rec := get(t, h, p); rec.Code != http.StatusNotFound {
 			t.Errorf("GET %s = %d", p, rec.Code)
 		}
