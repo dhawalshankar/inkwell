@@ -187,23 +187,29 @@ func TestApplyKeepsAnEntryAndTheCurrentSeasonAnAdminChose(t *testing.T) {
 	if got := db.query(t, "SELECT id FROM seasons WHERE is_current"); got != strconv.FormatInt(next, 10) {
 		t.Errorf("current season %s, want the admin's %d", got, next)
 	}
-	for _, want := range []string{"  kept 1 team:3  Jade Otters (admin edit)\n",
-		"  kept season:5  Saison 5 (not made current: an admin chose Saison 9)\n"} {
-		if !strings.Contains(diff.String(), want) {
-			t.Errorf("diff lacks %q:\n%s", want, diff)
-		}
+	if want := "  kept 1 team:3  Jade Otters (admin edit)\n"; !strings.Contains(diff.String(), want) {
+		t.Errorf("diff lacks %q:\n%s", want, diff)
+	}
+	// Season 5 was written, only not made current: a warning, not kept.
+	if want := "season:5 not made current: an admin chose Saison 9"; !slices.Contains(diff.Warnings, want) {
+		t.Errorf("warnings lack %q:\n%s", want, diff)
+	}
+	if kept := tableDiff(t, diff, "seasons").Kept; len(kept) != 0 {
+		t.Errorf("seasons kept: %v", kept)
 	}
 
-	// Made current again by an admin, an imported season stays current.
+	// Made current again by an admin, an imported season stays current; the
+	// plan's current season, edited too, is kept for both reasons.
+	se, err := db.st.SeasonAdmin(ctx, 5)
+	must(t, err)
+	se.Name = "Saison Fünf"
+	must(t, db.st.UpdateSeason(ctx, 5, se.SeasonSettings, nil))
 	must(t, db.st.SetCurrentSeason(ctx, 1, nil))
-	plan.Seasons = append(plan.Seasons, SeasonRow{ID: 6, SourceID: "season:6", Name: "Saison 6", IsCurrent: true,
-		PlayoffDivisions: 2, DirectMoves: 2, StartElo: 1200, KFactor: 32})
-	plan.Seasons[1].IsCurrent = false
 	diff = apply(t, db, plan)
 	if got := db.query(t, "SELECT id FROM seasons WHERE is_current"); got != "1" {
 		t.Errorf("current season %s, want 1", got)
 	}
-	if want := "  kept season:6  Saison 6 (not made current: an admin chose Saison 1)\n"; !strings.Contains(diff.String(), want) {
+	if want := "  kept season:5  Saison Fünf (admin edit; not made current: an admin chose Saison 1)\n"; !strings.Contains(diff.String(), want) {
 		t.Errorf("diff lacks %q:\n%s", want, diff)
 	}
 }

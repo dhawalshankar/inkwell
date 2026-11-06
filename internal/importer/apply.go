@@ -252,7 +252,7 @@ func (w *writer) writeSeasons() error {
 		}
 		edited[s.SourceID] = e
 	}
-	current, err := w.currentSeason()
+	current, passedOver, err := w.currentSeason()
 	if err != nil {
 		return err
 	}
@@ -260,8 +260,14 @@ func (w *writer) writeSeasons() error {
 		return err
 	}
 	for _, s := range w.plan.Seasons {
+		if why, ok := passedOver[s.SourceID]; ok && !edited[s.SourceID] {
+			w.diff.Warnings = append(w.diff.Warnings, s.SourceID+" "+why)
+		}
 		if edited[s.SourceID] {
 			w.keep("seasons", s.SourceID, keptByAdmin)
+			if why, ok := passedOver[s.SourceID]; ok {
+				w.keep("seasons", s.SourceID, why)
+			}
 			if s.ID == current {
 				if err := w.exec("UPDATE seasons SET is_current = 1 WHERE id = ?", s.ID); err != nil {
 					return err
@@ -283,34 +289,31 @@ func (w *writer) writeSeasons() error {
 
 // currentSeason is the id of the season to be current after the import (0 for
 // none): the plan's, edited or not, unless an admin chose the current season
-// (made one current, created it or edited it).
-func (w *writer) currentSeason() (int64, error) {
+// (made one current, created it or edited it). passedOver says why the plan's
+// current season, by source_id, isn't made current.
+func (w *writer) currentSeason() (id int64, passedOver map[string]string, err error) {
 	var current int64
 	var name string
 	var adminChose bool
-	err := w.tx.QueryRowContext(w.ctx, "SELECT id, name, source_id IS NULL OR edited_at IS NOT NULL FROM seasons WHERE is_current").
+	err = w.tx.QueryRowContext(w.ctx, "SELECT id, name, source_id IS NULL OR edited_at IS NOT NULL FROM seasons WHERE is_current").
 		Scan(&current, &name, &adminChose)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return 0, err
+		return 0, nil, err
 	}
 	inPlan := false
 	for _, s := range w.plan.Seasons {
 		switch {
 		case s.IsCurrent && adminChose && s.ID != current:
-			w.keep("seasons", s.SourceID, "not made current: an admin chose "+name)
-			return current, nil
+			return current, map[string]string{s.SourceID: "not made current: an admin chose " + name}, nil
 		case s.IsCurrent && !adminChose:
-			return s.ID, nil
+			return s.ID, nil, nil
 		}
 		inPlan = inPlan || s.ID == current
 	}
-	if adminChose {
-		return current, nil
+	if inPlan && !adminChose {
+		return 0, nil, nil
 	}
-	if inPlan {
-		return 0, nil
-	}
-	return current, nil
+	return current, nil, nil
 }
 
 func (w *writer) writeTeams() error {
