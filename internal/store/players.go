@@ -25,7 +25,7 @@ type PlayerListing struct {
 // Players lists a season's rostered players by name.
 func (s *Store) Players(ctx context.Context, seasonID int64) ([]PlayerListing, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT pl.slug, pl.name, pl.nickname, pl.role,
+		SELECT pl.slug, pl.name, pl.nickname, `+shownPhoto+`, pl.role,
 		       t.slug, t.name, t.logo_path IS NOT NULL, t.short, st.division, r.role
 		FROM rosters r
 		JOIN players pl ON pl.id = r.player_id
@@ -40,7 +40,7 @@ func (s *Store) Players(ctx context.Context, seasonID int64) ([]PlayerListing, e
 	out := []PlayerListing{}
 	for rows.Next() {
 		var p PlayerListing
-		err := rows.Scan(&p.Slug, &p.Name, &p.Nickname, &p.Role,
+		err := rows.Scan(&p.Slug, &p.Name, &p.Nickname, &p.Photo, &p.Role,
 			&p.Team.Slug, &p.Team.Name, &p.Team.HasLogo, &p.TeamShort, &p.Division, &p.RosterRole)
 		if err != nil {
 			return nil, err
@@ -65,10 +65,10 @@ func (s *Store) PlayerProfile(ctx context.Context, slug string) (*PlayerProfile,
 	p := &PlayerProfile{History: []RosterSpot{}}
 	var id int64
 	err := s.db.QueryRowContext(ctx, `
-		SELECT id, slug, name, nickname, role FROM players
+		SELECT id, slug, name, nickname, `+shownPhoto+`, role FROM players pl
 		WHERE slug = ?1 OR slug = (SELECT slug FROM player_aliases WHERE alias = ?1)
 		ORDER BY slug = ?1 DESC LIMIT 1`, slug).
-		Scan(&id, &p.Slug, &p.Name, &p.Nickname, &p.Role)
+		Scan(&id, &p.Slug, &p.Name, &p.Nickname, &p.Photo, &p.Role)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}

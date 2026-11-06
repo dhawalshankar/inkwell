@@ -25,10 +25,9 @@ func newPlayerTeam(s store.RosterSpot) playerTeam {
 }
 
 type playerListItem struct {
-	Slug string  `json:"slug"`
-	Name string  `json:"name"`
-	Role *string `json:"role"`
-	// Player photos are only served with consent, which nobody has given yet.
+	Slug     string     `json:"slug"`
+	Name     string     `json:"name"`
+	Role     *string    `json:"role"`
 	ImageURL *string    `json:"imageUrl"`
 	Team     playerTeam `json:"team"`
 
@@ -59,7 +58,7 @@ func (a *API) players(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		for _, p := range list {
-			resp.Players = append(resp.Players, playerListItem{Slug: p.Slug, Name: p.Name, Role: p.Role,
+			resp.Players = append(resp.Players, playerListItem{Slug: p.Slug, Name: p.Name, Role: p.Role, ImageURL: photoURL(p.Player),
 				Team: newPlayerTeam(p.RosterSpot), Nickname: p.Nickname, RosterRole: p.RosterRole})
 		}
 	}
@@ -188,7 +187,7 @@ func (a *API) player(w http.ResponseWriter, r *http.Request) error {
 		return NotFound("Dieses Spielerprofil gibt es nicht")
 	}
 	resp := playerDetailResponse{
-		Slug: p.Slug, PlayedDecks: []playedDeck{}, Player: playerInfo{Name: p.Name, Nickname: p.Nickname, Role: p.Role},
+		Slug: p.Slug, PlayedDecks: []playedDeck{}, Player: playerInfo{Name: p.Name, Nickname: p.Nickname, ImageURL: photoURL(p.Player), Role: p.Role},
 		TeamHistory: []teamHistoryEntry{}, InkPlay: []inkPlay{}, Recent: []recentTable{}, GeneratedAt: time.Now().UnixMilli(),
 	}
 	for _, h := range p.History {

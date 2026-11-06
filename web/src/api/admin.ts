@@ -266,6 +266,7 @@ export type AdminPlayer = PlayerSettings & {
   imported: boolean;
   // Old addresses that lead to this player.
   aliases: string[];
+  erased: boolean;
   // Rosters in any season, tables played, decks submitted: with none, the player can be deleted.
   seasons: number;
   games: number;
@@ -308,6 +309,9 @@ export const useUpdatePlayer = () =>
   });
 
 export const useDeletePlayer = () => useSeasonMutation((id: number) => postJSON<null>(`/api/admin/players/${id}/delete`, {}));
+
+// Anonymises a player who has results (DSGVO erasure); can't be undone.
+export const useErasePlayer = () => useSeasonMutation((id: number) => postJSON<AdminPlayer>(`/api/admin/players/${id}/erase`, {}));
 
 export const useUploadPhoto = () =>
   useSeasonMutation((v: { id: number; file: File }) => postFile<AdminPlayer>(`/api/admin/players/${v.id}/photo`, v.file));

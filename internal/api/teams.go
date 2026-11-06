@@ -112,10 +112,9 @@ type teamPerson struct {
 }
 
 type rosterPlayer struct {
-	Slug string  `json:"slug"`
-	Name string  `json:"name"`
-	Role *string `json:"role"`
-	// Player photos are only served with consent, which nobody has given yet.
+	Slug     string  `json:"slug"`
+	Name     string  `json:"name"`
+	Role     *string `json:"role"`
 	ImageURL *string `json:"imageUrl"`
 
 	Nickname   *string `json:"nickname"`
@@ -283,10 +282,10 @@ func (a *API) team(w http.ResponseWriter, r *http.Request) error {
 		Active: p.Active, Founded: p.Founded, Discord: p.Discord, History: []teamSeasonRow{},
 	}
 	for _, e := range p.Roster {
-		resp.Players = append(resp.Players, rosterPlayer{Slug: e.Player.Slug, Name: e.Player.Name, Role: e.Role,
+		resp.Players = append(resp.Players, rosterPlayer{Slug: e.Player.Slug, Name: e.Player.Name, Role: e.Role, ImageURL: photoURL(e.Player),
 			Nickname: e.Player.Nickname, RosterRole: e.RosterRole})
 		if e.RosterRole == "captain" && resp.Captain == nil {
-			resp.Captain = &teamPerson{Name: e.Player.Name, Slug: e.Player.Slug}
+			resp.Captain = &teamPerson{Name: e.Player.Name, Slug: e.Player.Slug, ImageURL: photoURL(e.Player)}
 		}
 	}
 

@@ -36,7 +36,11 @@ func Apply(ctx context.Context, st *store.Store, plan *Plan, sink FileSink, dry 
 		return nil, ErrDemoDatabase
 	}
 	diff := &Diff{Warnings: slices.Clone(plan.Warnings)}
-	paths, err := saveFiles(ctx, plan, sink, dry, diff)
+	erased, err := st.ErasedPlayerSources(ctx)
+	if err != nil {
+		return nil, err
+	}
+	paths, err := saveFiles(ctx, plan, sink, dry, diff, erased)
 	if err != nil {
 		return nil, err
 	}
@@ -109,13 +113,18 @@ func checkUnique(plan *Plan) error {
 
 type fileKey struct{ kind, owner string }
 
-func saveFiles(ctx context.Context, plan *Plan, sink FileSink, dry bool, diff *Diff) (map[fileKey]string, error) {
+// saveFiles fetches the plan's files, except the photos of players erased on
+// request: those must not come back, not even unused on disk.
+func saveFiles(ctx context.Context, plan *Plan, sink FileSink, dry bool, diff *Diff, erased map[string]bool) (map[fileKey]string, error) {
 	paths := map[fileKey]string{}
 	if sink == nil {
 		return paths, nil
 	}
 	seen := map[string]bool{}
 	for _, f := range plan.Files {
+		if f.Kind == FilePhoto && erased[f.OwnerSourceID] {
+			continue
+		}
 		saved, err := sink.Save(ctx, f, dry)
 		var problem *FileProblem
 		if errors.As(err, &problem) {
@@ -316,6 +325,16 @@ func (w *writer) writeSeasonTeams() error {
 
 func (w *writer) writePlayers() error {
 	for _, p := range w.plan.Players {
+		var erased int64
+		err := w.tx.QueryRowContext(w.ctx, "SELECT id FROM players WHERE source_id = ? AND erased_at IS NOT NULL", p.SourceID).Scan(&erased)
+		switch {
+		case err == nil:
+			// Erased on request: the results stay theirs, the details stay gone.
+			w.players[p.SourceID] = erased
+			continue
+		case !errors.Is(err, sql.ErrNoRows):
+			return err
+		}
 		cols := []string{"slug", "name", "nickname"}
 		vals := []any{p.Slug, p.Name, p.Nickname}
 		if path, ok := w.paths[fileKey{FilePhoto, p.SourceID}]; ok {

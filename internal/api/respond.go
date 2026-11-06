@@ -15,20 +15,39 @@ type Error struct {
 	Status  int    `json:"-"`
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	// The request field the error is about, if it is about one, so a form can
+	// show it there.
+	Field string `json:"field,omitempty"`
 }
 
 func (e *Error) Error() string { return e.Message }
 
-func BadRequest(msg string) *Error   { return &Error{http.StatusBadRequest, "bad_request", msg} }
-func Unauthorized(msg string) *Error { return &Error{http.StatusUnauthorized, "unauthorized", msg} }
-func Forbidden(msg string) *Error    { return &Error{http.StatusForbidden, "forbidden", msg} }
-func NotFound(msg string) *Error     { return &Error{http.StatusNotFound, "not_found", msg} }
-func Conflict(msg string) *Error     { return &Error{http.StatusConflict, "conflict", msg} }
+func (e *Error) On(field string) *Error {
+	c := *e
+	c.Field = field
+	return &c
+}
 
-var errInternal = &Error{http.StatusInternalServerError, "internal", "Interner Fehler"}
+func BadRequest(msg string) *Error {
+	return &Error{Status: http.StatusBadRequest, Code: "bad_request", Message: msg}
+}
+func Unauthorized(msg string) *Error {
+	return &Error{Status: http.StatusUnauthorized, Code: "unauthorized", Message: msg}
+}
+func Forbidden(msg string) *Error {
+	return &Error{Status: http.StatusForbidden, Code: "forbidden", Message: msg}
+}
+func NotFound(msg string) *Error {
+	return &Error{Status: http.StatusNotFound, Code: "not_found", Message: msg}
+}
+func Conflict(msg string) *Error {
+	return &Error{Status: http.StatusConflict, Code: "conflict", Message: msg}
+}
+
+var errInternal = &Error{Status: http.StatusInternalServerError, Code: "internal", Message: "Interner Fehler"}
 
 // errBusy answers a password check that found too many others waiting (auth.ErrBusy).
-var errBusy = &Error{http.StatusServiceUnavailable, "busy", "Gerade melden sich zu viele an. Bitte versuch es gleich noch einmal."}
+var errBusy = &Error{Status: http.StatusServiceUnavailable, Code: "busy", Message: "Gerade melden sich zu viele an. Bitte versuch es gleich noch einmal."}
 
 type handlerFunc func(w http.ResponseWriter, r *http.Request) error
 

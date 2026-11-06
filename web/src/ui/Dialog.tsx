@@ -1,6 +1,6 @@
 import { Dialog as D } from "radix-ui";
 import { X } from "lucide-react";
-import type { ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
 import { Button } from "./Button";
@@ -17,7 +17,20 @@ type ContentProps = {
 };
 
 function Overlay() {
-  return <D.Overlay className="fixed inset-0 z-40 animate-fade-in bg-black/50" />;
+  return <D.Overlay className="fixed inset-0 z-50 animate-fade-in bg-black/50" />;
+}
+
+// While a dialog has unsaved changes, closing it asks first.
+const Guard = createContext<(() => void) | null>(null);
+
+function CloseButton({ className }: { className?: string }) {
+  const ask = useContext(Guard);
+  const button = (
+    <Button variant="ghost" size="icon" aria-label={de.common.close} className={className} onClick={ask ?? undefined}>
+      <X />
+    </Button>
+  );
+  return ask ? button : <D.Close asChild>{button}</D.Close>;
 }
 
 function Header({ title, description }: Pick<ContentProps, "title" | "description">) {
@@ -27,29 +40,69 @@ function Header({ title, description }: Pick<ContentProps, "title" | "descriptio
         <D.Title className="text-xl">{title}</D.Title>
         {description && <D.Description className="mt-1 text-sm text-muted">{description}</D.Description>}
       </div>
-      <D.Close asChild>
-        <Button variant="ghost" size="icon" aria-label={de.common.close} className="-mt-2 -mr-2">
-          <X />
-        </Button>
-      </D.Close>
+      <CloseButton className="-mt-2 -mr-2" />
     </div>
   );
 }
 
-export function DialogContent({ title, description, children, className }: ContentProps) {
+// DialogCancel is a form's cancel button; like the close button, it asks
+// before dropping unsaved changes.
+export function DialogCancel({ children }: { children: ReactNode }) {
+  const ask = useContext(Guard);
+  const button = (
+    <Button variant="secondary" onClick={ask ?? undefined}>
+      {children}
+    </Button>
+  );
+  return ask ? button : <D.Close asChild>{button}</D.Close>;
+}
+
+function Discard({ onKeep }: { onKeep: () => void }) {
+  const keep = useRef<HTMLButtonElement>(null);
+  useEffect(() => keep.current?.focus(), []);
+  return (
+    <div role="alert" className="mb-4 flex flex-col gap-3 rounded-lg border border-warning bg-surface-2 p-3 text-sm sm:flex-row sm:items-center">
+      <p className="flex-1">{de.common.unsaved}</p>
+      <div className="flex justify-end gap-2">
+        <Button ref={keep} variant="secondary" size="sm" onClick={onKeep}>
+          {de.common.keepEditing}
+        </Button>
+        <D.Close asChild>
+          <Button variant="danger" size="sm">
+            {de.common.discard}
+          </Button>
+        </D.Close>
+      </div>
+    </div>
+  );
+}
+
+export function DialogContent({ title, description, children, className, dirty = false }: ContentProps & { dirty?: boolean }) {
+  const [asking, setAsking] = useState(false);
+  const ask = () => setAsking(true);
+  const guard = (e: Event) => {
+    if (!dirty) return;
+    e.preventDefault();
+    ask();
+  };
   return (
     <D.Portal>
       <Overlay />
       <D.Content
         {...(description ? {} : { "aria-describedby": undefined })}
+        onEscapeKeyDown={guard}
+        onPointerDownOutside={guard}
         className={cn(
           "fixed top-1/2 left-1/2 z-50 w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2",
           "animate-pop-in rounded-xl border border-border bg-surface p-5 shadow-card",
           className,
         )}
       >
-        <Header title={title} description={description} />
-        {children}
+        <Guard value={dirty ? ask : null}>
+          <Header title={title} description={description} />
+          {dirty && asking && <Discard onKeep={() => setAsking(false)} />}
+          {children}
+        </Guard>
       </D.Content>
     </D.Portal>
   );

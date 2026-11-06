@@ -122,7 +122,13 @@ type Player struct {
 	Slug     string
 	Name     string
 	Nickname *string
+	// Set only where a page shows the player's photo, and only once they agreed
+	// to it being shown: relative to the data directory.
+	Photo *string
 }
+
+// shownPhoto is the photo a public page may show of players row pl.
+const shownPhoto = "iif(pl.image_consent_at IS NULL, NULL, pl.image_path)"
 
 type Game struct {
 	No       int
@@ -209,10 +215,10 @@ func (s *Store) tables(ctx context.Context, matchID int64) ([]Table, error) {
 			return nil, err
 		}
 		if slugA.Valid {
-			t.PlayerA = &Player{slugA.String, nameA.String, nickA}
+			t.PlayerA = &Player{Slug: slugA.String, Name: nameA.String, Nickname: nickA}
 		}
 		if slugB.Valid {
-			t.PlayerB = &Player{slugB.String, nameB.String, nickB}
+			t.PlayerB = &Player{Slug: slugB.String, Name: nameB.String, Nickname: nickB}
 		}
 		t.Games = []Game{}
 		tables = append(tables, t)

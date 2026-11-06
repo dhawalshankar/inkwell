@@ -5,7 +5,7 @@ import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
 
 type ToastTone = "neutral" | "success" | "danger";
-type ToastInput = { title: string; description?: string; tone?: ToastTone };
+type ToastInput = { title: string; description?: string; tone?: ToastTone; action?: { label: string; onClick: () => void } };
 type ToastItem = ToastInput & { id: number };
 
 const ToastContext = createContext<(t: ToastInput) => void>(() => {});
@@ -34,6 +34,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((t) => (
           <T.Root
             key={t.id}
+            duration={t.action ? 8000 : undefined}
             onOpenChange={(open) => !open && remove(t.id)}
             className={cn(
               "relative flex animate-pop-in items-start gap-3 overflow-hidden rounded-lg border border-border bg-surface py-3 pr-3 pl-4 shadow-card",
@@ -45,6 +46,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <T.Title className="text-sm font-semibold">{t.title}</T.Title>
               {t.description && <T.Description className="mt-0.5 text-sm text-muted">{t.description}</T.Description>}
             </div>
+            {t.action && (
+              <T.Action altText={t.action.label} asChild>
+                <button type="button" onClick={t.action.onClick} className="rounded-md px-2 py-1 text-sm font-medium text-link hover:bg-surface-2">
+                  {t.action.label}
+                </button>
+              </T.Action>
+            )}
             <T.Close aria-label={de.common.close} className="rounded-md p-1 text-muted hover:bg-surface-2">
               <X className="size-4" />
             </T.Close>

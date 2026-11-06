@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { cn } from "../lib/cn";
 import { hash, monogram, seededInk, type SeedInk } from "../lib/seed";
 
@@ -10,9 +11,21 @@ const colors: Record<SeedInk, string> = {
   steel: "border-ink-steel bg-ink-steel-soft text-ink-steel",
 };
 
-// Player photos are only shown with the player's consent, which nobody has given
-// yet, so every player gets a monogram seeded by the slug.
-export function PlayerAvatar({ slug, name, className }: { slug: string; name: string; className?: string }) {
+// PlayerAvatar is the player's photo where the API gives one (imageUrl, only
+// with their consent), else, or if it fails to load, a monogram seeded by the slug.
+export function PlayerAvatar({ slug, name, image, className }: { slug: string; name: string; image?: string | null; className?: string }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (image && failed !== image) {
+    return (
+      <img
+        src={image}
+        alt=""
+        loading="lazy"
+        onError={() => setFailed(image)}
+        className={cn("inline-block size-9 shrink-0 rounded-full border border-border bg-surface-2 object-cover", className)}
+      />
+    );
+  }
   return (
     <span
       aria-hidden

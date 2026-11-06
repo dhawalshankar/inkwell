@@ -194,3 +194,21 @@ test("says so for a player that doesn't exist", async () => {
   renderPlayer("/player/gibt-es-nicht");
   expect(await screen.findByRole("heading", { level: 1, name: "Dieses Spielerprofil gibt es nicht." })).toBeInTheDocument();
 });
+
+test("a photo shows where the player agreed, and a team's logo where it has one", async () => {
+  stubAPI({
+    "/api/players/index": {
+      ...index,
+      players: [listed("Anna Alt", bears, { imageUrl: "/media/players/anna-alt?v=f00" }), listed("Bo Berg", crows)],
+    },
+    "/api/public/logos": { teams: { "ink-crows": "c0ffee" } },
+  });
+  renderWithProviders(<Players />, { route: "/players" });
+  const anna = await screen.findByRole("link", { name: /Anna Alt/ });
+  expect(anna.querySelector("img")).toHaveAttribute("src", "/media/players/anna-alt?v=f00");
+  const bo = screen.getByRole("link", { name: /Bo Berg/ });
+  await vi.waitFor(() => expect(bo.querySelector("img")).toHaveAttribute("src", "/media/teams/ink-crows?v=c0ffee"));
+  // Battle Bears has no logo, Bo no photo: crest and monogram.
+  expect(anna.querySelectorAll("img")).toHaveLength(1);
+  expect(bo.querySelectorAll("img")).toHaveLength(1);
+});

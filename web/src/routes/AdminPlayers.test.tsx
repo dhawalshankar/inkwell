@@ -29,6 +29,7 @@ const player = (over: Partial<AdminPlayer>): AdminPlayer => ({
   consentAt: null,
   imported: false,
   aliases: [],
+  erased: false,
   seasons: 1,
   games: 4,
   decks: 2,
@@ -68,6 +69,7 @@ function fakePlayers() {
           return json(Object.assign(p, { roster: { teamId: tm.id, team: tm.name, role: body.role } }));
         }
         if (m[2] === "/seasons/3/delete") return json(Object.assign(p, { roster: null }));
+        if (m[2] === "/erase") return json(Object.assign(p, { slug: "geloescht-1", name: "Gelöschte Person", nickname: null, photo: null, aliases: [], erased: true }));
         return json(Object.assign(p, body));
       }
       if (method === "GET" && url.startsWith("/api/admin/players")) {
@@ -83,6 +85,7 @@ function fakePlayers() {
         case "GET /api/auth/me":
           return json({ account: { id: 1, email: "kim@example.org", name: "Kim", roles: ["admin"] } });
         case "POST /api/admin/players": {
+          if (body.slug === "vergeben") return json({ error: { code: "conflict", message: "Diese Adresse hat schon ein anderer Spieler.", field: "slug" } }, 409);
           const added = player({ ...body, id: 20, seasons: 0, games: 0, decks: 0, roster: null, seasonGames: 0, seasonPlayed: 0 });
           players.push(added);
           return json(added);
@@ -216,6 +219,87 @@ test("a photo is shown to the admin, and consent is recorded after an upload", a
   await user.click(dialog.getByRole("button", { name: "Zustimmung festhalten" }));
   expect(await dialog.findByText("Zugestimmt am 06.11.2026, 11:00.")).toBeInTheDocument();
   expect(calls.find((c) => c.url === "/api/admin/players/1/consent")?.body).toEqual({ consent: true });
+
+  // Removing asks first, and says the consent ends with it.
+  await user.click(dialog.getByRole("button", { name: "Foto entfernen" }));
+  const confirm = within(await screen.findByRole("dialog", { name: "Foto von Mira Tinte entfernen?" }));
+  expect(confirm.getByText(/Die Zustimmung endet mit dem Foto/)).toBeInTheDocument();
+  expect(calls.some((c) => c.url === "/api/admin/players/1/photo/delete")).toBe(false);
+  await user.click(confirm.getByRole("button", { name: "Foto entfernen" }));
+  await vi.waitFor(() => expect(calls.some((c) => c.url === "/api/admin/players/1/photo/delete")).toBe(true));
+  expect(await dialog.findByText("Kein Foto.")).toBeInTheDocument();
+});
+
+test("an image is checked before it is uploaded", async () => {
+  fakePlayers();
+  const user = userEvent.setup({ applyAccept: false });
+  render("/admin/spieler");
+  await user.click(await screen.findByRole("button", { name: "Aktionen für Mira Tinte" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Foto und Zustimmung" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Foto von Mira Tinte" }));
+  await user.upload(dialog.getByLabelText("Neues Foto"), new File(["x"], "mira.svg", { type: "image/svg+xml" }));
+  expect(await dialog.findByText("Das ist kein PNG-, JPEG-, WebP- oder GIF-Bild.")).toBeInTheDocument();
+  expect(dialog.getByRole("button", { name: "Hochladen" })).toBeDisabled();
+  const big = new File([new Uint8Array(8 * 1024 * 1024 + 1)], "mira.png", { type: "image/png" });
+  await user.upload(dialog.getByLabelText("Neues Foto"), big);
+  expect(await dialog.findByText("Die Datei ist zu groß: höchstens 8 MB.")).toBeInTheDocument();
+  expect(dialog.getByRole("button", { name: "Hochladen" })).toBeDisabled();
+});
+
+test("a player who played is anonymised on request, after typing their name", async () => {
+  const calls = fakePlayers();
+  const user = userEvent.setup();
+  render("/admin/spieler");
+  await user.click(await screen.findByRole("button", { name: "Aktionen für Mira Tinte" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Anonymisieren" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Mira Tinte anonymisieren?" }));
+  const button = dialog.getByRole("button", { name: "Endgültig anonymisieren" });
+  expect(button).toBeDisabled();
+  await user.type(dialog.getByLabelText("Zur Bestätigung „Mira Tinte“ eingeben"), "Mira Tinte");
+  await user.click(button);
+  await vi.waitFor(() => expect(calls.some((c) => c.url === "/api/admin/players/1/erase")).toBe(true));
+  expect(await screen.findByText("Person anonymisiert")).toBeInTheDocument();
+  expect(await screen.findByText("Gelöschte Person")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Aktionen für Gelöschte Person" }));
+  expect(await screen.findByRole("menuitem", { name: /Bearbeiten.*anonymisiert/ })).toHaveAttribute("aria-disabled", "true");
+  expect(screen.queryByRole("menuitem", { name: "Anonymisieren" })).not.toBeInTheDocument();
+});
+
+test("a server error about a field shows at the field", async () => {
+  fakePlayers();
+  const user = userEvent.setup();
+  render("/admin/spieler");
+  await user.click(await screen.findByRole("button", { name: "Neue Person" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Neue Person" }));
+  await user.type(dialog.getByLabelText("Name"), "Vergeben");
+  await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+  const slug = dialog.getByLabelText("Adresse");
+  await vi.waitFor(() => expect(slug).toHaveAttribute("aria-invalid", "true"));
+  expect(slug).toHaveAccessibleDescription(/Diese Adresse hat schon ein anderer Spieler/);
+});
+
+test("closing a dialog with unsaved changes asks first", async () => {
+  fakePlayers();
+  const user = userEvent.setup();
+  render("/admin/spieler");
+  await user.click(await screen.findByRole("button", { name: "Aktionen für Mira Tinte" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Bearbeiten" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Mira Tinte bearbeiten" }));
+  await user.type(dialog.getByLabelText("Spitzname"), "!");
+  await user.keyboard("{Escape}");
+  expect(dialog.getByText("Deine Änderungen sind noch nicht gespeichert.")).toBeInTheDocument();
+  await user.click(dialog.getByRole("button", { name: "Weiter bearbeiten" }));
+  expect(dialog.getByLabelText("Spitzname")).toHaveValue("Mira!");
+  await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+  await user.click(dialog.getByRole("button", { name: "Verwerfen" }));
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+  // Without changes it just closes.
+  await user.click(screen.getByRole("button", { name: "Aktionen für Mira Tinte" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Bearbeiten" }));
+  await screen.findByRole("dialog", { name: "Mira Tinte bearbeiten" });
+  await user.keyboard("{Escape}");
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 });
 
 test("a player who played this season keeps the team, but the role can change", async () => {
@@ -223,8 +307,9 @@ test("a player who played this season keeps the team, but the role can change", 
   const user = userEvent.setup();
   render("/admin/spieler");
   await user.click(await screen.findByRole("button", { name: "Aktionen für Mira Tinte" }));
-  expect(await screen.findByRole("menuitem", { name: /bleibt im Kader/ })).toHaveAttribute("aria-disabled", "true");
-  expect(screen.getByRole("menuitem", { name: /löschen geht nicht/ })).toHaveAttribute("aria-disabled", "true");
+  expect(await screen.findByRole("menuitem", { name: /Aus dem Kader Saison 3 nehmen.*schon gespielt/ })).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByRole("menuitem", { name: /^Löschen.*Geht nicht/ })).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByRole("menuitem", { name: "Anonymisieren" })).not.toHaveAttribute("aria-disabled");
   await user.click(screen.getByRole("menuitem", { name: "Kader in Saison 3" }));
   const dialog = within(await screen.findByRole("dialog", { name: "Mira Tinte in Saison 3" }));
   expect(dialog.queryByRole("combobox", { name: "Team" })).not.toBeInTheDocument();
@@ -252,9 +337,13 @@ test("a player without a roster is put on one, and one who never played can go",
   expect(calls.find((c) => c.url === "/api/admin/players/3/seasons/3")?.body).toEqual({ team: 2, role: "player" });
 
   await user.click(screen.getByRole("button", { name: "Aktionen für Jo Glanz" }));
+  // Off the roster at once, and back with one click.
   await user.click(await screen.findByRole("menuitem", { name: "Aus dem Kader Saison 3 nehmen" }));
-  await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Aus dem Kader nehmen" }));
   await vi.waitFor(() => expect(calls.some((c) => c.url === "/api/admin/players/2/seasons/3/delete")).toBe(true));
+  expect(await screen.findByText("Jo Glanz ist nicht mehr im Kader von Glimmer Gang")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Rückgängig" }));
+  await vi.waitFor(() => expect(calls.filter((c) => c.url === "/api/admin/players/2/seasons/3").at(-1)?.body).toEqual({ team: 2, role: "player" }));
+  expect(await screen.findByText("Rückgängig gemacht")).toBeInTheDocument();
 });
 
 test("a team's roster is built from a search, with its size against the rules", async () => {
@@ -293,6 +382,8 @@ test("a role changes right in the roster's row", async () => {
   await user.click(await screen.findByRole("option", { name: "Ersatz" }));
   await vi.waitFor(() => expect(calls.find((c) => c.url === "/api/admin/players/1/seasons/3")?.body).toEqual({ team: 1, role: "sub" }));
   expect(await screen.findByText("Mira Tinte ist jetzt Ersatz")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Rückgängig" }));
+  await vi.waitFor(() => expect(calls.filter((c) => c.url === "/api/admin/players/1/seasons/3").at(-1)?.body).toEqual({ team: 1, role: "captain" }));
 });
 
 test("every team's roster is taken over from the previous season", async () => {

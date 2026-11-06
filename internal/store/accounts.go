@@ -463,6 +463,11 @@ func (s *Store) Audit(ctx context.Context, by *int64, action, target string, det
 }
 
 func audit(ctx context.Context, tx *sql.Tx, by *int64, action, target string, detail map[string]any) error {
+	return auditPlayerEntry(ctx, tx, by, nil, action, target, detail)
+}
+
+// auditPlayerEntry is audit for an entry about a player.
+func auditPlayerEntry(ctx context.Context, tx *sql.Tx, by, player *int64, action, target string, detail map[string]any) error {
 	var d, t any
 	if detail != nil {
 		b, err := json.Marshal(detail)
@@ -474,7 +479,7 @@ func audit(ctx context.Context, tx *sql.Tx, by *int64, action, target string, de
 	if target != "" {
 		t = target
 	}
-	_, err := tx.ExecContext(ctx, "INSERT INTO audit_log (account_id, action, target, detail) VALUES (?, ?, ?, ?)", by, action, t, d)
+	_, err := tx.ExecContext(ctx, "INSERT INTO audit_log (account_id, player_id, action, target, detail) VALUES (?, ?, ?, ?, ?)", by, player, action, t, d)
 	return err
 }
 

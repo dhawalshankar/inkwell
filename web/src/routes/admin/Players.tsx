@@ -1,5 +1,5 @@
 import { Copy, ImageUp, MoreHorizontal, Plus } from "lucide-react";
-import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import {
   useAdminPlayers,
@@ -7,6 +7,7 @@ import {
   useCreatePlayer,
   useDeletePhoto,
   useDeletePlayer,
+  useErasePlayer,
   useRemoveRoster,
   useSetConsent,
   useSetRoster,
@@ -18,6 +19,9 @@ import {
   type RosterCopy,
   type RosterRole,
 } from "../../api/admin";
+import { fieldError, formError } from "../../api/client";
+import { ConfirmDialog } from "../../features/admin/ConfirmDialog";
+import { ImageField, useImagePick } from "../../features/admin/ImageField";
 import { onSubmit } from "../../features/AuthCard";
 import { PlayerAvatar } from "../../features/PlayerAvatar";
 import { de } from "../../i18n/de";
@@ -30,6 +34,7 @@ import {
   CardBody,
   Combobox,
   Dialog,
+  DialogCancel,
   DialogClose,
   DialogContent,
   DropdownMenu,
@@ -63,8 +68,8 @@ type Open =
   | { kind: "edit"; player: AdminPlayer }
   | { kind: "photo"; player: AdminPlayer }
   | { kind: "roster"; player: AdminPlayer }
-  | { kind: "remove"; player: AdminPlayer }
   | { kind: "delete"; player: AdminPlayer }
+  | { kind: "erase"; player: AdminPlayer }
   | { kind: "copy" }
   | null;
 
@@ -213,12 +218,12 @@ export default function Players() {
       <Dialog open={open !== null} onOpenChange={(o) => !o && close()}>
         {open?.kind === "create" && <PlayerDialog onDone={close} />}
         {open?.kind === "edit" && <PlayerDialog player={open.player} onDone={close} />}
-        {open?.kind === "photo" && <PhotoDialog player={current(open.player)} onDone={close} />}
+        {open?.kind === "photo" && <PhotoDialog player={current(open.player)} />}
         {open?.kind === "delete" && <DeleteDialog player={open.player} onDone={close} />}
         {open?.kind === "roster" && season && query.data && (
           <RosterDialog player={open.player} season={season} teams={query.data.teams} onDone={close} />
         )}
-        {open?.kind === "remove" && season && <RemoveDialog player={open.player} season={season} onDone={close} />}
+        {open?.kind === "erase" && <EraseDialog player={open.player} onDone={close} />}
         {open?.kind === "copy" && season && <CopyDialog season={season} onDone={close} />}
       </Dialog>
     </div>
@@ -312,6 +317,9 @@ function PlayerList({
   );
 }
 
+// Admins see every photo, with or without consent; the list loads none.
+const adminPhoto = (p: AdminPlayer) => `/api/admin/players/${p.id}/photo?v=${encodeURIComponent(p.photo ?? "")}`;
+
 function PlayerRow({ player: p, season, inline, onOpen }: { player: AdminPlayer; season: Season | null; inline: boolean; onOpen: (o: Open) => void }) {
   return (
     <TR>
@@ -321,6 +329,7 @@ function PlayerRow({ player: p, season, inline, onOpen }: { player: AdminPlayer;
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 font-medium">
               {p.name}
+              {p.erased && <Badge>{t.erased}</Badge>}
               {p.imported && <Badge title={t.importedHint}>{common.imported}</Badge>}
               {p.photo && (p.consentAt ? <Badge tone="success">{t.photoConsent}</Badge> : <Badge tone="warning">{t.photoNoConsent}</Badge>)}
             </div>
@@ -355,7 +364,39 @@ function PlayerRow({ player: p, season, inline, onOpen }: { player: AdminPlayer;
   );
 }
 
+// useUndo reports how undoing went. It awaits the request instead of using
+// mutate's callbacks, which don't fire once the row has gone from the list.
+function useUndo() {
+  const toast = useToast();
+  return (request: Promise<unknown>) =>
+    request.then(
+      () => toast({ title: t.undone }),
+      (e: Error) => toast({ title: t.undoFailed, description: e.message, tone: "danger" }),
+    );
+}
+
 function PlayerMenu({ player, season, onOpen }: { player: AdminPlayer; season: Season | null; onOpen: (o: Open) => void }) {
+  const removeRoster = useRemoveRoster();
+  const setRoster = useSetRoster();
+  const toast = useToast();
+  const undo = useUndo();
+  const hasResults = player.seasons > 0 || player.games > 0 || player.decks > 0;
+  // Nothing is lost by taking someone off a roster, so it happens at once and can be undone.
+  const remove = async (season: Season, roster: NonNullable<AdminPlayer["roster"]>) => {
+    try {
+      await removeRoster.mutateAsync({ id: player.id, season: season.id });
+    } catch (e) {
+      return toast({ title: t.removeFailed(player.name), description: (e as Error).message, tone: "danger" });
+    }
+    toast({
+      title: t.removed(player.name, roster.team),
+      tone: "success",
+      action: {
+        label: de.common.undo,
+        onClick: () => undo(setRoster.mutateAsync({ id: player.id, season: season.id, team: roster.teamId, role: roster.role })),
+      },
+    });
+  };
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -364,27 +405,48 @@ function PlayerMenu({ player, season, onOpen }: { player: AdminPlayer; season: S
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent>
-        <DropdownMenuItem onSelect={() => onOpen({ kind: "edit", player })}>{common.edit}</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onOpen({ kind: "photo", player })}>{t.editPhoto}</DropdownMenuItem>
+        {player.erased ? (
+          <DropdownMenuItem disabled hint={t.erasedBlocked}>
+            {common.edit}
+          </DropdownMenuItem>
+        ) : (
+          <>
+            <DropdownMenuItem onSelect={() => onOpen({ kind: "edit", player })}>{common.edit}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onOpen({ kind: "photo", player })}>{t.editPhoto}</DropdownMenuItem>
+          </>
+        )}
         {season && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => onOpen({ kind: "roster", player })}>{t.setRoster(season.name)}</DropdownMenuItem>
             {player.roster &&
               (player.seasonPlayed > 0 ? (
-                <DropdownMenuItem disabled>{t.removeBlocked}</DropdownMenuItem>
+                <DropdownMenuItem disabled hint={t.removeBlocked}>
+                  {t.removeRoster(season.name)}
+                </DropdownMenuItem>
               ) : (
-                <DropdownMenuItem onSelect={() => onOpen({ kind: "remove", player })}>{t.removeRoster(season.name)}</DropdownMenuItem>
+                <DropdownMenuItem disabled={removeRoster.isPending} onSelect={() => remove(season, player.roster!)}>
+                  {t.removeRoster(season.name)}
+                </DropdownMenuItem>
               ))}
           </>
         )}
         <DropdownMenuSeparator />
-        {player.seasons > 0 || player.games > 0 || player.decks > 0 ? (
-          <DropdownMenuItem disabled>{t.deleteBlocked}</DropdownMenuItem>
-        ) : (
+        {!hasResults ? (
           <DropdownMenuItem className="text-danger" onSelect={() => onOpen({ kind: "delete", player })}>
             {common.deleteSeason}
           </DropdownMenuItem>
+        ) : (
+          <>
+            <DropdownMenuItem disabled hint={t.deleteBlocked}>
+              {common.deleteSeason}
+            </DropdownMenuItem>
+            {!player.erased && (
+              <DropdownMenuItem className="text-danger" onSelect={() => onOpen({ kind: "erase", player })}>
+                {t.erase}
+              </DropdownMenuItem>
+            )}
+          </>
         )}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -409,7 +471,9 @@ function PlayerDialog({ player, onDone }: { player?: AdminPlayer; onDone: () => 
   const [slugTouched, setSlugTouched] = useState(Boolean(player));
   const set = (k: keyof Form, v: string) => setForm((f) => ({ ...f, [k]: v }));
   const pending = createPlayer.isPending || updatePlayer.isPending;
-  const error = (player ? updatePlayer.error : createPlayer.error)?.message;
+  const err = player ? updatePlayer.error : createPlayer.error;
+  const dirty = form.slug !== (player?.slug ?? "") || form.name !== (player?.name ?? "") ||
+    form.nickname !== (player?.nickname ?? "") || form.discord !== (player?.discord ?? "");
 
   const save = () => {
     const settings: PlayerSettings = { slug: form.slug.trim(), name: form.name.trim(), nickname: orNull(form.nickname), discord: orNull(form.discord) };
@@ -426,6 +490,7 @@ function PlayerDialog({ player, onDone }: { player?: AdminPlayer; onDone: () => 
       title={player ? t.editTitle(player.name) : t.createTitle}
       description={player ? t.editIntro : t.createIntro}
       className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+      dirty={dirty}
     >
       <form className="flex flex-col gap-4" onSubmit={onSubmit(save)}>
         <Field
@@ -433,6 +498,7 @@ function PlayerDialog({ player, onDone }: { player?: AdminPlayer; onDone: () => 
           required
           maxLength={60}
           value={form.name}
+          error={fieldError(err, "name")}
           onChange={(e) => {
             const name = e.target.value;
             setForm((f) => ({ ...f, name, slug: slugTouched ? f.slug : slugify(name) }));
@@ -444,6 +510,7 @@ function PlayerDialog({ player, onDone }: { player?: AdminPlayer; onDone: () => 
           maxLength={60}
           pattern="[a-z0-9]+(-[a-z0-9]+)*"
           value={form.slug}
+          error={fieldError(err, "slug")}
           onChange={(e) => {
             setSlugTouched(true);
             set("slug", e.target.value);
@@ -451,21 +518,20 @@ function PlayerDialog({ player, onDone }: { player?: AdminPlayer; onDone: () => 
           hint={player && form.slug !== player.slug ? t.slugChanged(player.slug) : t.slugHint(form.slug)}
         />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t.nicknameLabel} maxLength={40} value={form.nickname} onChange={(e) => set("nickname", e.target.value)} />
+          <Field label={t.nicknameLabel} maxLength={40} value={form.nickname} error={fieldError(err, "nickname")} onChange={(e) => set("nickname", e.target.value)} />
           <Field
             label={t.discordLabel}
             maxLength={40}
             pattern="[^\s/:<>@]+"
             value={form.discord}
+            error={fieldError(err, "discord")}
             onChange={(e) => set("discord", e.target.value)}
             hint={t.discordHint}
           />
         </div>
-        <FormError>{error}</FormError>
+        <FormError>{formError(err, ["name", "slug", "nickname", "discord"])}</FormError>
         <div className="flex justify-end gap-2">
-          <DialogClose asChild>
-            <Button variant="secondary">{common.cancel}</Button>
-          </DialogClose>
+          <DialogCancel>{common.cancel}</DialogCancel>
           <Button type="submit" disabled={pending}>
             {player ? common.save : common.create}
           </Button>
@@ -478,34 +544,31 @@ function PlayerDialog({ player, onDone }: { player?: AdminPlayer; onDone: () => 
 // PhotoDialog shows the stored photo (admins only), replaces or removes it and
 // records the player's consent. It stays open after each step, so consent can
 // follow an upload.
-function PhotoDialog({ player, onDone }: { player: AdminPlayer; onDone: () => void }) {
+function PhotoDialog({ player }: { player: AdminPlayer }) {
   const upload = useUploadPhoto();
   const remove = useDeletePhoto();
   const consent = useSetConsent();
   const toast = useToast();
-  const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
-  useEffect(() => {
-    if (!file) return setPreview(null);
-    const url = URL.createObjectURL(file);
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
+  const image = useImagePick();
+  // A new input after each upload, so it doesn't still show the uploaded file.
+  const [picker, setPicker] = useState(0);
+  const [confirming, setConfirming] = useState(false);
   const pending = upload.isPending || remove.isPending || consent.isPending;
   const told = (title: string) => () => toast({ title, tone: "success" });
 
   return (
-    <DialogContent title={t.photoTitle(player.name)} description={t.photoIntro} className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+    <DialogContent title={t.photoTitle(player.name)} description={t.photoIntro} className="max-h-[calc(100dvh-2rem)] overflow-y-auto" dirty={image.file !== null}>
       <form
         className="flex flex-col gap-4"
         onSubmit={onSubmit(
           () =>
-            file &&
+            image.file &&
             upload.mutate(
-              { id: player.id, file },
+              { id: player.id, file: image.file },
               {
                 onSuccess: () => {
-                  setFile(null);
+                  image.clear();
+                  setPicker((n) => n + 1);
                   told(t.photoSaved)();
                 },
               },
@@ -513,14 +576,10 @@ function PhotoDialog({ player, onDone }: { player: AdminPlayer; onDone: () => vo
         )}
       >
         <div className="flex items-center gap-4">
-          {preview ? (
-            <img src={preview} alt={t.photoPreview} className="size-24 rounded-lg border border-border object-cover" />
+          {image.preview ? (
+            <img src={image.preview} alt={t.photoPreview} className="size-24 rounded-lg border border-border object-cover" />
           ) : player.photo ? (
-            <img
-              src={`/api/admin/players/${player.id}/photo?v=${encodeURIComponent(player.photo)}`}
-              alt={t.photoAlt(player.name)}
-              className="size-24 rounded-lg border border-border object-cover"
-            />
+            <img src={adminPhoto(player)} alt={t.photoAlt(player.name)} className="size-24 rounded-lg border border-border object-cover" />
           ) : (
             <PlayerAvatar slug={player.slug} name={player.name} className="size-24 text-xl" />
           )}
@@ -550,34 +609,40 @@ function PhotoDialog({ player, onDone }: { player: AdminPlayer; onDone: () => vo
             )}
           </div>
         </div>
-        <div className="flex flex-col gap-1">
-          <label htmlFor="photo-file" className="text-sm font-medium">
-            {t.photoFile}
-          </label>
-          <input
-            id="photo-file"
-            type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
-            className="text-sm file:mr-3 file:rounded-lg file:border file:border-border file:bg-surface-2 file:px-3 file:py-2 file:text-sm file:font-medium"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          />
-        </div>
-        <FormError>{(upload.error ?? remove.error ?? consent.error)?.message}</FormError>
+        <ImageField key={picker} label={t.photoFile} error={image.error} onPick={image.pick} />
+        <FormError>{(upload.error ?? consent.error)?.message}</FormError>
         <div className="flex flex-wrap justify-end gap-2">
           {player.photo && (
-            <Button variant="danger" className="sm:mr-auto" disabled={pending} onClick={() => remove.mutate(player.id, { onSuccess: told(t.photoRemoved) })}>
+            <Button variant="danger" className="sm:mr-auto" disabled={pending} onClick={() => setConfirming(true)}>
               {t.photoRemove}
             </Button>
           )}
-          <Button variant="secondary" onClick={onDone}>
-            {common.done}
-          </Button>
-          <Button type="submit" disabled={!file || pending}>
+          <DialogCancel>{common.done}</DialogCancel>
+          <Button type="submit" disabled={!image.file || pending}>
             <ImageUp />
             {t.photoUpload}
           </Button>
         </div>
       </form>
+      <Dialog open={confirming} onOpenChange={setConfirming}>
+        {confirming && (
+          <ConfirmDialog
+            title={t.photoRemoveConfirm(player.name)}
+            description={player.consentAt ? t.photoRemoveConsent : t.photoRemoveHint}
+            action={t.photoRemove}
+            pending={remove.isPending}
+            error={remove.error?.message}
+            onConfirm={() =>
+              remove.mutate(player.id, {
+                onSuccess: () => {
+                  setConfirming(false);
+                  told(t.photoRemoved)();
+                },
+              })
+            }
+          />
+        )}
+      </Dialog>
     </DialogContent>
   );
 }
@@ -590,6 +655,7 @@ function RosterDialog({ player, season, teams, onDone }: { player: AdminPlayer; 
   const [team, setTeam] = useState(String(player.roster?.teamId ?? ""));
   const [role, setRole] = useState<RosterRole>(player.roster?.role ?? "player");
   const locked = player.roster !== null && player.seasonPlayed > 0;
+  const dirty = team !== String(player.roster?.teamId ?? "") || role !== (player.roster?.role ?? "player");
   const save = () =>
     setRoster.mutate(
       { id: player.id, season: season.id, team: Number(team), role },
@@ -601,7 +667,7 @@ function RosterDialog({ player, season, teams, onDone }: { player: AdminPlayer; 
       },
     );
   return (
-    <DialogContent title={t.rosterTitle(player.name, season.name)} description={locked ? t.rosterLocked : t.rosterIntro}>
+    <DialogContent title={t.rosterTitle(player.name, season.name)} description={locked ? t.rosterLocked : t.rosterIntro} dirty={dirty}>
       {teams.length === 0 ? (
         <>
           <p className="text-sm text-muted">{t.rosterNoTeams}</p>
@@ -634,9 +700,7 @@ function RosterDialog({ player, season, teams, onDone }: { player: AdminPlayer; 
           />
           <FormError>{setRoster.error?.message}</FormError>
           <div className="flex justify-end gap-2">
-            <DialogClose asChild>
-              <Button variant="secondary">{common.cancel}</Button>
-            </DialogClose>
+            <DialogCancel>{common.cancel}</DialogCancel>
             <Button type="submit" disabled={setRoster.isPending || team === ""}>
               {common.save}
             </Button>
@@ -647,31 +711,31 @@ function RosterDialog({ player, season, teams, onDone }: { player: AdminPlayer; 
   );
 }
 
-function RemoveDialog({ player, season, onDone }: { player: AdminPlayer; season: Season; onDone: () => void }) {
-  const removeRoster = useRemoveRoster();
+// EraseDialog anonymises a player who has results, at their request. Typing
+// the name guards against erasing the wrong one.
+function EraseDialog({ player, onDone }: { player: AdminPlayer; onDone: () => void }) {
+  const erase = useErasePlayer();
   const toast = useToast();
-  const remove = () =>
-    removeRoster.mutate(
-      { id: player.id, season: season.id },
-      {
-        onSuccess: () => {
-          toast({ title: t.removed, tone: "success" });
-          onDone();
-        },
-      },
-    );
+  const [typed, setTyped] = useState("");
   return (
-    <DialogContent title={t.removeConfirm(player.name, season.name)} description={t.removeHint}>
-      <FormError>{removeRoster.error?.message}</FormError>
-      <div className="flex justify-end gap-2">
-        <DialogClose asChild>
-          <Button variant="secondary">{common.cancel}</Button>
-        </DialogClose>
-        <Button variant="danger" onClick={remove} disabled={removeRoster.isPending}>
-          {t.removeButton}
-        </Button>
-      </div>
-    </DialogContent>
+    <ConfirmDialog
+      title={t.eraseConfirm(player.name)}
+      description={t.eraseHint}
+      action={t.eraseButton}
+      pending={erase.isPending}
+      error={erase.error?.message}
+      disabled={typed.trim() !== player.name}
+      onConfirm={() =>
+        erase.mutate(player.id, {
+          onSuccess: () => {
+            toast({ title: t.erasedDone, tone: "success" });
+            onDone();
+          },
+        })
+      }
+    >
+      <Field label={t.eraseNameLabel(player.name)} autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
+    </ConfirmDialog>
   );
 }
 
@@ -778,6 +842,7 @@ const copied = (r: RosterCopy) =>
 function RoleSelect({ player, season }: { player: AdminPlayer; season: Season }) {
   const setRoster = useSetRoster();
   const toast = useToast();
+  const undo = useUndo();
   const roster = player.roster!;
   // Show the picked role while it saves, not the old one until the refetch.
   const role = (setRoster.isPending && setRoster.variables?.role) || roster.role;
@@ -791,7 +856,15 @@ function RoleSelect({ player, season }: { player: AdminPlayer; season: Season })
         setRoster.mutate(
           { id: player.id, season: season.id, team: roster.teamId, role: v as RosterRole },
           {
-            onSuccess: () => toast({ title: t.roleSaved(player.name, de.roles[v as RosterRole]), tone: "success" }),
+            onSuccess: () =>
+              toast({
+                title: t.roleSaved(player.name, de.roles[v as RosterRole]),
+                tone: "success",
+                action: {
+                  label: de.common.undo,
+                  onClick: () => undo(setRoster.mutateAsync({ id: player.id, season: season.id, team: roster.teamId, role: roster.role })),
+                },
+              }),
             onError: (e) => toast({ title: t.roleFailed, description: e.message, tone: "danger" }),
           },
         )

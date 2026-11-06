@@ -56,6 +56,7 @@ function fakeTeams() {
           return new Response(null, { status: 204 });
         }
         if (m[2] === "/logo") return json(Object.assign(tm, { logo: "new.png" }));
+        if (m[2] === "/logo/delete") return json(Object.assign(tm, { logo: null }));
         if (m[2] === "/seasons/3") return json(Object.assign(tm, { entry: body, seasons: tm.seasons + 1 }));
         if (m[2] === "/seasons/3/delete") return json(Object.assign(tm, { entry: null }));
         return json(Object.assign(tm, body));
@@ -67,6 +68,8 @@ function fakeTeams() {
       switch (`${method} ${url}`) {
         case "GET /api/auth/me":
           return json({ account: { id: 1, email: "kim@example.org", name: "Kim", roles: ["admin"] } });
+        case "GET /api/public/logos":
+          return json({ teams: Object.fromEntries(teams.filter((x) => x.logo).map((x) => [x.slug, x.logo!.replace(/\.\w+$/, "")])) });
         case "POST /api/admin/teams": {
           const added = team({ ...body, id: 20, seasons: 0, entry: null, players: 0, matches: 0 });
           teams.push(added);
@@ -87,7 +90,7 @@ test("/admin/teams lists the teams with their division and logo", async () => {
   const row = (await screen.findByText("Tintenfische Köln")).closest("tr")!;
   expect(within(row).getByText("Division 1")).toBeInTheDocument();
   expect(within(row).getByText("Importiert")).toBeInTheDocument();
-  expect(row.querySelector("img")).toHaveAttribute("src", "/media/teams/tintenfische-koeln?v=abc.png");
+  await vi.waitFor(() => expect(row.querySelector("img")).toHaveAttribute("src", "/media/teams/tintenfische-koeln?v=abc"));
   const kobolde = screen.getByText("Kartenkobolde").closest("tr")!;
   expect(within(kobolde).getByText("Nicht dabei")).toBeInTheDocument();
   expect(within(kobolde).getByText("Inaktiv")).toBeInTheDocument();
@@ -148,8 +151,8 @@ test("a team with matches can't leave or be deleted; one without can", async () 
   const user = userEvent.setup();
   render("/admin/teams");
   await user.click(await screen.findByRole("button", { name: "Aktionen für Tintenfische Köln" }));
-  expect(await screen.findByRole("menuitem", { name: /austragen geht nicht/ })).toHaveAttribute("aria-disabled", "true");
-  expect(screen.getByRole("menuitem", { name: /löschen geht nicht/ })).toHaveAttribute("aria-disabled", "true");
+  expect(await screen.findByRole("menuitem", { name: /^Aus Saison 3 austragen.*Spieler oder Spiele/ })).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByRole("menuitem", { name: /^Löschen.*spielt in einer Saison/ })).toHaveAttribute("aria-disabled", "true");
   await user.keyboard("{Escape}");
 
   await user.click(screen.getByRole("button", { name: "Aktionen für Glimmer Gang" }));
@@ -200,4 +203,23 @@ test("a logo is uploaded as the file itself", async () => {
   expect(await screen.findByText("Logo gespeichert")).toBeInTheDocument();
   const upload = calls.find((c) => c.url === "/api/admin/teams/2/logo")!;
   expect(upload.body).toBe(file);
+});
+
+test("removing a logo asks first", async () => {
+  const calls = fakeTeams();
+  const user = userEvent.setup();
+  render("/admin/teams");
+  await user.click(await screen.findByRole("button", { name: "Aktionen für Tintenfische Köln" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Logo ändern" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Logo von Tintenfische Köln" }));
+  await user.click(dialog.getByRole("button", { name: "Logo entfernen" }));
+  const confirm = within(await screen.findByRole("dialog", { name: "Logo von Tintenfische Köln entfernen?" }));
+  // Imported: the next import brings the old site's logo back.
+  expect(confirm.getByText(/Ein weiterer Import bringt das Logo der alten Seite zurück/)).toBeInTheDocument();
+  await user.click(confirm.getByRole("button", { name: "Abbrechen" }));
+  expect(calls.some((c) => c.url === "/api/admin/teams/1/logo/delete")).toBe(false);
+  await user.click(dialog.getByRole("button", { name: "Logo entfernen" }));
+  await user.click(within(await screen.findByRole("dialog", { name: "Logo von Tintenfische Köln entfernen?" })).getByRole("button", { name: "Logo entfernen" }));
+  expect(await screen.findByText("Logo entfernt")).toBeInTheDocument();
+  expect(calls.some((c) => c.url === "/api/admin/teams/1/logo/delete")).toBe(true);
 });

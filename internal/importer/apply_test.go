@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -156,6 +158,13 @@ func (s stubSink) Save(_ context.Context, f FileRow, _ bool) (SavedFile, error) 
 		return SavedFile{}, &FileProblem{URL: f.URL, Reason: "not found"}
 	}
 	return saved, nil
+}
+
+type recordingSink struct{ urls []string }
+
+func (s *recordingSink) Save(_ context.Context, f FileRow, _ bool) (SavedFile, error) {
+	s.urls = append(s.urls, f.URL)
+	return SavedFile{Path: "private/players" + f.URL, New: true}, nil
 }
 
 type countingSink struct{ calls int }
@@ -570,5 +579,42 @@ func TestApplyLeavesAPhotoAnAdminChanged(t *testing.T) {
 	}
 	if got := db.query(t, q); got != "kit|private/players/kit2.png|0 nova|NULL|0" {
 		t.Fatalf("after a new photo: %s", got)
+	}
+}
+
+func TestApplyLeavesAnErasedPlayerAlone(t *testing.T) {
+	ctx := context.Background()
+	db := newTestDB(t)
+	plan := testPlan()
+	if _, err := Apply(ctx, db.st, plan, stubSink{}, false); err != nil {
+		t.Fatal(err)
+	}
+	var id int64
+	if err := db.ro.QueryRow("SELECT id FROM players WHERE slug = 'nova'").Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.st.ErasePlayer(ctx, id, nil); err != nil {
+		t.Fatal(err)
+	}
+	before := db.query(t, "SELECT count(*) FROM rosters WHERE player_id = "+strconv.FormatInt(id, 10))
+	// Nova's photo isn't even fetched again; Kit's still is.
+	plan.Files = append(plan.Files, FileRow{Kind: FilePhoto, OwnerSourceID: "player:nova", URL: "/nova.png"},
+		FileRow{Kind: FilePhoto, OwnerSourceID: "player:kit", URL: "/kit.png"})
+	sink := &recordingSink{}
+	diff, err := Apply(ctx, db.st, plan, sink, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(sink.urls, "/nova.png") || !slices.Contains(sink.urls, "/kit.png") || slices.Contains(diff.Files.New, "private/players/nova.png") {
+		t.Fatalf("fetched %v, new files %v", sink.urls, diff.Files.New)
+	}
+	if got := db.query(t, "SELECT slug, name, nickname FROM players WHERE id = "+strconv.FormatInt(id, 10)); got != "geloescht-"+strconv.FormatInt(id, 10)+"|"+store.ErasedName+"|NULL" {
+		t.Fatalf("after the import: %s", got)
+	}
+	if got := db.query(t, "SELECT count(*) FROM players WHERE slug = 'nova'"); got != "0" {
+		t.Fatalf("nova is back: %s", got)
+	}
+	if got := db.query(t, "SELECT count(*) FROM rosters WHERE player_id = "+strconv.FormatInt(id, 10)); got != before || got == "0" {
+		t.Fatalf("rosters %s, were %s", got, before)
 	}
 }

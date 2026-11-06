@@ -5,6 +5,7 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    readonly field?: string,
   ) {
     super(message);
     this.name = "ApiError";
@@ -43,8 +44,8 @@ async function request<T>(path: string, init: RequestInit, signal?: AbortSignal)
     throw new ApiError(0, "network", de.errors.network);
   }
   if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
-    throw new ApiError(res.status, body?.error?.code ?? `http_${res.status}`, body?.error?.message ?? `HTTP ${res.status}`);
+    const body = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string; field?: string } } | null;
+    throw new ApiError(res.status, body?.error?.code ?? `http_${res.status}`, body?.error?.message ?? `HTTP ${res.status}`, body?.error?.field);
   }
   if (res.status === 204) return null as T;
   try {
@@ -57,4 +58,15 @@ async function request<T>(path: string, init: RequestInit, signal?: AbortSignal)
 
 export function isClientError(err: unknown) {
   return err instanceof ApiError && err.status >= 400 && err.status < 500;
+}
+
+// fieldError is err's message if it is about the field; formError is its
+// message unless it is about one of the form's fields, which show it there.
+export function fieldError(err: Error | null | undefined, field: string) {
+  return err instanceof ApiError && err.field === field ? err.message : undefined;
+}
+
+export function formError(err: Error | null | undefined, fields: readonly string[]) {
+  if (!err) return undefined;
+  return err instanceof ApiError && err.field && fields.includes(err.field) ? undefined : err.message;
 }

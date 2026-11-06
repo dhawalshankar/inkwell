@@ -88,7 +88,7 @@ function RankingTable({ division, words }: { division: EloDivision; words: strin
             </TD>
             <TD align="left" wrap>
               <span className="flex min-w-0 items-center gap-2.5">
-                <PlayerAvatar slug={p.slug} name={p.name} className="hidden size-8 sm:inline-flex" />
+                <PlayerAvatar slug={p.slug} name={p.name} image={p.imageUrl} className="hidden size-8 sm:inline-flex" />
                 <span className="min-w-0">
                   <Link to={`/player/${p.slug}`} className="block truncate font-medium">
                     {p.name}

@@ -14,6 +14,7 @@ import {
   type MatchdayImport,
   type MatchdaySettings,
 } from "../../api/admin";
+import { fieldError, formError } from "../../api/client";
 import { onSubmit } from "../../features/AuthCard";
 import { de } from "../../i18n/de";
 import { formatDayRange } from "../../lib/format";
@@ -22,6 +23,7 @@ import {
   Button,
   Card,
   Dialog,
+  DialogCancel,
   DialogClose,
   DialogContent,
   DropdownMenu,
@@ -172,7 +174,9 @@ function MatchdayTable({ data, onOpen }: { data: AdminMatchdays; onOpen: (o: Ope
                     <DropdownMenuItem onSelect={() => onOpen({ kind: "edit", matchday: md })}>{common.edit}</DropdownMenuItem>
                     <DropdownMenuSeparator />
                     {md.matches > 0 ? (
-                      <DropdownMenuItem disabled>{t.inUse}</DropdownMenuItem>
+                      <DropdownMenuItem disabled hint={t.inUse}>
+                        {common.deleteSeason}
+                      </DropdownMenuItem>
                     ) : (
                       <DropdownMenuItem className="text-danger" onSelect={() => onOpen({ kind: "delete", matchday: md })}>
                         {common.deleteSeason}
@@ -210,7 +214,9 @@ function MatchdayDialog({
   const [dateTo, setDateTo] = useState(initial.dateTo);
   const [set, setSet] = useState(initial.setNo == null ? "none" : String(initial.setNo));
   const pending = createMatchday.isPending || updateMatchday.isPending;
-  const error = (matchday ? updateMatchday.error : createMatchday.error)?.message;
+  const err = matchday ? updateMatchday.error : createMatchday.error;
+  const dirty =
+    no !== String(initial.no) || dateFrom !== initial.dateFrom || dateTo !== initial.dateTo || set !== (initial.setNo == null ? "none" : String(initial.setNo));
   // A set the catalogue doesn't know (yet) stays choosable.
   const setOptions = [
     { value: "none", label: t.noSet },
@@ -229,19 +235,17 @@ function MatchdayDialog({
   };
 
   return (
-    <DialogContent title={matchday ? t.editTitle(matchday.no) : t.createTitle} description={matchday ? t.editIntro : t.createIntro}>
+    <DialogContent title={matchday ? t.editTitle(matchday.no) : t.createTitle} description={matchday ? t.editIntro : t.createIntro} dirty={dirty}>
       <form className="flex flex-col gap-4" onSubmit={onSubmit(save)}>
-        <Field label={t.noLabel} type="number" inputMode="numeric" min={1} max={99} required value={no} onChange={(e) => setNo(e.target.value)} />
+        <Field label={t.noLabel} type="number" inputMode="numeric" min={1} max={99} required value={no} error={fieldError(err, "no")} onChange={(e) => setNo(e.target.value)} />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t.fromLabel} type="date" required value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-          <Field label={t.toLabel} type="date" required min={dateFrom || undefined} value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+          <Field label={t.fromLabel} type="date" required value={dateFrom} error={fieldError(err, "dateFrom")} onChange={(e) => setDateFrom(e.target.value)} />
+          <Field label={t.toLabel} type="date" required min={dateFrom || undefined} value={dateTo} error={fieldError(err, "dateTo")} onChange={(e) => setDateTo(e.target.value)} />
         </div>
         <Select label={t.setLabel} value={set} onValueChange={setSet} options={setOptions} className="w-full" />
-        <FormError>{error}</FormError>
+        <FormError>{formError(err, ["no", "dateFrom", "dateTo"])}</FormError>
         <div className="flex justify-end gap-2">
-          <DialogClose asChild>
-            <Button variant="secondary">{common.cancel}</Button>
-          </DialogClose>
+          <DialogCancel>{common.cancel}</DialogCancel>
           <Button type="submit" disabled={pending}>
             {matchday ? common.save : common.create}
           </Button>

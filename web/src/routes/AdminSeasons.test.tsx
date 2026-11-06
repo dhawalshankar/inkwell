@@ -127,7 +127,7 @@ test("editing, switching the current season and deleting an empty one", async ()
 
   // A season with content can't be deleted; an empty one can, after a confirmation.
   await user.click(screen.getByRole("button", { name: "Aktionen für Saison 3" }));
-  expect(await screen.findByRole("menuitem", { name: /löschen geht nicht mehr/ })).toHaveAttribute("aria-disabled", "true");
+  expect(await screen.findByRole("menuitem", { name: /^Löschen.*schon Inhalte/ })).toHaveAttribute("aria-disabled", "true");
   await user.keyboard("{Escape}");
   await user.click(screen.getByRole("button", { name: "Aktionen für Test" }));
   await user.click(await screen.findByRole("menuitem", { name: "Löschen" }));

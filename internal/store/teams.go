@@ -117,7 +117,7 @@ func (s *Store) TeamProfile(ctx context.Context, slug string) (*TeamProfile, err
 	}
 
 	roster, err := s.db.QueryContext(ctx, `
-		SELECT pl.slug, pl.name, pl.nickname, pl.role, r.role
+		SELECT pl.slug, pl.name, pl.nickname, `+shownPhoto+`, pl.role, r.role
 		FROM rosters r JOIN players pl ON pl.id = r.player_id
 		WHERE r.season_id = ? AND r.team_id = ?
 		ORDER BY r.role <> 'captain', r.role = 'sub', pl.name`, latest.Season.ID, p.ID)
@@ -127,7 +127,7 @@ func (s *Store) TeamProfile(ctx context.Context, slug string) (*TeamProfile, err
 	defer roster.Close()
 	for roster.Next() {
 		var e RosterEntry
-		if err := roster.Scan(&e.Player.Slug, &e.Player.Name, &e.Player.Nickname, &e.Role, &e.RosterRole); err != nil {
+		if err := roster.Scan(&e.Player.Slug, &e.Player.Name, &e.Player.Nickname, &e.Player.Photo, &e.Role, &e.RosterRole); err != nil {
 			return nil, err
 		}
 		p.Roster = append(p.Roster, e)
@@ -242,10 +242,10 @@ func (s *Store) Appearances(ctx context.Context, f AppearanceFilter) ([]Appearan
 			return nil, err
 		}
 		if pSlug.Valid {
-			a.Player = &Player{pSlug.String, pName.String, pNick}
+			a.Player = &Player{Slug: pSlug.String, Name: pName.String, Nickname: pNick}
 		}
 		if oSlug.Valid {
-			a.OpponentPlayer = &Player{oSlug.String, oName.String, oNick}
+			a.OpponentPlayer = &Player{Slug: oSlug.String, Name: oName.String, Nickname: oNick}
 		}
 		out = append(out, a)
 	}

@@ -27,6 +27,16 @@ export function useTeams(season?: number) {
   });
 }
 
+// Each team with a logo, by slug, and the logo's version for ?v=.
+export function useTeamLogos() {
+  return useQuery({
+    queryKey: ["logos"],
+    queryFn: ({ signal }) => getJSON<{ teams: Record<string, string> }>("/api/public/logos", signal),
+    staleTime: 5 * 60_000,
+    select: (d) => d.teams,
+  });
+}
+
 export type RosterRole = "captain" | "player" | "sub";
 
 export type TeamRecord = {
