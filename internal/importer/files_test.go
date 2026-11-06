@@ -19,6 +19,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 type mapSource map[string][]byte
@@ -110,6 +111,34 @@ func TestFileSinkNamesByContent(t *testing.T) {
 	entries, _ := os.ReadDir(filepath.Join(dir, "private", "players"))
 	if len(entries) != 1 {
 		t.Errorf("private/players has %d entries, want just the photo (no temp files)", len(entries))
+	}
+}
+
+func TestFileSinkTouchesAReusedFile(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	sink := NewFileSink(mapSource{"/logo.png": encodePNG(t, testImage(4, 3))}, dir)
+	f := FileRow{Kind: FileLogo, OwnerSourceID: "team:1", URL: "/logo.png"}
+	saved, err := sink.Save(ctx, f, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := filepath.Join(dir, filepath.FromSlash(saved.Path))
+	old := time.Now().Add(-48 * time.Hour)
+	if err := os.Chtimes(full, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sink.Save(ctx, f, true); err != nil {
+		t.Fatal(err)
+	}
+	if info, _ := os.Stat(full); !info.ModTime().Equal(old) {
+		t.Fatalf("a dry run touched the file")
+	}
+	if _, err := sink.Save(ctx, f, false); err != nil {
+		t.Fatal(err)
+	}
+	if info, _ := os.Stat(full); time.Since(info.ModTime()) > time.Minute {
+		t.Fatalf("reused file not touched: %v", info.ModTime())
 	}
 }
 

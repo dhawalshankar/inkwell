@@ -136,6 +136,21 @@ test("editing, switching the current season and deleting an empty one", async ()
   expect(calls.some((c) => c.url === "/api/admin/seasons/9/delete")).toBe(true);
 });
 
+test("closing a dialog opened from a row's menu puts focus back on that menu's button", async () => {
+  fakeSeasons();
+  const user = userEvent.setup();
+  render("/admin/saisons");
+  const menu = await screen.findByRole("button", { name: "Aktionen für Saison 2" });
+  menu.focus();
+  await user.keyboard("{Enter}");
+  await screen.findByRole("menuitem", { name: "Bearbeiten" });
+  await user.keyboard("{Enter}");
+  await screen.findByRole("dialog", { name: "Saison 2 bearbeiten" });
+  await user.keyboard("{Escape}");
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await vi.waitFor(() => expect(menu).toHaveFocus());
+});
+
 test("the activity log spells out season changes", async () => {
   fakeSeasons([
     { id: 2, at: "2026-11-06T09:00:00Z", actor: { id: 1, email: "kim@example.org", name: "Kim" }, action: "season.update", target: "Saison 3", detail: { from: { kFactor: 32, eloIncludesPlayoffs: true }, to: { kFactor: 24, eloIncludesPlayoffs: false } } },

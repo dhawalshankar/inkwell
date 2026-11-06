@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -28,7 +29,7 @@ func TestAdminPlayersOnlyForAdmins(t *testing.T) {
 }
 
 func TestAdminPlayersCreateEditDelete(t *testing.T) {
-	a, s, _, c := teamSeason(t)
+	a, s, dir, c := teamSeason(t)
 
 	rec := post(t, a, "/api/admin/players", playerBody, c...)
 	wantStatus(t, rec, http.StatusOK, "")
@@ -73,8 +74,12 @@ func TestAdminPlayersCreateEditDelete(t *testing.T) {
 	wantStatus(t, post(t, a, path+"/seasons/2", `{"team":1,"role":"player"}`, c...), http.StatusOK, "")
 	wantStatus(t, post(t, a, path+"/delete", `{}`, c...), http.StatusConflict, "conflict")
 	wantStatus(t, post(t, a, path+"/seasons/2/delete", `{}`, c...), http.StatusOK, "")
+	wantStatus(t, postImage(t, a, path+"/photo", "image/png", pngBytes(t, 8, 8), c...), http.StatusOK, "")
 	if rec := post(t, a, path+"/delete", `{}`, c...); rec.Code != http.StatusNoContent {
 		t.Fatalf("delete = %d %s", rec.Code, rec.Body)
+	}
+	if files, _ := filepath.Glob(filepath.Join(dir, "private", "players", "*")); len(files) != 1 {
+		t.Fatalf("files = %v, want the photo left for the sweep", files)
 	}
 	if e := lastAudit(t, a, c); e.Action != "player.delete" || *e.Target != "Mira Tinte" {
 		t.Fatalf("audit = %s", e.Action)
@@ -231,14 +236,15 @@ func TestAdminPlayerPhoto(t *testing.T) {
 	if _, err := os.Stat(files[0]); err != nil {
 		t.Fatalf("Lou's photo is gone: %v", err)
 	}
-	// Removing Lou's photo drops the file and keeps the importer from bringing it back.
+	// Removing Lou's photo keeps the importer from bringing it back, and the
+	// file, now unused, goes at once.
 	rec = post(t, a, "/api/admin/players/2/photo/delete", `{}`, c...)
 	wantStatus(t, rec, http.StatusOK, "")
 	if got := decode[adminPlayerJSON](t, rec.Body.Bytes()); got.Photo != nil {
 		t.Fatalf("after delete = %+v", got)
 	}
-	if _, err := os.Stat(files[0]); !os.IsNotExist(err) {
-		t.Fatalf("unused photo kept: %v", err)
+	if _, err := os.Stat(files[0]); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("removed photo still there: %v", err)
 	}
 	if got := sqlString(t, s, "SELECT image_set_at IS NOT NULL FROM players WHERE id = 2"); got != "1" {
 		t.Fatalf("image_set_at not set")
@@ -305,6 +311,47 @@ func TestAdminErasePlayer(t *testing.T) {
 	wantStatus(t, post(t, a, "/api/admin/players/1", `{"slug":"kim","name":"Kim"}`, c...), http.StatusConflict, "conflict")
 	wantStatus(t, postImage(t, a, "/api/admin/players/1/photo", "image/png", pngBytes(t, 8, 8), c...), http.StatusConflict, "conflict")
 	wantStatus(t, post(t, a, "/api/admin/players/1/erase", `{}`, c...), http.StatusConflict, "conflict")
+}
+
+func TestAdminEraseKeepsASharedPhoto(t *testing.T) {
+	a, s, dir, c := teamSeason(t)
+	exec(t, s, `INSERT INTO teams (id, slug, name) VALUES (1, 'a', 'A'), (2, 'b', 'B');
+		INSERT INTO season_teams (season_id, team_id, division) VALUES (1, 1, 1), (1, 2, 1);
+		INSERT INTO players (id, slug, name) VALUES (1, 'kim', 'Kim'), (2, 'lou', 'Lou');
+		INSERT INTO matchdays (id, season_id, no) VALUES (1, 1, 1);
+		INSERT INTO matches (id, season_id, matchday_id, team_a, team_b) VALUES (1, 1, 1, 1, 2);
+		INSERT INTO pairings (match_id, table_no, player_a, player_b) VALUES (1, 1, 1, 2)`)
+	photo := pngBytes(t, 8, 8)
+	wantStatus(t, postImage(t, a, "/api/admin/players/1/photo", "image/png", photo, c...), http.StatusOK, "")
+	wantStatus(t, postImage(t, a, "/api/admin/players/2/photo", "image/png", photo, c...), http.StatusOK, "")
+	glob := filepath.Join(dir, "private", "players", "*")
+
+	wantStatus(t, post(t, a, "/api/admin/players/1/erase", `{}`, c...), http.StatusOK, "")
+	if files, _ := filepath.Glob(glob); len(files) != 1 {
+		t.Fatalf("files = %v, want Lou's photo kept", files)
+	}
+	wantStatus(t, post(t, a, "/api/admin/players/2/erase", `{}`, c...), http.StatusOK, "")
+	if files, _ := filepath.Glob(glob); len(files) != 0 {
+		t.Fatalf("photo kept: %v", files)
+	}
+}
+
+func TestAdminDeletePhotoRemovesTheFileOnceUnused(t *testing.T) {
+	a, s, dir, c := teamSeason(t)
+	exec(t, s, `INSERT INTO players (id, slug, name) VALUES (1, 'kim', 'Kim'), (2, 'lou', 'Lou')`)
+	photo := pngBytes(t, 8, 8)
+	wantStatus(t, postImage(t, a, "/api/admin/players/1/photo", "image/png", photo, c...), http.StatusOK, "")
+	wantStatus(t, postImage(t, a, "/api/admin/players/2/photo", "image/png", photo, c...), http.StatusOK, "")
+	glob := filepath.Join(dir, "private", "players", "*")
+
+	wantStatus(t, post(t, a, "/api/admin/players/1/photo/delete", `{}`, c...), http.StatusOK, "")
+	if files, _ := filepath.Glob(glob); len(files) != 1 {
+		t.Fatalf("files = %v, want Lou's photo kept", files)
+	}
+	wantStatus(t, post(t, a, "/api/admin/players/2/photo/delete", `{}`, c...), http.StatusOK, "")
+	if files, _ := filepath.Glob(glob); len(files) != 0 {
+		t.Fatalf("photo kept: %v", files)
+	}
 }
 
 // sqlString is the first column of the first row, as text ("" for NULL).

@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"inkwell/internal/imagefile"
 )
@@ -88,6 +89,12 @@ func (s *diskSink) Save(ctx context.Context, f FileRow, dry bool) (SavedFile, er
 	rel := path.Join(dir, got.name)
 	full := filepath.Join(s.dataDir, filepath.FromSlash(rel))
 	_, err = os.Stat(full)
+	if err == nil && !dry {
+		// A file that is already there may be unused and old enough for the
+		// sweep (internal/jobs) to remove; touching it keeps it until the import commits.
+		now := time.Now()
+		err = os.Chtimes(full, now, now)
+	}
 	switch {
 	case err == nil:
 		return SavedFile{Path: rel}, nil

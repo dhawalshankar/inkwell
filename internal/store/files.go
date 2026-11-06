@@ -1,0 +1,24 @@
+package store
+
+import "context"
+
+// StoredFiles is every file path a row refers to (team logos, player photos),
+// relative to the data directory.
+func (s *Store) StoredFiles(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT logo_path FROM teams WHERE logo_path IS NOT NULL
+		UNION SELECT image_path FROM players WHERE image_path IS NOT NULL`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return nil, err
+		}
+		out[p] = true
+	}
+	return out, rows.Err()
+}

@@ -1,4 +1,4 @@
-import { Copy, ImageUp, MoreHorizontal, Plus } from "lucide-react";
+import { Copy, ImageUp, Plus } from "lucide-react";
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import {
@@ -20,7 +20,11 @@ import {
   type RosterRole,
 } from "../../api/admin";
 import { fieldError, formError } from "../../api/client";
+import { AdminTable, DangerItem, RowMenu } from "../../features/admin/AdminTable";
 import { ConfirmDialog } from "../../features/admin/ConfirmDialog";
+import { ImportedBadge, ImportedNotice } from "../../features/admin/Imported";
+import { SeasonPicker, useSeasonParam } from "../../features/admin/SeasonPicker";
+import { DialogSwitch, useDialog, type DialogControl } from "../../features/admin/useDialog";
 import { ImageField, useImagePick } from "../../features/admin/ImageField";
 import { onSubmit } from "../../features/AuthCard";
 import { PlayerAvatar } from "../../features/PlayerAvatar";
@@ -37,11 +41,8 @@ import {
   DialogCancel,
   DialogClose,
   DialogContent,
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
   EmptyState,
   Field,
   FormError,
@@ -49,7 +50,6 @@ import {
   SearchField,
   Select,
   Skeleton,
-  Table,
   TD,
   TGroup,
   TH,
@@ -63,17 +63,15 @@ const common = de.admin;
 
 type Season = NonNullable<AdminPlayers["season"]>;
 
-type Open =
-  | { kind: "create" }
-  | { kind: "edit"; player: AdminPlayer }
-  | { kind: "photo"; player: AdminPlayer }
-  | { kind: "roster"; player: AdminPlayer }
-  | { kind: "delete"; player: AdminPlayer }
-  | { kind: "erase"; player: AdminPlayer }
-  | { kind: "copy" }
-  | null;
-
-const positiveInt = (v: string | null) => (v && /^\d+$/.test(v) && Number(v) > 0 ? Number(v) : undefined);
+type Dialogs = {
+  create: void;
+  edit: AdminPlayer;
+  photo: AdminPlayer;
+  roster: AdminPlayer;
+  delete: AdminPlayer;
+  erase: AdminPlayer;
+  copy: void;
+};
 
 // The team filter's value for players on no roster; team slugs never have an underscore.
 const noTeam = "_ohne";
@@ -102,9 +100,8 @@ type Filters = { team: string; photo: PhotoFilter; search: string };
 // ?gruppe=team filter and group the list.
 export default function Players() {
   const [params, setParams] = useSearchParams();
-  const query = useAdminPlayers(positiveInt(params.get("saison")));
-  const [open, setOpen] = useState<Open>(null);
-  const close = () => setOpen(null);
+  const query = useAdminPlayers(useSeasonParam());
+  const dialog = useDialog<Dialogs>();
   const season = query.data?.season ?? null;
   const team = params.get("team") ?? "";
   const filters: Filters = { team, photo: asPhotoFilter(params.get("foto")), search: params.get("q") ?? "" };
@@ -130,34 +127,21 @@ export default function Players() {
         {(data) => (
           <>
             <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
-              {data.season && (
-                <Select
-                  label={t.seasonLabel}
-                  value={String(data.season.id)}
-                  onValueChange={(v) => {
-                    const next = new URLSearchParams(params);
-                    next.delete("team");
-                    if (data.seasons.find((s) => String(s.id) === v)?.current) next.delete("saison");
-                    else next.set("saison", v);
-                    setParams(next, { replace: true });
-                  }}
-                  options={data.seasons.map((s) => ({ value: String(s.id), label: s.current ? `${s.name} (${common.current})` : s.name }))}
-                />
-              )}
+              {data.season && <SeasonPicker seasons={data.seasons} value={data.season.id} resets={["team"]} />}
               <div className="flex flex-wrap gap-2 sm:ml-auto">
                 {data.season && !data.seasonImported && !team && data.teams.length > 0 && (
-                  <Button variant="secondary" onClick={() => setOpen({ kind: "copy" })}>
+                  <Button variant="secondary" onClick={() => dialog.open("copy")}>
                     <Copy />
                     {t.copyAll}
                   </Button>
                 )}
-                <Button onClick={() => setOpen({ kind: "create" })}>
+                <Button onClick={() => dialog.open("create")}>
                   <Plus />
                   {t.add}
                 </Button>
               </div>
             </div>
-            {data.season && data.seasonImported && <p className="text-sm text-muted">{t.seasonImported}</p>}
+            {data.season && data.seasonImported && <ImportedNotice>{t.seasonImported}</ImportedNotice>}
             {data.season && rosterTeam && <RosterPanel data={data} season={data.season} team={rosterTeam} />}
             {data.players.length === 0 ? (
               <EmptyState title={t.empty} />
@@ -209,23 +193,24 @@ export default function Players() {
                   </div>
                 }
                 onReset={resetFilters}
-                onOpen={setOpen}
+                dialog={dialog}
               />
             )}
           </>
         )}
       </Query>
-      <Dialog open={open !== null} onOpenChange={(o) => !o && close()}>
-        {open?.kind === "create" && <PlayerDialog onDone={close} />}
-        {open?.kind === "edit" && <PlayerDialog player={open.player} onDone={close} />}
-        {open?.kind === "photo" && <PhotoDialog player={current(open.player)} />}
-        {open?.kind === "delete" && <DeleteDialog player={open.player} onDone={close} />}
-        {open?.kind === "roster" && season && query.data && (
-          <RosterDialog player={open.player} season={season} teams={query.data.teams} onDone={close} />
-        )}
-        {open?.kind === "erase" && <EraseDialog player={open.player} onDone={close} />}
-        {open?.kind === "copy" && season && <CopyDialog season={season} onDone={close} />}
-      </Dialog>
+      <DialogSwitch
+        dialog={dialog}
+        views={{
+          create: () => <PlayerDialog onDone={dialog.close} />,
+          edit: (player) => <PlayerDialog player={player} onDone={dialog.close} />,
+          photo: (player) => <PhotoDialog player={current(player)} />,
+          delete: (player) => <DeleteDialog player={player} onDone={dialog.close} />,
+          roster: (player) => season && query.data && <RosterDialog player={player} season={season} teams={query.data.teams} onDone={dialog.close} />,
+          erase: (player) => <EraseDialog player={player} onDone={dialog.close} />,
+          copy: () => season && <CopyDialog season={season} onDone={dialog.close} />,
+        }}
+      />
     </div>
   );
 }
@@ -248,14 +233,14 @@ function PlayerList({
   grouped,
   filterBar,
   onReset,
-  onOpen,
+  dialog,
 }: {
   data: AdminPlayers;
   filters: Filters;
   grouped: boolean;
   filterBar: ReactNode;
   onReset: () => void;
-  onOpen: (o: Open) => void;
+  dialog: DialogControl<Dialogs>;
 }) {
   const { team, photo, search } = filters;
   const teamID = data.teams.find((tm) => tm.slug === team)?.id;
@@ -286,32 +271,28 @@ function PlayerList({
           )}
         </EmptyState>
       ) : (
-        <Card className="overflow-hidden">
-          <Table>
-            <thead>
-              <tr>
-                <TH align="left">{t.playerCol}</TH>
-                {season && <TH align="left">{t.rosterCol}</TH>}
-                <TH className="max-sm:hidden">{season ? t.seasonGamesCol(season.name) : t.gamesCol}</TH>
-                <TH>
-                  <span className="sr-only">{common.actionsCol}</span>
-                </TH>
-              </tr>
-            </thead>
-            {groups.map((g) => (
-              <tbody key={g.key}>
-                {g.label && (
-                  <TGroup cols={cols}>
-                    {g.label} · {t.groupCount(g.players.length)}
-                  </TGroup>
-                )}
-                {g.players.map((p) => (
-                  <PlayerRow key={p.id} player={p} season={season} inline={teamID !== undefined} onOpen={onOpen} />
-                ))}
-              </tbody>
-            ))}
-          </Table>
-        </Card>
+        <AdminTable
+          head={
+            <>
+              <TH align="left">{t.playerCol}</TH>
+              {season && <TH align="left">{t.rosterCol}</TH>}
+              <TH className="max-sm:hidden">{season ? t.seasonGamesCol(season.name) : t.gamesCol}</TH>
+            </>
+          }
+        >
+          {groups.map((g) => (
+            <tbody key={g.key}>
+              {g.label && (
+                <TGroup cols={cols}>
+                  {g.label} · {t.groupCount(g.players.length)}
+                </TGroup>
+              )}
+              {g.players.map((p) => (
+                <PlayerRow key={p.id} player={p} season={season} inline={teamID !== undefined} dialog={dialog} />
+              ))}
+            </tbody>
+          ))}
+        </AdminTable>
       )}
     </>
   );
@@ -320,7 +301,7 @@ function PlayerList({
 // Admins see every photo, with or without consent; the list loads none.
 const adminPhoto = (p: AdminPlayer) => `/api/admin/players/${p.id}/photo?v=${encodeURIComponent(p.photo ?? "")}`;
 
-function PlayerRow({ player: p, season, inline, onOpen }: { player: AdminPlayer; season: Season | null; inline: boolean; onOpen: (o: Open) => void }) {
+function PlayerRow({ player: p, season, inline, dialog }: { player: AdminPlayer; season: Season | null; inline: boolean; dialog: DialogControl<Dialogs> }) {
   return (
     <TR>
       <TD align="left" wrap>
@@ -330,7 +311,7 @@ function PlayerRow({ player: p, season, inline, onOpen }: { player: AdminPlayer;
             <div className="flex flex-wrap items-center gap-2 font-medium">
               {p.name}
               {p.erased && <Badge>{t.erased}</Badge>}
-              {p.imported && <Badge title={t.importedHint}>{common.imported}</Badge>}
+              {p.imported && <ImportedBadge hint={t.importedHint} />}
               {p.photo && (p.consentAt ? <Badge tone="success">{t.photoConsent}</Badge> : <Badge tone="warning">{t.photoNoConsent}</Badge>)}
             </div>
             <div className="text-xs text-muted">
@@ -358,7 +339,7 @@ function PlayerRow({ player: p, season, inline, onOpen }: { player: AdminPlayer;
       )}
       <TD className="text-sm text-muted max-sm:hidden">{season ? p.seasonGames : p.games}</TD>
       <TD>
-        <PlayerMenu player={p} season={season} onOpen={onOpen} />
+        <PlayerMenu player={p} season={season} dialog={dialog} />
       </TD>
     </TR>
   );
@@ -375,7 +356,7 @@ function useUndo() {
     );
 }
 
-function PlayerMenu({ player, season, onOpen }: { player: AdminPlayer; season: Season | null; onOpen: (o: Open) => void }) {
+function PlayerMenu({ player, season, dialog }: { player: AdminPlayer; season: Season | null; dialog: DialogControl<Dialogs> }) {
   const removeRoster = useRemoveRoster();
   const setRoster = useSetRoster();
   const toast = useToast();
@@ -398,58 +379,39 @@ function PlayerMenu({ player, season, onOpen }: { player: AdminPlayer; season: S
     });
   };
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={t.actionsFor(player.name)}>
-          <MoreHorizontal />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent>
-        {player.erased ? (
-          <DropdownMenuItem disabled hint={t.erasedBlocked}>
-            {common.edit}
-          </DropdownMenuItem>
-        ) : (
-          <>
-            <DropdownMenuItem onSelect={() => onOpen({ kind: "edit", player })}>{common.edit}</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => onOpen({ kind: "photo", player })}>{t.editPhoto}</DropdownMenuItem>
-          </>
-        )}
-        {season && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => onOpen({ kind: "roster", player })}>{t.setRoster(season.name)}</DropdownMenuItem>
-            {player.roster &&
-              (player.seasonPlayed > 0 ? (
-                <DropdownMenuItem disabled hint={t.removeBlocked}>
-                  {t.removeRoster(season.name)}
-                </DropdownMenuItem>
-              ) : (
-                <DropdownMenuItem disabled={removeRoster.isPending} onSelect={() => remove(season, player.roster!)}>
-                  {t.removeRoster(season.name)}
-                </DropdownMenuItem>
-              ))}
-          </>
-        )}
-        <DropdownMenuSeparator />
-        {!hasResults ? (
-          <DropdownMenuItem className="text-danger" onSelect={() => onOpen({ kind: "delete", player })}>
-            {common.deleteSeason}
-          </DropdownMenuItem>
-        ) : (
-          <>
-            <DropdownMenuItem disabled hint={t.deleteBlocked}>
-              {common.deleteSeason}
-            </DropdownMenuItem>
-            {!player.erased && (
-              <DropdownMenuItem className="text-danger" onSelect={() => onOpen({ kind: "erase", player })}>
-                {t.erase}
+    <RowMenu label={common.actionsFor(player.name)}>
+      {player.erased ? (
+        <DropdownMenuItem disabled hint={t.erasedBlocked}>
+          {common.edit}
+        </DropdownMenuItem>
+      ) : (
+        <>
+          <DropdownMenuItem onSelect={() => dialog.open("edit", player)}>{common.edit}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => dialog.open("photo", player)}>{t.editPhoto}</DropdownMenuItem>
+        </>
+      )}
+      {season && (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => dialog.open("roster", player)}>{t.setRoster(season.name)}</DropdownMenuItem>
+          {player.roster &&
+            (player.seasonPlayed > 0 ? (
+              <DropdownMenuItem disabled hint={t.removeBlocked}>
+                {t.removeRoster(season.name)}
               </DropdownMenuItem>
-            )}
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+            ) : (
+              <DropdownMenuItem disabled={removeRoster.isPending} onSelect={() => remove(season, player.roster!)}>
+                {t.removeRoster(season.name)}
+              </DropdownMenuItem>
+            ))}
+        </>
+      )}
+      <DropdownMenuSeparator />
+      <DangerItem blocked={hasResults ? t.deleteBlocked : undefined} onSelect={() => dialog.open("delete", player)}>
+        {common.delete}
+      </DangerItem>
+      {hasResults && !player.erased && <DangerItem onSelect={() => dialog.open("erase", player)}>{t.erase}</DangerItem>}
+    </RowMenu>
   );
 }
 
@@ -716,7 +678,6 @@ function RosterDialog({ player, season, teams, onDone }: { player: AdminPlayer; 
 function EraseDialog({ player, onDone }: { player: AdminPlayer; onDone: () => void }) {
   const erase = useErasePlayer();
   const toast = useToast();
-  const [typed, setTyped] = useState("");
   return (
     <ConfirmDialog
       title={t.eraseConfirm(player.name)}
@@ -724,7 +685,7 @@ function EraseDialog({ player, onDone }: { player: AdminPlayer; onDone: () => vo
       action={t.eraseButton}
       pending={erase.isPending}
       error={erase.error?.message}
-      disabled={typed.trim() !== player.name}
+      typed={{ label: t.eraseNameLabel(player.name), value: player.name }}
       onConfirm={() =>
         erase.mutate(player.id, {
           onSuccess: () => {
@@ -733,34 +694,29 @@ function EraseDialog({ player, onDone }: { player: AdminPlayer; onDone: () => vo
           },
         })
       }
-    >
-      <Field label={t.eraseNameLabel(player.name)} autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
-    </ConfirmDialog>
+    />
   );
 }
 
 function DeleteDialog({ player, onDone }: { player: AdminPlayer; onDone: () => void }) {
   const deletePlayer = useDeletePlayer();
   const toast = useToast();
-  const remove = () =>
-    deletePlayer.mutate(player.id, {
-      onSuccess: () => {
-        toast({ title: t.deleted, tone: "success" });
-        onDone();
-      },
-    });
   return (
-    <DialogContent title={t.deleteConfirm(player.name)} description={t.deleteHint}>
-      <FormError>{deletePlayer.error?.message}</FormError>
-      <div className="flex justify-end gap-2">
-        <DialogClose asChild>
-          <Button variant="secondary">{common.cancel}</Button>
-        </DialogClose>
-        <Button variant="danger" onClick={remove} disabled={deletePlayer.isPending}>
-          {common.deleteSeason}
-        </Button>
-      </div>
-    </DialogContent>
+    <ConfirmDialog
+      title={t.deleteConfirm(player.name)}
+      description={t.deleteHint}
+      action={common.delete}
+      pending={deletePlayer.isPending}
+      error={deletePlayer.error?.message}
+      onConfirm={() =>
+        deletePlayer.mutate(player.id, {
+          onSuccess: () => {
+            toast({ title: t.deleted, tone: "success" });
+            onDone();
+          },
+        })
+      }
+    />
   );
 }
 
@@ -878,27 +834,25 @@ function RoleSelect({ player, season }: { player: AdminPlayer; season: Season })
 function CopyDialog({ season, onDone }: { season: Season; onDone: () => void }) {
   const copy = useCopyRosters();
   const toast = useToast();
-  const run = () =>
-    copy.mutate(
-      { season: season.id },
-      {
-        onSuccess: (r) => {
-          toast(copied(r));
-          onDone();
-        },
-      },
-    );
   return (
-    <DialogContent title={t.copyAllTitle(season.name)} description={t.copyAllHint}>
-      <FormError>{copy.error?.message}</FormError>
-      <div className="flex justify-end gap-2">
-        <DialogClose asChild>
-          <Button variant="secondary">{common.cancel}</Button>
-        </DialogClose>
-        <Button onClick={run} disabled={copy.isPending}>
-          {t.copyAllButton}
-        </Button>
-      </div>
-    </DialogContent>
+    <ConfirmDialog
+      title={t.copyAllTitle(season.name)}
+      description={t.copyAllHint}
+      action={t.copyAllButton}
+      tone="primary"
+      pending={copy.isPending}
+      error={copy.error?.message}
+      onConfirm={() =>
+        copy.mutate(
+          { season: season.id },
+          {
+            onSuccess: (r) => {
+              toast(copied(r));
+              onDone();
+            },
+          },
+        )
+      }
+    />
   );
 }

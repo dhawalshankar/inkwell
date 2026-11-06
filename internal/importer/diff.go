@@ -18,7 +18,8 @@ type Diff struct {
 }
 
 // TableDiff compares a table before and after the import. A row the plan
-// doesn't have is stale: kept, only reported.
+// doesn't have is stale: kept, only reported. A kept row is one the plan has
+// but the import didn't write; it isn't counted as unchanged.
 type TableDiff struct {
 	Table     string
 	Added     []RowChange
@@ -26,6 +27,8 @@ type TableDiff struct {
 	Removed   []RowChange
 	Unchanged int
 	Stale     []RowChange
+	// The label says why, e.g. "(admin edit)".
+	Kept []RowChange
 }
 
 type RowChange struct {
@@ -78,11 +81,16 @@ func (d *Diff) String() string {
 		if len(t.Removed) > 0 {
 			removed = fmt.Sprintf(" −%d", len(t.Removed))
 		}
-		head(t.Table, "+%d ~%d =%d%s stale %d", len(t.Added), len(t.Changed), t.Unchanged, removed, len(t.Stale))
+		kept := ""
+		if len(t.Kept) > 0 {
+			kept = fmt.Sprintf(" kept %d", len(t.Kept))
+		}
+		head(t.Table, "+%d ~%d =%d%s stale %d%s", len(t.Added), len(t.Changed), t.Unchanged, removed, len(t.Stale), kept)
 		listRows(&b, "+", t.Added, maxListed)
 		listRows(&b, "~", t.Changed, -1)
 		listRows(&b, "−", t.Removed, -1)
 		listRows(&b, "stale", t.Stale, -1)
+		listRows(&b, "kept", t.Kept, -1)
 	}
 	head("games", "replaced for %d matches (+%d −%d)", len(d.Games.Matches), d.Games.Added, d.Games.Removed)
 	listLines(&b, "~", d.Games.Matches, maxListed)

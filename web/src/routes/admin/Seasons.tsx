@@ -1,4 +1,4 @@
-import { CalendarPlus, MoreHorizontal } from "lucide-react";
+import { CalendarPlus } from "lucide-react";
 import { useState } from "react";
 import {
   useAdminSeasons,
@@ -10,36 +10,34 @@ import {
   type SeasonSettings,
 } from "../../api/admin";
 import { fieldError, formError } from "../../api/client";
+import { AdminTable, DangerItem, RowMenu } from "../../features/admin/AdminTable";
+import { ConfirmDialog } from "../../features/admin/ConfirmDialog";
+import { ImportedBadge } from "../../features/admin/Imported";
+import { DialogSwitch, useDialog, type DialogControl } from "../../features/admin/useDialog";
 import { onSubmit } from "../../features/AuthCard";
 import { de } from "../../i18n/de";
 import { formatDay } from "../../lib/format";
 import {
   Badge,
   Button,
-  Card,
-  Dialog,
   DialogCancel,
-  DialogClose,
   DialogContent,
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
   EmptyState,
   Field,
   FormError,
   Query,
   Select,
   Skeleton,
-  Table,
   TD,
   TH,
   TR,
   useToast,
 } from "../../ui";
 
-const t = de.admin;
+const t = de.admin.seasons;
+const common = de.admin;
 
 // The settings a new season starts from when there is none to copy: the
 // rulebook's current model (two direct moves) and the original's ELO.
@@ -54,7 +52,7 @@ const defaults: SeasonSettings = {
   eloPrizes: [],
 };
 
-type Open = { kind: "create"; from: SeasonSettings } | { kind: "edit"; season: AdminSeason } | { kind: "delete"; season: AdminSeason } | null;
+type Dialogs = { create: SeasonSettings; edit: AdminSeason; delete: AdminSeason };
 
 const inUse = (s: AdminSeason) => s.counts.teams + s.counts.matchdays + s.counts.matches + s.counts.news > 0;
 
@@ -62,30 +60,32 @@ const inUse = (s: AdminSeason) => s.counts.teams + s.counts.matchdays + s.counts
 // new seasons, the current one, and deleting a season that is still empty.
 export default function Seasons() {
   const query = useAdminSeasons();
-  const [open, setOpen] = useState<Open>(null);
-  const close = () => setOpen(null);
+  const dialog = useDialog<Dialogs>();
   const create = () => {
     const newest = query.data?.seasons[0];
-    setOpen({ kind: "create", from: newest ? { ...newest, name: "", startsOn: "" } : defaults });
+    dialog.open("create", newest ? { ...newest, name: "", startsOn: "" } : defaults);
   };
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <p className="max-w-prose text-sm text-muted">{t.seasonsIntro}</p>
+        <p className="max-w-prose text-sm text-muted">{t.intro}</p>
         <Button onClick={create} disabled={query.isPending} className="self-start">
           <CalendarPlus />
-          {t.newSeason}
+          {t.add}
         </Button>
       </div>
       <Query query={query} loading={<Skeleton className="h-64" />}>
         {(data) => (
           <>
-            <SeasonTable seasons={data.seasons} onOpen={setOpen} />
-            <Dialog open={open !== null} onOpenChange={(o) => !o && close()}>
-              {open?.kind === "create" && <SeasonDialog initial={open.from} onDone={close} />}
-              {open?.kind === "edit" && <SeasonDialog season={open.season} initial={open.season} onDone={close} />}
-              {open?.kind === "delete" && <DeleteDialog season={open.season} onDone={close} />}
-            </Dialog>
+            <SeasonTable seasons={data.seasons} dialog={dialog} />
+            <DialogSwitch
+              dialog={dialog}
+              views={{
+                create: (from) => <SeasonDialog initial={from} onDone={dialog.close} />,
+                edit: (season) => <SeasonDialog season={season} initial={season} onDone={dialog.close} />,
+                delete: (season) => <DeleteDialog season={season} onDone={dialog.close} />,
+              }}
+            />
           </>
         )}
       </Query>
@@ -93,83 +93,62 @@ export default function Seasons() {
   );
 }
 
-function SeasonTable({ seasons, onOpen }: { seasons: AdminSeason[]; onOpen: (o: Open) => void }) {
+function SeasonTable({ seasons, dialog }: { seasons: AdminSeason[]; dialog: DialogControl<Dialogs> }) {
   const makeCurrent = useMakeCurrent();
   const toast = useToast();
-  if (seasons.length === 0) return <EmptyState title={t.noSeasons} />;
+  if (seasons.length === 0) return <EmptyState title={t.empty} />;
   const current = (s: AdminSeason) =>
     makeCurrent.mutate(s.id, {
       onSuccess: () => toast({ title: t.madeCurrent(s.name), tone: "success" }),
       onError: (err) => toast({ title: err.message, tone: "danger" }),
     });
   return (
-    <Card className="overflow-hidden">
-      <Table>
-        <thead>
-          <tr>
-            <TH align="left">{t.seasonCol}</TH>
-            <TH align="left" className="max-md:hidden">
-              {t.rulesCol}
-            </TH>
-            <TH align="left" className="max-sm:hidden">
-              {t.contentCol}
-            </TH>
-            <TH>
-              <span className="sr-only">{t.actionsCol}</span>
-            </TH>
-          </tr>
-        </thead>
-        <tbody>
-          {seasons.map((s) => (
-            <TR key={s.id}>
-              <TD align="left" wrap>
-                <div className="flex flex-wrap items-center gap-2 font-medium">
-                  {s.name}
-                  {s.current && <Badge tone="accent">{t.current}</Badge>}
-                  {s.imported && (
-                    <Badge title={t.importedHint}>
-                      {t.imported}
-                    </Badge>
-                  )}
-                </div>
-                <div className="text-xs text-muted">{s.startsOn ? t.startsOn(formatDay(s.startsOn) ?? s.startsOn) : t.noStart}</div>
-                <div className="mt-1 text-xs text-muted md:hidden">{t.rulesSummary(s.playoffDivisions, s.directMoves)}</div>
-              </TD>
-              <TD align="left" wrap className="text-sm max-md:hidden">
-                <div>{t.rulesSummary(s.playoffDivisions, s.directMoves)}</div>
-                <div className="text-xs text-muted">{t.eloSummary(s.startElo, s.kFactor, s.eloIncludesPlayoffs)}</div>
-              </TD>
-              <TD align="left" wrap className="text-sm text-muted max-sm:hidden">
-                {t.counts(s.counts)}
-              </TD>
-              <TD>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" aria-label={t.seasonsFor(s.name)}>
-                      <MoreHorizontal />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent>
-                    <DropdownMenuItem onSelect={() => onOpen({ kind: "edit", season: s })}>{t.edit}</DropdownMenuItem>
-                    {!s.current && <DropdownMenuItem onSelect={() => current(s)}>{t.makeCurrent}</DropdownMenuItem>}
-                    <DropdownMenuSeparator />
-                    {inUse(s) ? (
-                      <DropdownMenuItem disabled hint={t.inUse}>
-                        {t.deleteSeason}
-                      </DropdownMenuItem>
-                    ) : (
-                      <DropdownMenuItem className="text-danger" onSelect={() => onOpen({ kind: "delete", season: s })}>
-                        {t.deleteSeason}
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </TD>
-            </TR>
-          ))}
-        </tbody>
-      </Table>
-    </Card>
+    <AdminTable
+      head={
+        <>
+          <TH align="left">{t.seasonCol}</TH>
+          <TH align="left" className="max-md:hidden">
+            {t.rulesCol}
+          </TH>
+          <TH align="left" className="max-sm:hidden">
+            {t.contentCol}
+          </TH>
+        </>
+      }
+    >
+      <tbody>
+        {seasons.map((s) => (
+          <TR key={s.id}>
+            <TD align="left" wrap>
+              <div className="flex flex-wrap items-center gap-2 font-medium">
+                {s.name}
+                {s.current && <Badge tone="accent">{common.current}</Badge>}
+                {s.imported && <ImportedBadge hint={t.importedHint} />}
+              </div>
+              <div className="text-xs text-muted">{s.startsOn ? t.startsOn(formatDay(s.startsOn) ?? s.startsOn) : t.noStart}</div>
+              <div className="mt-1 text-xs text-muted md:hidden">{t.rulesSummary(s.playoffDivisions, s.directMoves)}</div>
+            </TD>
+            <TD align="left" wrap className="text-sm max-md:hidden">
+              <div>{t.rulesSummary(s.playoffDivisions, s.directMoves)}</div>
+              <div className="text-xs text-muted">{t.eloSummary(s.startElo, s.kFactor, s.eloIncludesPlayoffs)}</div>
+            </TD>
+            <TD align="left" wrap className="text-sm text-muted max-sm:hidden">
+              {t.counts(s.counts)}
+            </TD>
+            <TD>
+              <RowMenu label={common.actionsFor(s.name)}>
+                <DropdownMenuItem onSelect={() => dialog.open("edit", s)}>{common.edit}</DropdownMenuItem>
+                {!s.current && <DropdownMenuItem onSelect={() => current(s)}>{t.makeCurrent}</DropdownMenuItem>}
+                <DropdownMenuSeparator />
+                <DangerItem blocked={inUse(s) ? t.inUse : undefined} onSelect={() => dialog.open("delete", s)}>
+                  {common.delete}
+                </DangerItem>
+              </RowMenu>
+            </TD>
+          </TR>
+        ))}
+      </tbody>
+    </AdminTable>
   );
 }
 
@@ -321,9 +300,9 @@ function SeasonDialog({ season, initial, onDone }: { season?: AdminSeason; initi
         )}
         <FormError>{formError(err, seasonFields)}</FormError>
         <div className="flex justify-end gap-2">
-          <DialogCancel>{t.cancel}</DialogCancel>
+          <DialogCancel>{common.cancel}</DialogCancel>
           <Button type="submit" disabled={pending}>
-            {season ? t.save : t.create}
+            {season ? common.save : common.create}
           </Button>
         </div>
       </form>
@@ -334,24 +313,21 @@ function SeasonDialog({ season, initial, onDone }: { season?: AdminSeason; initi
 function DeleteDialog({ season, onDone }: { season: AdminSeason; onDone: () => void }) {
   const deleteSeason = useDeleteSeason();
   const toast = useToast();
-  const remove = () =>
-    deleteSeason.mutate(season.id, {
-      onSuccess: () => {
-        toast({ title: t.seasonDeleted, tone: "success" });
-        onDone();
-      },
-    });
   return (
-    <DialogContent title={t.deleteConfirm(season.name)} description={t.deleteHint}>
-      <FormError>{deleteSeason.error?.message}</FormError>
-      <div className="flex justify-end gap-2">
-        <DialogClose asChild>
-          <Button variant="secondary">{t.cancel}</Button>
-        </DialogClose>
-        <Button variant="danger" onClick={remove} disabled={deleteSeason.isPending}>
-          {t.deleteSeason}
-        </Button>
-      </div>
-    </DialogContent>
+    <ConfirmDialog
+      title={t.deleteConfirm(season.name)}
+      description={t.deleteHint}
+      action={common.delete}
+      pending={deleteSeason.isPending}
+      error={deleteSeason.error?.message}
+      onConfirm={() =>
+        deleteSeason.mutate(season.id, {
+          onSuccess: () => {
+            toast({ title: t.deleted, tone: "success" });
+            onDone();
+          },
+        })
+      }
+    />
   );
 }

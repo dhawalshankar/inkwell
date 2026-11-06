@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
+	"os"
 	"path"
 	"regexp"
 	"strconv"
@@ -109,7 +111,8 @@ type adminPlayersResponse struct {
 	// The season shown: ?season=, else the current one, else the newest.
 	// Null only while there is no season at all.
 	Season *store.Season `json:"season"`
-	// The season shown was imported: another import run replaces its rosters.
+	// The season shown was imported: another import run replaces the rosters
+	// of its teams that no admin has changed.
 	SeasonImported bool           `json:"seasonImported"`
 	Seasons        []store.Season `json:"seasons"`
 	// The teams playing the season shown, by division, for the roster choice.
@@ -274,11 +277,9 @@ func (a *API) adminDeletePlayer(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	photo, err := a.store.DeletePlayer(r.Context(), id, &accountFrom(r).ID)
-	if err != nil {
+	if err := a.store.DeletePlayer(r.Context(), id, &accountFrom(r).ID); err != nil {
 		return playerError(err)
 	}
-	a.dropPhoto(r.Context(), photo)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
@@ -292,12 +293,26 @@ func (a *API) adminErasePlayer(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return playerError(err)
 	}
-	a.dropPhoto(r.Context(), photo)
+	// Erasing is a deletion on request, so the photo can't wait for the
+	// nightly sweep; that accepts the rare same-image upload racing this.
+	if photo != nil {
+		a.removeUnusedPhoto(r.Context(), *photo)
+	}
 	return a.writeAdminPlayer(w, r, id, 0)
 }
 
-func (a *API) dropPhoto(ctx context.Context, rel *string) {
-	a.dropFile(ctx, photoDir, rel, a.store.PhotoInUse)
+func (a *API) removeUnusedPhoto(ctx context.Context, rel string) {
+	full := a.storedFile(photoDir, rel)
+	if full == "" {
+		return
+	}
+	used, err := a.store.PhotoInUse(ctx, rel)
+	if err == nil && !used {
+		err = os.Remove(full)
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Printf("remove %s: %v", rel, err)
+	}
 }
 
 // adminPhoto serves a player's photo to admins only, whether or not the
@@ -366,13 +381,8 @@ func (a *API) adminUploadPhoto(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	old, err := a.store.SetPlayerPhoto(r.Context(), id, &rel, &accountFrom(r).ID)
-	if err != nil {
-		a.dropPhoto(r.Context(), &rel)
+	if _, err := a.store.SetPlayerPhoto(r.Context(), id, &rel, &accountFrom(r).ID); err != nil {
 		return playerError(err)
-	}
-	if old != nil && *old != rel {
-		a.dropPhoto(r.Context(), old)
 	}
 	return a.writeAdminPlayer(w, r, id, 0)
 }
@@ -386,7 +396,10 @@ func (a *API) adminDeletePhoto(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return playerError(err)
 	}
-	a.dropPhoto(r.Context(), old)
+	// Removed on request, like an erased player's photo; see adminErasePlayer.
+	if old != nil {
+		a.removeUnusedPhoto(r.Context(), *old)
+	}
 	return a.writeAdminPlayer(w, r, id, 0)
 }
 

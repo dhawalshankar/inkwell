@@ -94,6 +94,70 @@ jobs:
       - name: Build
         run: npm run build
 
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      # The tag matches @playwright/test in web/package.json, so its browsers fit.
+      image: mcr.microsoft.com/playwright:v1.56.0-noble@sha256:35246d87a7c88ea9b771c65d33171b2611b02a8253b4b12ce6f94376c55f99f2
+    env:
+      CGO_ENABLED: "0"
+      GOTOOLCHAIN: local
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Check out
+        working-directory: .
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          command -v git >/dev/null || apk add --no-cache git
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          # Via GIT_CONFIG_* rather than `git -c` to keep the token out of the process table.
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=http.extraheader
+          export GIT_CONFIG_VALUE_0="Authorization: Basic ${auth}"
+          git fetch -q --depth 1 origin "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
+
+      # The same Go as the go job's image. The toolchain module from the Go proxy
+      # is the release go itself installs on a toolchain switch; unlike the
+      # go.dev tarball it can be hashed offline from a local module cache.
+      # Zip entries carry no file modes, hence the chmod.
+      - name: Install Go
+        working-directory: .
+        env:
+          GO_TOOLCHAIN: v0.0.1-go1.27.3.linux-amd64
+          GO_SHA256: af4c06478303fdd1bfb335fab86c7ccb9b12e529044a946a16a1c4bcc779f8d7
+        run: |
+          set -eu
+          curl -fsSL -o /tmp/go.zip "https://proxy.golang.org/golang.org/toolchain/@v/${GO_TOOLCHAIN}.zip"
+          echo "${GO_SHA256}  /tmp/go.zip" | sha256sum -c -
+          python3 -m zipfile -e /tmp/go.zip /tmp/go
+          goroot="/tmp/go/golang.org/toolchain@${GO_TOOLCHAIN}"
+          chmod +x "$goroot"/bin/* "$goroot"/pkg/tool/*/*
+          echo "$goroot/bin" >> "$GITHUB_PATH"
+          "$goroot/bin/go" version
+
+      - name: Install
+        run: npm ci
+
+      # Builds the SPA, then Playwright starts `go run .` with SEED=demo on a
+      # fresh data directory (playwright.config.ts) and polls /healthz.
+      - name: E2E
+        run: npm run e2e
+
+      # Only listed: keeping them as an artifact would take a JS action from
+      # github.com, which the runner may not reach.
+      - name: Screenshots
+        if: always()
+        run: ls -l test-results/screenshots || true
+
   compose:
     runs-on: ubuntu-latest
     timeout-minutes: 5

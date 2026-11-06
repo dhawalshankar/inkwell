@@ -35,7 +35,8 @@ type TeamAdmin struct {
 	TeamSettings
 	// Relative to the data directory, e.g. "uploads/teams/<hash>.png".
 	LogoPath *string
-	// Imported from the original site; a later import run overwrites it.
+	// Imported from the original site; a later import run updates it until an
+	// admin changes it.
 	Imported bool
 	// Seasons the team plays; one that plays none can be deleted.
 	Seasons int
@@ -139,14 +140,6 @@ func (s *Store) TeamLogos(ctx context.Context) (map[string]string, error) {
 	return out, rows.Err()
 }
 
-// LogoInUse says whether any team still has this logo file; files are named
-// by content, so two teams can share one.
-func (s *Store) LogoInUse(ctx context.Context, path string) (bool, error) {
-	var used bool
-	err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM teams WHERE logo_path = ?)", path).Scan(&used)
-	return used, err
-}
-
 func teamTaken(ctx context.Context, tx *sql.Tx, t TeamSettings, except int64) error {
 	var slug, name bool
 	err := tx.QueryRowContext(ctx, `SELECT
@@ -213,7 +206,7 @@ func (s *Store) UpdateTeam(ctx context.Context, id int64, t TeamSettings, by *in
 			return nil
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE teams SET slug = ?, name = ?, short = ?, founded = ?, discord = ?,
-			logo_scale = ?, active = ?, sort_order = ? WHERE id = ?`,
+			logo_scale = ?, active = ?, sort_order = ?, edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`,
 			t.Slug, t.Name, t.Short, t.Founded, t.Discord, t.LogoScale, t.Active, t.SortOrder, id); err != nil {
 			return err
 		}
@@ -221,10 +214,10 @@ func (s *Store) UpdateTeam(ctx context.Context, id int64, t TeamSettings, by *in
 	})
 }
 
-// DeleteTeam removes a team that plays no season. It returns the team's logo
-// file, which the caller removes once no other team uses it.
-func (s *Store) DeleteTeam(ctx context.Context, id int64, by *int64) (logo *string, err error) {
-	err = s.Write(ctx, func(tx *sql.Tx) error {
+// DeleteTeam removes a team that plays no season. Its logo file, once unused,
+// is left to the file sweep (internal/jobs).
+func (s *Store) DeleteTeam(ctx context.Context, id int64, by *int64) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
 		t, err := teamAdmin(ctx, tx, id, 0)
 		if err != nil {
 			return err
@@ -236,25 +229,23 @@ func (s *Store) DeleteTeam(ctx context.Context, id int64, by *int64) (logo *stri
 		if _, err := tx.ExecContext(ctx, "DELETE FROM teams WHERE id = ?", id); err != nil {
 			return err
 		}
-		logo = t.LogoPath
 		return audit(ctx, tx, by, "team.delete", t.Name, nil)
 	})
-	return logo, err
 }
 
-// SetTeamLogo sets (path non-nil) or removes a team's logo file and returns the
-// one it had, which the caller removes once no team uses it.
-func (s *Store) SetTeamLogo(ctx context.Context, id int64, path *string, by *int64) (old *string, err error) {
-	err = s.Write(ctx, func(tx *sql.Tx) error {
+// SetTeamLogo sets (path non-nil) or removes a team's logo file. The old file,
+// once unused, is left to the file sweep (internal/jobs).
+func (s *Store) SetTeamLogo(ctx context.Context, id int64, path *string, by *int64) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
 		t, err := teamAdmin(ctx, tx, id, 0)
 		if err != nil {
 			return err
 		}
-		old = t.LogoPath
+		old := t.LogoPath
 		if (old == nil && path == nil) || (old != nil && path != nil && *old == *path) {
 			return nil
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE teams SET logo_path = ? WHERE id = ?", path, id); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE teams SET logo_path = ?, edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?", path, id); err != nil {
 			return err
 		}
 		action := "team.logo"
@@ -263,7 +254,6 @@ func (s *Store) SetTeamLogo(ctx context.Context, id int64, path *string, by *int
 		}
 		return audit(ctx, tx, by, action, t.Name, nil)
 	})
-	return old, err
 }
 
 func entryTarget(team, season string) string { return team + ", " + season }
@@ -287,7 +277,8 @@ func (s *Store) SetTeamEntry(ctx context.Context, id, seasonID int64, e TeamEntr
 		}
 		target := entryTarget(t.Name, season)
 		if t.Entry == nil {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO season_teams (season_id, team_id, division, is_qualifier) VALUES (?, ?, ?, ?)",
+			if _, err := tx.ExecContext(ctx, `INSERT INTO season_teams (season_id, team_id, division, is_qualifier, edited_at)
+				VALUES (?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))`,
 				seasonID, id, e.Division, e.IsQualifier); err != nil {
 				return err
 			}
@@ -299,7 +290,8 @@ func (s *Store) SetTeamEntry(ctx context.Context, id, seasonID int64, e TeamEntr
 		if t.Matches > 0 {
 			return ErrDivisionInUse
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE season_teams SET division = ?, is_qualifier = ? WHERE season_id = ? AND team_id = ?",
+		if _, err := tx.ExecContext(ctx, `UPDATE season_teams SET division = ?, is_qualifier = ?, edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+			WHERE season_id = ? AND team_id = ?`,
 			e.Division, e.IsQualifier, seasonID, id); err != nil {
 			return err
 		}

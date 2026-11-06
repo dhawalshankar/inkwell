@@ -1,10 +1,27 @@
-import type { ComponentProps, ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { cn } from "../lib/cn";
 
-// Wide tables scroll inside their own box, so the page itself never scrolls sideways.
+function useScrollsSideways(ref: RefObject<HTMLElement | null>) {
+  const [scrolls, setScrolls] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => setScrolls(el.scrollWidth > el.clientWidth));
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    return () => observer.disconnect();
+  }, [ref]);
+  return scrolls;
+}
+
+// Wide tables scroll inside their own box, so the page itself never scrolls
+// sideways. A box that scrolls takes the focus, so it can be scrolled by
+// keyboard even when nothing in it is focusable (WCAG 2.1.1).
 export function Table({ className, ...props }: ComponentProps<"table">) {
+  const box = useRef<HTMLDivElement>(null);
+  const scrolls = useScrollsSideways(box);
   return (
-    <div className="overflow-x-auto">
+    <div ref={box} tabIndex={scrolls ? 0 : undefined} className="overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
       <table className={cn("w-full border-collapse text-sm tabular-nums", className)} {...props} />
     </div>
   );

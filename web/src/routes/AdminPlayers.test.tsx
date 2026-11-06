@@ -180,7 +180,7 @@ test("?gruppe=team groups the list by team, players on no roster last", async ()
 test("an imported season says another import replaces its rosters", async () => {
   fakePlayers();
   render("/admin/spieler?saison=2");
-  expect(await screen.findByText(/Ein weiterer Import ersetzt ihre Kader/)).toBeInTheDocument();
+  expect(await screen.findByText(/Ein weiterer Import ersetzt die Kader, außer denen/)).toBeInTheDocument();
 });
 
 test("a new player's address follows the name", async () => {

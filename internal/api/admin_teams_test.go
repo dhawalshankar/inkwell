@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"inkwell/internal/store"
 )
@@ -257,22 +258,24 @@ func TestAdminTeamLogo(t *testing.T) {
 		t.Fatalf("logos = %v", got)
 	}
 
-	// A new logo for A keeps the file B still uses; removing B's drops it.
+	// Replaced and removed logos stay on disk until the sweep (internal/jobs).
 	rec = postImage(t, a, "/api/admin/teams/1/logo", "image/png", pngBytes(t, 16, 16), c...)
 	wantStatus(t, rec, http.StatusOK, "")
-	if _, err := os.Stat(files[0]); err != nil {
-		t.Fatalf("B's logo is gone: %v", err)
-	}
+	newLogo := *decode[adminTeamJSON](t, rec.Body.Bytes()).Logo
 	rec = post(t, a, "/api/admin/teams/2/logo/delete", `{}`, c...)
 	wantStatus(t, rec, http.StatusOK, "")
 	if got := decode[adminTeamJSON](t, rec.Body.Bytes()); got.Logo != nil {
 		t.Fatalf("after delete = %+v", got)
 	}
-	if _, err := os.Stat(files[0]); !os.IsNotExist(err) {
-		t.Fatalf("unused logo kept: %v", err)
+	if _, err := os.Stat(files[0]); err != nil {
+		t.Fatalf("removed logo deleted by the request: %v", err)
 	}
 	if e := lastAudit(t, a, c); e.Action != "team.logo_delete" || *e.Target != "B" {
 		t.Fatalf("audit = %s", e.Action)
+	}
+	wantStatus(t, postImage(t, a, "/api/admin/teams/1/logo", "image/png", pngBytes(t, 24, 24), c...), http.StatusOK, "")
+	if _, err := os.Stat(filepath.Join(dir, "uploads", "teams", newLogo)); err != nil {
+		t.Fatalf("replaced logo deleted by the request: %v", err)
 	}
 	wantStatus(t, get(t, a, "/media/teams/b"), http.StatusNotFound, "")
 	wantStatus(t, get(t, a, "/media/teams/a"), http.StatusOK, "")
@@ -283,4 +286,25 @@ func TestAdminTeamLogo(t *testing.T) {
 	// A path outside the logo directory isn't served.
 	exec(t, s, `UPDATE teams SET logo_path = 'private/players/x.png' WHERE id = 2`)
 	wantStatus(t, get(t, a, "/media/teams/b"), http.StatusNotFound, "")
+}
+
+func TestUploadTouchesAReusedFile(t *testing.T) {
+	a, s, dir, c := teamSeason(t)
+	exec(t, s, `INSERT INTO teams (id, slug, name) VALUES (1, 'a', 'A'), (2, 'b', 'B')`)
+	logo := pngBytes(t, 8, 8)
+	wantStatus(t, postImage(t, a, "/api/admin/teams/1/logo", "image/png", logo, c...), http.StatusOK, "")
+	wantStatus(t, post(t, a, "/api/admin/teams/1/logo/delete", `{}`, c...), http.StatusOK, "")
+	files, _ := filepath.Glob(filepath.Join(dir, "uploads", "teams", "*"))
+	if len(files) != 1 {
+		t.Fatalf("files = %v", files)
+	}
+	old := time.Now().Add(-48 * time.Hour)
+	if err := os.Chtimes(files[0], old, old); err != nil {
+		t.Fatal(err)
+	}
+	wantStatus(t, postImage(t, a, "/api/admin/teams/2/logo", "image/png", logo, c...), http.StatusOK, "")
+	info, err := os.Stat(files[0])
+	if err != nil || time.Since(info.ModTime()) > time.Minute {
+		t.Fatalf("reused file not touched: %v %v", err, info.ModTime())
+	}
 }

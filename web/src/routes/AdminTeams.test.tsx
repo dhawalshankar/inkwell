@@ -214,8 +214,7 @@ test("removing a logo asks first", async () => {
   const dialog = within(await screen.findByRole("dialog", { name: "Logo von Tintenfische Köln" }));
   await user.click(dialog.getByRole("button", { name: "Logo entfernen" }));
   const confirm = within(await screen.findByRole("dialog", { name: "Logo von Tintenfische Köln entfernen?" }));
-  // Imported: the next import brings the old site's logo back.
-  expect(confirm.getByText(/Ein weiterer Import bringt das Logo der alten Seite zurück/)).toBeInTheDocument();
+  expect(confirm.getByText("Alle Seiten zeigen dann wieder das Monogramm.")).toBeInTheDocument();
   await user.click(confirm.getByRole("button", { name: "Abbrechen" }));
   expect(calls.some((c) => c.url === "/api/admin/teams/1/logo/delete")).toBe(false);
   await user.click(dialog.getByRole("button", { name: "Logo entfernen" }));
