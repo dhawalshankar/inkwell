@@ -319,3 +319,24 @@ export const useSetRoster = () =>
 
 export const useRemoveRoster = () =>
   useSeasonMutation((v: { id: number; season: number }) => postJSON<AdminPlayer>(`/api/admin/players/${v.id}/seasons/${v.season}/delete`, {}));
+
+// The overview (/admin): what still needs doing.
+
+type Named = { id: number; slug: string; name: string };
+
+export type AdminOverview = {
+  // The season the team, roster and matchday lists are for; null while there is none.
+  season: { id: number; name: string; current: boolean } | null;
+  photosWithoutConsent: Named[];
+  teamsWithoutLogo: Named[];
+  shortRosters: (Named & { players: number })[];
+  minRoster: number;
+  matchdaysWithoutDates: number[];
+};
+
+export function useAdminOverview() {
+  return useQuery({
+    queryKey: ["admin", "overview"],
+    queryFn: ({ signal }) => getJSON<AdminOverview>("/api/admin/overview", signal),
+  });
+}

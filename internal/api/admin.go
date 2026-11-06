@@ -27,6 +27,7 @@ func (a *API) routeAdmin() {
 	a.mux.Handle("POST /api/admin/accounts/{id}/disabled", admin(a.mutation(a.adminDisabled)))
 	a.mux.Handle("POST /api/admin/accounts/{id}/reset", admin(a.mutation(a.adminReset)))
 	a.mux.Handle("GET /api/admin/audit", admin(a.adminAudit))
+	a.mux.Handle("GET /api/admin/overview", admin(a.adminOverview))
 	a.routeAdminSeasons(admin)
 	a.routeAdminMatchdays(admin)
 	a.routeAdminTeams(admin)

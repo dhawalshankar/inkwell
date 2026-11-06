@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useLocation } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import App from "../App";
-import type { AdminAccount, AuditEntry } from "../api/admin";
+import type { AdminAccount, AdminOverview, AuditEntry } from "../api/admin";
 import type { Account } from "../api/auth";
 import { renderWithProviders } from "../test/render";
 
@@ -14,7 +14,16 @@ const kim: Account = { id: 1, email: "kim@example.org", name: "Kim", roles: ["ad
 type Call = { method: string; url: string; body: unknown };
 
 // fakeAdmin answers the auth and admin API from a little state and records every call.
-function fakeAdmin({ me = kim as Account | null, mail = false } = {}) {
+const emptyOverview: AdminOverview = {
+  season: { id: 3, name: "Saison 3", current: true },
+  photosWithoutConsent: [],
+  teamsWithoutLogo: [],
+  shortRosters: [],
+  minRoster: 5,
+  matchdaysWithoutDates: [],
+};
+
+function fakeAdmin({ me = kim as Account | null, mail = false, overview = emptyOverview } = {}) {
   const calls: Call[] = [];
   const accounts: AdminAccount[] = [
     { id: 1, email: "kim@example.org", name: "Kim", roles: ["admin"], state: "active", createdAt: "2026-11-01T10:00:00Z" },
@@ -51,6 +60,8 @@ function fakeAdmin({ me = kim as Account | null, mail = false } = {}) {
           accounts.push(added);
           return json({ account: added, link: "https://liga.example/account-signup#tok", mailed: mail });
         }
+        case "GET /api/admin/overview":
+          return json(overview);
         case "GET /api/admin/audit":
           return json({ entries: url.includes("before=") ? [] : audit, next: url.includes("before=") ? null : 2 });
       }
@@ -86,11 +97,77 @@ test("/admin sends visitors to the login and keeps others out", async () => {
   expect(calls.some((c) => c.url.startsWith("/api/admin/"))).toBe(false);
 });
 
-test("/admin opens the accounts, and /konto links there for admins", async () => {
+test("/admin opens the overview, with what needs doing linked to its section", async () => {
+  fakeAdmin({
+    overview: {
+      season: { id: 2, name: "Saison 2", current: false },
+      photosWithoutConsent: [{ id: 1, slug: "mira", name: "Mira Tinte" }],
+      teamsWithoutLogo: [],
+      shortRosters: [{ id: 7, slug: "glimmer-gang", name: "Glimmer Gang", players: 3 }],
+      minRoster: 5,
+      matchdaysWithoutDates: [4, 5],
+    },
+  });
+  render("/admin");
+  expect(await screen.findByText("Teams, Kader und Spieltage: Saison 2")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { level: 1, name: "Übersicht" })).toBeInTheDocument();
+
+  const rosters = within(screen.getByRole("heading", { name: "Kader zu klein" }).closest("div.rounded-xl")! as HTMLElement);
+  // A season that isn't the current one stays in the links.
+  expect(rosters.getByRole("link", { name: "Glimmer Gang" })).toHaveAttribute("href", "/admin/spieler?team=glimmer-gang&saison=2");
+  expect(rosters.getByText("3 im Kader")).toBeInTheDocument();
+  expect(rosters.getByText(/Weniger als 5 Personen/)).toBeInTheDocument();
+
+  const logos = within(screen.getByRole("heading", { name: "Teams ohne Logo" }).closest("div.rounded-xl")! as HTMLElement);
+  expect(logos.getByText("Nichts offen")).toBeInTheDocument();
+  expect(logos.getByRole("link", { name: "Zu den Teams" })).toHaveAttribute("href", "/admin/teams?saison=2");
+
+  const matchdays = within(screen.getByRole("heading", { name: "Spieltage ohne Termin" }).closest("div.rounded-xl")! as HTMLElement);
+  expect(matchdays.getByText("4. Spieltag")).toBeInTheDocument();
+  expect(matchdays.getByText("2")).toBeInTheDocument();
+
+  const photos = within(screen.getByRole("heading", { name: "Fotos ohne Einwilligung" }).closest("div.rounded-xl")! as HTMLElement);
+  expect(photos.getByText("Mira Tinte")).toBeInTheDocument();
+  expect(photos.getByRole("link", { name: "Zu den Spielern" })).toHaveAttribute("href", "/admin/spieler");
+});
+
+test("without a season the overview asks for one first", async () => {
+  fakeAdmin({ overview: { ...emptyOverview, season: null } });
+  render("/admin");
+  expect(await screen.findByText(/leg zuerst eine an/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Zu den Saisons" })).toHaveAttribute("href", "/admin/saisons");
+  expect(screen.queryByRole("heading", { name: "Kader zu klein" })).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Fotos ohne Einwilligung" })).toBeInTheDocument();
+});
+
+test("the sections come in groups, and the picker goes to another one", async () => {
   fakeAdmin();
-  const { unmount } = render("/admin");
-  await vi.waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/admin/konten"));
-  expect(await screen.findByText("alex@example.org")).toBeInTheDocument();
+  const user = userEvent.setup();
+  render("/admin/konten");
+  expect(await screen.findByRole("heading", { level: 1, name: "Konten" })).toBeInTheDocument();
+  const nav = within(screen.getByRole("navigation", { name: "Verwaltung" }));
+  expect(nav.getByRole("link", { name: "Konten" })).toHaveAttribute("aria-current", "page");
+  // The overview link is only current on the overview itself.
+  expect(nav.getByRole("link", { name: "Übersicht" })).not.toHaveAttribute("aria-current");
+  expect(nav.getByText("Liga")).toBeInTheDocument();
+  expect(nav.getByText("System")).toBeInTheDocument();
+
+  const picker = screen.getByRole("combobox", { name: "Bereich" });
+  expect(picker).toHaveTextContent("Konten");
+  await user.click(picker);
+  await user.click(await screen.findByRole("option", { name: "Aktivität" }));
+  await vi.waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/admin/aktivitaet"));
+  expect(await screen.findByRole("heading", { level: 1, name: "Aktivität" })).toBeInTheDocument();
+});
+
+test("the account menu and /konto lead admins to the admin area", async () => {
+  fakeAdmin();
+  const user = userEvent.setup();
+  const { unmount } = render("/tabelle");
+  await user.click(await screen.findByRole("button", { name: "Konto: Kim" }));
+  expect(await screen.findByRole("menuitem", { name: "Mein Konto" })).toHaveAttribute("href", "/konto");
+  await user.click(screen.getByRole("menuitem", { name: "Verwaltung" }));
+  await vi.waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(/^\/admin$/));
   unmount();
 
   fakeAdmin();

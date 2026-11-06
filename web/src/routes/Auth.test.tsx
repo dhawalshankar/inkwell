@@ -172,11 +172,15 @@ test("the shell offers the login to visitors and the account to members", async 
   const { unmount } = renderWithProviders(<App />, { route: "/impressum" });
   const footer = within(screen.getByRole("navigation", { name: "Infoseiten" }));
   expect(await footer.findByRole("link", { name: "Anmelden" })).toHaveAttribute("href", "/login");
-  expect(screen.queryByRole("link", { name: /^Konto/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Konto/ })).not.toBeInTheDocument();
   unmount();
 
   fakeAuth({ account: kim });
   renderWithProviders(<App />, { route: "/impressum" });
-  expect(await screen.findByRole("link", { name: "Konto: Kim" })).toHaveAttribute("href", "/konto");
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Konto: Kim" }));
+  expect(await screen.findByRole("menuitem", { name: "Mein Konto" })).toHaveAttribute("href", "/konto");
+  expect(screen.getByRole("menuitem", { name: "Verwaltung" })).toHaveAttribute("href", "/admin");
+  await user.keyboard("{Escape}");
   expect(within(screen.getByRole("navigation", { name: "Infoseiten" })).queryByRole("link", { name: "Anmelden" })).not.toBeInTheDocument();
 });

@@ -1,14 +1,33 @@
-import { CircleUser, Menu } from "lucide-react";
+import { CircleUser, LayoutDashboard, LogOut, Menu, UserRound } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { NavLink, useLocation } from "react-router";
-import { useMe } from "../api/auth";
+import { Link, NavLink, useLocation, useNavigate } from "react-router";
+import { useLogout, useMe, type Role } from "../api/auth";
 import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
-import { Button, Sheet, SheetContent, SheetTrigger } from "../ui";
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  Sheet,
+  SheetContent,
+  SheetTrigger,
+  useToast,
+} from "../ui";
 import { navItems, pageSlugs } from "./nav";
 import { ThemeMenu } from "./ThemeMenu";
 
-const container = "mx-auto w-full max-w-5xl px-4";
+const container = "mx-auto w-full px-4";
+
+// The role dashboards. The manager, judge and streamer ones join as they are
+// built (Phases 3 and 5); an admin passes every role check, so sees them all.
+const dashboards: { role: Role; to: string; label: string }[] = [{ role: "admin", to: "/admin", label: de.admin.title }];
+
+// Dashboards get the wider layout their sidebar and tables need.
+const isDashboard = (pathname: string) => dashboards.some((d) => pathname === d.to || pathname.startsWith(`${d.to}/`));
 
 function Brand() {
   return (
@@ -40,17 +59,60 @@ function NavLinks({ vertical }: { vertical?: boolean }) {
   ));
 }
 
-// AccountLink shows in the header once someone is logged in; visitors find
+// AccountMenu shows in the header once someone is logged in; visitors find
 // "Anmelden" in the footer, since the public site needs no account.
-function AccountLink() {
+function AccountMenu() {
   const { account } = useMe();
+  const logout = useLogout();
+  const navigate = useNavigate();
+  const toast = useToast();
   if (!account) return null;
+  const mine = dashboards.filter((d) => account.roles.includes(d.role) || account.roles.includes("admin"));
+  const doLogout = () =>
+    logout.mutate(
+      {},
+      {
+        onSuccess: () => {
+          toast({ title: de.auth.loggedOut });
+          navigate("/", { replace: true });
+        },
+      },
+    );
   return (
-    <Button asChild variant="ghost" size="icon" aria-label={`${de.auth.account}: ${account.name}`}>
-      <NavLink to="/konto">
-        <CircleUser />
-      </NavLink>
-    </Button>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label={de.auth.accountMenu(account.name)}>
+          <CircleUser />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="max-w-72">
+        <DropdownMenuLabel className="font-normal">
+          {de.auth.signedInAs} <span className="block truncate font-semibold text-text">{account.name}</span>
+        </DropdownMenuLabel>
+        <DropdownMenuItem asChild>
+          <Link to="/konto" className="text-text no-underline">
+            <UserRound /> {de.auth.myAccount}
+          </Link>
+        </DropdownMenuItem>
+        {mine.length > 0 && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>{de.auth.dashboards}</DropdownMenuLabel>
+            {mine.map((d) => (
+              <DropdownMenuItem key={d.to} asChild>
+                <Link to={d.to} className="text-text no-underline">
+                  <LayoutDashboard /> {d.label}
+                </Link>
+              </DropdownMenuItem>
+            ))}
+          </>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem disabled={logout.isPending} onSelect={doLogout}>
+          <LogOut /> {de.auth.logout}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -90,6 +152,8 @@ function MobileNav() {
 }
 
 export function Shell({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  const width = isDashboard(pathname) ? "max-w-7xl" : "max-w-5xl";
   return (
     <div className="flex min-h-dvh flex-col">
       <a
@@ -99,23 +163,23 @@ export function Shell({ children }: { children: ReactNode }) {
         {de.site.skipToContent}
       </a>
       <header className="sticky top-0 z-30 border-b border-border bg-bg/85 backdrop-blur-md">
-        <div className={cn(container, "flex h-14 items-center gap-4")}>
+        <div className={cn(container, width, "flex h-14 items-center gap-4")}>
           <Brand />
           <nav aria-label={de.nav.label} className="hidden items-center gap-1 lg:flex">
             <NavLinks />
           </nav>
           <div className="ml-auto flex items-center gap-1">
-            <AccountLink />
+            <AccountMenu />
             <ThemeMenu />
             <MobileNav />
           </div>
         </div>
       </header>
-      <main id="main" className={cn(container, "flex-1 py-8")}>
+      <main id="main" className={cn(container, width, "flex-1 py-8")}>
         {children}
       </main>
       <footer className="border-t border-border">
-        <div className={cn(container, "flex flex-col gap-4 py-8 text-sm text-muted")}>
+        <div className={cn(container, width, "flex flex-col gap-4 py-8 text-sm text-muted")}>
           <p className="font-medium text-text">{de.site.title}</p>
           <nav aria-label={de.footer.pagesLabel}>
             <ul className="flex flex-wrap gap-x-4 gap-y-2">

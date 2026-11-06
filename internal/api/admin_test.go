@@ -39,7 +39,7 @@ func decode[T any](t *testing.T, body []byte) T {
 func TestAdminOnly(t *testing.T) {
 	a, s := newTestAPI(t)
 	_, judge := loggedIn(t, s, "judge@example.org", "judge")
-	for _, path := range []string{"/api/admin/accounts", "/api/admin/audit"} {
+	for _, path := range []string{"/api/admin/accounts", "/api/admin/audit", "/api/admin/overview"} {
 		wantStatus(t, get(t, a, path), http.StatusUnauthorized, "unauthorized")
 		rec := get(t, a, path, "Cookie", cookie+"="+judge)
 		wantStatus(t, rec, http.StatusForbidden, "forbidden")

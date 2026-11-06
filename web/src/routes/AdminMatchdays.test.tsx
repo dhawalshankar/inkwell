@@ -1,19 +1,12 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import App from "../App";
 import type { AdminMatchday, AuditEntry, MatchdayImport } from "../api/admin";
 import { nextMatchday } from "./admin/Matchdays";
 import { renderWithProviders } from "../test/render";
 
 afterEach(() => vi.unstubAllGlobals());
-
-// Radix Select opens on pointer events jsdom only half implements.
-beforeAll(() => {
-  Element.prototype.hasPointerCapture ??= () => false;
-  Element.prototype.releasePointerCapture ??= () => {};
-  Element.prototype.scrollIntoView ??= () => {};
-});
 
 type Call = { method: string; url: string; body: unknown };
 

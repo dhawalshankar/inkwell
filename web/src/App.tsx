@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Navigate, Route, Routes, useLocation } from "react-router";
+import { Route, Routes, useLocation } from "react-router";
 import Deck from "./routes/Deck";
 import Decklisten from "./routes/Decklisten";
 import ContentPage from "./routes/ContentPage";
@@ -26,6 +26,7 @@ import { ErrorBoundary } from "./ui";
 
 // The admin area is its own chunk: visitors never load it.
 const AdminLayout = lazy(() => import("./routes/admin/AdminLayout"));
+const AdminOverview = lazy(() => import("./routes/admin/Overview"));
 const AdminAccounts = lazy(() => import("./routes/admin/Accounts"));
 const AdminActivity = lazy(() => import("./routes/admin/Activity"));
 const AdminSeasons = lazy(() => import("./routes/admin/Seasons"));
@@ -63,7 +64,7 @@ export default function App() {
             <Route path="/passwort-reset" element={<PasswordReset />} />
             <Route path="/account-signup" element={<Signup />} />
             <Route path="/admin" element={<AdminLayout />}>
-              <Route index element={<Navigate to="/admin/konten" replace />} />
+              <Route index element={<AdminOverview />} />
               <Route path="konten" element={<AdminAccounts />} />
               <Route path="saisons" element={<AdminSeasons />} />
               <Route path="spieltage" element={<AdminMatchdays />} />
