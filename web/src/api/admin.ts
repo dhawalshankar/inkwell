@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Role } from "./auth";
-import { getJSON, postJSON } from "./client";
+import { getJSON, postFile, postJSON } from "./client";
 
 export type AccountState = "invited" | "active" | "disabled";
 
@@ -185,3 +185,68 @@ export function useImportPreview(season: number, original: number | undefined) {
 
 export const useImportMatchdays = () =>
   useSeasonMutation((v: { season: number; original: number }) => postJSON<MatchdayImport>("/api/admin/matchdays/import", { ...v, dryRun: false }));
+
+// Teams (/admin/teams).
+
+export type TeamSettings = {
+  slug: string;
+  name: string;
+  short: string | null;
+  founded: string | null;
+  discord: string | null;
+  logoScale: number;
+  active: boolean;
+  sortOrder: number;
+};
+
+export type TeamEntry = { division: number; qualifier: boolean };
+
+export type AdminTeam = TeamSettings & {
+  id: number;
+  // The logo's file name, which changes with the file; null without a logo.
+  logo: string | null;
+  imported: boolean;
+  // Seasons the team plays; one that plays none can be deleted.
+  seasons: number;
+  // The team's place in the season shown; null if it doesn't play it.
+  entry: TeamEntry | null;
+  // In the season shown.
+  players: number;
+  matches: number;
+};
+
+export type AdminTeams = {
+  season: { id: number; name: string; current: boolean } | null;
+  seasons: { id: number; name: string; current: boolean }[];
+  teams: AdminTeam[];
+};
+
+export function useAdminTeams(season: number | undefined) {
+  return useQuery({
+    queryKey: ["admin", "teams", season ?? null],
+    queryFn: ({ signal }) => getJSON<AdminTeams>(`/api/admin/teams${season ? `?season=${season}` : ""}`, signal),
+  });
+}
+
+// Teams show on every public page, so everything is refetched.
+export const useCreateTeam = () => useSeasonMutation((v: TeamSettings) => postJSON<AdminTeam>("/api/admin/teams", v));
+
+export const useUpdateTeam = () =>
+  useSeasonMutation((v: TeamSettings & { id: number }) => {
+    const { id, ...settings } = v;
+    return postJSON<AdminTeam>(`/api/admin/teams/${id}`, settings);
+  });
+
+export const useDeleteTeam = () => useSeasonMutation((id: number) => postJSON<null>(`/api/admin/teams/${id}/delete`, {}));
+
+export const useUploadLogo = () => useSeasonMutation((v: { id: number; file: File }) => postFile<AdminTeam>(`/api/admin/teams/${v.id}/logo`, v.file));
+
+export const useDeleteLogo = () => useSeasonMutation((id: number) => postJSON<AdminTeam>(`/api/admin/teams/${id}/logo/delete`, {}));
+
+export const useSetEntry = () =>
+  useSeasonMutation((v: TeamEntry & { id: number; season: number }) =>
+    postJSON<AdminTeam>(`/api/admin/teams/${v.id}/seasons/${v.season}`, { division: v.division, qualifier: v.qualifier }),
+  );
+
+export const useRemoveEntry = () =>
+  useSeasonMutation((v: { id: number; season: number }) => postJSON<AdminTeam>(`/api/admin/teams/${v.id}/seasons/${v.season}/delete`, {}));

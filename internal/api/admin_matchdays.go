@@ -69,25 +69,11 @@ func (a *API) adminMatchdays(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	resp := adminMatchdaysResponse{Seasons: seasons, Matchdays: []adminMatchdayJSON{}, Sets: []setJSON{}}
-	if q := r.URL.Query().Get("season"); q != "" {
-		id, _ := strconv.ParseInt(q, 10, 64)
-		for i := range seasons {
-			if seasons[i].ID == id {
-				resp.Season = &seasons[i]
-			}
-		}
-		if resp.Season == nil {
-			return NotFound("Keine solche Saison.")
-		}
-	} else if len(seasons) > 0 {
-		resp.Season = &seasons[0]
-		for i := range seasons {
-			if seasons[i].Current {
-				resp.Season = &seasons[i]
-			}
-		}
+	season, err := adminSeason(r, seasons)
+	if err != nil {
+		return err
 	}
+	resp := adminMatchdaysResponse{Season: season, Seasons: seasons, Matchdays: []adminMatchdayJSON{}, Sets: []setJSON{}}
 	if resp.Season != nil {
 		list, err := a.store.MatchdaysAdmin(ctx, resp.Season.ID)
 		if err != nil {
