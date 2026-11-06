@@ -1,20 +1,92 @@
-import { Navigate, NavLink, Outlet, useLocation } from "react-router";
+import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useMe } from "../../api/auth";
 import { de } from "../../i18n/de";
 import { cn } from "../../lib/cn";
 import { useTitle } from "../../lib/useTitle";
-import { EmptyState, Skeleton } from "../../ui";
+import { EmptyState, Select, Skeleton } from "../../ui";
 
 const t = de.admin;
 
-const sections = [
-  { to: "/admin/konten", label: t.sections.accounts },
-  { to: "/admin/saisons", label: t.sections.seasons },
-  { to: "/admin/spieltage", label: t.sections.matchdays },
-  { to: "/admin/teams", label: t.sections.teams },
-  { to: "/admin/spieler", label: t.sections.players },
-  { to: "/admin/aktivitaet", label: t.sections.activity },
+// The sections in groups, as the dashboard layout has them. Spielbetrieb
+// (Spielplan, Ergebnisse, Playoffs) and Inhalte (Seiten, News) join as their
+// pages land.
+type Section = { to: string; label: string };
+const overview: Section = { to: "/admin", label: t.sections.overview };
+const groups: { label: string; sections: Section[] }[] = [
+  {
+    label: t.sectionGroups.league,
+    sections: [
+      { to: "/admin/saisons", label: t.sections.seasons },
+      { to: "/admin/spieltage", label: t.sections.matchdays },
+      { to: "/admin/teams", label: t.sections.teams },
+      { to: "/admin/spieler", label: t.sections.players },
+    ],
+  },
+  {
+    label: t.sectionGroups.system,
+    sections: [
+      { to: "/admin/konten", label: t.sections.accounts },
+      { to: "/admin/aktivitaet", label: t.sections.activity },
+    ],
+  },
 ];
+const all = [overview, ...groups.flatMap((g) => g.sections)];
+const option = (s: Section) => ({ value: s.to, label: s.label });
+const pickerGroups = [
+  { label: t.title, options: [option(overview)] },
+  ...groups.map((g) => ({ label: g.label, options: g.sections.map(option) })),
+];
+
+function SectionLink({ to, label }: { to: string; label: string }) {
+  return (
+    <NavLink
+      to={to}
+      end
+      className={({ isActive }) =>
+        cn(
+          "block rounded-md px-3 py-1.5 text-sm font-medium no-underline transition-colors duration-150",
+          isActive ? "bg-surface-2 text-text" : "text-muted hover:text-text",
+        )
+      }
+    >
+      {label}
+    </NavLink>
+  );
+}
+
+// Sidebar is the section list from lg up.
+function Sidebar() {
+  return (
+    <nav aria-label={t.title} className="sticky top-20 hidden w-48 shrink-0 flex-col gap-4 self-start lg:flex">
+      <SectionLink {...overview} />
+      {groups.map((g) => (
+        <div key={g.label} className="flex flex-col gap-0.5">
+          <p className="px-3 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">{g.label}</p>
+          {g.sections.map((s) => (
+            <SectionLink key={s.to} {...s} />
+          ))}
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+// SectionPicker replaces the sidebar below lg: one control, whatever the
+// number of sections, with the current one always in view.
+function SectionPicker({ current }: { current: string }) {
+  const navigate = useNavigate();
+  return (
+    <div className="lg:hidden">
+      <Select
+        label={t.sectionPicker}
+        value={current}
+        onValueChange={(to) => navigate(to)}
+        className="w-full sm:w-64"
+        groups={pickerGroups}
+      />
+    </div>
+  );
+}
 
 // AdminLayout frames /admin/*: only the league's admins get past it. The API
 // checks the role on every call; this only keeps others from a page of errors.
@@ -25,28 +97,18 @@ export default function AdminLayout() {
   if (isPending) return <Skeleton className="h-64" />;
   if (!account) return <Navigate to={`/login?next=${encodeURIComponent(pathname)}`} replace />;
   if (!account.roles.includes("admin")) return <EmptyState title={t.forbidden} titleAs="h1" />;
+  const current = all.find((s) => s.to === pathname.replace(/\/$/, "")) ?? overview;
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <h1 className="text-3xl">{t.title}</h1>
-        <nav aria-label={t.title} className="inline-flex max-w-full gap-1 self-start overflow-x-auto rounded-lg bg-surface-2 p-1">
-          {sections.map((s) => (
-            <NavLink
-              key={s.to}
-              to={s.to}
-              className={({ isActive }) =>
-                cn(
-                  "shrink-0 rounded-md px-3 py-1.5 text-sm font-medium no-underline transition duration-150",
-                  isActive ? "bg-surface text-text shadow-card" : "text-muted hover:text-text",
-                )
-              }
-            >
-              {s.label}
-            </NavLink>
-          ))}
-        </nav>
+    <div className="flex gap-10">
+      <Sidebar />
+      <div className="flex min-w-0 flex-1 flex-col gap-6">
+        <div className="flex flex-col gap-3">
+          <p className="text-sm font-medium text-muted">{t.title}</p>
+          <h1 className="-mt-2 text-3xl">{current.label}</h1>
+          <SectionPicker current={current.to} />
+        </div>
+        <Outlet />
       </div>
-      <Outlet />
     </div>
   );
 }

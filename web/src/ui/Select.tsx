@@ -4,15 +4,31 @@ import { useId } from "react";
 import { cn } from "../lib/cn";
 import { styleNonce } from "../lib/csp";
 
+type Option = { value: string; label: string };
+
+// Options come as one flat list, or in groups with a heading each.
 type SelectProps = {
   label: string;
   value: string;
   onValueChange: (value: string) => void;
-  options: { value: string; label: string }[];
   className?: string;
-};
+} & ({ options: Option[]; groups?: never } | { groups: { label: string; options: Option[] }[]; options?: never });
 
-export function Select({ label, value, onValueChange, options, className }: SelectProps) {
+const itemClass =
+  "relative flex cursor-default items-center rounded-md py-1.5 pr-8 pl-2 text-sm outline-none select-none data-highlighted:bg-surface-2";
+
+function Items({ options }: { options: Option[] }) {
+  return options.map((o) => (
+    <S.Item key={o.value} value={o.value} className={itemClass}>
+      <S.ItemText>{o.label}</S.ItemText>
+      <S.ItemIndicator className="absolute right-2">
+        <Check className="size-4 text-link" />
+      </S.ItemIndicator>
+    </S.Item>
+  ));
+}
+
+export function Select({ label, value, onValueChange, options, groups, className }: SelectProps) {
   const id = useId();
   return (
     <div className="inline-flex flex-col gap-1">
@@ -40,18 +56,16 @@ export function Select({ label, value, onValueChange, options, className }: Sele
             className="z-50 min-w-(--radix-select-trigger-width) animate-pop-in overflow-hidden rounded-lg border border-border bg-surface p-1 shadow-card"
           >
             <S.Viewport nonce={styleNonce}>
-              {options.map((o) => (
-                <S.Item
-                  key={o.value}
-                  value={o.value}
-                  className="relative flex cursor-default items-center rounded-md py-1.5 pr-8 pl-2 text-sm outline-none select-none data-highlighted:bg-surface-2"
-                >
-                  <S.ItemText>{o.label}</S.ItemText>
-                  <S.ItemIndicator className="absolute right-2">
-                    <Check className="size-4 text-link" />
-                  </S.ItemIndicator>
-                </S.Item>
-              ))}
+              {options ? (
+                <Items options={options} />
+              ) : (
+                groups.map((g) => (
+                  <S.Group key={g.label}>
+                    <S.Label className="px-2 pt-2 pb-1 text-xs font-semibold text-muted">{g.label}</S.Label>
+                    <Items options={g.options} />
+                  </S.Group>
+                ))
+              )}
             </S.Viewport>
           </S.Content>
         </S.Portal>
