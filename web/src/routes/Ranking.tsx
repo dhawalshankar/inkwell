@@ -26,16 +26,13 @@ import {
   Tooltip,
   TR,
 } from "../ui";
+import { fold } from "../lib/fold";
 
 const t = de.ranking;
 
 function positiveInt(value: string | null) {
   const n = Number(value);
   return Number.isInteger(n) && n > 0 ? n : undefined;
-}
-
-function fold(s: string) {
-  return s.toLocaleLowerCase("de-DE").normalize("NFD").replace(/\p{M}/gu, "").replace(/ß/g, "ss");
 }
 
 const medal = ["text-ink-amber", "text-ink-steel", "text-ink-ruby"];

@@ -1,8 +1,9 @@
-import { ImageUp, MoreHorizontal, Plus } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Copy, ImageUp, MoreHorizontal, Plus } from "lucide-react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import {
   useAdminPlayers,
+  useCopyRosters,
   useCreatePlayer,
   useDeletePhoto,
   useDeletePlayer,
@@ -14,6 +15,7 @@ import {
   type AdminPlayer,
   type AdminPlayers,
   type PlayerSettings,
+  type RosterCopy,
   type RosterRole,
 } from "../../api/admin";
 import { onSubmit } from "../../features/AuthCard";
@@ -25,6 +27,8 @@ import {
   Badge,
   Button,
   Card,
+  CardBody,
+  Combobox,
   Dialog,
   DialogClose,
   DialogContent,
@@ -46,6 +50,7 @@ import {
   TR,
   useToast,
 } from "../../ui";
+import { fold } from "../../lib/fold";
 
 const t = de.admin.players;
 const common = de.admin;
@@ -59,6 +64,7 @@ type Open =
   | { kind: "roster"; player: AdminPlayer }
   | { kind: "remove"; player: AdminPlayer }
   | { kind: "delete"; player: AdminPlayer }
+  | { kind: "copy" }
   | null;
 
 const positiveInt = (v: string | null) => (v && /^\d+$/.test(v) && Number(v) > 0 ? Number(v) : undefined);
@@ -67,12 +73,6 @@ const positiveInt = (v: string | null) => (v && /^\d+$/.test(v) && Number(v) > 0
 const noTeam = "_ohne";
 
 const roles: RosterRole[] = ["captain", "player", "sub"];
-
-const fold = (s: string) =>
-  s
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "");
 
 // Players is /admin/spieler: everyone who plays or played, with their details,
 // photo and consent, and their team in the season shown. ?team= filters by a
@@ -85,6 +85,7 @@ export default function Players() {
   const close = () => setOpen(null);
   const season = query.data?.season ?? null;
   const team = params.get("team") ?? "";
+  const rosterTeam = query.data?.teams.find((tm) => tm.slug === team);
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
@@ -127,12 +128,21 @@ export default function Players() {
                 />
               )}
               <SearchField label={t.search} placeholder={t.searchPlaceholder} value={search} onValueChange={setSearch} className="sm:w-64" />
-              <Button onClick={() => setOpen({ kind: "create" })} className="self-start sm:ml-auto">
-                <Plus />
-                {t.add}
-              </Button>
+              <div className="flex flex-wrap gap-2 sm:ml-auto">
+                {data.season && !data.seasonImported && !team && data.teams.length > 0 && (
+                  <Button variant="secondary" onClick={() => setOpen({ kind: "copy" })}>
+                    <Copy />
+                    {t.copyAll}
+                  </Button>
+                )}
+                <Button onClick={() => setOpen({ kind: "create" })}>
+                  <Plus />
+                  {t.add}
+                </Button>
+              </div>
             </div>
             {data.season && data.seasonImported && <p className="text-sm text-muted">{t.seasonImported}</p>}
+            {data.season && rosterTeam && <RosterPanel data={data} season={data.season} team={rosterTeam} />}
             <PlayerTable data={data} team={team} search={search} onOpen={setOpen} />
           </>
         )}
@@ -146,6 +156,7 @@ export default function Players() {
           <RosterDialog player={open.player} season={season} teams={query.data.teams} onDone={close} />
         )}
         {open?.kind === "remove" && season && <RemoveDialog player={open.player} season={season} onDone={close} />}
+        {open?.kind === "copy" && season && <CopyDialog season={season} onDone={close} />}
       </Dialog>
     </div>
   );
@@ -206,7 +217,9 @@ function PlayerTable({ data, team, search, onOpen }: { data: AdminPlayers; team:
                   </TD>
                   {season && (
                     <TD align="left" wrap className="text-sm">
-                      {p.roster ? (
+                      {teamID !== undefined && p.roster ? (
+                        <RoleSelect player={p} season={season} />
+                      ) : p.roster ? (
                         <>
                           {p.roster.team}
                           {p.roster.role !== "player" && <span className="text-muted"> · {de.roles[p.roster.role]}</span>}
@@ -457,10 +470,12 @@ function PhotoDialog({ player, onDone }: { player: AdminPlayer; onDone: () => vo
   );
 }
 
+// RosterDialog starts with no team picked for a player on no roster, so a
+// single click on Save can't put them on a team nobody chose.
 function RosterDialog({ player, season, teams, onDone }: { player: AdminPlayer; season: Season; teams: AdminPlayers["teams"]; onDone: () => void }) {
   const setRoster = useSetRoster();
   const toast = useToast();
-  const [team, setTeam] = useState(String(player.roster?.teamId ?? teams[0]?.id ?? ""));
+  const [team, setTeam] = useState(String(player.roster?.teamId ?? ""));
   const [role, setRole] = useState<RosterRole>(player.roster?.role ?? "player");
   const locked = player.roster !== null && player.seasonPlayed > 0;
   const save = () =>
@@ -494,6 +509,7 @@ function RosterDialog({ player, season, teams, onDone }: { player: AdminPlayer; 
             <Select
               label={t.teamLabel}
               value={team}
+              placeholder={t.pickTeam}
               onValueChange={setTeam}
               options={teams.map((tm) => ({ value: String(tm.id), label: `${tm.name} (${t.division(tm.division)})` }))}
             />
@@ -509,7 +525,7 @@ function RosterDialog({ player, season, teams, onDone }: { player: AdminPlayer; 
             <DialogClose asChild>
               <Button variant="secondary">{common.cancel}</Button>
             </DialogClose>
-            <Button type="submit" disabled={setRoster.isPending}>
+            <Button type="submit" disabled={setRoster.isPending || team === ""}>
               {common.save}
             </Button>
           </div>
@@ -566,6 +582,136 @@ function DeleteDialog({ player, onDone }: { player: AdminPlayer; onDone: () => v
         </DialogClose>
         <Button variant="danger" onClick={remove} disabled={deletePlayer.isPending}>
           {common.deleteSeason}
+        </Button>
+      </div>
+    </DialogContent>
+  );
+}
+
+function RosterPanel({ data, season, team }: { data: AdminPlayers; season: Season; team: AdminPlayers["teams"][number] }) {
+  const setRoster = useSetRoster();
+  const copy = useCopyRosters();
+  const toast = useToast();
+  const size = data.players.filter((p) => p.roster?.teamId === team.id).length;
+  const options = useMemo(
+    () =>
+      data.players
+        .filter((p) => p.roster?.teamId !== team.id)
+        .map((p) => ({
+          value: String(p.id),
+          label: p.name,
+          hint: p.roster ? (p.seasonPlayed > 0 ? t.playsFor(p.roster.team) : p.roster.team) : undefined,
+          keywords: [p.nickname ?? "", p.slug, ...p.aliases],
+          disabled: p.roster !== null && p.seasonPlayed > 0,
+        })),
+    [data.players, team.id],
+  );
+  // mutateAsync, since mutate's own callbacks fire only for the latest of several quick picks.
+  const add = async (value: string) => {
+    const p = data.players.find((x) => String(x.id) === value);
+    if (!p) return;
+    try {
+      await setRoster.mutateAsync({ id: p.id, season: season.id, team: team.id, role: "player" });
+      toast({ title: p.roster ? t.moved(p.name, p.roster.team) : t.added(p.name), tone: "success" });
+    } catch (e) {
+      toast({ title: t.addFailed(p.name), description: (e as Error).message, tone: "danger" });
+    }
+  };
+  const takeOver = () =>
+    copy.mutate(
+      { season: season.id, team: team.id },
+      {
+        onSuccess: (r) => toast(copied(r)),
+        onError: (e) => toast({ title: t.copyFailed, description: e.message, tone: "danger" }),
+      },
+    );
+  const tone = size < data.minRoster ? "warning" : size > data.maxRoster ? "danger" : "success";
+  const headingId = useId();
+  return (
+    <Card role="region" aria-labelledby={headingId}>
+      <CardBody className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h2 id={headingId} className="font-display text-lg font-semibold">{t.rosterOf(team.name, season.name)}</h2>
+          <Badge tone={tone}>{t.rosterSize(size)}</Badge>
+          <p className="w-full text-sm text-muted">
+            {size < data.minRoster ? t.rosterShort(data.minRoster) : size > data.maxRoster ? t.rosterLong(data.maxRoster) : t.rosterLimits(data.minRoster, data.maxRoster)}
+          </p>
+        </div>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <Combobox
+            label={t.addLabel}
+            placeholder={t.addPlaceholder}
+            empty={t.noMatch}
+            options={options}
+            onSelect={add}
+            className="sm:w-80"
+          />
+          {!data.seasonImported && (
+            <Button variant="secondary" onClick={takeOver} disabled={copy.isPending}>
+              <Copy />
+              {t.copyTeam}
+            </Button>
+          )}
+        </div>
+      </CardBody>
+    </Card>
+  );
+}
+
+const copied = (r: RosterCopy) =>
+  r.copied === 0 && r.skipped === 0
+    ? { title: t.copiedNothing }
+    : { title: t.copied(r.copied), description: r.skipped > 0 ? t.copiedSkipped(r.skipped) : undefined, tone: "success" as const };
+
+function RoleSelect({ player, season }: { player: AdminPlayer; season: Season }) {
+  const setRoster = useSetRoster();
+  const toast = useToast();
+  const roster = player.roster!;
+  // Show the picked role while it saves, not the old one until the refetch.
+  const role = (setRoster.isPending && setRoster.variables?.role) || roster.role;
+  return (
+    <Select
+      label={t.roleFor(player.name)}
+      hideLabel
+      value={role}
+      disabled={setRoster.isPending}
+      onValueChange={(v) =>
+        setRoster.mutate(
+          { id: player.id, season: season.id, team: roster.teamId, role: v as RosterRole },
+          {
+            onSuccess: () => toast({ title: t.roleSaved(player.name, de.roles[v as RosterRole]), tone: "success" }),
+            onError: (e) => toast({ title: t.roleFailed, description: e.message, tone: "danger" }),
+          },
+        )
+      }
+      options={roles.map((r) => ({ value: r, label: de.roles[r] }))}
+      size="sm"
+    />
+  );
+}
+
+function CopyDialog({ season, onDone }: { season: Season; onDone: () => void }) {
+  const copy = useCopyRosters();
+  const toast = useToast();
+  const run = () =>
+    copy.mutate(
+      { season: season.id },
+      {
+        onSuccess: (r) => {
+          toast(copied(r));
+          onDone();
+        },
+      },
+    );
+  return (
+    <DialogContent title={t.copyAllTitle(season.name)} description={t.copyAllHint}>
+      <FormError>{copy.error?.message}</FormError>
+      <div className="flex justify-end gap-2">
+        <DialogClose asChild>
+          <Button variant="secondary">{common.cancel}</Button>
+        </DialogClose>
+        <Button onClick={run} disabled={copy.isPending}>
+          {t.copyAllButton}
         </Button>
       </div>
     </DialogContent>

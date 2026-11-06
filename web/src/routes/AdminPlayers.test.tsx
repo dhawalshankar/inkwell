@@ -71,12 +71,14 @@ function fakePlayers() {
       }
       if (method === "GET" && url.startsWith("/api/admin/players")) {
         const season = Number(new URL(url, "http://x").searchParams.get("season") ?? 3);
-        return json({ season: seasons.find((s) => s.id === season), seasonImported: season === 2, seasons, teams, players });
+        return json({ season: seasons.find((s) => s.id === season), seasonImported: season === 2, seasons, teams, players, minRoster: 5, maxRoster: 8 });
       }
       if (method === "GET" && url.startsWith("/api/admin/teams")) {
         return json({ season: seasons[0], seasons, teams: [] });
       }
       switch (`${method} ${url}`) {
+        case "POST /api/admin/seasons/3/rosters/copy":
+          return json(body.team ? { copied: 0, skipped: 0 } : { copied: 4, skipped: 1 });
         case "GET /api/auth/me":
           return json({ account: { id: 1, email: "kim@example.org", name: "Kim", roles: ["admin"] } });
         case "POST /api/admin/players": {
@@ -195,6 +197,9 @@ test("a player without a roster is put on one, and one who never played can go",
   await user.click(await screen.findByRole("button", { name: "Aktionen für Neu Ling" }));
   await user.click(await screen.findByRole("menuitem", { name: "Kader in Saison 3" }));
   const dialog = within(await screen.findByRole("dialog", { name: "Neu Ling in Saison 3" }));
+  // No team is picked for them, so Save waits for one.
+  expect(dialog.getByRole("combobox", { name: "Team" })).toHaveTextContent("Team wählen");
+  expect(dialog.getByRole("button", { name: "Speichern" })).toBeDisabled();
   await user.click(dialog.getByRole("combobox", { name: "Team" }));
   await user.click(await screen.findByRole("option", { name: "Glimmer Gang (Division 2)" }));
   await user.click(dialog.getByRole("button", { name: "Speichern" }));
@@ -205,6 +210,57 @@ test("a player without a roster is put on one, and one who never played can go",
   await user.click(await screen.findByRole("menuitem", { name: "Aus dem Kader Saison 3 nehmen" }));
   await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Aus dem Kader nehmen" }));
   await vi.waitFor(() => expect(calls.some((c) => c.url === "/api/admin/players/2/seasons/3/delete")).toBe(true));
+});
+
+test("a team's roster is built from a search, with its size against the rules", async () => {
+  const calls = fakePlayers();
+  const user = userEvent.setup();
+  render("/admin/spieler?team=glimmer-gang");
+  const panel = within(await screen.findByRole("region", { name: "Kader Glimmer Gang, Saison 3" }));
+  expect(panel.getByText("1 Spieler")).toBeInTheDocument();
+  expect(panel.getByText(/Zu klein: Ein Kader braucht mindestens 5 Spieler/)).toBeInTheDocument();
+
+  const search = panel.getByRole("combobox", { name: "Spieler hinzufügen" });
+  await user.click(search);
+  expect(screen.getByRole("option", { name: /Mira Tinte/ })).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByRole("option", { name: /Mira Tinte/ })).toHaveTextContent("spielt für Tintenfische Köln");
+  expect(screen.queryByRole("option", { name: /Jo Glanz/ })).not.toBeInTheDocument();
+  await user.type(search, "neu");
+  expect(screen.getAllByRole("option")).toHaveLength(1);
+  // Enter alone picks nobody; an option has to be moved to first.
+  await user.keyboard("{Enter}");
+  expect(calls.some((c) => c.url === "/api/admin/players/3/seasons/3")).toBe(false);
+  await user.keyboard("{ArrowDown}{Enter}");
+  await vi.waitFor(() => expect(calls.find((c) => c.url === "/api/admin/players/3/seasons/3")?.body).toEqual({ team: 2, role: "player" }));
+  expect(await screen.findByText("Neu Ling ist im Kader")).toBeInTheDocument();
+  expect(await panel.findByText("2 Spieler")).toBeInTheDocument();
+
+  await user.click(panel.getByRole("button", { name: "Aus der Vorsaison übernehmen" }));
+  await vi.waitFor(() => expect(calls.find((c) => c.url === "/api/admin/seasons/3/rosters/copy")?.body).toEqual({ team: 2 }));
+  expect(await screen.findByText("Nichts zu übernehmen")).toBeInTheDocument();
+});
+
+test("a role changes right in the roster's row", async () => {
+  const calls = fakePlayers();
+  const user = userEvent.setup();
+  render("/admin/spieler?team=tintenfische-koeln");
+  await user.click(await screen.findByRole("combobox", { name: "Rolle von Mira Tinte" }));
+  await user.click(await screen.findByRole("option", { name: "Ersatz" }));
+  await vi.waitFor(() => expect(calls.find((c) => c.url === "/api/admin/players/1/seasons/3")?.body).toEqual({ team: 1, role: "sub" }));
+  expect(await screen.findByText("Mira Tinte ist jetzt Ersatz")).toBeInTheDocument();
+});
+
+test("every team's roster is taken over from the previous season", async () => {
+  const calls = fakePlayers();
+  const user = userEvent.setup();
+  render("/admin/spieler");
+  await user.click(await screen.findByRole("button", { name: "Kader übernehmen" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Kader für Saison 3 aus der Vorsaison übernehmen?" }));
+  await user.click(dialog.getByRole("button", { name: "Übernehmen" }));
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(calls.find((c) => c.url === "/api/admin/seasons/3/rosters/copy")?.body).toEqual({});
+  expect(await screen.findByText("4 Spieler übernommen")).toBeInTheDocument();
+  expect(screen.getByText("1 Spieler steht schon in einem anderen Kader.")).toBeInTheDocument();
 });
 
 test("the teams page links to a team's roster", async () => {

@@ -57,6 +57,7 @@ var (
 	ErrNoRoster        = errors.New("player isn't on a roster this season")
 	ErrRosterInUse     = errors.New("player has played for the team this season")
 	ErrTeamNotEntered  = errors.New("team doesn't play this season")
+	ErrSeasonImported  = errors.New("season was imported; the importer owns its rosters")
 )
 
 const playerAdminQuery = `
@@ -351,4 +352,114 @@ func (s *Store) RemoveRoster(ctx context.Context, playerID, seasonID int64, by *
 		}
 		return audit(ctx, tx, by, "roster.delete", entryTarget(p.Name, season), auditRoster(p.Roster.Team, p.Roster.Role))
 	})
+}
+
+// RosterCopy is what CopyRosters did: players put on a roster, and players
+// left out because they already play for another team in the season.
+type RosterCopy struct {
+	Copied, Skipped int
+}
+
+// CopyRosters fills a season's rosters from earlier seasons. Each team entered
+// in the season (only teamID, unless it is 0) gets the players and roles of its
+// roster in the latest earlier season that had one. Players already on a
+// roster in the season stay where they are.
+func (s *Store) CopyRosters(ctx context.Context, seasonID, teamID int64, by *int64) (RosterCopy, error) {
+	var out RosterCopy
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		out = RosterCopy{}
+		season, err := seasonName(ctx, tx, seasonID)
+		if err != nil {
+			return err
+		}
+		var imported bool
+		if err := tx.QueryRowContext(ctx, "SELECT source_id IS NOT NULL FROM seasons WHERE id = ?", seasonID).Scan(&imported); err != nil {
+			return err
+		}
+		if imported {
+			return ErrSeasonImported
+		}
+		type entry struct {
+			id   int64
+			name string
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT t.id, t.name FROM season_teams st JOIN teams t ON t.id = st.team_id
+			WHERE st.season_id = ?1 AND (?2 = 0 OR t.id = ?2) ORDER BY st.division, t.sort_order, lower(t.name)`, seasonID, teamID)
+		if err != nil {
+			return err
+		}
+		var teams []entry
+		for rows.Next() {
+			var e entry
+			if err := rows.Scan(&e.id, &e.name); err != nil {
+				rows.Close()
+				return err
+			}
+			teams = append(teams, e)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if teamID != 0 && len(teams) == 0 {
+			return ErrTeamNotEntered
+		}
+		for _, tm := range teams {
+			var fromID int64
+			var from string
+			err := tx.QueryRowContext(ctx, `SELECT s.id, s.name FROM seasons s, seasons cur
+				WHERE cur.id = ?1 AND (coalesce(s.starts_on, ''), s.id) < (coalesce(cur.starts_on, ''), cur.id)
+				  AND EXISTS (SELECT 1 FROM rosters WHERE season_id = s.id AND team_id = ?2)
+				ORDER BY coalesce(s.starts_on, '') DESC, s.id DESC LIMIT 1`, seasonID, tm.id).Scan(&fromID, &from)
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			// Who played elsewhere since the source season has left the team, so
+			// they stay off it like those already on another roster now.
+			const leftTeam = `(EXISTS (SELECT 1 FROM rosters now WHERE now.season_id = ?1 AND now.player_id = r.player_id AND now.team_id <> r.team_id)
+				OR EXISTS (SELECT 1 FROM rosters b JOIN seasons bs ON bs.id = b.season_id, seasons src, seasons cur
+					WHERE b.player_id = r.player_id AND src.id = ?2 AND cur.id = ?1
+					  AND (coalesce(bs.starts_on, ''), bs.id) > (coalesce(src.starts_on, ''), src.id)
+					  AND (coalesce(bs.starts_on, ''), bs.id) < (coalesce(cur.starts_on, ''), cur.id)))`
+			var skipped int
+			if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM rosters r
+				WHERE r.season_id = ?2 AND r.team_id = ?3
+				  AND NOT EXISTS (SELECT 1 FROM rosters now WHERE now.season_id = ?1 AND now.player_id = r.player_id AND now.team_id = r.team_id)
+				  AND `+leftTeam, seasonID, fromID, tm.id).Scan(&skipped); err != nil {
+				return err
+			}
+			// A team keeps the captain an admin already set; the old one comes back as a player.
+			res, err := tx.ExecContext(ctx, `INSERT INTO rosters (season_id, player_id, team_id, role)
+				SELECT ?1, r.player_id, r.team_id,
+				       CASE WHEN r.role = 'captain' AND EXISTS (SELECT 1 FROM rosters c
+				            WHERE c.season_id = ?1 AND c.team_id = r.team_id AND c.role = 'captain') THEN 'player' ELSE r.role END
+				FROM rosters r
+				WHERE r.season_id = ?2 AND r.team_id = ?3
+				  AND NOT EXISTS (SELECT 1 FROM rosters now WHERE now.season_id = ?1 AND now.player_id = r.player_id)
+				  AND NOT `+leftTeam, seasonID, fromID, tm.id)
+			if err != nil {
+				return err
+			}
+			n, err := res.RowsAffected()
+			if err != nil {
+				return err
+			}
+			out.Copied += int(n)
+			out.Skipped += skipped
+			if n > 0 || skipped > 0 {
+				detail := map[string]any{"from": from, "players": n}
+				if skipped > 0 {
+					detail["skipped"] = skipped
+				}
+				if err := audit(ctx, tx, by, "roster.copy", entryTarget(tm.name, season), detail); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	return out, err
 }

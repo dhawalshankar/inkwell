@@ -284,6 +284,9 @@ export type AdminPlayers = {
   // The teams playing the season shown, by division.
   teams: { id: number; slug: string; name: string; division: number }[];
   players: AdminPlayer[];
+  // Regelwerk §1.0's bounds on a roster's size.
+  minRoster: number;
+  maxRoster: number;
 };
 
 export function useAdminPlayers(season: number | undefined) {
@@ -319,6 +322,14 @@ export const useSetRoster = () =>
 
 export const useRemoveRoster = () =>
   useSeasonMutation((v: { id: number; season: number }) => postJSON<AdminPlayer>(`/api/admin/players/${v.id}/seasons/${v.season}/delete`, {}));
+
+export type RosterCopy = { copied: number; skipped: number };
+
+// Fills the season's rosters from each team's previous one; without a team, every team's.
+export const useCopyRosters = () =>
+  useSeasonMutation((v: { season: number; team?: number }) =>
+    postJSON<RosterCopy>(`/api/admin/seasons/${v.season}/rosters/copy`, v.team ? { team: v.team } : {}),
+  );
 
 // The overview (/admin): what still needs doing.
 
