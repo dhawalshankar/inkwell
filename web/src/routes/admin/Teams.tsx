@@ -39,6 +39,7 @@ import {
   Skeleton,
   Table,
   TD,
+  TGroup,
   TH,
   TR,
   useToast,
@@ -124,6 +125,20 @@ function entryLabel(team: AdminTeam) {
   return team.entry.qualifier ? `${t.division(team.entry.division)} · ${t.qualifier}` : t.division(team.entry.division);
 }
 
+type Group = { key: string; label: string | null; teams: AdminTeam[] };
+
+// The API lists a season's teams by division, the teams not entered last.
+function byDivision(data: AdminTeams): Group[] {
+  if (!data.season) return [{ key: "all", label: null, teams: data.teams }];
+  const groups: Group[] = [];
+  for (const team of data.teams) {
+    const key = team.entry ? String(team.entry.division) : "none";
+    if (groups.at(-1)?.key !== key) groups.push({ key, label: team.entry ? t.division(team.entry.division) : t.notEnteredGroup, teams: [] });
+    groups.at(-1)!.teams.push(team);
+  }
+  return groups;
+}
+
 function TeamTable({ data, onOpen }: { data: AdminTeams; onOpen: (o: Open) => void }) {
   if (data.teams.length === 0) return <EmptyState title={t.empty} />;
   const season = data.season;
@@ -141,46 +156,53 @@ function TeamTable({ data, onOpen }: { data: AdminTeams; onOpen: (o: Open) => vo
             </TH>
           </tr>
         </thead>
-        <tbody>
-          {data.teams.map((team) => (
-            <TR key={team.id}>
-              <TD align="left" wrap>
-                <div className="flex items-center gap-3">
-                  <TeamLogo team={team} className="size-8" />
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 font-medium">
-                      {team.name}
-                      {team.imported && <Badge title={t.importedHint}>{common.imported}</Badge>}
-                      {!team.active && <Badge tone="warning">{t.inactive}</Badge>}
-                    </div>
-                    <div className="text-xs text-muted">
-                      <span className="max-sm:hidden">
-                        /team/{team.slug}
-                        {team.short && " · "}
-                      </span>
-                      {team.short}
+        {byDivision(data).map((g) => (
+          <tbody key={g.key}>
+            {g.label && (
+              <TGroup cols={5}>
+                {g.label} · {t.groupCount(g.teams.length)}
+              </TGroup>
+            )}
+            {g.teams.map((team) => (
+              <TR key={team.id}>
+                <TD align="left" wrap>
+                  <div className="flex items-center gap-3">
+                    <TeamLogo team={team} className="size-8" />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 font-medium">
+                        {team.name}
+                        {team.imported && <Badge title={t.importedHint}>{common.imported}</Badge>}
+                        {!team.active && <Badge tone="warning">{t.inactive}</Badge>}
+                      </div>
+                      <div className="text-xs text-muted">
+                        <span className="max-sm:hidden">
+                          /team/{team.slug}
+                          {team.short && " · "}
+                        </span>
+                        {team.short}
+                      </div>
                     </div>
                   </div>
-                </div>
-              </TD>
-              {season && (
-                <TD align="left" wrap className={cn("text-sm", !team.entry && "text-muted")}>
-                  {entryLabel(team)}
-                  {team.entry && (
-                    <div className="text-xs text-muted sm:hidden">
-                      {t.players(team.players)} · {t.matches(team.matches)}
-                    </div>
-                  )}
                 </TD>
-              )}
-              {season && <TD className="text-sm text-muted max-sm:hidden">{team.entry ? team.players : "–"}</TD>}
-              {season && <TD className="text-sm text-muted max-sm:hidden">{team.entry ? team.matches : "–"}</TD>}
-              <TD>
-                <TeamMenu team={team} season={season} onOpen={onOpen} />
-              </TD>
-            </TR>
-          ))}
-        </tbody>
+                {season && (
+                  <TD align="left" wrap className={cn("text-sm", !team.entry && "text-muted")}>
+                    {entryLabel(team)}
+                    {team.entry && (
+                      <div className="text-xs text-muted sm:hidden">
+                        {t.players(team.players)} · {t.matches(team.matches)}
+                      </div>
+                    )}
+                  </TD>
+                )}
+                {season && <TD className="text-sm text-muted max-sm:hidden">{team.entry ? team.players : "–"}</TD>}
+                {season && <TD className="text-sm text-muted max-sm:hidden">{team.entry ? team.matches : "–"}</TD>}
+                <TD>
+                  <TeamMenu team={team} season={season} onOpen={onOpen} />
+                </TD>
+              </TR>
+            ))}
+          </tbody>
+        ))}
       </Table>
     </Card>
   );

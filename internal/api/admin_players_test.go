@@ -159,7 +159,7 @@ func TestAdminRosters(t *testing.T) {
 	wantStatus(t, post(t, a, "/api/admin/players/1/seasons/1/delete", `{}`, c...), http.StatusConflict, "conflict")
 	wantStatus(t, post(t, a, "/api/admin/players/1/seasons/1", `{"team":2,"role":"sub"}`, c...), http.StatusOK, "")
 	got := decode[adminPlayersResponse](t, get(t, a, "/api/admin/players", c...).Body.Bytes()).Players[0]
-	if got.SeasonPlayed != 1 || got.Games != 1 || got.Roster.Role != "sub" {
+	if got.SeasonPlayed != 1 || got.SeasonGames != 1 || got.Games != 1 || got.Roster.Role != "sub" {
 		t.Fatalf("kim = %+v", got)
 	}
 }

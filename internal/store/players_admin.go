@@ -44,6 +44,8 @@ type PlayerAdmin struct {
 	// none of them can be deleted.
 	Seasons, Games, Decks int
 	Roster                *PlayerRoster
+	// Tables played in the season asked for.
+	SeasonGames int
 	// Tables played and decks submitted in the season asked for. A roster entry
 	// with any keeps its team.
 	SeasonPlayed int
@@ -68,8 +70,8 @@ const playerAdminQuery = `
 	       (SELECT count(*) FROM deck_submissions WHERE player_id = p.id),
 	       r.team_id, t.name, r.role,
 	       (SELECT count(*) FROM pairings pa JOIN matches m ON m.id = pa.match_id
-	        WHERE m.season_id = ?1 AND p.id IN (pa.player_a, pa.player_b))
-	       + (SELECT count(*) FROM deck_submissions d JOIN matches m ON m.id = d.match_id
+	        WHERE m.season_id = ?1 AND p.id IN (pa.player_a, pa.player_b)),
+	       (SELECT count(*) FROM deck_submissions d JOIN matches m ON m.id = d.match_id
 	        WHERE m.season_id = ?1 AND d.player_id = p.id)
 	FROM players p
 	LEFT JOIN rosters r ON r.player_id = p.id AND r.season_id = ?1
@@ -80,8 +82,10 @@ func scanPlayerAdmin(row interface{ Scan(...any) error }) (PlayerAdmin, error) {
 	var aliases string
 	var teamID sql.NullInt64
 	var team, role sql.NullString
+	var seasonDecks int
 	err := row.Scan(&p.ID, &p.Slug, &p.Name, &p.Nickname, &p.Discord, &p.ImagePath, &p.ConsentAt, &p.Imported,
-		&aliases, &p.Seasons, &p.Games, &p.Decks, &teamID, &team, &role, &p.SeasonPlayed)
+		&aliases, &p.Seasons, &p.Games, &p.Decks, &teamID, &team, &role, &p.SeasonGames, &seasonDecks)
+	p.SeasonPlayed = p.SeasonGames + seasonDecks
 	p.Aliases = strings.Fields(aliases)
 	if teamID.Valid {
 		p.Roster = &PlayerRoster{teamID.Int64, team.String, role.String}

@@ -62,6 +62,8 @@ type adminPlayerJSON struct {
 	Decks   int `json:"decks"`
 	// The player's place in the season shown; null if they aren't on a roster.
 	Roster *rosterJSON `json:"roster"`
+	// Tables played in the season shown.
+	SeasonGames int `json:"seasonGames"`
 	// Tables played and decks submitted in the season shown; with any, the
 	// player keeps their team there.
 	SeasonPlayed int `json:"seasonPlayed"`
@@ -77,7 +79,7 @@ func toAdminPlayer(p store.PlayerAdmin) adminPlayerJSON {
 	out := adminPlayerJSON{
 		ID: p.ID, Slug: p.Slug, Name: p.Name, Nickname: p.Nickname, Discord: p.Discord, ConsentAt: p.ConsentAt,
 		Imported: p.Imported, Aliases: p.Aliases, Seasons: p.Seasons, Games: p.Games, Decks: p.Decks,
-		SeasonPlayed: p.SeasonPlayed,
+		SeasonGames: p.SeasonGames, SeasonPlayed: p.SeasonPlayed,
 	}
 	if out.Aliases == nil {
 		out.Aliases = []string{}

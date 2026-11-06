@@ -33,6 +33,7 @@ const player = (over: Partial<AdminPlayer>): AdminPlayer => ({
   games: 4,
   decks: 2,
   roster: { teamId: 1, team: "Tintenfische Köln", role: "captain" },
+  seasonGames: 3,
   seasonPlayed: 3,
   ...over,
 });
@@ -42,8 +43,8 @@ function fakePlayers() {
   const calls: Call[] = [];
   const players: AdminPlayer[] = [
     player({ photo: "abc.jpg", imported: true, aliases: ["mira"] }),
-    player({ id: 2, slug: "jo-glanz", name: "Jo Glanz", nickname: null, roster: { teamId: 2, team: "Glimmer Gang", role: "player" }, seasonPlayed: 0, games: 0, decks: 0 }),
-    player({ id: 3, slug: "neu-ling", name: "Neu Ling", nickname: null, roster: null, seasons: 0, games: 0, decks: 0, seasonPlayed: 0 }),
+    player({ id: 2, slug: "jo-glanz", name: "Jo Glanz", nickname: null, roster: { teamId: 2, team: "Glimmer Gang", role: "player" }, seasonGames: 0, seasonPlayed: 0, games: 0, decks: 0 }),
+    player({ id: 3, slug: "neu-ling", name: "Neu Ling", nickname: null, roster: null, seasons: 0, games: 0, decks: 0, seasonGames: 0, seasonPlayed: 0 }),
   ];
   const json = (body: unknown, status = 200) => Response.json(body, { status });
   vi.stubGlobal(
@@ -82,7 +83,7 @@ function fakePlayers() {
         case "GET /api/auth/me":
           return json({ account: { id: 1, email: "kim@example.org", name: "Kim", roles: ["admin"] } });
         case "POST /api/admin/players": {
-          const added = player({ ...body, id: 20, seasons: 0, games: 0, decks: 0, roster: null, seasonPlayed: 0 });
+          const added = player({ ...body, id: 20, seasons: 0, games: 0, decks: 0, roster: null, seasonGames: 0, seasonPlayed: 0 });
           players.push(added);
           return json(added);
         }
@@ -127,6 +128,50 @@ test("the search finds names and old addresses", async () => {
   render("/admin/spieler");
   await user.type(await screen.findByLabelText("Suche"), "MIRA");
   expect(screen.getByText("1 von 3 Personen")).toBeInTheDocument();
+});
+
+test("?q= is the search, and typing writes it", async () => {
+  fakePlayers();
+  const user = userEvent.setup();
+  render("/admin/spieler?q=jo");
+  expect(await screen.findByText("Jo Glanz")).toBeInTheDocument();
+  expect(screen.getByLabelText("Suche")).toHaveValue("jo");
+  expect(screen.getByText("1 von 3 Personen")).toBeInTheDocument();
+  await user.clear(screen.getByLabelText("Suche"));
+  expect(screen.getByText("3 Personen")).toBeInTheDocument();
+  await user.type(screen.getByLabelText("Suche"), "neu");
+  expect(screen.getByText("1 von 3 Personen")).toBeInTheDocument();
+});
+
+test("the reset clears ?foto= and ?q= but keeps the team", async () => {
+  fakePlayers();
+  const user = userEvent.setup();
+  render("/admin/spieler?team=glimmer-gang&foto=ohne-zustimmung&q=jo");
+  expect(await screen.findByText("Niemand passt zu diesen Filtern.")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Filter zurücksetzen" }));
+  expect(screen.getByText("Jo Glanz")).toBeInTheDocument();
+  expect(screen.getByText("1 von 3 Personen")).toBeInTheDocument();
+  expect(screen.getByLabelText("Suche")).toHaveValue("");
+});
+
+test("the photo filter keeps only players with a photo but no consent", async () => {
+  fakePlayers();
+  render("/admin/spieler?foto=ohne-zustimmung");
+  expect(await screen.findByText("Mira Tinte")).toBeInTheDocument();
+  expect(screen.queryByText("Jo Glanz")).not.toBeInTheDocument();
+  expect(screen.getByText("1 von 3 Personen")).toBeInTheDocument();
+});
+
+test("?gruppe=team groups the list by team, players on no roster last", async () => {
+  fakePlayers();
+  render("/admin/spieler?gruppe=team");
+  const groups = await screen.findAllByRole("rowheader", { name: / · / });
+  expect(groups.map((g) => g.textContent)).toEqual([
+    "Tintenfische Köln · Division 1 · 1 Person",
+    "Glimmer Gang · Division 2 · 1 Person",
+    "Ohne Kader · 1 Person",
+  ]);
+  expect(screen.getByRole("columnheader", { name: "Tische in Saison 3" })).toBeInTheDocument();
 });
 
 test("an imported season says another import replaces its rosters", async () => {
