@@ -5,13 +5,17 @@ import Decklisten from "./routes/Decklisten";
 import ContentPage from "./routes/ContentPage";
 import Home from "./routes/Home";
 import Kalender from "./routes/Kalender";
+import Konto from "./routes/Konto";
+import Login from "./routes/Login";
 import Match from "./routes/Match";
 import News from "./routes/News";
 import NotFound from "./routes/NotFound";
+import PasswordReset from "./routes/PasswordReset";
 import Player from "./routes/Player";
 import Players from "./routes/Players";
 import Ranking from "./routes/Ranking";
 import Rueckblick from "./routes/Rueckblick";
+import Signup from "./routes/Signup";
 import Statistik from "./routes/Statistik";
 import Tabelle from "./routes/Tabelle";
 import Team from "./routes/Team";
@@ -45,6 +49,11 @@ export default function App() {
             <Route path="/ranking" element={<Ranking />} />
             <Route path="/news" element={<News />} />
             <Route path="/rueckblick" element={<Rueckblick />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/konto" element={<Konto />} />
+            <Route path="/passwort-reset" element={<PasswordReset />} />
+            <Route path="/passwort-reset/:token" element={<PasswordReset />} />
+            <Route path="/account-signup/:token" element={<Signup />} />
             {pageSlugs.map((slug) => (
               <Route key={slug} path={`/${slug}`} element={<ContentPage key={slug} slug={slug} />} />
             ))}

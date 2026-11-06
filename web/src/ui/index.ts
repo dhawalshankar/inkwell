@@ -15,6 +15,7 @@ export {
 export { EmptyState } from "./EmptyState";
 export { ErrorBoundary } from "./ErrorBoundary";
 export { ErrorState } from "./ErrorState";
+export { Field, FormError } from "./Field";
 export { Query } from "./Query";
 export { SearchField } from "./SearchField";
 export { Select } from "./Select";

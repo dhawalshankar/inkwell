@@ -17,3 +17,6 @@ environment:
   # Fill an empty staging database with the fixture league (testdata/demo/) and
   # add new demo files on later deploys; a database with other data is left alone.
   SEED: demo
+  # Without SMTP in inkwell-staging.env, mails (password reset links) go to the
+  # container log instead of being sent.
+  MAIL_LOG: "1"

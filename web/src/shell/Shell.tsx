@@ -1,6 +1,7 @@
-import { Menu } from "lucide-react";
+import { CircleUser, Menu } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router";
+import { useMe } from "../api/auth";
 import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
 import { Button, Sheet, SheetContent, SheetTrigger } from "../ui";
@@ -37,6 +38,32 @@ function NavLinks({ vertical }: { vertical?: boolean }) {
       {item.label}
     </NavLink>
   ));
+}
+
+// AccountLink shows in the header once someone is logged in; visitors find
+// "Anmelden" in the footer, since the public site needs no account.
+function AccountLink() {
+  const { account } = useMe();
+  if (!account) return null;
+  return (
+    <Button asChild variant="ghost" size="icon" aria-label={`${de.auth.account}: ${account.name}`}>
+      <NavLink to="/konto">
+        <CircleUser />
+      </NavLink>
+    </Button>
+  );
+}
+
+function FooterLogin() {
+  const { account, isPending } = useMe();
+  if (account || isPending) return null;
+  return (
+    <li>
+      <NavLink to="/login" className="text-muted hover:text-text">
+        {de.auth.login}
+      </NavLink>
+    </li>
+  );
 }
 
 function MobileNav() {
@@ -78,6 +105,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <NavLinks />
           </nav>
           <div className="ml-auto flex items-center gap-1">
+            <AccountLink />
             <ThemeMenu />
             <MobileNav />
           </div>
@@ -98,6 +126,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   </NavLink>
                 </li>
               ))}
+              <FooterLogin />
             </ul>
           </nav>
           <p className="max-w-2xl">{de.footer.disclaimer}</p>

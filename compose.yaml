@@ -6,11 +6,18 @@ services:
     security_opt: [no-new-privileges:true]
     mem_limit: 512m
     cpus: 1
-    # INSTANCE, DATA_DIR and SEED are only set by the staging stack (.doco-cd.yml);
-    # the defaults are the production values.
+    # INSTANCE, DATA_DIR, SEED and MAIL_LOG are only set by the staging stack
+    # (.doco-cd.yml); the defaults are the production values.
     environment:
       PUBLIC_URL: https://${INSTANCE:-inkwell}.siebert.ai
       SEED: ${SEED:-}
+      MAIL_LOG: ${MAIL_LOG:-}
+    # Secrets per stack, never in git: SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS,
+    # MAIL_FROM, ADMIN_BOOTSTRAP_EMAIL (README, Accounts). Optional, so a stack
+    # without the file still deploys, with mail off.
+    env_file:
+      - path: /opt/doco-cd/secrets/${INSTANCE:-inkwell}.env
+        required: false
     volumes:
       - /opt/apps/inkwell/${DATA_DIR:-data}:/data
     depends_on:
