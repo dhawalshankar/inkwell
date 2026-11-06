@@ -28,6 +28,7 @@ import { ErrorBoundary } from "./ui";
 const AdminLayout = lazy(() => import("./routes/admin/AdminLayout"));
 const AdminAccounts = lazy(() => import("./routes/admin/Accounts"));
 const AdminActivity = lazy(() => import("./routes/admin/Activity"));
+const AdminSeasons = lazy(() => import("./routes/admin/Seasons"));
 
 const showKit = import.meta.env.DEV || import.meta.env.VITE_KIT === "1";
 const Kit = showKit ? lazy(() => import("./routes/Kit")) : null;
@@ -61,6 +62,7 @@ export default function App() {
             <Route path="/admin" element={<AdminLayout />}>
               <Route index element={<Navigate to="/admin/konten" replace />} />
               <Route path="konten" element={<AdminAccounts />} />
+              <Route path="saisons" element={<AdminSeasons />} />
               <Route path="aktivitaet" element={<AdminActivity />} />
             </Route>
             {pageSlugs.map((slug) => (

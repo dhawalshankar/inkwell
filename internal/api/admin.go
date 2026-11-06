@@ -16,7 +16,8 @@ import (
 )
 
 // The admin area's account pages (Phase 2 step 3): accounts, invites, roles and
-// the audit log. Every route here is admin-only.
+// the audit log. Every route here is admin-only; the other admin pages register
+// theirs from routeAdmin too.
 
 func (a *API) routeAdmin() {
 	admin := func(h handlerFunc) http.Handler { return a.authed("admin", h) }
@@ -26,6 +27,7 @@ func (a *API) routeAdmin() {
 	a.mux.Handle("POST /api/admin/accounts/{id}/disabled", admin(a.mutation(a.adminDisabled)))
 	a.mux.Handle("POST /api/admin/accounts/{id}/reset", admin(a.mutation(a.adminReset)))
 	a.mux.Handle("GET /api/admin/audit", admin(a.adminAudit))
+	a.routeAdminSeasons(admin)
 }
 
 // Account states as the admin pages show them.
