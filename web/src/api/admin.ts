@@ -272,6 +272,8 @@ export type AdminPlayer = PlayerSettings & {
   decks: number;
   // The player's place in the season shown; null if not on a roster.
   roster: { teamId: number; team: string; role: RosterRole } | null;
+  // Tables played in the season shown.
+  seasonGames: number;
   // Tables played and decks submitted in the season shown; with any, the team stays.
   seasonPlayed: number;
 };

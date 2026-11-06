@@ -95,6 +95,13 @@ test("/admin/teams lists the teams with their division and logo", async () => {
   expect(adminNav.getByRole("link", { name: "Teams" })).toHaveAttribute("aria-current", "page");
 });
 
+test("the teams are grouped by division, those not entered last", async () => {
+  fakeTeams();
+  render("/admin/teams");
+  const groups = await screen.findAllByRole("rowheader", { name: / · / });
+  expect(groups.map((g) => g.textContent)).toEqual(["Division 1 · 1 Team", "Division 2 · 1 Team", "In dieser Saison nicht dabei · 1 Team"]);
+});
+
 test("a new team's address follows its name", async () => {
   const calls = fakeTeams();
   const user = userEvent.setup();

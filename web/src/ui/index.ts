@@ -22,7 +22,7 @@ export { SearchField } from "./SearchField";
 export { Select } from "./Select";
 export { Skeleton } from "./Skeleton";
 export { StatTile } from "./StatTile";
-export { Table, TD, TH, TR } from "./Table";
+export { Table, TD, TGroup, TH, TR } from "./Table";
 export { Tabs, TabsContent, TabsList, TabsTrigger } from "./Tabs";
 export { ToastProvider, useToast } from "./Toast";
 export { Tooltip } from "./Tooltip";

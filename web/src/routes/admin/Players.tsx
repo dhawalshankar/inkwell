@@ -1,5 +1,5 @@
 import { Copy, ImageUp, MoreHorizontal, Plus } from "lucide-react";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import {
   useAdminPlayers,
@@ -46,6 +46,7 @@ import {
   Skeleton,
   Table,
   TD,
+  TGroup,
   TH,
   TR,
   useToast,
@@ -74,22 +75,45 @@ const noTeam = "_ohne";
 
 const roles: RosterRole[] = ["captain", "player", "sub"];
 
+type PhotoFilter = "" | "mit" | "ohne-zustimmung" | "ohne";
+
+const photoFilters: { value: PhotoFilter; label: string }[] = [
+  { value: "", label: t.photoAll },
+  { value: "mit", label: t.photoWith },
+  { value: "ohne-zustimmung", label: t.photoWaiting },
+  { value: "ohne", label: t.photoWithout },
+];
+
+const asPhotoFilter = (v: string | null): PhotoFilter => photoFilters.find((f) => f.value === v)?.value ?? "";
+
+// Select can't have "" as an item's value.
+const all = "_alle";
+
+type Filters = { team: string; photo: PhotoFilter; search: string };
+
 // Players is /admin/spieler: everyone who plays or played, with their details,
 // photo and consent, and their team in the season shown. ?team= filters by a
-// team's slug, so the teams page can link to a team's roster.
+// team's slug, so the teams page can link to a team's roster; ?foto=, ?q= and
+// ?gruppe=team filter and group the list.
 export default function Players() {
   const [params, setParams] = useSearchParams();
   const query = useAdminPlayers(positiveInt(params.get("saison")));
   const [open, setOpen] = useState<Open>(null);
-  const [search, setSearch] = useState("");
   const close = () => setOpen(null);
   const season = query.data?.season ?? null;
   const team = params.get("team") ?? "";
+  const filters: Filters = { team, photo: asPhotoFilter(params.get("foto")), search: params.get("q") ?? "" };
+  const grouped = params.get("gruppe") === "team" && !team && season !== null;
   const rosterTeam = query.data?.teams.find((tm) => tm.slug === team);
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
     else next.delete(key);
+    setParams(next, { replace: true });
+  };
+  const resetFilters = () => {
+    const next = new URLSearchParams(params);
+    for (const key of ["foto", "q"]) next.delete(key);
     setParams(next, { replace: true });
   };
   // The list's entry for the player whose dialog is open, so the dialog shows what a save returned.
@@ -115,19 +139,6 @@ export default function Players() {
                   options={data.seasons.map((s) => ({ value: String(s.id), label: s.current ? `${s.name} (${common.current})` : s.name }))}
                 />
               )}
-              {data.season && (
-                <Select
-                  label={t.teamFilter}
-                  value={team || "_alle"}
-                  onValueChange={(v) => setParam("team", v === "_alle" ? "" : v)}
-                  options={[
-                    { value: "_alle", label: t.allTeams },
-                    ...data.teams.map((tm) => ({ value: tm.slug, label: tm.name })),
-                    { value: noTeam, label: t.noTeam },
-                  ]}
-                />
-              )}
-              <SearchField label={t.search} placeholder={t.searchPlaceholder} value={search} onValueChange={setSearch} className="sm:w-64" />
               <div className="flex flex-wrap gap-2 sm:ml-auto">
                 {data.season && !data.seasonImported && !team && data.teams.length > 0 && (
                   <Button variant="secondary" onClick={() => setOpen({ kind: "copy" })}>
@@ -143,7 +154,59 @@ export default function Players() {
             </div>
             {data.season && data.seasonImported && <p className="text-sm text-muted">{t.seasonImported}</p>}
             {data.season && rosterTeam && <RosterPanel data={data} season={data.season} team={rosterTeam} />}
-            <PlayerTable data={data} team={team} search={search} onOpen={setOpen} />
+            {data.players.length === 0 ? (
+              <EmptyState title={t.empty} />
+            ) : (
+              <PlayerList
+                data={data}
+                filters={filters}
+                grouped={grouped}
+                filterBar={
+                  <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+                    <SearchField
+                      label={t.search}
+                      placeholder={t.searchPlaceholder}
+                      value={filters.search}
+                      onValueChange={(v) => setParam("q", v)}
+                      className="sm:w-64"
+                    />
+                    <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
+                      {data.season && (
+                        <Select
+                          label={t.teamFilter}
+                          value={team || all}
+                          onValueChange={(v) => setParam("team", v === all ? "" : v)}
+                          options={[
+                            { value: all, label: t.allTeams },
+                            ...data.teams.map((tm) => ({ value: tm.slug, label: tm.name })),
+                            { value: noTeam, label: t.noTeam },
+                          ]}
+                        />
+                      )}
+                      <Select
+                        label={t.photoFilter}
+                        value={filters.photo || all}
+                        onValueChange={(v) => setParam("foto", v === all ? "" : v)}
+                        options={photoFilters.map((f) => ({ value: f.value || all, label: f.label }))}
+                      />
+                      {data.season && !team && (
+                        <Select
+                          label={t.groupBy}
+                          value={grouped ? "team" : all}
+                          onValueChange={(v) => setParam("gruppe", v === all ? "" : v)}
+                          options={[
+                            { value: all, label: t.groupNone },
+                            { value: "team", label: t.groupTeam },
+                          ]}
+                        />
+                      )}
+                    </div>
+                  </div>
+                }
+                onReset={resetFilters}
+                onOpen={setOpen}
+              />
+            )}
           </>
         )}
       </Query>
@@ -162,25 +225,61 @@ export default function Players() {
   );
 }
 
-function PlayerTable({ data, team, search, onOpen }: { data: AdminPlayers; team: string; search: string; onOpen: (o: Open) => void }) {
+function matches(p: AdminPlayer, f: Filters, teamID: number | undefined) {
+  if (f.team === noTeam && p.roster) return false;
+  if (f.team && f.team !== noTeam && p.roster?.teamId !== teamID) return false;
+  if (f.photo === "mit" && !p.photo) return false;
+  if (f.photo === "ohne-zustimmung" && (!p.photo || p.consentAt)) return false;
+  if (f.photo === "ohne" && p.photo) return false;
+  const q = fold(f.search.trim());
+  return !q || [p.name, p.nickname ?? "", p.slug, ...p.aliases].some((s) => fold(s).includes(q));
+}
+
+type Group = { key: string; label: string | null; players: AdminPlayer[] };
+
+function PlayerList({
+  data,
+  filters,
+  grouped,
+  filterBar,
+  onReset,
+  onOpen,
+}: {
+  data: AdminPlayers;
+  filters: Filters;
+  grouped: boolean;
+  filterBar: ReactNode;
+  onReset: () => void;
+  onOpen: (o: Open) => void;
+}) {
+  const { team, photo, search } = filters;
   const teamID = data.teams.find((tm) => tm.slug === team)?.id;
-  const shown = useMemo(() => {
-    const q = fold(search.trim());
-    return data.players.filter((p) => {
-      if (team === noTeam && p.roster) return false;
-      if (team && team !== noTeam && p.roster?.teamId !== teamID) return false;
-      return !q || [p.name, p.nickname ?? "", p.slug, ...p.aliases].some((s) => fold(s).includes(q));
-    });
-  }, [data.players, team, teamID, search]);
-  if (data.players.length === 0) return <EmptyState title={t.empty} />;
+  const shown = useMemo(() => data.players.filter((p) => matches(p, { team, photo, search }, teamID)), [data.players, team, photo, search, teamID]);
+  const groups = useMemo((): Group[] => {
+    if (!grouped) return [{ key: "all", label: null, players: shown }];
+    const out: Group[] = data.teams.map((tm) => ({ key: tm.slug, label: `${tm.name} · ${t.division(tm.division)}`, players: shown.filter((p) => p.roster?.teamId === tm.id) }));
+    out.push({ key: noTeam, label: t.noTeam, players: shown.filter((p) => !p.roster) });
+    return out.filter((g) => g.players.length > 0);
+  }, [grouped, shown, data.teams]);
   const season = data.season;
+  const cols = season ? 4 : 3;
   return (
     <>
-      <p className="text-sm text-muted" aria-live="polite">
-        {t.count(shown.length, data.players.length)}
-      </p>
+      {/* Sticky from sm up only: on a phone the stacked controls would cover half the screen. */}
+      <div className="z-20 -mx-1 bg-bg/90 px-1 py-2 backdrop-blur-md sm:sticky sm:top-14">
+        {filterBar}
+        <p className="pt-2 text-sm text-muted" aria-live="polite">
+          {t.count(shown.length, data.players.length)}
+        </p>
+      </div>
       {shown.length === 0 ? (
-        <EmptyState title={t.noMatch} />
+        <EmptyState title={photo || search ? t.noFilterMatch : t.noOneHere}>
+          {(photo || search) && (
+            <Button variant="secondary" onClick={onReset}>
+              {t.resetFilters}
+            </Button>
+          )}
+        </EmptyState>
       ) : (
         <Card className="overflow-hidden">
           <Table>
@@ -188,58 +287,71 @@ function PlayerTable({ data, team, search, onOpen }: { data: AdminPlayers; team:
               <tr>
                 <TH align="left">{t.playerCol}</TH>
                 {season && <TH align="left">{t.rosterCol}</TH>}
-                <TH className="max-sm:hidden">{t.gamesCol}</TH>
+                <TH className="max-sm:hidden">{season ? t.seasonGamesCol(season.name) : t.gamesCol}</TH>
                 <TH>
                   <span className="sr-only">{common.actionsCol}</span>
                 </TH>
               </tr>
             </thead>
-            <tbody>
-              {shown.map((p) => (
-                <TR key={p.id}>
-                  <TD align="left" wrap>
-                    <div className="flex items-center gap-3">
-                      <PlayerAvatar slug={p.slug} name={p.name} className="size-8" />
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2 font-medium">
-                          {p.name}
-                          {p.imported && <Badge title={t.importedHint}>{common.imported}</Badge>}
-                          {p.photo && (p.consentAt ? <Badge tone="success">{t.photoConsent}</Badge> : <Badge tone="warning">{t.photoNoConsent}</Badge>)}
-                        </div>
-                        <div className="text-xs text-muted">
-                          <span className="max-sm:hidden">/player/{p.slug}</span>
-                          {p.nickname && <span className="max-sm:hidden"> · </span>}
-                          {p.nickname}
-                          {p.aliases.length > 0 && <span className="max-sm:hidden"> · {t.aliases(p.aliases.join(", "))}</span>}
-                        </div>
-                      </div>
-                    </div>
-                  </TD>
-                  {season && (
-                    <TD align="left" wrap className="text-sm">
-                      {teamID !== undefined && p.roster ? (
-                        <RoleSelect player={p} season={season} />
-                      ) : p.roster ? (
-                        <>
-                          {p.roster.team}
-                          {p.roster.role !== "player" && <span className="text-muted"> · {de.roles[p.roster.role]}</span>}
-                        </>
-                      ) : (
-                        <span className="text-muted">{t.notOnRoster}</span>
-                      )}
-                    </TD>
-                  )}
-                  <TD className="text-sm text-muted max-sm:hidden">{p.games}</TD>
-                  <TD>
-                    <PlayerMenu player={p} season={season} onOpen={onOpen} />
-                  </TD>
-                </TR>
-              ))}
-            </tbody>
+            {groups.map((g) => (
+              <tbody key={g.key}>
+                {g.label && (
+                  <TGroup cols={cols}>
+                    {g.label} · {t.groupCount(g.players.length)}
+                  </TGroup>
+                )}
+                {g.players.map((p) => (
+                  <PlayerRow key={p.id} player={p} season={season} inline={teamID !== undefined} onOpen={onOpen} />
+                ))}
+              </tbody>
+            ))}
           </Table>
         </Card>
       )}
     </>
+  );
+}
+
+function PlayerRow({ player: p, season, inline, onOpen }: { player: AdminPlayer; season: Season | null; inline: boolean; onOpen: (o: Open) => void }) {
+  return (
+    <TR>
+      <TD align="left" wrap>
+        <div className="flex items-center gap-3">
+          <PlayerAvatar slug={p.slug} name={p.name} className="size-8" />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 font-medium">
+              {p.name}
+              {p.imported && <Badge title={t.importedHint}>{common.imported}</Badge>}
+              {p.photo && (p.consentAt ? <Badge tone="success">{t.photoConsent}</Badge> : <Badge tone="warning">{t.photoNoConsent}</Badge>)}
+            </div>
+            <div className="text-xs text-muted">
+              <span className="max-sm:hidden">/player/{p.slug}</span>
+              {p.nickname && <span className="max-sm:hidden"> · </span>}
+              {p.nickname}
+              {p.aliases.length > 0 && <span className="max-sm:hidden"> · {t.aliases(p.aliases.join(", "))}</span>}
+            </div>
+          </div>
+        </div>
+      </TD>
+      {season && (
+        <TD align="left" wrap className="text-sm">
+          {inline && p.roster ? (
+            <RoleSelect player={p} season={season} />
+          ) : p.roster ? (
+            <>
+              {p.roster.team}
+              {p.roster.role !== "player" && <span className="text-muted"> · {de.roles[p.roster.role]}</span>}
+            </>
+          ) : (
+            <span className="text-muted">{t.notOnRoster}</span>
+          )}
+        </TD>
+      )}
+      <TD className="text-sm text-muted max-sm:hidden">{season ? p.seasonGames : p.games}</TD>
+      <TD>
+        <PlayerMenu player={p} season={season} onOpen={onOpen} />
+      </TD>
+    </TR>
   );
 }
 
