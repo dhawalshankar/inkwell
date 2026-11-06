@@ -1,0 +1,255 @@
+package api
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"inkwell/internal/store"
+)
+
+const playerBody = `{"slug":"mira-tinte","name":"Mira Tinte","nickname":"Mira","discord":"mira.tinte"}`
+
+func TestAdminPlayersOnlyForAdmins(t *testing.T) {
+	a, s := newTestAPI(t)
+	_, judge := loggedIn(t, s, "judge@example.org", "judge")
+	exec(t, s, `INSERT INTO players (id, slug, name, image_path) VALUES (1, 'p', 'P', 'private/players/x.png')`)
+	wantStatus(t, get(t, a, "/api/admin/players"), http.StatusUnauthorized, "unauthorized")
+	wantStatus(t, get(t, a, "/api/admin/players/1/photo"), http.StatusUnauthorized, "unauthorized")
+	wantStatus(t, get(t, a, "/api/admin/players/1/photo", "Cookie", cookie+"="+judge), http.StatusForbidden, "forbidden")
+	wantStatus(t, post(t, a, "/api/admin/players", playerBody, "Cookie", cookie+"="+judge), http.StatusForbidden, "forbidden")
+	rec := postImage(t, a, "/api/admin/players/1/photo", "image/png", pngBytes(t, 8, 8), "Cookie", cookie+"="+judge)
+	wantStatus(t, rec, http.StatusForbidden, "forbidden")
+}
+
+func TestAdminPlayersCreateEditDelete(t *testing.T) {
+	a, s, _, c := teamSeason(t)
+
+	rec := post(t, a, "/api/admin/players", playerBody, c...)
+	wantStatus(t, rec, http.StatusOK, "")
+	p := decode[adminPlayerJSON](t, rec.Body.Bytes())
+	if p.Slug != "mira-tinte" || *p.Nickname != "Mira" || *p.Discord != "mira.tinte" || p.Roster != nil || p.Photo != nil || p.Imported || len(p.Aliases) != 0 {
+		t.Fatalf("created = %+v", p)
+	}
+	if e := lastAudit(t, a, c); e.Action != "player.create" || *e.Target != "Mira Tinte" {
+		t.Fatalf("audit = %s %s", e.Action, e.Detail)
+	}
+	// Two people may share a name, not an address, and not an old address.
+	wantStatus(t, post(t, a, "/api/admin/players", playerBody, c...), http.StatusConflict, "conflict")
+	exec(t, s, `INSERT INTO player_aliases (alias, slug) VALUES ('mira', 'mira-tinte'), ('alt', 'jemand')`)
+	wantStatus(t, post(t, a, "/api/admin/players", strings.Replace(playerBody, `"mira-tinte"`, `"alt"`, 1), c...), http.StatusConflict, "conflict")
+	wantStatus(t, post(t, a, "/api/admin/players", strings.Replace(playerBody, `"mira-tinte"`, `"mira-2"`, 1), c...), http.StatusOK, "")
+
+	// A new address takes the old addresses along; empty texts clear.
+	path := fmt.Sprintf("/api/admin/players/%d", p.ID)
+	edit := strings.NewReplacer(`"mira-tinte"`, `"mira-t"`, `"nickname":"Mira"`, `"nickname":" "`).Replace(playerBody)
+	rec = post(t, a, path, edit, c...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if got := decode[adminPlayerJSON](t, rec.Body.Bytes()); got.Slug != "mira-t" || got.Nickname != nil || strings.Join(got.Aliases, " ") != "mira" {
+		t.Fatalf("edited = %+v", got)
+	}
+	if e := lastAudit(t, a, c); e.Action != "player.update" ||
+		string(e.Detail) != `{"from":{"nickname":"Mira","slug":"mira-tinte"},"to":{"nickname":"–","slug":"mira-t"}}` {
+		t.Fatalf("audit = %s %s", e.Action, e.Detail)
+	}
+	if got := getJSON[map[string]any](t, a, "/api/player/mira"); got["slug"] != "mira-t" {
+		t.Fatalf("old address leads to %v", got["slug"])
+	}
+	wantStatus(t, post(t, a, "/api/admin/players/999", playerBody, c...), http.StatusNotFound, "not_found")
+
+	// On a roster or with a table played, a player stays.
+	exec(t, s, `INSERT INTO teams (id, slug, name) VALUES (1, 'a', 'A'), (2, 'b', 'B');
+		INSERT INTO season_teams (season_id, team_id, division) VALUES (2, 1, 1), (2, 2, 1);
+		INSERT INTO matchdays (id, season_id, no) VALUES (1, 2, 1);
+		INSERT INTO matches (id, season_id, matchday_id, team_a, team_b) VALUES (1, 2, 1, 1, 2);
+		INSERT INTO players (id, slug, name) VALUES (50, 'gast', 'Gast');
+		INSERT INTO pairings (match_id, table_no, player_a) VALUES (1, 1, 50)`)
+	wantStatus(t, post(t, a, "/api/admin/players/50/delete", `{}`, c...), http.StatusConflict, "conflict")
+	wantStatus(t, post(t, a, path+"/seasons/2", `{"team":1,"role":"player"}`, c...), http.StatusOK, "")
+	wantStatus(t, post(t, a, path+"/delete", `{}`, c...), http.StatusConflict, "conflict")
+	wantStatus(t, post(t, a, path+"/seasons/2/delete", `{}`, c...), http.StatusOK, "")
+	if rec := post(t, a, path+"/delete", `{}`, c...); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete = %d %s", rec.Code, rec.Body)
+	}
+	if e := lastAudit(t, a, c); e.Action != "player.delete" || *e.Target != "Mira Tinte" {
+		t.Fatalf("audit = %s", e.Action)
+	}
+	if got := sqlString(t, s, "SELECT group_concat(alias) FROM player_aliases"); got != "alt" {
+		t.Fatalf("aliases left = %s", got)
+	}
+}
+
+func TestAdminPlayerValidation(t *testing.T) {
+	a, _, _, c := teamSeason(t)
+	for _, body := range []string{
+		`{"slug":"a","name":"  "}`,
+		`{"slug":"a"}`,
+		`{"slug":"A b","name":"A"}`,
+		`{"slug":"a","name":"` + strings.Repeat("x", 61) + `"}`,
+		`{"slug":"a","name":"A","nickname":"` + strings.Repeat("x", 41) + `"}`,
+		`{"slug":"a","name":"A","discord":"https://discord.gg/x"}`,
+		`{"slug":"a","name":"A","discord":"zwei worte"}`,
+	} {
+		if rec := post(t, a, "/api/admin/players", body, c...); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: %d %s", body, rec.Code, rec.Body)
+		}
+	}
+}
+
+func TestAdminRosters(t *testing.T) {
+	a, s, _, c := teamSeason(t)
+	exec(t, s, `UPDATE seasons SET source_id = 'season:3' WHERE id = 1;
+		INSERT INTO teams (id, slug, name) VALUES (1, 'a', 'A'), (2, 'b', 'B'), (3, 'c', 'C');
+		INSERT INTO season_teams (season_id, team_id, division) VALUES (1, 1, 1), (1, 2, 2), (2, 3, 1);
+		INSERT INTO players (id, slug, name) VALUES (1, 'kim', 'Kim'), (2, 'lou', 'Lou')`)
+
+	wantStatus(t, post(t, a, "/api/admin/players/1/seasons/1", `{"team":1,"role":"captain"}`, c...), http.StatusOK, "")
+	if e := lastAudit(t, a, c); e.Action != "roster.create" || *e.Target != "Kim, Saison 3" || string(e.Detail) != `{"role":"captain","team":"A"}` {
+		t.Fatalf("audit = %s %v %s", e.Action, e.Target, e.Detail)
+	}
+	for body, want := range map[string]int{
+		`{"team":1,"role":"coach"}`:  http.StatusBadRequest,
+		`{"team":1}`:                 http.StatusBadRequest,
+		`{"team":3,"role":"player"}`: http.StatusBadRequest, // C plays Saison 2 only
+	} {
+		if rec := post(t, a, "/api/admin/players/2/seasons/1", body, c...); rec.Code != want {
+			t.Errorf("%s: %d, want %d", body, rec.Code, want)
+		}
+	}
+	wantStatus(t, post(t, a, "/api/admin/players/2/seasons/9", `{"team":1,"role":"player"}`, c...), http.StatusNotFound, "not_found")
+	wantStatus(t, post(t, a, "/api/admin/players/9/seasons/1", `{"team":1,"role":"player"}`, c...), http.StatusNotFound, "not_found")
+	wantStatus(t, post(t, a, "/api/admin/players/2/seasons/1/delete", `{}`, c...), http.StatusNotFound, "not_found")
+
+	// The current season by default, with its teams by division; the season was imported.
+	list := decode[adminPlayersResponse](t, get(t, a, "/api/admin/players", c...).Body.Bytes())
+	if list.Season.ID != 1 || !list.SeasonImported || len(list.Teams) != 2 || list.Teams[1].Slug != "b" || list.Teams[1].Division != 2 ||
+		len(list.Players) != 2 || list.Players[0].Roster == nil || list.Players[0].Roster.Team != "A" || list.Players[1].Roster != nil {
+		t.Fatalf("list = %+v", list)
+	}
+	if other := decode[adminPlayersResponse](t, get(t, a, "/api/admin/players?season=2", c...).Body.Bytes()); other.SeasonImported ||
+		other.Players[0].Roster != nil || len(other.Teams) != 1 {
+		t.Fatalf("season 2 = %+v", other)
+	}
+	// The public team page lists the roster.
+	if got := getJSON[map[string]any](t, a, "/api/public/team/a"); !strings.Contains(fmt.Sprint(got), "Kim") {
+		t.Fatalf("public team = %v", got)
+	}
+
+	// Moving team and role is one change.
+	rec := post(t, a, "/api/admin/players/1/seasons/1", `{"team":2,"role":"player"}`, c...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if got := decode[adminPlayerJSON](t, rec.Body.Bytes()); got.Roster == nil || got.Roster.TeamID != 2 || got.Roster.Role != "player" {
+		t.Fatalf("moved = %+v", got)
+	}
+	if e := lastAudit(t, a, c); e.Action != "roster.update" || string(e.Detail) != `{"from":{"role":"captain","team":"A"},"to":{"role":"player","team":"B"}}` {
+		t.Fatalf("audit = %s %s", e.Action, e.Detail)
+	}
+
+	// Once Kim has played (or submitted a deck) for B this season, Kim stays
+	// with B: the role can still change.
+	exec(t, s, `INSERT INTO matchdays (id, season_id, no) VALUES (1, 1, 1);
+		INSERT INTO matches (id, season_id, matchday_id, team_a, team_b) VALUES (1, 1, 1, 2, 1);
+		INSERT INTO pairings (match_id, table_no, player_a) VALUES (1, 1, 1)`)
+	wantStatus(t, post(t, a, "/api/admin/players/1/seasons/1", `{"team":1,"role":"player"}`, c...), http.StatusConflict, "conflict")
+	wantStatus(t, post(t, a, "/api/admin/players/1/seasons/1/delete", `{}`, c...), http.StatusConflict, "conflict")
+	wantStatus(t, post(t, a, "/api/admin/players/1/seasons/1", `{"team":2,"role":"sub"}`, c...), http.StatusOK, "")
+	got := decode[adminPlayersResponse](t, get(t, a, "/api/admin/players", c...).Body.Bytes()).Players[0]
+	if got.SeasonPlayed != 1 || got.Games != 1 || got.Roster.Role != "sub" {
+		t.Fatalf("kim = %+v", got)
+	}
+}
+
+func TestAdminPlayerPhoto(t *testing.T) {
+	a, s, dir, c := teamSeason(t)
+	exec(t, s, `INSERT INTO players (id, slug, name) VALUES (1, 'kim', 'Kim'), (2, 'lou', 'Lou')`)
+	wantStatus(t, get(t, a, "/api/admin/players/1/photo", c...), http.StatusNotFound, "not_found")
+	// Consent needs a photo.
+	wantStatus(t, post(t, a, "/api/admin/players/1/consent", `{"consent":true}`, c...), http.StatusConflict, "conflict")
+	wantStatus(t, post(t, a, "/api/admin/players/1/consent", `{}`, c...), http.StatusBadRequest, "bad_request")
+	wantStatus(t, postImage(t, a, "/api/admin/players/1/photo", "image/png", []byte("nope"), c...), http.StatusBadRequest, "bad_request")
+	wantStatus(t, postImage(t, a, "/api/admin/players/9/photo", "image/png", pngBytes(t, 8, 8), c...), http.StatusNotFound, "not_found")
+
+	photo := pngBytes(t, 600, 800)
+	rec := postImage(t, a, "/api/admin/players/1/photo", "image/png", photo, c...)
+	wantStatus(t, rec, http.StatusOK, "")
+	p := decode[adminPlayerJSON](t, rec.Body.Bytes())
+	if p.Photo == nil || p.ConsentAt != nil {
+		t.Fatalf("uploaded = %+v", p)
+	}
+	if e := lastAudit(t, a, c); e.Action != "player.photo" || *e.Target != "Kim" {
+		t.Fatalf("audit = %s", e.Action)
+	}
+	wantStatus(t, postImage(t, a, "/api/admin/players/2/photo", "image/png", photo, c...), http.StatusOK, "")
+	files, _ := filepath.Glob(filepath.Join(dir, "private", "players", "*"))
+	if len(files) != 1 || filepath.Base(files[0]) != *p.Photo {
+		t.Fatalf("files = %v", files)
+	}
+	// Only the admin sees it, and nothing caches it; the public pages show none.
+	rec = get(t, a, "/api/admin/players/1/photo", c...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if rec.Header().Get("Content-Type") != "image/png" || rec.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("served %s", rec.Header())
+	}
+	if got := getJSON[map[string]any](t, a, "/api/player/kim"); got["imageUrl"] != nil {
+		t.Fatalf("public imageUrl = %v", got["imageUrl"])
+	}
+
+	rec = post(t, a, "/api/admin/players/1/consent", `{"consent":true}`, c...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if got := decode[adminPlayerJSON](t, rec.Body.Bytes()); got.ConsentAt == nil {
+		t.Fatalf("consent = %+v", got)
+	}
+	if e := lastAudit(t, a, c); e.Action != "player.consent" {
+		t.Fatalf("audit = %s", e.Action)
+	}
+	// A new photo ends the consent; Lou keeps the old file.
+	rec = postImage(t, a, "/api/admin/players/1/photo", "image/png", pngBytes(t, 16, 16), c...)
+	if got := decode[adminPlayerJSON](t, rec.Body.Bytes()); got.ConsentAt != nil {
+		t.Fatalf("consent kept for the new photo: %+v", got)
+	}
+	if e := lastAudit(t, a, c); string(e.Detail) != `{"consentEnded":true}` {
+		t.Fatalf("audit = %s %s", e.Action, e.Detail)
+	}
+	if _, err := os.Stat(files[0]); err != nil {
+		t.Fatalf("Lou's photo is gone: %v", err)
+	}
+	// Removing Lou's photo drops the file and keeps the importer from bringing it back.
+	rec = post(t, a, "/api/admin/players/2/photo/delete", `{}`, c...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if got := decode[adminPlayerJSON](t, rec.Body.Bytes()); got.Photo != nil {
+		t.Fatalf("after delete = %+v", got)
+	}
+	if _, err := os.Stat(files[0]); !os.IsNotExist(err) {
+		t.Fatalf("unused photo kept: %v", err)
+	}
+	if got := sqlString(t, s, "SELECT image_set_at IS NOT NULL FROM players WHERE id = 2"); got != "1" {
+		t.Fatalf("image_set_at not set")
+	}
+	if e := lastAudit(t, a, c); e.Action != "player.photo_delete" || *e.Target != "Lou" {
+		t.Fatalf("audit = %s", e.Action)
+	}
+
+	// A path outside the photo directory isn't served, and neither is a
+	// photo from the public media paths.
+	exec(t, s, `UPDATE players SET image_path = 'uploads/teams/x.png' WHERE id = 2`)
+	wantStatus(t, get(t, a, "/api/admin/players/2/photo", c...), http.StatusNotFound, "not_found")
+	if rec := get(t, a, "/media/players/kim"); rec.Code == http.StatusOK && strings.HasPrefix(rec.Header().Get("Content-Type"), "image/") {
+		t.Fatalf("photo served publicly")
+	}
+}
+
+// sqlString is the first column of the first row, as text ("" for NULL).
+func sqlString(t *testing.T, s *store.Store, query string) string {
+	t.Helper()
+	var v sql.NullString
+	err := s.Write(context.Background(), func(tx *sql.Tx) error { return tx.QueryRow(query).Scan(&v) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v.String
+}

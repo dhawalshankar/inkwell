@@ -530,3 +530,45 @@ func renameTeam(p *Plan, from, to string) {
 		swap(&p.Files[i].OwnerSourceID)
 	}
 }
+
+func TestApplyLeavesAPhotoAnAdminChanged(t *testing.T) {
+	ctx := context.Background()
+	db := newTestDB(t)
+	plan := testPlan()
+	plan.Files = append(plan.Files, FileRow{Kind: FilePhoto, OwnerSourceID: "player:nova", URL: "/nova.png"},
+		FileRow{Kind: FilePhoto, OwnerSourceID: "player:kit", URL: "/kit.png"})
+	sink := stubSink{"/nova.png": {Path: "private/players/nova.png", New: true}, "/kit.png": {Path: "private/players/kit.png", New: true}}
+	if _, err := Apply(ctx, db.st, plan, sink, false); err != nil {
+		t.Fatal(err)
+	}
+	id := func(slug string) int64 {
+		var id int64
+		if err := db.ro.QueryRow("SELECT id FROM players WHERE slug = ?", slug).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	// Nova's photo is removed on request; Kit agrees to theirs.
+	if _, err := db.st.SetPlayerPhoto(ctx, id("nova"), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.st.SetPhotoConsent(ctx, id("kit"), true, nil); err != nil {
+		t.Fatal(err)
+	}
+	// The same files again change nothing: Nova's photo stays away, Kit's consent stays.
+	if _, err := Apply(ctx, db.st, plan, sink, false); err != nil {
+		t.Fatal(err)
+	}
+	const q = "SELECT slug, image_path, image_consent_at IS NOT NULL FROM players WHERE slug IN ('kit', 'nova') ORDER BY slug"
+	if got := db.query(t, q); got != "kit|private/players/kit.png|1 nova|NULL|0" {
+		t.Fatalf("after the same import: %s", got)
+	}
+	// A new photo for Kit replaces the one Kit agreed to, so the consent ends.
+	sink["/kit.png"] = SavedFile{Path: "private/players/kit2.png", New: true}
+	if _, err := Apply(ctx, db.st, plan, sink, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := db.query(t, q); got != "kit|private/players/kit2.png|0 nova|NULL|0" {
+		t.Fatalf("after a new photo: %s", got)
+	}
+}
