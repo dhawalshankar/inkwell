@@ -146,7 +146,10 @@ export type MatchdayChange = {
   to: Omit<MatchdaySettings, "no">;
 };
 
-export type MatchdayImport = { changes: MatchdayChange[]; applied: boolean };
+// What importing the original's calendar for one of its seasons does. When
+// original isn't among originals, the original has no calendar for it and
+// changes is empty.
+export type MatchdayImport = { original: number; originals: number[]; changes: MatchdayChange[]; applied: boolean };
 
 export function useAdminMatchdays(season: number | undefined) {
   return useQuery({
@@ -167,9 +170,18 @@ export const useUpdateMatchday = () =>
 
 export const useDeleteMatchday = () => useSeasonMutation((id: number) => postJSON<null>(`/api/admin/matchdays/${id}/delete`, {}));
 
-// A preview (dryRun) changes nothing, so it needs no refetch.
-export const usePreviewImport = () =>
-  useMutation({ mutationFn: (v: { season: number; text: string }) => postJSON<MatchdayImport>("/api/admin/matchdays/import", { ...v, dryRun: true }) });
+// The preview (dryRun) changes nothing, so it is a query; original undefined
+// lets the server pick the season this one belongs to.
+export function useImportPreview(season: number, original: number | undefined) {
+  return useQuery({
+    queryKey: ["admin", "matchdays", "import", season, original ?? null],
+    queryFn: () => postJSON<MatchdayImport>("/api/admin/matchdays/import", { season, original, dryRun: true }),
+    retry: false,
+    gcTime: 0,
+    // The season select stays up while another season loads.
+    placeholderData: (previous) => previous,
+  });
+}
 
 export const useImportMatchdays = () =>
-  useSeasonMutation((v: { season: number; text: string }) => postJSON<MatchdayImport>("/api/admin/matchdays/import", { ...v, dryRun: false }));
+  useSeasonMutation((v: { season: number; original: number }) => postJSON<MatchdayImport>("/api/admin/matchdays/import", { ...v, dryRun: false }));

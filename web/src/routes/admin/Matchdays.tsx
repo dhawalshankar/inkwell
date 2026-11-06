@@ -1,12 +1,12 @@
 import { CalendarPlus, FileUp, MoreHorizontal } from "lucide-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { useSearchParams } from "react-router";
 import {
   useAdminMatchdays,
   useCreateMatchday,
   useDeleteMatchday,
   useImportMatchdays,
-  usePreviewImport,
+  useImportPreview,
   useUpdateMatchday,
   type AdminMatchday,
   type AdminMatchdays,
@@ -278,20 +278,18 @@ function DeleteDialog({ matchday, onDone }: { matchday: AdminMatchday; onDone: (
 
 const count = (changes: MatchdayChange[], action: MatchdayChange["action"]) => changes.filter((c) => c.action === action).length;
 
-// ImportDialog takes a pasted calendar, shows what it would change, and applies it.
+// ImportDialog reads the original site's calendar for one of its seasons,
+// shows what it would change, and applies it.
 function ImportDialog({ season, sets, onDone }: { season: { id: number; name: string }; sets: Sets; onDone: () => void }) {
-  const preview = usePreviewImport();
+  const [original, setOriginal] = useState<number>();
+  const preview = useImportPreview(season.id, original);
   const apply = useImportMatchdays();
   const toast = useToast();
-  const id = useId();
-  const [text, setText] = useState("");
-  const [plan, setPlan] = useState<MatchdayImport>();
-  const error = (plan ? apply.error : preview.error)?.message;
+  const plan = preview.data;
 
-  const check = () => preview.mutate({ season: season.id, text }, { onSuccess: setPlan });
-  const save = () =>
+  const save = (plan: MatchdayImport) =>
     apply.mutate(
-      { season: season.id, text },
+      { season: season.id, original: plan.original },
       {
         onSuccess: (r) => {
           toast({ title: t.imported(count(r.changes, "create"), count(r.changes, "update")), tone: "success" });
@@ -302,71 +300,61 @@ function ImportDialog({ season, sets, onDone }: { season: { id: number; name: st
 
   return (
     <DialogContent title={t.importTitle(season.name)} description={t.importIntro} className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
-      {!plan ? (
-        <form className="flex flex-col gap-4" onSubmit={onSubmit(check)}>
-          <div className="flex flex-col gap-1">
-            <label htmlFor={id} className="text-sm font-medium">
-              {t.importLabel}
-            </label>
-            <textarea
-              id={id}
-              aria-describedby={`${id}-hint`}
-              required
-              rows={8}
-              spellCheck={false}
-              placeholder={t.importPlaceholder}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-sm placeholder:text-muted hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
-            />
-            <p id={`${id}-hint`} className="text-xs text-muted">
-              {t.importHint}
-            </p>
-          </div>
-          <FormError>{error}</FormError>
-          <div className="flex justify-end gap-2">
-            <DialogClose asChild>
-              <Button variant="secondary">{common.cancel}</Button>
-            </DialogClose>
-            <Button type="submit" disabled={preview.isPending || text.trim() === ""}>
-              {t.preview}
-            </Button>
-          </div>
-        </form>
-      ) : (
-        <div className="flex flex-col gap-4">
-          <p className="text-sm">{t.previewSummary(count(plan.changes, "create"), count(plan.changes, "update"))}</p>
-          <Card className="overflow-hidden">
-            <ul className="divide-y divide-border">
-              {plan.changes.map((c) => (
-                <li key={c.no} className="flex flex-col gap-1 px-4 py-3 text-sm sm:flex-row sm:items-baseline sm:gap-4">
-                  <div className="flex items-center gap-2 font-medium sm:w-44 sm:shrink-0">
-                    {t.name(c.no)}
-                    <Badge tone={c.action === "create" ? "accent" : c.action === "update" ? "warning" : undefined}>{t.actions[c.action]}</Badge>
-                  </div>
-                  <div className="flex flex-col gap-0.5 sm:flex-row sm:flex-wrap sm:gap-x-4">
-                    <span>
-                      <Diff from={c.from && formatDayRange(c.from.dateFrom || null, c.from.dateTo || null)} to={formatDayRange(c.to.dateFrom, c.to.dateTo)} />
-                    </span>
-                    <span className="text-muted">
-                      <Diff from={c.from && setLabel(c.from.setNo, sets)} to={setLabel(c.to.setNo, sets)} />
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </Card>
-          <FormError>{error}</FormError>
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setPlan(undefined)}>
-              {t.back}
-            </Button>
-            <Button onClick={save} disabled={apply.isPending || count(plan.changes, "same") === plan.changes.length}>
-              {t.apply}
-            </Button>
-          </div>
+      <div className="flex flex-col gap-4">
+        {plan && (plan.originals.length > 1 || !plan.originals.includes(plan.original)) && (
+          <Select
+            label={t.originalLabel}
+            value={String(plan.original)}
+            onValueChange={(v) => setOriginal(Number(v))}
+            // The season read stays choosable even when the calendar lacks it.
+            options={[...new Set([...plan.originals, plan.original])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: t.originalSeason(n) }))}
+          />
+        )}
+        <Query query={preview} loading={<Skeleton className="h-40" />}>
+          {(plan) =>
+            !plan.originals.includes(plan.original) ? (
+              <p className="text-sm">{t.noOriginal(plan.original)}</p>
+            ) : (
+              <>
+                <p className="text-sm">{t.previewSummary(plan.original, count(plan.changes, "create"), count(plan.changes, "update"))}</p>
+                <Card className="overflow-hidden">
+                  <ul className="divide-y divide-border">
+                    {plan.changes.map((c) => (
+                      <li key={c.no} className="flex flex-col gap-1 px-4 py-3 text-sm sm:flex-row sm:items-baseline sm:gap-4">
+                        <div className="flex items-center gap-2 font-medium sm:w-44 sm:shrink-0">
+                          {t.name(c.no)}
+                          <Badge tone={c.action === "create" ? "accent" : c.action === "update" ? "warning" : undefined}>{t.actions[c.action]}</Badge>
+                        </div>
+                        <div className="flex flex-col gap-0.5 sm:flex-row sm:flex-wrap sm:gap-x-4">
+                          <span>
+                            <Diff from={c.from && formatDayRange(c.from.dateFrom || null, c.from.dateTo || null)} to={formatDayRange(c.to.dateFrom, c.to.dateTo)} />
+                          </span>
+                          <span className="text-muted">
+                            <Diff from={c.from && setLabel(c.from.setNo, sets)} to={setLabel(c.to.setNo, sets)} />
+                          </span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+                <p className="text-xs text-muted">{t.importHint}</p>
+              </>
+            )
+          }
+        </Query>
+        <FormError>{apply.error?.message}</FormError>
+        <div className="flex justify-end gap-2">
+          <DialogClose asChild>
+            <Button variant="secondary">{common.cancel}</Button>
+          </DialogClose>
+          <Button
+            onClick={() => plan && save(plan)}
+            disabled={!plan || preview.isFetching || apply.isPending || plan.changes.every((c) => c.action === "same")}
+          >
+            {t.apply}
+          </Button>
         </div>
-      )}
+      </div>
     </DialogContent>
   );
 }

@@ -21,6 +21,8 @@ type API struct {
 	secure bool
 	limits limits
 	now    func() time.Time
+	// Reads the original site's calendar for /admin/spieltage; nil: off.
+	originalCalendar CalendarFetcher
 }
 
 // New serves /api/ and /calendar.ics; publicURL is the site's base URL for links

@@ -309,7 +309,8 @@ func (s *Store) DeleteMatchday(ctx context.Context, id int64, by *int64) error {
 
 // planImport works out what importing list into a season changes: a matchday
 // whose number exists is updated, any other is created, and matchdays missing
-// from the list stay as they are.
+// from the list stay as they are. A listed matchday without a set keeps the
+// set it has.
 func planImport(existing []MatchdayAdmin, list []MatchdaySettings) ([]MatchdayChange, error) {
 	byNo := map[int]MatchdayAdmin{}
 	for _, e := range existing {
@@ -324,6 +325,9 @@ func planImport(existing []MatchdayAdmin, list []MatchdaySettings) ([]MatchdayCh
 		c := MatchdayChange{No: md.No, Action: "create", To: md}
 		if e, ok := byNo[md.No]; ok {
 			from := e.MatchdaySettings
+			if md.SetNo == nil {
+				md.SetNo, c.To.SetNo = from.SetNo, from.SetNo
+			}
 			c.From, c.Action = &from, "update"
 			if sameMatchday(from, md) {
 				c.Action = "same"
@@ -339,10 +343,30 @@ func planImport(existing []MatchdayAdmin, list []MatchdaySettings) ([]MatchdayCh
 	return changes, checkCalendar(all)
 }
 
-// ImportMatchdays applies a season's calendar given as a list (numbers unique,
-// the caller checks). With dryRun nothing is written; the changes say what
-// would happen.
-func (s *Store) ImportMatchdays(ctx context.Context, seasonID int64, list []MatchdaySettings, dryRun bool, by *int64) ([]MatchdayChange, error) {
+// OriginalSeasonOf is the original site's number of a season the importer
+// wrote (source_id "season:N"); ok is false for a season made here.
+func (s *Store) OriginalSeasonOf(ctx context.Context, seasonID int64) (n int, ok bool, err error) {
+	var src sql.NullString
+	err = s.db.QueryRowContext(ctx, "SELECT source_id FROM seasons WHERE id = ?", seasonID).Scan(&src)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, ErrNoSeason
+	}
+	if err != nil || !src.Valid {
+		return 0, false, err
+	}
+	_, scanErr := fmt.Sscanf(src.String, "season:%d", &n)
+	return n, scanErr == nil, nil
+}
+
+// ImportMatchdays applies a season's calendar as the original site lists it
+// for its season original (numbers unique, the caller checks). With dryRun
+// nothing is written; the changes say what would happen.
+//
+// If the importer wrote the season from that same original season, matchdays
+// created here, and listed ones without a source, get the importer's
+// source_id ("matchday:N:no"), so a later import run updates them instead of
+// clashing with their numbers.
+func (s *Store) ImportMatchdays(ctx context.Context, seasonID int64, original int, list []MatchdaySettings, dryRun bool, by *int64) ([]MatchdayChange, error) {
 	if dryRun {
 		existing, err := s.MatchdaysAdmin(ctx, seasonID)
 		if err != nil {
@@ -356,6 +380,17 @@ func (s *Store) ImportMatchdays(ctx context.Context, seasonID int64, list []Matc
 		if err != nil {
 			return err
 		}
+		var seasonSource sql.NullString
+		if err := tx.QueryRowContext(ctx, "SELECT source_id FROM seasons WHERE id = ?", seasonID).Scan(&seasonSource); err != nil {
+			return err
+		}
+		linked := seasonSource.String == fmt.Sprintf("season:%d", original)
+		source := func(no int) any {
+			if !linked {
+				return nil
+			}
+			return fmt.Sprintf("matchday:%d:%d", original, no)
+		}
 		existing, err := matchdaysAdmin(ctx, tx, seasonID)
 		if err != nil {
 			return err
@@ -368,12 +403,12 @@ func (s *Store) ImportMatchdays(ctx context.Context, seasonID int64, list []Matc
 			switch c.Action {
 			case "create":
 				created++
-				_, err = tx.ExecContext(ctx, "INSERT INTO matchdays (season_id, no, date_from, date_to, set_no) VALUES (?, ?, ?, ?, ?)",
-					seasonID, c.No, c.To.DateFrom, c.To.DateTo, c.To.SetNo)
+				_, err = tx.ExecContext(ctx, "INSERT INTO matchdays (season_id, no, date_from, date_to, set_no, source_id) VALUES (?, ?, ?, ?, ?, ?)",
+					seasonID, c.No, c.To.DateFrom, c.To.DateTo, c.To.SetNo, source(c.No))
 			case "update":
 				updated++
-				_, err = tx.ExecContext(ctx, "UPDATE matchdays SET date_from = ?, date_to = ?, set_no = ? WHERE season_id = ? AND no = ?",
-					c.To.DateFrom, c.To.DateTo, c.To.SetNo, seasonID, c.No)
+				_, err = tx.ExecContext(ctx, "UPDATE matchdays SET date_from = ?, date_to = ?, set_no = ?, source_id = coalesce(source_id, ?) WHERE season_id = ? AND no = ?",
+					c.To.DateFrom, c.To.DateTo, c.To.SetNo, source(c.No), seasonID, c.No)
 			}
 			if err != nil {
 				return err
@@ -382,7 +417,7 @@ func (s *Store) ImportMatchdays(ctx context.Context, seasonID int64, list []Matc
 		if created+updated == 0 {
 			return nil
 		}
-		return audit(ctx, tx, by, "matchday.import", season, map[string]any{"created": created, "updated": updated})
+		return audit(ctx, tx, by, "matchday.import", season, map[string]any{"original": original, "created": created, "updated": updated})
 	})
 	return changes, err
 }

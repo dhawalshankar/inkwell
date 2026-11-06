@@ -1,8 +1,10 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"regexp"
 	"slices"
@@ -14,7 +16,8 @@ import (
 )
 
 // The admin's matchdays page (/admin/spieltage): a season's calendar, edited
-// one matchday at a time or imported as a pasted list (the calendar import).
+// one matchday at a time or taken from the original site's calendar (the
+// calendar import).
 
 func (a *API) routeAdminMatchdays(admin func(handlerFunc) http.Handler) {
 	a.mux.Handle("GET /api/admin/matchdays", admin(a.adminMatchdays))
@@ -29,8 +32,6 @@ const (
 	maxSetNo      = 99
 	// A matchday spans at most this many days; the league's are two weeks.
 	maxMatchdayDays = 62
-	// Lines a calendar import takes at most.
-	maxImportLines = 100
 )
 
 type adminMatchdayJSON struct {
@@ -229,10 +230,38 @@ func (a *API) adminDeleteMatchday(w http.ResponseWriter, r *http.Request) error 
 	return nil
 }
 
+// OriginalCalendar is one season of the original site's calendar
+// (importer.OriginalCalendar; the importer depends on this package, not the
+// other way round).
+type OriginalCalendar struct {
+	// The season read, and every season the calendar has.
+	Season    int
+	Seasons   []int
+	Matchdays []store.MatchdaySettings
+}
+
+// CalendarFetcher reads one season of the original's calendar; season 0 is
+// the newest. A season the calendar lacks comes back without matchdays.
+type CalendarFetcher func(ctx context.Context, season int) (*OriginalCalendar, error)
+
+// WithOriginalCalendar turns on the calendar import of /admin/spieltage.
+func (a *API) WithOriginalCalendar(f CalendarFetcher) *API {
+	a.originalCalendar = f
+	return a
+}
+
+// How long the import waits for the original site.
+const calendarTimeout = 30 * time.Second
+
+var seasonNumber = regexp.MustCompile(`^Saison (\d+)$`)
+
 type importRequest struct {
-	Season int64  `json:"season"`
-	Text   string `json:"text"`
-	DryRun bool   `json:"dryRun"`
+	Season int64 `json:"season"`
+	// The original's season to read; without it, the one this season was
+	// imported from, else the one with the same number in its name ("Saison
+	// 4"), else the original's newest.
+	Original *int `json:"original"`
+	DryRun   bool `json:"dryRun"`
 }
 
 type matchdayChangeJSON struct {
@@ -253,25 +282,88 @@ func toSettingsJSON(md store.MatchdaySettings) matchdaySettingsJSON {
 }
 
 type importResponse struct {
-	Changes []matchdayChangeJSON `json:"changes"`
+	// The original's season read, and every season its calendar has.
+	Original  int                  `json:"original"`
+	Originals []int                `json:"originals"`
+	Changes   []matchdayChangeJSON `json:"changes"`
 	// False for a dry run: nothing was written.
 	Applied bool `json:"applied"`
 }
 
+// originalFor picks the original's season to read for one of ours, or 0 for
+// the newest.
+func (a *API) originalFor(r *http.Request, seasonID int64) (int, error) {
+	n, ok, err := a.store.OriginalSeasonOf(r.Context(), seasonID)
+	if err != nil || ok {
+		return n, err
+	}
+	name, err := seasonName(r, a.store, seasonID)
+	if err != nil {
+		return 0, err
+	}
+	if m := seasonNumber.FindStringSubmatch(name); m != nil {
+		n, _ := strconv.Atoi(m[1])
+		return n, nil
+	}
+	return 0, nil
+}
+
+func seasonName(r *http.Request, s *store.Store, id int64) (string, error) {
+	se, err := s.SeasonAdmin(r.Context(), id)
+	return se.Name, err
+}
+
 func (a *API) adminImportMatchdays(w http.ResponseWriter, r *http.Request) error {
+	if a.originalCalendar == nil {
+		return &Error{http.StatusServiceUnavailable, "unavailable", "Der Kalenderimport ist nicht eingerichtet."}
+	}
 	var req importRequest
 	if err := decodeBody(r, &req); err != nil {
 		return err
 	}
-	list, err := parseCalendar(req.Text)
-	if err != nil {
-		return err
+	original := 0
+	if req.Original != nil {
+		if *req.Original < 1 {
+			return BadRequest("Keine solche Saison der alten Seite.")
+		}
+		original = *req.Original
+	} else {
+		var err error
+		if original, err = a.originalFor(r, req.Season); err != nil {
+			return seasonError(err)
+		}
 	}
-	changes, err := a.store.ImportMatchdays(r.Context(), req.Season, list, req.DryRun, &accountFrom(r).ID)
+	// A season that doesn't exist is refused before the original is asked.
+	if _, err := a.store.SeasonAdmin(r.Context(), req.Season); err != nil {
+		return seasonError(err)
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), calendarTimeout)
+	defer cancel()
+	cal, err := a.originalCalendar(ctx, original)
+	if err != nil {
+		log.Printf("calendar import: %v", err)
+		return &Error{http.StatusBadGateway, "bad_gateway", "Der Kalender der alten Seite ließ sich nicht laden. Bitte versuch es später noch einmal."}
+	}
+	if len(cal.Seasons) == 0 {
+		return NotFound("Im Kalender der alten Seite stehen keine Spieltage.")
+	}
+	for _, md := range cal.Matchdays {
+		if msg := checkMatchday(md); msg != "" {
+			return BadRequest(fmt.Sprintf("Spieltag %d im Kalender der alten Seite: %s", md.No, msg))
+		}
+	}
+	resp := importResponse{Original: cal.Season, Originals: cal.Seasons, Changes: []matchdayChangeJSON{}}
+	if len(cal.Matchdays) == 0 {
+		// The original has no calendar for this season (yet): nothing to do,
+		// and the admin can pick another season of the original's.
+		writeJSON(w, resp)
+		return nil
+	}
+	changes, err := a.store.ImportMatchdays(r.Context(), req.Season, cal.Season, cal.Matchdays, req.DryRun, &accountFrom(r).ID)
 	if err != nil {
 		return matchdayError(err)
 	}
-	resp := importResponse{Changes: make([]matchdayChangeJSON, len(changes)), Applied: !req.DryRun}
+	resp.Changes, resp.Applied = make([]matchdayChangeJSON, len(changes)), !req.DryRun
 	for i, c := range changes {
 		out := matchdayChangeJSON{No: c.No, Action: c.Action, To: toSettingsJSON(c.To)}
 		if c.From != nil {
@@ -282,99 +374,4 @@ func (a *API) adminImportMatchdays(w http.ResponseWriter, r *http.Request) error
 	}
 	writeJSON(w, resp)
 	return nil
-}
-
-var (
-	calendarSep = regexp.MustCompile(`\s*[;\t,|]\s*`)
-	// A leading word such as "Spieltag 3", "ST 3" or "Set 10" before a number.
-	leadingNumber = regexp.MustCompile(`^(?i:[a-zäöü.]+\s*)?(\d+)\.?$`)
-	germanDate    = regexp.MustCompile(`^(\d{1,2})\.(\d{1,2})\.(\d{4})$`)
-)
-
-// parseCalendar reads a pasted calendar, one matchday per line:
-//
-//	number; from; to[; set]
-//
-// Fields are separated by semicolons, tabs, commas or bars, so rows copied
-// from a spreadsheet work. Dates are 2026-09-07 or 7.9.2026; the number and
-// the set may carry a word ("Spieltag 3", "Set 10"). Blank lines, lines
-// starting with # and a header line (a first line without numbers) are
-// skipped.
-func parseCalendar(text string) ([]store.MatchdaySettings, error) {
-	var out []store.MatchdaySettings
-	seen := map[int]int{}
-	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
-	header := true
-	for i, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		first := header
-		header = false
-		if first && !strings.ContainsAny(line, "0123456789") {
-			continue
-		}
-		fail := func(msg string) error { return BadRequest(fmt.Sprintf("Zeile %d: %s", i+1, msg)) }
-		if len(out) == maxImportLines {
-			return nil, fail("Höchstens " + strconv.Itoa(maxImportLines) + " Spieltage auf einmal.")
-		}
-		fields := calendarSep.Split(line, -1)
-		if len(fields) < 3 || len(fields) > 4 {
-			return nil, fail("Erwartet sind Nummer, Beginn, Ende und optional das Set.")
-		}
-		no, ok := number(fields[0])
-		if !ok {
-			return nil, fail("„" + fields[0] + "“ ist keine Spieltagsnummer.")
-		}
-		from, ok1 := isoDate(fields[1])
-		to, ok2 := isoDate(fields[2])
-		if !ok1 || !ok2 {
-			return nil, fail("Daten bitte als 7.9.2026 oder 2026-09-07.")
-		}
-		md := store.MatchdaySettings{No: no, DateFrom: from, DateTo: to}
-		if len(fields) == 4 && fields[3] != "" && fields[3] != "-" && fields[3] != "–" {
-			set, ok := number(fields[3])
-			if !ok {
-				return nil, fail("„" + fields[3] + "“ ist keine Set-Nummer.")
-			}
-			md.SetNo = &set
-		}
-		if msg := checkMatchday(md); msg != "" {
-			return nil, fail(msg)
-		}
-		if prev, dup := seen[no]; dup {
-			return nil, fail(fmt.Sprintf("Spieltag %d steht schon in Zeile %d.", no, prev))
-		}
-		seen[no] = i + 1
-		out = append(out, md)
-	}
-	if len(out) == 0 {
-		return nil, BadRequest("Der Kalender ist leer.")
-	}
-	return out, nil
-}
-
-func number(s string) (int, bool) {
-	m := leadingNumber.FindStringSubmatch(strings.TrimSpace(s))
-	if m == nil {
-		return 0, false
-	}
-	n, err := strconv.Atoi(m[1])
-	return n, err == nil
-}
-
-// isoDate reads 2026-09-07 or 7.9.2026 (also 07.09.2026) as YYYY-MM-DD.
-func isoDate(s string) (string, bool) {
-	s = strings.TrimSpace(s)
-	if m := germanDate.FindStringSubmatch(s); m != nil {
-		day, _ := strconv.Atoi(m[1])
-		month, _ := strconv.Atoi(m[2])
-		s = fmt.Sprintf("%s-%02d-%02d", m[3], month, day)
-	}
-	d, err := time.Parse(time.DateOnly, s)
-	if err != nil {
-		return "", false
-	}
-	return d.Format(time.DateOnly), true
 }

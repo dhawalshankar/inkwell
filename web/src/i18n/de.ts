@@ -579,7 +579,7 @@ export const de = {
       "matchday.create": "hat einen Spieltag angelegt",
       "matchday.update": "hat einen Spieltag geändert",
       "matchday.delete": "hat einen Spieltag gelöscht",
-      "matchday.import": "hat einen Kalender importiert",
+      "matchday.import": "hat den Kalender der alten Seite übernommen",
     } as Record<string, string>,
     seasonsIntro:
       "Jede Saison bringt ihre eigenen Regeln mit: wer Playoffs spielt, wie viele Teams auf- und absteigen und wie das ELO-Ranking rechnet. Die aktuelle Saison zeigen alle Seiten ohne Saisonauswahl.",
@@ -649,15 +649,16 @@ export const de = {
       setNo: "Set",
       created: "neu",
       updated: "geändert",
+      original: "Saison der alten Seite",
     } as Record<string, string>,
     matchdays: {
       intro:
         "Spieltage geben der Saison ihren Kalender: Zeitraum und gespieltes Set. Sie dürfen sich nicht überschneiden und laufen in der Reihenfolge ihrer Nummern.",
       seasonLabel: "Saison",
       noSeason: "Noch keine Saison. Lege zuerst unter Saisons eine an.",
-      empty: "Diese Saison hat noch keine Spieltage. Lege den ersten an oder importiere den Kalender.",
+      empty: "Diese Saison hat noch keine Spieltage. Lege den ersten an oder übernimm den Kalender der alten Seite.",
       add: "Neuer Spieltag",
-      importButton: "Kalender importieren",
+      importButton: "Kalender der alten Seite",
       matchdayCol: "Spieltag",
       datesCol: "Zeitraum",
       setCol: "Set",
@@ -682,18 +683,19 @@ export const de = {
       deleteConfirm: (no: number) => `Spieltag ${no} löschen?`,
       deleteHint: "Nur ein Spieltag ohne Spiele lässt sich löschen.",
       deleted: "Spieltag gelöscht",
-      importTitle: (season: string) => `Kalender für ${season} importieren`,
-      importIntro:
-        "Ein Spieltag je Zeile: Nummer, Beginn, Ende und optional das Set, getrennt durch Semikolon, Komma oder Tab. So lassen sich Zeilen direkt aus einer Tabelle einfügen.",
-      importLabel: "Kalender",
-      importPlaceholder: "1; 07.09.2026; 20.09.2026; 10\n2; 21.09.2026; 04.10.2026; 10",
-      importHint: "Bestehende Spieltage mit gleicher Nummer werden angepasst, fehlende bleiben, wie sie sind.",
-      preview: "Vorschau",
+      importTitle: (season: string) => `Kalender für ${season} übernehmen`,
+      importIntro: "Liest die Spieltage aus dem Kalender der alten Ligaseite, mit den Sets aus ihrer Statistik.",
+      originalLabel: "Saison der alten Seite",
+      originalSeason: (n: number) => `Saison ${n}`,
+      noOriginal: (n: number) => `Die alte Seite hat keinen Kalender für Saison ${n}. Wähle eine andere Saison.`,
+      importHint:
+        "Spieltage mit gleicher Nummer werden angepasst, fehlende bleiben, wie sie sind. Nennt die alte Seite kein Set, bleibt das bisherige.",
       apply: "Übernehmen",
-      back: "Zurück",
       actions: { create: "neu", update: "geändert", same: "unverändert" },
-      previewSummary: (create: number, update: number) =>
-        create + update === 0 ? "Nichts zu ändern, der Kalender stimmt schon." : `${create} neu, ${update} geändert.`,
+      previewSummary: (original: number, create: number, update: number) =>
+        create + update === 0
+          ? `Der Kalender stimmt schon mit Saison ${original} der alten Seite überein.`
+          : `Aus Saison ${original} der alten Seite: ${create} neu, ${update} geändert.`,
       imported: (create: number, update: number) => `Kalender übernommen: ${create} neu, ${update} geändert`,
     },
   },

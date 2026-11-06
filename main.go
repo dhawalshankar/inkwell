@@ -30,6 +30,9 @@ type config struct {
 	// Where cards are synced from: the Lorcast API, or a directory like testdata/lorcast.
 	lorcast  string
 	cardSync bool
+	// Where /admin/spieltage reads the original site's calendar: its URL, a
+	// directory recorded with import --record, or "off".
+	original string
 	// How password reset mails go out; nil is mail.Off.
 	mail mail.Sender
 	// Invited as the first admin when the database has no accounts yet.
@@ -60,6 +63,7 @@ func main() {
 		port:      envOr("PORT", "8080"),
 		publicURL: strings.TrimRight(envOr("PUBLIC_URL", "https://inkwell.siebert.ai"), "/"),
 		lorcast:   envOr("LORCAST_URL", "https://api.lorcast.com/v0"),
+		original:  envOr("ORIGINAL_URL", originalSite),
 		cardSync:  os.Getenv("CARD_SYNC") != "off",
 
 		bootstrapEmail: os.Getenv("ADMIN_BOOTSTRAP_EMAIL"),
@@ -374,6 +378,17 @@ func seedOnStart(ctx context.Context, st *store.Store, mode string) error {
 	}
 }
 
+// originalSource is the original site for the calendar import, nil when off.
+func (c config) originalSource() importer.Source {
+	switch {
+	case c.original == "" || c.original == "off":
+		return nil
+	case strings.HasPrefix(c.original, "http://") || strings.HasPrefix(c.original, "https://"):
+		return importer.NewHTTP(c.original, c.importerUserAgent())
+	}
+	return importer.NewDir(c.original)
+}
+
 func envOr(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
@@ -387,6 +402,15 @@ func routes(st *store.Store, cfg config, images *cards.Images) http.Handler {
 	a := api.New(st, cfg.publicURL)
 	if cfg.mail != nil {
 		a.WithMail(cfg.mail)
+	}
+	if src := cfg.originalSource(); src != nil {
+		a.WithOriginalCalendar(func(ctx context.Context, season int) (*api.OriginalCalendar, error) {
+			c, err := importer.FetchCalendar(ctx, src, season)
+			if err != nil {
+				return nil, err
+			}
+			return &api.OriginalCalendar{Season: c.Season, Seasons: c.Seasons, Matchdays: c.Matchdays}, nil
+		})
 	}
 	mux.Handle("/api/", a)
 	mux.Handle("GET /calendar.ics", a)

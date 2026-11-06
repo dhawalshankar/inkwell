@@ -37,6 +37,8 @@ function fakeMatchdays(audit: AuditEntry[] = []) {
     2: [{ id: 7, no: 1, dateFrom: "2025-09-08", dateTo: "2025-09-21", setNo: 8, imported: true, matches: 10 }],
   };
   const plan: MatchdayImport = {
+    original: 3,
+    originals: [3, 4],
     applied: false,
     changes: [
       { no: 2, action: "update", from: { dateFrom: "2026-09-21", dateTo: "2026-10-04", setNo: 10 }, to: { dateFrom: "2026-09-21", dateTo: "2026-10-03", setNo: 10 } },
@@ -75,7 +77,8 @@ function fakeMatchdays(audit: AuditEntry[] = []) {
           return json(added);
         }
         case "POST /api/admin/matchdays/import":
-          if (body.text.includes("kaputt")) return json({ error: { code: "bad_request", message: "Zeile 1: „kaputt“ ist keine Spieltagsnummer." } }, 400);
+          // The original's calendar only has Saison 3 and 4; this season is Saison 3.
+          if ((body.original ?? body.season) === 2) return json({ original: 2, originals: [3, 4], changes: [], applied: false });
           return json({ ...plan, applied: !body.dryRun });
         case "GET /api/admin/audit":
           return json({ entries: audit, next: null });
@@ -145,37 +148,52 @@ test("editing a matchday sends its new set", async () => {
   expect(calls.find((c) => c.url === "/api/admin/matchdays/2")?.body).toEqual({ no: 2, dateFrom: "2026-09-21", dateTo: "2026-10-04", setNo: null });
 });
 
-test("the calendar import shows a preview before it applies", async () => {
+test("the original's calendar is previewed before it is applied", async () => {
   const calls = fakeMatchdays();
   const user = userEvent.setup();
   render("/admin/spieltage");
-  await user.click(await screen.findByRole("button", { name: "Kalender importieren" }));
-  const dialog = within(await screen.findByRole("dialog", { name: "Kalender für Saison 3 importieren" }));
+  await user.click(await screen.findByRole("button", { name: "Kalender der alten Seite" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Kalender für Saison 3 übernehmen" }));
 
-  await user.type(dialog.getByLabelText("Kalender"), "kaputt");
-  await user.click(dialog.getByRole("button", { name: "Vorschau" }));
-  expect(await dialog.findByText(/Zeile 1: „kaputt“/)).toBeInTheDocument();
-
-  await user.clear(dialog.getByLabelText("Kalender"));
-  await user.type(dialog.getByLabelText("Kalender"), "2;21.9.2026;3.10.2026;10{enter}3;5.10.2026;18.10.2026");
-  await user.click(dialog.getByRole("button", { name: "Vorschau" }));
-  expect(await dialog.findByText("1 neu, 1 geändert.")).toBeInTheDocument();
+  // The preview loads on opening; the server picks the original's season.
+  expect(await dialog.findByText("Aus Saison 3 der alten Seite: 1 neu, 1 geändert.")).toBeInTheDocument();
   expect(dialog.getByText("21.09.–04.10.2026")).toBeInTheDocument();
   expect(dialog.getByText("neu")).toBeInTheDocument();
-  expect(calls.filter((c) => c.url === "/api/admin/matchdays/import").map((c) => (c.body as { dryRun: boolean }).dryRun)).toEqual([true, true]);
+  expect(calls.find((c) => c.url === "/api/admin/matchdays/import")?.body).toEqual({ season: 3, dryRun: true });
 
-  await user.click(dialog.getByRole("button", { name: "Übernehmen" }));
+  // Another season of the original's can be read instead.
+  await user.click(dialog.getByLabelText("Saison der alten Seite"));
+  expect(await screen.findByRole("option", { name: "Saison 4" })).toBeInTheDocument();
+  await user.keyboard("{Escape}");
+
+  await user.click(await dialog.findByRole("button", { name: "Übernehmen" }));
   expect(await screen.findByText("Kalender übernommen: 1 neu, 1 geändert")).toBeInTheDocument();
-  expect(calls.filter((c) => c.url === "/api/admin/matchdays/import").at(-1)?.body).toEqual({ season: 3, text: "2;21.9.2026;3.10.2026;10\n3;5.10.2026;18.10.2026", dryRun: false });
+  expect(calls.filter((c) => c.url === "/api/admin/matchdays/import").map((c) => c.body)).toContainEqual({ season: 3, original: 3, dryRun: false });
+});
+
+test("a season the original's calendar lacks has nothing to apply", async () => {
+  fakeMatchdays();
+  const user = userEvent.setup();
+  render("/admin/spieltage?saison=2");
+  await user.click(await screen.findByRole("button", { name: "Kalender der alten Seite" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Kalender für Saison 2 übernehmen" }));
+  expect(await dialog.findByText(/keinen Kalender für Saison 2/)).toBeInTheDocument();
+  expect(dialog.getByRole("button", { name: "Übernehmen" })).toBeDisabled();
+  expect(dialog.getByRole("combobox", { name: "Saison der alten Seite" })).toHaveTextContent("Saison 2");
+
+  // Picking one the calendar has shows its changes.
+  await user.click(dialog.getByLabelText("Saison der alten Seite"));
+  await user.click(await screen.findByRole("option", { name: "Saison 3" }));
+  expect(await dialog.findByText("Aus Saison 3 der alten Seite: 1 neu, 1 geändert.")).toBeInTheDocument();
 });
 
 test("the activity log spells out matchday changes", async () => {
   fakeMatchdays([
     { id: 2, at: "2026-11-06T09:00:00Z", actor: { id: 1, email: "kim@example.org", name: "Kim" }, action: "matchday.update", target: "Saison 3, Spieltag 1", detail: { from: { dateTo: "2026-09-20" }, to: { dateTo: "2026-09-19" } } },
-    { id: 1, at: "2026-11-05T09:00:00Z", actor: { id: 1, email: "kim@example.org", name: "Kim" }, action: "matchday.import", target: "Saison 3", detail: { created: 9, updated: 0 } },
+    { id: 1, at: "2026-11-05T09:00:00Z", actor: { id: 1, email: "kim@example.org", name: "Kim" }, action: "matchday.import", target: "Saison 3", detail: { original: 3, created: 9, updated: 0 } },
   ]);
   render("/admin/aktivitaet");
   expect(await screen.findByText("Ende: 2026-09-20 → 2026-09-19")).toBeInTheDocument();
-  expect(screen.getByText("neu: 9, geändert: 0")).toBeInTheDocument();
-  expect(screen.getByText("hat einen Kalender importiert")).toBeInTheDocument();
+  expect(screen.getByText("Saison der alten Seite: 3, neu: 9, geändert: 0")).toBeInTheDocument();
+  expect(screen.getByText("hat den Kalender der alten Seite übernommen")).toBeInTheDocument();
 });
