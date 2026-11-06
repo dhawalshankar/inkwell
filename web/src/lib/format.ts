@@ -56,3 +56,18 @@ export function formatDay(value: string) {
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? null : longDay.format(d);
 }
+
+const shortDateTime = new Intl.DateTimeFormat("de-DE", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Europe/Berlin",
+});
+
+// formatDateTime is a moment in German time, e.g. "06.11.2026, 10:40".
+export function formatDateTime(value: string) {
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : shortDateTime.format(d);
+}
