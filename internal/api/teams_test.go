@@ -12,7 +12,7 @@ import (
 func TestTeamsLikeTheOriginal(t *testing.T) {
 	a := seededAPI(t)
 	teams := getJSON[[]teamListItem](t, a, "/api/teams")
-	if len(teams) != 22 {
+	if len(teams) != 24 {
 		t.Fatalf("%d teams", len(teams))
 	}
 	order := func(tm teamListItem) int {

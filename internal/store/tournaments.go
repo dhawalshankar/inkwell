@@ -673,12 +673,21 @@ func (s *Store) SetDropped(ctx context.Context, participantID int64, dropped boo
 	})
 }
 
-func participantState(ctx context.Context, q querier, participantID int64) (*TournamentState, *TParticipant, error) {
+func participantTournament(ctx context.Context, q querier, participantID int64) (int64, error) {
 	var tid int64
 	err := q.QueryRowContext(ctx, "SELECT tournament_id FROM participants WHERE id = ?", participantID).Scan(&tid)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil, ErrNoParticipant
+		return 0, ErrNoParticipant
 	}
+	return tid, err
+}
+
+func (s *Store) ParticipantTournament(ctx context.Context, participantID int64) (int64, error) {
+	return participantTournament(ctx, s.db, participantID)
+}
+
+func participantState(ctx context.Context, q querier, participantID int64) (*TournamentState, *TParticipant, error) {
+	tid, err := participantTournament(ctx, q, participantID)
 	if err != nil {
 		return nil, nil, err
 	}

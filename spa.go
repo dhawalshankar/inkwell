@@ -89,6 +89,22 @@ var pageMetas = map[string]pageMeta{
 		Title:       "Decklisten · Inkwell",
 		Description: "Alle gespielten Decks der Lorcana-Teamliga, nach Inks, Team, Spieltag und Division filterbar.",
 	},
+	"/qualifikation": {
+		Title:       "Qualifikation · Inkwell",
+		Description: "Das Qualifikationsturnier der Lorcana-Teamliga: Termine, Modus und die angemeldeten Teams.",
+	},
+	"/qualifikation/anmelden": {
+		Title:       "Team anmelden · Inkwell",
+		Description: "Meldet euer Team mit Kader zum Qualifikationsturnier der Lorcana-Teamliga an.",
+	},
+	"/quali-turnier": {
+		Title:       "Quali-Turnier live · Inkwell",
+		Description: "Tabelle, Paarungen und Rundentimer des laufenden Qualifikationsturniers.",
+	},
+	"/quali-turnier/decklisten": {
+		Title:       "Quali-Decklisten · Inkwell",
+		Description: "Die Decks aller Teams des Qualifikationsturniers, öffentlich nach dem Turnier.",
+	},
 }
 
 // pageTitles looks up the head of a match, team, player or deck page; *api.API implements it.

@@ -23,6 +23,7 @@ func (a *API) routeManager() {
 	a.routeManagerDecks(manager)
 	a.routeManagerSchedule(manager)
 	a.routeManagerSurveys(manager)
+	a.routeManagerQuali(manager)
 }
 
 var errTeamNotFound = NotFound("Team nicht gefunden.")
