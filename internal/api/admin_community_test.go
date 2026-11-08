@@ -214,3 +214,15 @@ func TestAdminCalendarEntries(t *testing.T) {
 	wantStatus(t, post(t, a, fmt.Sprintf("/api/admin/calendar-events/%d/delete", id), `{}`, c...), http.StatusOK, "")
 	wantStatus(t, post(t, a, fmt.Sprintf("/api/admin/calendar-events/%d/delete", id), `{}`, c...), http.StatusNotFound, "not_found")
 }
+
+func TestCalendarLink(t *testing.T) {
+	for s, want := range map[string]bool{
+		"/tabelle": true, "https://example.org/x": true,
+		"//evil.example": false, "/\t/evil.example": false, "/x\r\nURL:https://evil.example": false, "/a b": false,
+		"/a\\b": false, "/x\x7f": false, "http://example.org": false,
+	} {
+		if got := calendarLink(s); got != want {
+			t.Errorf("calendarLink(%q) = %v, want %v", s, got, want)
+		}
+	}
+}

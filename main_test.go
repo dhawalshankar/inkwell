@@ -404,7 +404,8 @@ func TestDeckPages(t *testing.T) {
 	}
 	// An unknown card has no image, and nothing outside card ids is fetched; an
 	// unknown team has no logo, an unknown player no photo.
-	for _, p := range []string{"/media/cards/crd_00000000000000000000000000000000", "/media/cards/x", "/media/teams/no-such-team", "/media/players/no-such-player"} {
+	for _, p := range []string{"/media/cards/crd_00000000000000000000000000000000", "/media/cards/x", "/media/teams/no-such-team", "/media/players/no-such-player",
+		"/media/streamers/no-such-streamer", "/media/sponsors/no-such-sponsor"} {
 		if rec := get(t, h, p); rec.Code != http.StatusNotFound {
 			t.Errorf("GET %s = %d", p, rec.Code)
 		}

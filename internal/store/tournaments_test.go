@@ -90,8 +90,16 @@ func TestRegistrationApproveDecline(t *testing.T) {
 		t.Errorf("approving twice: %v", err)
 	}
 
-	// A registration under a league team's name enters that team.
-	ap2, err := s.ApproveRegistration(ctx, late, nil, &admin.ID, tq)
+	// A league team's name never hands that team to the registrant; only an
+	// admin's explicit choice enters it.
+	if _, err := s.ApproveRegistration(ctx, late, nil, &admin.ID, tq); !errors.Is(err, ErrTeamNameTaken) {
+		t.Fatalf("approving under a league team's name: %v, want ErrTeamNameTaken", err)
+	}
+	var glimmer int64
+	if err := s.db.QueryRowContext(ctx, "SELECT id FROM teams WHERE slug = 'glimmer-gang'").Scan(&glimmer); err != nil {
+		t.Fatal(err)
+	}
+	ap2, err := s.ApproveRegistration(ctx, late, &glimmer, &admin.ID, tq)
 	if err != nil || ap2.CreatedTeam || ap2.Team.Slug != "glimmer-gang" {
 		t.Fatalf("approval = %+v, %v", ap2, err)
 	}
@@ -304,5 +312,26 @@ func TestTournamentDecksAndRoster(t *testing.T) {
 	decks, err := s.TournamentDecks(ctx, st.ID)
 	if err != nil || len(decks) != 5 {
 		t.Fatalf("decks = %d, %v", len(decks), err)
+	}
+}
+
+func TestPruneRegistrationsOfUnfinishedTournament(t *testing.T) {
+	s := seeded(t)
+	ctx := context.Background()
+	contacts := func() (n int) {
+		if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM quali_registrations WHERE email IS NOT NULL").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := contacts()
+	if before == 0 {
+		t.Fatal("the demo has no registration contact")
+	}
+	if n, err := s.PruneRegistrations(ctx, time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)); err != nil || n != 0 || contacts() != before {
+		t.Fatalf("within 90 days of the start: %d, %v, %d left", n, err, contacts())
+	}
+	if n, err := s.PruneRegistrations(ctx, time.Date(2027, 3, 13, 0, 0, 0, 0, time.UTC)); err != nil || n != int64(before) || contacts() != 0 {
+		t.Fatalf("90 days after the start: %d, %v, %d left", n, err, contacts())
 	}
 }

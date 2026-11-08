@@ -252,6 +252,8 @@ func tournamentError(err error) error {
 		return Conflict("Die Anmeldung hat keine E-Mail-Adresse mehr.")
 	case errors.Is(err, store.ErrNoTeam):
 		return BadRequest("Dieses Team gibt es nicht.").On("teamId")
+	case errors.Is(err, store.ErrTeamNameTaken):
+		return Conflict("Ein Ligateam heißt schon so. Lehne die Anmeldung ab oder bitte das Team um einen anderen Namen.")
 	}
 	return err
 }

@@ -554,7 +554,7 @@ func (a *API) adminCalendarEntries(w http.ResponseWriter, r *http.Request) error
 // calendarLink is an https address or a path on this site.
 func calendarLink(s string) bool {
 	if strings.HasPrefix(s, "/") && !strings.HasPrefix(s, "//") {
-		return len(s) <= maxCommunityURL && !strings.ContainsAny(s, " \\")
+		return len(s) <= maxCommunityURL && !strings.ContainsFunc(s, func(r rune) bool { return r <= ' ' || r == 0x7f || r == '\\' })
 	}
 	return isHTTPS(s, maxCommunityURL)
 }

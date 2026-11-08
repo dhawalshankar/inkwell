@@ -147,6 +147,26 @@ func purgeRegistrations(ctx context.Context, tx *sql.Tx, where string, args ...a
 	return err
 }
 
+// RegistrationKeepDays is how long registration contact data outlives the
+// start of a tournament that is never finished (finishing purges it at once).
+const RegistrationKeepDays = 90
+
+func (s *Store) PruneRegistrations(ctx context.Context, now time.Time) (int64, error) {
+	var n int64
+	err := s.writeAuth(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE quali_registrations SET email = NULL, manager_name = NULL, discord = NULL, players = NULL
+			WHERE (email IS NOT NULL OR manager_name IS NOT NULL OR discord IS NOT NULL OR players IS NOT NULL)
+			  AND tournament_id IN (SELECT id FROM tournaments WHERE coalesce(starts_at, created_at) < ?)`,
+			stamp(now.AddDate(0, 0, -RegistrationKeepDays)))
+		if err != nil {
+			return err
+		}
+		n, err = res.RowsAffected()
+		return err
+	})
+	return n, err
+}
+
 type Approval struct {
 	ParticipantID int64
 	Team          MatchTeam
@@ -184,18 +204,6 @@ func (s *Store) ApproveRegistration(ctx context.Context, id int64, teamID *int64
 		}
 		if r.Email == nil {
 			return ErrBadEmail
-		}
-		if teamID == nil {
-			var existing int64
-			err := tx.QueryRowContext(ctx, "SELECT id FROM teams WHERE lower(trim(name)) = lower(trim(?)) ORDER BY id LIMIT 1",
-				r.TeamName).Scan(&existing)
-			switch {
-			case errors.Is(err, sql.ErrNoRows):
-			case err != nil:
-				return err
-			default:
-				teamID = &existing
-			}
 		}
 		if teamID == nil {
 			created, err := createQualiTeam(ctx, tx, r.TeamName, by)

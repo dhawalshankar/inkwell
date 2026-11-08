@@ -252,6 +252,8 @@ func routes(st *store.Store, cfg config, images *cards.Images) http.Handler {
 	mux.Handle("GET /media/cards/{id}", images)
 	mux.Handle("GET /media/teams/{slug}", a)
 	mux.Handle("GET /media/players/{slug}", a)
+	mux.Handle("GET /media/streamers/{slug}", a)
+	mux.Handle("GET /media/sponsors/{slug}", a)
 	pages.views = a.Views()
 	mux.Handle("/", pages)
 	return secureHeaders(mux)
