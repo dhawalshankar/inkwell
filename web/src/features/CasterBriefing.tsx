@@ -203,7 +203,7 @@ function DeckCell({ deck, team, align }: { deck?: BriefingDeck; team?: BriefingT
           <span className="max-w-full font-medium break-words">
             {deck.player ? <PlayerLink slug={deck.player.slug}>{deck.player.name}</PlayerLink> : <span className="text-muted italic">{t.noPlayer}</span>}
           </span>
-          {deck.inks ? <InkPair combo={deck.inks.join("_")} reverse={right} /> : <span className="text-xs text-muted italic">{t.hidden}</span>}
+          {deck.inks ? <InkPair combo={deck.inks.map((ink) => ink.toLowerCase()).join("_")} reverse={right} /> : <span className="text-xs text-muted italic">{t.hidden}</span>}
           {deck.deckUrl && (
             <Link to={deck.deckUrl} className="text-sm">
               {t.deck}

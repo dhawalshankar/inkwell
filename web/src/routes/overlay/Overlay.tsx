@@ -173,7 +173,7 @@ function isInk(s: string): s is Ink {
 }
 
 function comboOf(side: RoomTableSide) {
-  return side.ink ?? side.inks?.join("_") ?? null;
+  return side.ink ?? side.inks?.map((ink) => ink.toLowerCase()).join("_") ?? null;
 }
 
 function Gems({ combo, align }: { combo: string | null; align: "left" | "right" }) {

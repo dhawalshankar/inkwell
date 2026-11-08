@@ -78,7 +78,7 @@ const StreamerLayout = lazyRoute(() => import("./routes/streamer/StreamerLayout"
 const StreamerOverview = lazyRoute(() => import("./routes/streamer/Overview"));
 const StreamerMatches = lazyRoute(() => import("./routes/streamer/Matches"));
 const StreamerSlots = lazyRoute(() => import("./routes/streamer/Slots"));
-const StreamerProfile = lazyRoute(() => import("./routes/streamer/Profile"));
+const StreamerOwnProfile = lazyRoute(() => import("./routes/streamer/Profile"));
 const StreamerOverlay = lazyRoute(() => import("./routes/streamer/Overlay"));
 const StreamerCompensation = lazyRoute(() => import("./routes/streamer/Compensation"));
 const StreamerKit = lazyRoute(() => import("./routes/streamer/Kit"));
@@ -152,7 +152,7 @@ export default function App() {
               <Route index element={<StreamerOverview />} />
               <Route path="matches" element={<StreamerMatches />} />
               <Route path="verfuegbarkeit" element={<StreamerSlots />} />
-              <Route path="profil" element={<StreamerProfile />} />
+              <Route path="profil" element={<StreamerOwnProfile />} />
               <Route path="overlay" element={<StreamerOverlay />} />
               <Route path="verguetung" element={<StreamerCompensation />} />
               <Route path="versand" element={<StreamerKit />} />
