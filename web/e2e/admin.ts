@@ -22,4 +22,23 @@ export const adminPages = [
   { path: "/admin/news", title: de.admin.sections.newsAdmin },
   { path: "/admin/postfach", title: de.admin.sections.inbox },
   { path: "/admin/analyse", title: de.admin.sections.analytics },
+  { path: "/admin/umfragen", title: de.admin.sections.surveys },
+  { path: "/admin/beitraege", title: de.admin.sections.billing },
+];
+
+// testdata/demo: linked to one team of the current season, "rules" ticked.
+export const demoManager = { email: "manager@example.org", password: "inkwell-demo-manager" };
+
+export const managerState = "e2e/.auth/manager.json";
+
+export const managerPages = [
+  { path: "/manager", title: de.manager.sections.overview },
+  { path: "/manager/profil", title: de.manager.sections.profile },
+  { path: "/manager/kader", title: de.manager.sections.roster },
+  { path: "/manager/decks", title: de.manager.sections.decks },
+  { path: "/manager/decks/132", title: de.manager.sections.decks },
+  { path: "/manager/termine", title: de.manager.sections.schedule },
+  { path: "/manager/termine/132", title: de.manager.sections.schedule },
+  { path: "/manager/umfragen", title: de.manager.sections.surveys },
+  { path: "/manager/beitrag", title: de.manager.sections.billing },
 ];

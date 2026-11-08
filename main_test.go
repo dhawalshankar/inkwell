@@ -529,6 +529,35 @@ func TestDemoAdmin(t *testing.T) {
 	}
 }
 
+// The demo manager (testdata/demo/005_manager.sql) logs in with its documented
+// password and manages Tintenfische Köln.
+func TestDemoManager(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, err := st.SeedDemo(ctx, os.DirFS(demoDir)); err != nil {
+		t.Fatal(err)
+	}
+	acc, err := st.AccountByEmail(ctx, "manager@example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := auth.Verify(ctx, acc.PasswordHash, "inkwell-demo-manager"); err != nil || !ok {
+		t.Fatalf("demo manager password: %v %v", ok, err)
+	}
+	teams, err := st.ManagedTeams(ctx, acc.ID)
+	if err != nil || !acc.HasRole("manager") || len(teams) != 1 || teams[0].Slug != "tintenfische-koeln" {
+		t.Fatalf("demo manager = %+v, teams %+v %v", acc, teams, err)
+	}
+	d, err := st.ManagerDashboard(ctx, teams[0].ID)
+	if err != nil || d.Division == nil || !d.Onboarding[3].Done {
+		t.Fatalf("dashboard = %+v %v", d, err)
+	}
+}
+
 // A demo database that already has an account with the demo admin's email
 // (invited by hand) still takes the file: the account keeps its state and
 // gets the admin role, and the server starts.

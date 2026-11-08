@@ -31,8 +31,6 @@ type ShortRoster struct {
 // Overview is the overview's to-do lists. The season ones are for seasonID
 // and empty when it is 0.
 type Overview struct {
-	// Photos stored without consent, so nobody sees them (all players).
-	PhotosWithoutConsent []Named
 	// Teams entered in the season without a logo.
 	TeamsWithoutLogo []Named
 	// Teams entered in the season with fewer than MinRoster on the roster.
@@ -62,7 +60,7 @@ type OpenMatch struct {
 }
 
 func (s *Store) Overview(ctx context.Context, seasonID int64, now time.Time) (Overview, error) {
-	o := Overview{[]Named{}, []Named{}, []ShortRoster{}, []int{}, []OpenMatch{}, []OpenMatch{}, []OpenMessage{}}
+	o := Overview{[]Named{}, []ShortRoster{}, []int{}, []OpenMatch{}, []OpenMatch{}, []OpenMessage{}}
 	msgs, err := s.db.QueryContext(ctx, "SELECT id, name, topic FROM contact_messages WHERE handled_at IS NULL ORDER BY created_at, id")
 	if err != nil {
 		return o, err
@@ -76,12 +74,6 @@ func (s *Store) Overview(ctx context.Context, seasonID int64, now time.Time) (Ov
 		o.OpenMessages = append(o.OpenMessages, m)
 	}
 	if err := msgs.Err(); err != nil {
-		return o, err
-	}
-	if o.PhotosWithoutConsent, err = named(ctx, s.db, `
-		SELECT id, slug, name FROM players
-		WHERE image_path IS NOT NULL AND image_consent_at IS NULL
-		ORDER BY lower(name), id`); err != nil {
 		return o, err
 	}
 	if seasonID == 0 {

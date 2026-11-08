@@ -17,7 +17,8 @@ type Error struct {
 	Message string `json:"message"`
 	// The request field the error is about, if it is about one, so a form can
 	// show it there.
-	Field string `json:"field,omitempty"`
+	Field   string `json:"field,omitempty"`
+	Details any    `json:"details,omitempty"`
 }
 
 func (e *Error) Error() string { return e.Message }

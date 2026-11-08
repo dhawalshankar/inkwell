@@ -7,6 +7,7 @@ import { safeNext, type Account } from "../api/auth";
 import { renderWithProviders } from "../test/render";
 import Konto from "./Konto";
 import Login from "./Login";
+import ManagerSignup from "./ManagerSignup";
 import PasswordReset from "./PasswordReset";
 import Signup from "./Signup";
 
@@ -17,7 +18,7 @@ const kim: Account = { id: 1, email: "kim@example.org", name: "Kim", roles: ["ad
 type Call = { method: string; url: string; body: unknown };
 
 // fakeAuth answers the auth API from a little state; it records every call.
-function fakeAuth({ account = null as Account | null, links = {} as Record<string, string> } = {}) {
+function fakeAuth({ account = null as Account | null, links = {} as Record<string, string>, teams = [] as { slug: string; name: string }[] } = {}) {
   const calls: Call[] = [];
   let me = account;
   const json = (body: unknown, status = 200) => Response.json(body, { status });
@@ -39,7 +40,7 @@ function fakeAuth({ account = null as Account | null, links = {} as Record<strin
           me = null;
           return json({ account: null });
         case "POST /api/auth/link":
-          return links[body.token] ? json({ kind: body.kind, email: links[body.token], name: "" }) : error(410, "link_invalid", "weg");
+          return links[body.token] ? json({ kind: body.kind, email: links[body.token], name: "", teams }) : error(410, "link_invalid", "weg");
         case "POST /api/auth/signup":
         case "POST /api/auth/reset":
           me = { ...kim, name: body.name ?? kim.name };
@@ -68,6 +69,7 @@ function withRoutes(route: string) {
         <Route path="/konto" element={<Konto />} />
         <Route path="/passwort-reset" element={<PasswordReset />} />
         <Route path="/account-signup" element={<Signup />} />
+        <Route path="/manager-signup" element={<ManagerSignup />} />
         <Route path="*" element={null} />
       </Routes>
       <Where />
@@ -118,6 +120,33 @@ test("signup checks the link and the repeated password", async () => {
   await vi.waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/konto"));
   expect(calls.find((c) => c.url === "/api/auth/signup")?.body).toEqual({ token: "tok", name: "Kim", password: "lang genug, wirklich" });
   expect(await screen.findByText("Willkommen, Kim!")).toBeInTheDocument();
+});
+
+test("a manager invite names the teams and leads to the team area", async () => {
+  const calls = fakeAuth({
+    links: { mgr: "mo@example.org" },
+    teams: [
+      { slug: "glimmer-gang", name: "Glimmer Gang" },
+      { slug: "kartenkobolde", name: "Kartenkobolde" },
+    ],
+  });
+  const user = userEvent.setup();
+  withRoutes("/manager-signup#mgr");
+  expect(await screen.findByRole("heading", { level: 1, name: "Teambereich für Glimmer Gang und Kartenkobolde" })).toBeInTheDocument();
+  expect(screen.getByText(/mit mo@example.org als Teammanager eingeladen/)).toBeInTheDocument();
+  await user.type(screen.getByLabelText("Name"), "Mo");
+  await user.type(screen.getByLabelText("Neues Passwort"), "lang genug, wirklich");
+  await user.type(screen.getByLabelText("Passwort wiederholen"), "lang genug, wirklich");
+  await user.click(screen.getByRole("button", { name: "Konto einrichten" }));
+  await vi.waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(/^\/manager$/));
+  expect(calls.find((c) => c.url === "/api/auth/signup")?.body).toEqual({ token: "mgr", name: "Mo", password: "lang genug, wirklich" });
+});
+
+test("an unknown manager invite says so", async () => {
+  fakeAuth();
+  withRoutes("/manager-signup#weg");
+  expect(await screen.findByRole("heading", { level: 1, name: /ungültig, abgelaufen/ })).toBeInTheDocument();
+  expect(screen.getByText("Bitte die Ligaleitung um eine neue Einladung.")).toBeInTheDocument();
 });
 
 test("a used or unknown link says so", async () => {

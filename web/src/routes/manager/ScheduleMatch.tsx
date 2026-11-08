@@ -1,0 +1,349 @@
+import { ArrowLeft, Send, Trash2 } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { Link, useParams } from "react-router";
+import { useMe } from "../../api/auth";
+import { fieldError, formError } from "../../api/client";
+import {
+  berlinLocal,
+  useAnswerProposal,
+  useDeleteChat,
+  useMatchChat,
+  useMatchSchedule,
+  usePostChat,
+  usePropose,
+  type ChatMessage,
+  type MatchSchedule,
+  type Proposal,
+  type ProposalStatus,
+} from "../../api/managerSchedule";
+import { ConfirmDialog } from "../../features/admin/ConfirmDialog";
+import { onSubmit } from "../../features/AuthCard";
+import { TeamCrest } from "../../features/TeamCrest";
+import { de } from "../../i18n/de";
+import { cn } from "../../lib/cn";
+import { dayInBerlin, formatDateTime, formatDayRange, formatLongMatchDate, formatMatchDate } from "../../lib/format";
+import { Badge, Button, Dialog, Field, FormError, Query, Skeleton, useToast, type BadgeTone } from "../../ui";
+import { useManagerContext } from "./context";
+import { Panel, slotText } from "./scheduleParts";
+
+const t = de.manager.schedule;
+
+const proposalTone: Record<ProposalStatus, BadgeTone> = {
+  pending: "warning",
+  accepted: "success",
+  declined: "danger",
+  withdrawn: "neutral",
+  superseded: "neutral",
+};
+
+export default function ScheduleMatch() {
+  const { slug, search } = useManagerContext();
+  const id = Number(useParams().id);
+  const query = useMatchSchedule(slug, id);
+  return (
+    <div className="flex flex-col gap-6">
+      <Link to={`/manager/termine${search}`} className="inline-flex items-center gap-1.5 self-start text-sm">
+        <ArrowLeft aria-hidden className="size-4" />
+        {t.back}
+      </Link>
+      <Query query={query} loading={<Skeleton className="h-64" />}>
+        {(data) => (
+          <>
+            <Summary data={data} />
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2 xl:items-start">
+              <div className="flex flex-col gap-6">
+                <Proposals key={`${slug}-${id}`} slug={slug} data={data} />
+                <Availability data={data} search={search} />
+              </div>
+              <Chat slug={slug} id={id} />
+            </div>
+          </>
+        )}
+      </Query>
+    </div>
+  );
+}
+
+function windowRange(data: MatchSchedule) {
+  if (!data.window) return null;
+  const to = new Date(Date.parse(data.window.to) - 1);
+  return formatDayRange(dayInBerlin(new Date(data.window.from)), dayInBerlin(to));
+}
+
+function Summary({ data }: { data: MatchSchedule }) {
+  const m = data.match;
+  const range = windowRange(data);
+  return (
+    <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-border bg-surface p-4">
+      <TeamCrest slug={m.opponent.slug} name={m.opponent.name} className="size-12" />
+      <div className="min-w-0 flex-1">
+        <h2 className="text-xl break-words">{m.label}</h2>
+        <p className="text-sm text-muted tabular-nums">{range ? t.window(range) : t.noWindow}</p>
+        {data.respondBy && !data.scheduledAt && <p className="text-sm text-muted tabular-nums">{t.deadline(formatDateTime(data.respondBy) ?? "")}</p>}
+      </div>
+      <p className={cn("w-full text-sm font-medium tabular-nums sm:w-auto sm:shrink-0 sm:text-right", !data.scheduledAt && "text-muted")}>
+        {data.scheduledAt ? t.fixedAt(formatMatchDate(data.scheduledAt) ?? "") : t.noDate}
+      </p>
+    </div>
+  );
+}
+
+type Answer = "accept" | "decline" | "withdraw";
+
+const answered: Record<Answer, string> = { accept: t.accepted, decline: t.declined, withdraw: t.withdrawn };
+
+function Proposals({ slug, data }: { slug: string; data: MatchSchedule }) {
+  const propose = usePropose(slug, data.match.id);
+  const answer = useAnswerProposal(slug, data.match.id);
+  const toast = useToast();
+  const [startsAt, setStartsAt] = useState("");
+  const [accepting, setAccepting] = useState<Proposal | null>(null);
+  const act = (p: Proposal, action: Answer, done?: () => void) =>
+    answer.mutate(
+      { proposal: p.id, action },
+      {
+        onSuccess: () => {
+          done?.();
+          toast({ title: answered[action], tone: "success" });
+        },
+        onError: (err) => action !== "accept" && toast({ title: err.message, tone: "danger" }),
+      },
+    );
+  const submit = () =>
+    propose.mutate(startsAt, {
+      onSuccess: () => {
+        setStartsAt("");
+        toast({ title: t.proposed, tone: "success" });
+      },
+    });
+  return (
+    <Panel title={t.proposalsTitle}>
+      <div className="flex flex-col gap-4">
+        {data.proposals.length === 0 ? (
+          <p className="text-sm text-muted">{t.noProposals}</p>
+        ) : (
+          <ul className="flex flex-col divide-y divide-border">
+            {data.proposals.map((p) => (
+              <li key={p.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center">
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium tabular-nums">{formatLongMatchDate(p.startsAt)}</p>
+                  <p className="text-xs text-muted">
+                    {[p.mine ? t.fromUs : t.fromThem(data.match.opponent.name), p.createdBy && t.by(p.createdBy)].filter(Boolean).join(" ")}
+                  </p>
+                  {p.status === "pending" && <p className="text-xs text-muted tabular-nums">{t.answerBy(formatDateTime(p.respondBy) ?? "")}</p>}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone={proposalTone[p.status]}>{p.byDefault ? t.byDefault : t.proposalStatus[p.status]}</Badge>
+                  {p.status === "pending" && !p.mine && (
+                    <>
+                      <Button size="sm" disabled={answer.isPending} onClick={() => setAccepting(p)}>
+                        {t.accept}
+                      </Button>
+                      <Button size="sm" variant="secondary" disabled={answer.isPending} onClick={() => act(p, "decline")}>
+                        {t.decline}
+                      </Button>
+                    </>
+                  )}
+                  {p.status === "pending" && p.mine && (
+                    <Button size="sm" variant="secondary" disabled={answer.isPending} onClick={() => act(p, "withdraw")}>
+                      {t.withdraw}
+                    </Button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {data.canPropose ? (
+          <form className="flex flex-col gap-3 border-t border-border pt-4" onSubmit={onSubmit(submit)}>
+            <h3 className="label-caps text-muted">{t.proposeTitle}</h3>
+            <Field
+              label={t.proposeLabel}
+              type="datetime-local"
+              required
+              hint={t.proposeHint}
+              min={data.window ? berlinLocal(data.window.from) : undefined}
+              max={data.window ? berlinLocal(new Date(Date.parse(data.window.to) - 60_000).toISOString()) : undefined}
+              value={startsAt}
+              error={fieldError(propose.error, "startsAt")}
+              onChange={(e) => setStartsAt(e.target.value)}
+            />
+            <FormError>{formError(propose.error, ["startsAt"])}</FormError>
+            <div className="flex justify-end">
+              <Button type="submit" disabled={propose.isPending || !startsAt} aria-busy={propose.isPending || undefined}>
+                {t.propose}
+              </Button>
+            </div>
+          </form>
+        ) : (
+          !data.scheduledAt && <p className="border-t border-border pt-4 text-sm text-muted">{t.cantPropose}</p>
+        )}
+      </div>
+      <Dialog open={accepting !== null} onOpenChange={(open) => !open && setAccepting(null)}>
+        {accepting && (
+          <ConfirmDialog
+            tone="primary"
+            title={t.acceptConfirm}
+            description={t.acceptHint(formatLongMatchDate(accepting.startsAt) ?? "")}
+            action={t.accept}
+            pending={answer.isPending}
+            error={answer.error?.message}
+            onConfirm={() => act(accepting, "accept", () => setAccepting(null))}
+          />
+        )}
+      </Dialog>
+    </Panel>
+  );
+}
+
+function SlotList({ title, slots, empty }: { title: string; slots: MatchSchedule["ownSlots"]; empty: string }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <h3 className="label-caps text-muted">{title}</h3>
+      {slots.length === 0 ? (
+        <p className="text-sm text-muted">{empty}</p>
+      ) : (
+        <ul className="flex flex-col gap-1">
+          {slots.map((s) => (
+            <li key={s.id} className="text-sm">
+              <span className="font-medium tabular-nums">{slotText(s)}</span>
+              {s.note && <span className="break-words text-muted"> · {s.note}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Availability({ data, search }: { data: MatchSchedule; search: string }) {
+  return (
+    <Panel title={t.availabilityTitle}>
+      <div className="flex flex-col gap-4">
+        <SlotList title={t.opponentSlots(data.match.opponent.name)} slots={data.opponentSlots} empty={t.noOpponentSlots} />
+        <SlotList title={t.ownSlots} slots={data.ownSlots} empty={t.noOpponentSlots} />
+        <Link to={`/manager/termine${search}`} className="self-start text-sm">
+          {t.manageSlots}
+        </Link>
+        {data.busy.length > 0 && (
+          <div className="flex flex-col gap-1">
+            <h3 className="label-caps text-muted">{t.busyTitle}</h3>
+            <ul className="flex flex-col gap-1">
+              {data.busy.map((b) => (
+                <li key={b.matchId} className="text-sm">
+                  <span className="font-medium tabular-nums">{formatMatchDate(b.scheduledAt)}</span>
+                  <span className="break-words text-muted"> · {b.label}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+function author(m: ChatMessage) {
+  if (m.mine) return t.chatYou;
+  const name = m.author.name ?? t.chatUnknown;
+  return m.author.team ? `${name} · ${m.author.team.name}` : `${name} · ${t.chatAdmin}`;
+}
+
+function Chat({ slug, id }: { slug: string; id: number }) {
+  const query = useMatchChat(slug, id);
+  const post = usePostChat(slug, id);
+  const remove = useDeleteChat(slug, id);
+  const { account } = useMe();
+  const isAdmin = account?.roles.includes("admin") ?? false;
+  const toast = useToast();
+  const [body, setBody] = useState("");
+  const [deleting, setDeleting] = useState<ChatMessage | null>(null);
+  const inputId = useId();
+  const end = useRef<HTMLLIElement>(null);
+  const count = query.data?.messages.length ?? 0;
+  useEffect(() => {
+    end.current?.scrollIntoView?.({ block: "nearest" });
+  }, [count]);
+  const submit = () => post.mutate(body.trim(), { onSuccess: () => setBody("") });
+  return (
+    <Panel title={t.chatTitle}>
+      <Query query={query} loading={<Skeleton className="h-40" />}>
+        {(chat) => (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-muted">{t.chatIntro}</p>
+            {chat.messages.length === 0 ? (
+              <p className="text-sm text-muted">{t.chatEmpty}</p>
+            ) : (
+              <ol aria-label={t.chatTitle} tabIndex={0} className="flex max-h-[28rem] flex-col gap-3 overflow-y-auto">
+                {chat.messages.map((m) => (
+                  <li key={m.id} className={cn("flex flex-col gap-1 rounded-xl border border-border px-3 py-2", m.mine ? "bg-surface-2" : "bg-surface")}>
+                    <div className="flex items-center gap-2 text-xs text-muted">
+                      <span className="min-w-0 flex-1 break-words">{author(m)}</span>
+                      <time dateTime={m.createdAt} className="shrink-0 tabular-nums">
+                        {formatDateTime(m.createdAt)}
+                      </time>
+                      {isAdmin && (
+                        <Button variant="ghost" size="icon" className="-my-2 -mr-2" aria-label={t.chatDelete} onClick={() => setDeleting(m)}>
+                          <Trash2 />
+                        </Button>
+                      )}
+                    </div>
+                    <p className="text-sm break-words whitespace-pre-wrap">{m.body}</p>
+                  </li>
+                ))}
+                <li ref={end} aria-hidden className="h-0" />
+              </ol>
+            )}
+            {chat.canWrite ? (
+              <form className="flex flex-col gap-2" onSubmit={onSubmit(submit)}>
+                <label htmlFor={inputId} className="text-sm font-medium">
+                  {t.chatLabel}
+                </label>
+                <textarea
+                  id={inputId}
+                  rows={3}
+                  maxLength={2000}
+                  value={body}
+                  aria-invalid={fieldError(post.error, "body") ? true : undefined}
+                  onChange={(e) => setBody(e.target.value)}
+                  className={cn(
+                    "w-full rounded-xl border bg-surface px-3.5 py-2 placeholder:text-muted hover:bg-surface-2 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/15",
+                    post.error ? "border-danger" : "border-border",
+                  )}
+                />
+                <FormError>{post.error?.message}</FormError>
+                <div className="flex justify-end">
+                  <Button type="submit" disabled={post.isPending || body.trim() === ""} aria-busy={post.isPending || undefined}>
+                    <Send />
+                    {t.chatSend}
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <p className="text-sm text-muted">{t.chatClosed}</p>
+            )}
+          </div>
+        )}
+      </Query>
+      <Dialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
+        {deleting && (
+          <ConfirmDialog
+            title={t.chatDeleteConfirm}
+            description={t.chatDeleteHint}
+            action={t.chatDelete}
+            pending={remove.isPending}
+            error={remove.error?.message}
+            onConfirm={() =>
+              remove.mutate(deleting.id, {
+                onSuccess: () => {
+                  setDeleting(null);
+                  toast({ title: t.chatDeleted, tone: "success" });
+                },
+              })
+            }
+          />
+        )}
+      </Dialog>
+    </Panel>
+  );
+}

@@ -1,4 +1,4 @@
-import { ArrowLeft, Copy } from "lucide-react";
+import { ArrowLeft, Copy, FileDown } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { ApiError } from "../api/client";
@@ -57,9 +57,18 @@ function Header({ d }: { d: DeckDetail }) {
           <Link to={`/match/${d.match.id}`}>{d.match.label}</Link> · {d.match.seasonName}
         </p>
       </div>
-      <Button variant="secondary" onClick={copy}>
-        <Copy className="size-4" /> {t.copy}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" onClick={copy}>
+          <Copy className="size-4" /> {t.copy}
+        </Button>
+        {d.pdfUrl && (
+          <Button variant="secondary" asChild>
+            <a href={d.pdfUrl} target="_blank" rel="noreferrer">
+              <FileDown className="size-4" /> {t.pdf}
+            </a>
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

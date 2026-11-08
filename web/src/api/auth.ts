@@ -10,7 +10,8 @@ export type MeResponse = { account: Account | null };
 
 export type LinkKind = "invite" | "reset";
 
-export type LinkResponse = { kind: LinkKind; email: string; name: string };
+// teams are the ones a manager invite is for; empty for any other link.
+export type LinkResponse = { kind: LinkKind; email: string; name: string; teams: { slug: string; name: string }[] };
 
 const meKey = ["auth", "me"] as const;
 

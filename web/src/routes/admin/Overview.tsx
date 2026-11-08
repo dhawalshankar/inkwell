@@ -67,13 +67,6 @@ function Cards({ data }: { data: AdminOverview }) {
     to: "/admin/postfach",
     toLabel: t.toInbox,
   };
-  const photos: Todo = {
-    title: t.photos,
-    hint: t.photosHint,
-    items: data.photosWithoutConsent.map((p) => ({ key: p.id, label: p.name })),
-    to: "/admin/spieler",
-    toLabel: t.toPlayers,
-  };
   if (!season) {
     return (
       <>
@@ -86,7 +79,7 @@ function Cards({ data }: { data: AdminOverview }) {
             </Link>
           </CardBody>
         </Card>
-        <TodoGrid todos={[messages, photos]} />
+        <TodoGrid todos={[messages]} />
       </>
     );
   }
@@ -132,7 +125,6 @@ function Cards({ data }: { data: AdminOverview }) {
       toLabel: t.toMatchdays,
     },
     messages,
-    photos,
   ];
   return (
     <>

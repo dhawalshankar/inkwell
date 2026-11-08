@@ -401,11 +401,21 @@ dann, wie es ist.
 // sends it to the API in a request body (link, reset, signup).
 func (a *API) ResetURL(token string) string  { return a.publicURL + "/passwort-reset#" + token }
 func (a *API) InviteURL(token string) string { return a.publicURL + "/account-signup#" + token }
+func (a *API) ManagerInviteURL(token string) string {
+	return a.publicURL + "/manager-signup#" + token
+}
 
 type linkResponse struct {
 	Kind  string `json:"kind"`
 	Email string `json:"email"`
 	Name  string `json:"name"`
+	// The teams the account manages, for the manager signup page.
+	Teams []teamRefJSON `json:"teams"`
+}
+
+type teamRefJSON struct {
+	Slug string `json:"slug"`
+	Name string `json:"name"`
 }
 
 // link describes a valid invite or reset link, for the page that uses it. The
@@ -428,7 +438,15 @@ func (a *API) link(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	writeJSON(w, linkResponse{req.Kind, acc.Email, acc.Name})
+	managed, err := a.store.ManagedTeams(r.Context(), acc.ID)
+	if err != nil {
+		return err
+	}
+	teams := make([]teamRefJSON, len(managed))
+	for i, t := range managed {
+		teams[i] = teamRefJSON{t.Slug, t.Name}
+	}
+	writeJSON(w, linkResponse{req.Kind, acc.Email, acc.Name, teams})
 	return nil
 }
 

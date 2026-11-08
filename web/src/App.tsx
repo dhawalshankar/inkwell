@@ -16,6 +16,7 @@ import Player from "./routes/Player";
 import Players from "./routes/Players";
 import Ranking from "./routes/Ranking";
 import Rueckblick from "./routes/Rueckblick";
+import ManagerSignup from "./routes/ManagerSignup";
 import Signup from "./routes/Signup";
 import Statistik from "./routes/Statistik";
 import Tabelle from "./routes/Tabelle";
@@ -27,7 +28,7 @@ import { lazyRoute } from "./lib/lazyRoute";
 import { usePageViews } from "./lib/pageViews";
 import { ErrorBoundary, RouteProgress } from "./ui";
 
-// The admin area is its own chunk: visitors never load it.
+// Each dashboard is its own chunk: visitors never load them.
 const AdminLayout = lazyRoute(() => import("./routes/admin/AdminLayout"));
 const AdminOverview = lazyRoute(() => import("./routes/admin/Overview"));
 const AdminAccounts = lazyRoute(() => import("./routes/admin/Accounts"));
@@ -44,6 +45,19 @@ const AdminPages = lazyRoute(() => import("./routes/admin/Pages"));
 const AdminNews = lazyRoute(() => import("./routes/admin/NewsAdmin"));
 const AdminAnalytics = lazyRoute(() => import("./routes/admin/Analytics"));
 const AdminInbox = lazyRoute(() => import("./routes/admin/Inbox"));
+const AdminSurveys = lazyRoute(() => import("./routes/admin/Surveys"));
+const AdminBilling = lazyRoute(() => import("./routes/admin/Billing"));
+
+const ManagerLayout = lazyRoute(() => import("./routes/manager/ManagerLayout"));
+const ManagerOverview = lazyRoute(() => import("./routes/manager/Overview"));
+const ManagerProfile = lazyRoute(() => import("./routes/manager/Profile"));
+const ManagerRoster = lazyRoute(() => import("./routes/manager/Roster"));
+const ManagerDecks = lazyRoute(() => import("./routes/manager/Decks"));
+const ManagerDeckMatch = lazyRoute(() => import("./routes/manager/DeckMatch"));
+const ManagerSchedule = lazyRoute(() => import("./routes/manager/Schedule"));
+const ManagerScheduleMatch = lazyRoute(() => import("./routes/manager/ScheduleMatch"));
+const ManagerSurveys = lazyRoute(() => import("./routes/manager/Surveys"));
+const ManagerBilling = lazyRoute(() => import("./routes/manager/Billing"));
 
 const showKit = import.meta.env.DEV || import.meta.env.VITE_KIT === "1";
 const Kit = showKit ? lazyRoute(() => import("./routes/Kit")) : null;
@@ -77,6 +91,18 @@ export default function App() {
             <Route path="/konto" element={<Konto />} />
             <Route path="/passwort-reset" element={<PasswordReset />} />
             <Route path="/account-signup" element={<Signup />} />
+            <Route path="/manager-signup" element={<ManagerSignup />} />
+            <Route path="/manager" element={<ManagerLayout />}>
+              <Route index element={<ManagerOverview />} />
+              <Route path="profil" element={<ManagerProfile />} />
+              <Route path="kader" element={<ManagerRoster />} />
+              <Route path="decks" element={<ManagerDecks />} />
+              <Route path="decks/:id" element={<ManagerDeckMatch />} />
+              <Route path="termine" element={<ManagerSchedule />} />
+              <Route path="termine/:id" element={<ManagerScheduleMatch />} />
+              <Route path="umfragen" element={<ManagerSurveys />} />
+              <Route path="beitrag" element={<ManagerBilling />} />
+            </Route>
             <Route path="/admin" element={<AdminLayout />}>
               <Route index element={<AdminOverview />} />
               <Route path="konten" element={<AdminAccounts />} />
@@ -94,6 +120,8 @@ export default function App() {
               <Route path="news" element={<AdminNews />} />
               <Route path="analyse" element={<AdminAnalytics />} />
               <Route path="postfach" element={<AdminInbox />} />
+              <Route path="umfragen" element={<AdminSurveys />} />
+              <Route path="beitraege" element={<AdminBilling />} />
             </Route>
             {pageSlugs.map((slug) => (
               <Route key={slug} path={`/${slug}`} element={<ContentPage key={slug} slug={slug} />} />

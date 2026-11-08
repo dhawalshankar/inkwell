@@ -163,6 +163,7 @@ type deckDetailResponse struct {
 	Counts      deckCounts        `json:"counts"`
 	Curve       []decks.CostCount `json:"curve"`
 	Groups      []deckGroup       `json:"groups"`
+	PdfURL      string            `json:"pdfUrl"`
 
 	PlayerSlug string  `json:"playerSlug"`
 	Nickname   *string `json:"nickname"`
@@ -229,7 +230,7 @@ func (a *API) deck(w http.ResponseWriter, r *http.Request) error {
 			ScheduledAt: m.ScheduledAt, Label: matchLabelOf(m.TeamA.Name, m.TeamB.Name, m.Stage, m.MatchdayNo)},
 		Counts: deckCounts{Total: built.Total, Distinct: built.Distinct, Inkable: built.Inkable,
 			Uninkable: built.Uninkable, ByType: built.ByType, Unknown: built.Unknown},
-		Curve: built.Curve, Groups: []deckGroup{}, PlayerSlug: d.Owner.Slug, Nickname: d.Owner.Nickname,
+		Curve: built.Curve, Groups: []deckGroup{}, PdfURL: publicDeckPDF(d.ID), PlayerSlug: d.Owner.Slug, Nickname: d.Owner.Nickname,
 		TeamSlug: d.Team.Slug, Ink: d.Inks, Slot: d.Slot, Skipped: []string{}, GeneratedAt: time.Now().UnixMilli(),
 	}
 	for _, g := range built.Groups {

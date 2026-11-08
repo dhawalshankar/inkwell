@@ -21,6 +21,8 @@ import (
 
 func (a *API) routeAdmin() {
 	admin := func(h handlerFunc) http.Handler { return a.authed("admin", h) }
+	a.routeAdminSurveys(admin)
+	a.routeAdminBilling(admin)
 	a.mux.Handle("GET /api/admin/accounts", admin(a.adminAccounts))
 	a.mux.Handle("POST /api/admin/accounts/invite", admin(a.mutation(a.adminInvite)))
 	a.mux.Handle("POST /api/admin/accounts/{id}/roles", admin(a.mutation(a.adminRoles)))
@@ -31,6 +33,7 @@ func (a *API) routeAdmin() {
 	a.routeAdminSeasons(admin)
 	a.routeAdminMatchdays(admin)
 	a.routeAdminTeams(admin)
+	a.routeAdminManagers(admin)
 	a.routeAdminPlayers(admin)
 	a.routeAdminSchedule(admin)
 	a.routeAdminResults(admin)

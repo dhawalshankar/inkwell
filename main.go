@@ -117,6 +117,7 @@ func main() {
 		go cards.Keep(ctx, st, cards.NewSource(cfg.lorcast, cfg.userAgent()), images)
 	}
 	go jobs.Run(ctx, st, cfg.dataDir)
+	go jobs.RunSchedule(ctx, st)
 	go cfg.views.Run(ctx)
 	drained := make(chan struct{})
 	go func() {

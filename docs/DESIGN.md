@@ -2,7 +2,7 @@
 
 *Ink, starlight and a touch of magic.*
 
-The design language and UX direction for the whole site, public pages and dashboards. It replaces "ink on paper at night" (`docs/PLAN.md`) as the target; the shipped tokens in `web/src/styles/tokens.css` still use the old values until the port below is done.
+The design language and UX direction for the whole site, public pages and dashboards. It replaces "ink on paper at night" (`docs/PLAN.md`) as the target. It was ported in PR #38.
 
 The mockups live on the design canvas: https://claude.ai/artifact/RkxNvW5opaF8VDyaxUzEmk (boards: design language, navigation, Home, Tabelle, Match live, team page, admin results, phone home). It is private; share it from its Share menu if others need it.
 

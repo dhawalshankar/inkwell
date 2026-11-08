@@ -70,6 +70,7 @@ export type DeckGroup = { type: CardType; cards: DeckCard[]; count: number };
 
 export type DeckDetail = {
   id: number;
+  pdfUrl?: string;
   player: string;
   team: string;
   deckName: string | null;

@@ -1,6 +1,6 @@
 import { expect, test, type Browser } from "@playwright/test";
 import { de } from "../src/i18n/de";
-import { adminPages, adminState } from "./admin";
+import { adminPages, adminState, managerPages, managerState } from "./admin";
 
 // Kept as files for a look by eye (CI lists them in its log); nothing compares them.
 const dir = "test-results/screenshots";
@@ -24,7 +24,9 @@ const publicPages = [
   { name: "login", path: "/login" },
 ];
 
-const admin = adminPages.map(({ path, title }) => ({ name: path.slice(1).replaceAll("/", "-"), path, title }));
+const named = (pages: { path: string; title: string }[]) => pages.map(({ path, title }) => ({ name: path.slice(1).replaceAll("/", "-"), path, title }));
+const admin = named(adminPages);
+const manager = named(managerPages);
 
 const widths = [375, 1280];
 const schemes = ["light", "dark"] as const;
@@ -55,4 +57,9 @@ test("public pages", async ({ browser }) => {
 test("admin pages", async ({ browser }) => {
   test.setTimeout(180_000);
   await shoot(browser, admin, adminState);
+});
+
+test("manager pages", async ({ browser }) => {
+  test.setTimeout(120_000);
+  await shoot(browser, manager, managerState);
 });

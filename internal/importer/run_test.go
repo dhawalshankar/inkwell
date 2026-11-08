@@ -59,8 +59,8 @@ func TestImportFixture(t *testing.T) {
 			t.Errorf("file %s: %v", f, err)
 		}
 	}
-	if got := db.query(t, "SELECT count(*) FROM players WHERE slug = 'nova' OR image_consent_at IS NOT NULL"); got != "0" {
-		t.Errorf("%s players named nova or with consent", got)
+	if got := db.query(t, "SELECT count(*) FROM players WHERE slug = 'nova'"); got != "0" {
+		t.Errorf("%s players named nova", got)
 	}
 	t.Logf("first import:\n%s%s", res.Diff, res.Report)
 

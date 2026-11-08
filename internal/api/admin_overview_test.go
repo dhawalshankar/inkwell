@@ -15,16 +15,16 @@ func TestAdminOverview(t *testing.T) {
 	// No season yet: only the photo list can have entries.
 	rec := get(t, a, "/api/admin/overview", c...)
 	wantStatus(t, rec, http.StatusOK, "")
-	if got := rec.Body.String(); got != `{"season":null,"photosWithoutConsent":[],"teamsWithoutLogo":[],"shortRosters":[],"minRoster":5,"matchdaysWithoutDates":[],"resultsMissing":[],"unpublished":[],"openMessages":[]}`+"\n" {
+	if got := rec.Body.String(); got != `{"season":null,"teamsWithoutLogo":[],"shortRosters":[],"minRoster":5,"matchdaysWithoutDates":[],"resultsMissing":[],"unpublished":[],"openMessages":[]}`+"\n" {
 		t.Fatalf("empty overview = %s", got)
 	}
 
 	exec(t, s, `INSERT INTO seasons (id, name, starts_on, is_current) VALUES (1, 'Saison 3', '2026-09-01', 1), (2, 'Saison 4', '2027-09-01', 0);
 		INSERT INTO teams (id, slug, name, logo_path) VALUES (1, 'a', 'Alpha', 'uploads/teams/a.png'), (2, 'b', 'Beta', NULL), (3, 'c', 'Gamma', NULL);
 		INSERT INTO season_teams (season_id, team_id, division) VALUES (1, 1, 1), (1, 2, 2), (2, 3, 1);
-		INSERT INTO players (id, slug, name, image_path, image_consent_at) VALUES
-			(1, 'p1', 'Zoe', 'private/players/1.png', NULL), (2, 'p2', 'anna', 'private/players/2.png', NULL),
-			(3, 'p3', 'Ben', 'private/players/3.png', '2026-11-01'), (4, 'p4', 'Cem', NULL, NULL), (5, 'p5', 'Dana', NULL, NULL);
+		INSERT INTO players (id, slug, name, image_path) VALUES
+			(1, 'p1', 'Zoe', 'private/players/1.png'), (2, 'p2', 'anna', 'private/players/2.png'),
+			(3, 'p3', 'Ben', 'private/players/3.png'), (4, 'p4', 'Cem', NULL), (5, 'p5', 'Dana', NULL);
 		INSERT INTO rosters (season_id, player_id, team_id) VALUES (1, 1, 1), (1, 2, 1), (1, 3, 1), (1, 4, 1), (1, 5, 1), (2, 1, 3);
 		INSERT INTO matchdays (season_id, no, date_from, date_to) VALUES (1, 1, '2026-09-01', '2026-09-07'), (1, 2, NULL, NULL), (2, 1, NULL, NULL);
 		INSERT INTO matches (id, season_id, matchday_id, team_a, team_b, scheduled_at, has_result, published, is_live) VALUES
@@ -38,7 +38,6 @@ func TestAdminOverview(t *testing.T) {
 
 	got := decode[adminOverviewResponse](t, get(t, a, "/api/admin/overview", c...).Body.Bytes())
 	want := adminOverviewResponse{
-		PhotosWithoutConsent:  []namedJSON{{2, "p2", "anna"}, {1, "p1", "Zoe"}},
 		TeamsWithoutLogo:      []namedJSON{{2, "b", "Beta"}},
 		ShortRosters:          []shortRosterJSON{{namedJSON{2, "b", "Beta"}, 0}},
 		MinRoster:             5,

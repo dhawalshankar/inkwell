@@ -9,12 +9,14 @@ import {
   type AdminSeason,
   type SeasonSettings,
 } from "../../api/admin";
+import { useSetSeasonFormat, type CardSet, type SeasonFormat } from "../../api/adminSeasonFormat";
 import { fieldError, formError } from "../../api/client";
 import { AdminTable, DangerItem, RowMenu } from "../../features/admin/AdminTable";
 import { ConfirmDialog } from "../../features/admin/ConfirmDialog";
 import { ImportedBadge } from "../../features/admin/Imported";
 import { DialogSwitch, useDialog, type DialogControl } from "../../features/admin/useDialog";
 import { onSubmit } from "../../features/AuthCard";
+import { TextArea } from "../../features/TextArea";
 import { de } from "../../i18n/de";
 import { formatDay } from "../../lib/format";
 import {
@@ -37,6 +39,7 @@ import {
 } from "../../ui";
 
 const t = de.admin.seasons;
+const f = de.admin.seasonFormat;
 const common = de.admin;
 
 // The settings a new season starts from when there is none to copy: the
@@ -52,7 +55,7 @@ const defaults: SeasonSettings = {
   eloPrizes: [],
 };
 
-type Dialogs = { create: SeasonSettings; edit: AdminSeason; delete: AdminSeason };
+type Dialogs = { create: SeasonSettings; edit: AdminSeason; format: AdminSeason; delete: AdminSeason };
 
 const inUse = (s: AdminSeason) => s.counts.teams + s.counts.matchdays + s.counts.matches + s.counts.news > 0;
 
@@ -83,6 +86,7 @@ export default function Seasons() {
               views={{
                 create: (from) => <SeasonDialog initial={from} onDone={dialog.close} />,
                 edit: (season) => <SeasonDialog season={season} initial={season} onDone={dialog.close} />,
+                format: (season) => <FormatDialog season={season} sets={data.sets} onDone={dialog.close} />,
                 delete: (season) => <DeleteDialog season={season} onDone={dialog.close} />,
               }}
             />
@@ -131,6 +135,7 @@ function SeasonTable({ seasons, dialog }: { seasons: AdminSeason[]; dialog: Dial
             <TD align="left" wrap className="text-sm max-md:hidden">
               <div>{t.rulesSummary(s.playoffDivisions, s.directMoves)}</div>
               <div className="text-xs text-muted">{t.eloSummary(s.startElo, s.kFactor, s.eloIncludesPlayoffs)}</div>
+              <div className="text-xs text-muted">{formatSummary(s.format)}</div>
             </TD>
             <TD align="left" wrap className="text-sm text-muted max-sm:hidden">
               {t.counts(s.counts)}
@@ -138,6 +143,7 @@ function SeasonTable({ seasons, dialog }: { seasons: AdminSeason[]; dialog: Dial
             <TD>
               <RowMenu label={common.actionsFor(s.name)}>
                 <DropdownMenuItem onSelect={() => dialog.open("edit", s)}>{common.edit}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => dialog.open("format", s)}>{f.menu}</DropdownMenuItem>
                 {!s.current && <DropdownMenuItem onSelect={() => current(s)}>{t.makeCurrent}</DropdownMenuItem>}
                 <DropdownMenuSeparator />
                 <DangerItem blocked={inUse(s) ? t.inUse : undefined} onSelect={() => dialog.open("delete", s)}>
@@ -303,6 +309,99 @@ function SeasonDialog({ season, initial, onDone }: { season?: AdminSeason; initi
           <DialogCancel>{common.cancel}</DialogCancel>
           <Button type="submit" disabled={pending}>
             {season ? common.save : common.create}
+          </Button>
+        </div>
+      </form>
+    </DialogContent>
+  );
+}
+
+function formatSummary(format: SeasonFormat) {
+  const parts = [format.legalSets === null ? f.summaryCore : f.summarySets(format.legalSets.length)];
+  if (format.bannedCards.length > 0) parts.push(f.summaryBanned(format.bannedCards.length));
+  return parts.join(" · ");
+}
+
+const formatFields = ["legalSets", "bannedCards"];
+
+function FormatDialog({ season, sets, onDone }: { season: AdminSeason; sets: CardSet[]; onDone: () => void }) {
+  const save = useSetSeasonFormat();
+  const toast = useToast();
+  const initial = { core: season.format.legalSets === null, sets: season.format.legalSets ?? [], banned: season.format.bannedCards.join("\n") };
+  const [form, setForm] = useState(initial);
+  const [invalid, setInvalid] = useState<string>();
+  const dirty = JSON.stringify(form) !== JSON.stringify(initial);
+  const toggle = (code: string, on: boolean) =>
+    setForm((x) => ({ ...x, sets: on ? [...x.sets, code] : x.sets.filter((c) => c !== code) }));
+  const submit = () => {
+    if (!form.core && form.sets.length === 0) return setInvalid(f.pickSets);
+    setInvalid(undefined);
+    save.mutate(
+      {
+        id: season.id,
+        legalSets: form.core ? null : form.sets,
+        bannedCards: form.banned.split("\n").map((line) => line.trim()).filter(Boolean),
+      },
+      {
+        onSuccess: () => {
+          toast({ title: f.saved, tone: "success" });
+          onDone();
+        },
+      },
+    );
+  };
+  const radio = (core: boolean, label: string, hint: string) => (
+    <label className="flex items-start gap-2 text-sm">
+      <input type="radio" name="format-mode" className="mt-0.5 size-4 accent-[var(--accent)]" checked={form.core === core} onChange={() => setForm((x) => ({ ...x, core }))} />
+      <span>
+        <span className="font-medium">{label}</span>
+        <span className="block text-xs text-muted">{hint}</span>
+      </span>
+    </label>
+  );
+  return (
+    <DialogContent title={f.title(season.name)} description={f.intro} className="max-h-[calc(100dvh-2rem)] overflow-y-auto" dirty={dirty}>
+      <form className="flex flex-col gap-4" onSubmit={onSubmit(submit)}>
+        <fieldset className="flex flex-col gap-3">
+          <legend className="mb-1 text-sm font-semibold">{f.mode}</legend>
+          {radio(true, f.core, f.coreHint)}
+          {radio(false, f.sets, f.setsHint)}
+        </fieldset>
+        {!form.core && (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1 text-sm font-semibold">{f.setsLegend}</legend>
+            {sets.length === 0 ? (
+              <p className="text-sm text-muted">{f.noSets}</p>
+            ) : (
+              <div className="grid max-h-60 gap-x-4 gap-y-2 overflow-y-auto sm:grid-cols-2">
+                {sets.map((set) => (
+                  <label key={set.code} className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" className="size-4 shrink-0 accent-[var(--accent)]" checked={form.sets.includes(set.code)} onChange={(e) => toggle(set.code, e.target.checked)} />
+                    <span className="min-w-0 break-words">{f.setLabel(set.code, set.name)}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+            {(invalid ?? fieldError(save.error, "legalSets")) && (
+              <p role="alert" className="text-xs text-danger">
+                {invalid ?? fieldError(save.error, "legalSets")}
+              </p>
+            )}
+          </fieldset>
+        )}
+        <TextArea
+          label={f.banned}
+          hint={f.bannedHint}
+          rows={4}
+          value={form.banned}
+          error={fieldError(save.error, "bannedCards")}
+          onChange={(e) => setForm((x) => ({ ...x, banned: e.target.value }))}
+        />
+        <FormError>{formError(save.error, formatFields)}</FormError>
+        <div className="flex justify-end gap-2">
+          <DialogCancel>{common.cancel}</DialogCancel>
+          <Button type="submit" disabled={save.isPending}>
+            {common.save}
           </Button>
         </div>
       </form>
