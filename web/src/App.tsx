@@ -23,6 +23,7 @@ import Teamuebersicht from "./routes/Teamuebersicht";
 import { pageSlugs } from "./shell/nav";
 import { Shell } from "./shell/Shell";
 import { lazyRoute } from "./lib/lazyRoute";
+import { usePageViews } from "./lib/pageViews";
 import { ErrorBoundary, RouteProgress } from "./ui";
 
 // The admin area is its own chunk: visitors never load it.
@@ -48,6 +49,7 @@ const Kit = showKit ? lazyRoute(() => import("./routes/Kit")) : null;
 
 export default function App() {
   const { pathname } = useLocation();
+  usePageViews();
   return (
     <Shell>
       <RouteProgress />

@@ -25,6 +25,7 @@ type API struct {
 	originalCalendar CalendarFetcher
 	// Holds uploads/ (team logos); "": uploads are off.
 	dataDir string
+	views   *Views
 }
 
 // New serves /api/ and /calendar.ics; publicURL is the site's base URL for links
@@ -38,6 +39,7 @@ func New(s *store.Store, publicURL string) *API {
 		mail:      mail.Off{},
 		secure:    strings.HasPrefix(publicURL, "https://"),
 		now:       time.Now,
+		views:     NewViews(s),
 	}
 	a.mux.Handle("GET /api/auth/me", handlerFunc(a.me))
 	a.mux.Handle("POST /api/auth/login", a.mutation(a.login))
@@ -64,6 +66,8 @@ func New(s *store.Store, publicURL string) *API {
 	a.mux.Handle("GET /api/public/news", handlerFunc(a.news))
 	a.mux.Handle("GET /api/public/page/{slug}", a.cached(handlerFunc(a.page)))
 	a.mux.Handle("GET /api/public/recap", a.cached(handlerFunc(a.recap)))
+	a.mux.Handle("POST /api/public/view", a.mutation(a.view))
+	a.mux.Handle("POST /api/public/contact", a.mutation(a.contact))
 	a.mux.Handle("GET /calendar.ics", a.cached(handlerFunc(a.calendar)))
 	a.mux.Handle("GET /api/", handlerFunc(func(w http.ResponseWriter, r *http.Request) error {
 		return NotFound("Unbekannter API-Pfad")

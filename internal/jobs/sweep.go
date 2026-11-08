@@ -97,6 +97,7 @@ func nextNight(now time.Time) time.Time {
 func Run(ctx context.Context, st *store.Store, dataDir string) {
 	for {
 		sweep(ctx, st, dataDir)
+		prune(ctx, st)
 		timer := time.NewTimer(time.Until(nextNight(time.Now())))
 		select {
 		case <-ctx.Done():

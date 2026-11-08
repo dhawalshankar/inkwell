@@ -1,0 +1,22 @@
+export const contact = {
+  contact: {
+    title: "Schreib uns",
+    intro: "Du willst mit deinem Team mitmachen oder hast eine Frage? Die Ligaleitung meldet sich bei dir.",
+    topicLabel: "Worum geht's?",
+    topics: { team: "Team anmelden / mitmachen", question: "Frage", press: "Presse", other: "Sonstiges" },
+    nameLabel: "Dein Name",
+    emailLabel: "Deine E-Mail-Adresse",
+    teamLabel: "Name deines Teams",
+    teamHint: "Wenn ihr schon einen habt.",
+    messageLabel: "Deine Nachricht",
+    messageHint: "Mindestens 10 Zeichen.",
+    honeypot: "Bitte leer lassen",
+    privacy: "Wir nutzen deine Angaben nur, um dir zu antworten, und löschen sie danach. Mehr dazu in der",
+    privacyLink: "Datenschutzerklärung",
+    send: "Absenden",
+    sending: "Wird gesendet …",
+    sentTitle: "Danke für deine Nachricht!",
+    sentBody: "Sie ist bei der Ligaleitung angekommen. Wir antworten dir per E-Mail.",
+    another: "Noch eine Nachricht schreiben",
+  },
+};

@@ -1,4 +1,5 @@
 import { usePage } from "../api/content";
+import { ContactForm } from "../features/ContactForm";
 import { Markdown } from "../features/Markdown";
 import { de } from "../i18n/de";
 import { formatDay } from "../lib/format";
@@ -40,6 +41,11 @@ export default function ContentPage({ slug }: { slug: PageSlug }) {
           );
         }}
       </Query>
+      {slug === "mitmachen" && (
+        <div className="mt-10">
+          <ContactForm />
+        </div>
+      )}
     </article>
   );
 }

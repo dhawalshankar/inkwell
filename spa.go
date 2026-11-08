@@ -117,6 +117,12 @@ type spa struct {
 	dir       string
 	publicURL string
 	lookup    pageTitles
+	views     viewCounter
+}
+
+// viewCounter counts a page view; *api.Views implements it.
+type viewCounter interface {
+	Count(r *http.Request, path string)
 }
 
 func (s *spa) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -154,13 +160,13 @@ func (s *spa) index(w http.ResponseWriter, r *http.Request, clean string) {
 		return
 	}
 	// Unknown paths get no canonical URL, so crawlers aren't invited to index them.
-	meta, url := defaultMeta, ""
+	meta, url, counted := defaultMeta, "", ""
 	if clean == "/" {
-		url = s.publicURL + "/"
+		url, counted = s.publicURL+"/", clean
 	} else if m, ok := pageMetas[clean]; ok {
-		meta, url = m, s.publicURL+clean
+		meta, url, counted = m, s.publicURL+clean, clean
 	} else if m, canonical, ok := s.lookupMeta(r, clean); ok {
-		meta, url = m, s.publicURL+canonical
+		meta, url, counted = m, s.publicURL+canonical, canonical
 	}
 	nonce := base64.RawURLEncoding.EncodeToString(randomBytes(16))
 	var head bytes.Buffer
@@ -178,6 +184,11 @@ func (s *spa) index(w http.ResponseWriter, r *http.Request, clean string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Write(spliceHead(page, head.Bytes()))
+	// Only pages the server knows are counted: an unknown path is the SPA's
+	// not-found page.
+	if counted != "" && r.Method == http.MethodGet && s.views != nil {
+		s.views.Count(r, counted)
+	}
 }
 
 // lookupMeta is the head of /match/{id}, /deck/{id}, /team/{slug} or /player/{slug} for one
