@@ -31,6 +31,7 @@ func (a *API) routeAdmin() {
 	a.routeAdminSeasons(admin)
 	a.routeAdminMatchdays(admin)
 	a.routeAdminTeams(admin)
+	a.routeAdminManagers(admin)
 	a.routeAdminPlayers(admin)
 	a.routeAdminSchedule(admin)
 	a.routeAdminResults(admin)

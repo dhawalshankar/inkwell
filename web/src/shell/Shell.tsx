@@ -25,9 +25,12 @@ import { ThemeMenu } from "./ThemeMenu";
 
 const container = "mx-auto w-full px-4";
 
-// The role dashboards. The manager, judge and streamer ones join as they are
-// built (Phases 3 and 5); an admin passes every role check, so sees them all.
-const dashboards: { role: Role; to: string; label: string }[] = [{ role: "admin", to: "/admin", label: de.admin.title }];
+// The role dashboards. The judge and streamer ones join as they are built
+// (Phase 5); an admin passes every role check, so sees them all.
+const dashboards: { role: Role; to: string; label: string }[] = [
+  { role: "manager", to: "/manager", label: de.manager.title },
+  { role: "admin", to: "/admin", label: de.admin.title },
+];
 
 // Dashboards get the wider layout their sidebar and tables need.
 const isDashboard = (pathname: string) => dashboards.some((d) => pathname === d.to || pathname.startsWith(`${d.to}/`));

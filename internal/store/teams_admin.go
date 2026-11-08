@@ -44,6 +44,7 @@ type TeamAdmin struct {
 	// In the season asked for: players on the roster and matches. An entry
 	// without either can be removed.
 	Players, Matches int
+	Managers         int
 }
 
 var (
@@ -62,7 +63,8 @@ const teamAdminQuery = `
 	       (SELECT count(*) FROM season_teams WHERE team_id = t.id),
 	       st.division, coalesce(st.is_qualifier, 0),
 	       (SELECT count(*) FROM rosters r WHERE r.season_id = st.season_id AND r.team_id = t.id),
-	       (SELECT count(*) FROM matches m WHERE m.season_id = st.season_id AND t.id IN (m.team_a, m.team_b))
+	       (SELECT count(*) FROM matches m WHERE m.season_id = st.season_id AND t.id IN (m.team_a, m.team_b)),
+	       (SELECT count(*) FROM team_managers WHERE team_id = t.id)
 	FROM teams t
 	LEFT JOIN season_teams st ON st.team_id = t.id AND st.season_id = ?`
 
@@ -71,7 +73,7 @@ func scanTeamAdmin(row interface{ Scan(...any) error }) (TeamAdmin, error) {
 	var division sql.NullInt64
 	var qualifier bool
 	err := row.Scan(&t.ID, &t.Slug, &t.Name, &t.Short, &t.Founded, &t.Discord, &t.LogoScale, &t.Active, &t.SortOrder,
-		&t.LogoPath, &t.Imported, &t.Seasons, &division, &qualifier, &t.Players, &t.Matches)
+		&t.LogoPath, &t.Imported, &t.Seasons, &division, &qualifier, &t.Players, &t.Matches, &t.Managers)
 	if division.Valid {
 		t.Entry = &TeamEntry{int(division.Int64), qualifier}
 	}
@@ -242,6 +244,14 @@ func (s *Store) DeleteTeam(ctx context.Context, id int64, by *int64) error {
 // SetTeamLogo sets (path non-nil) or removes a team's logo file. The old file,
 // once unused, is left to the file sweep (internal/jobs).
 func (s *Store) SetTeamLogo(ctx context.Context, id int64, path *string, by *int64) error {
+	return s.setTeamLogo(ctx, id, path, by, "team")
+}
+
+func (s *Store) SetManagedTeamLogo(ctx context.Context, id int64, path *string, by *int64) error {
+	return s.setTeamLogo(ctx, id, path, by, "manager")
+}
+
+func (s *Store) setTeamLogo(ctx context.Context, id int64, path *string, by *int64, area string) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		t, err := teamAdmin(ctx, tx, id, 0)
 		if err != nil {
@@ -254,9 +264,9 @@ func (s *Store) SetTeamLogo(ctx context.Context, id int64, path *string, by *int
 		if _, err := tx.ExecContext(ctx, "UPDATE teams SET logo_path = ?, edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?", path, id); err != nil {
 			return err
 		}
-		action := "team.logo"
+		action := area + ".logo"
 		if path == nil {
-			action = "team.logo_delete"
+			action = area + ".logo_delete"
 		}
 		return audit(ctx, tx, by, action, t.Name, nil)
 	})

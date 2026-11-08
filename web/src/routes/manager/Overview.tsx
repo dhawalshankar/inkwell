@@ -1,0 +1,217 @@
+import { Check, Circle } from "lucide-react";
+import { useId, type ReactNode } from "react";
+import { Link } from "react-router";
+import { useManagerTeam, useSetOnboarding, type ManagerMatch, type ManagerTeam, type OnboardingStep } from "../../api/manager";
+import type { FormResult } from "../../api/table";
+import { ResultBadge } from "../../features/ResultBadge";
+import { TeamCrest } from "../../features/TeamCrest";
+import { de } from "../../i18n/de";
+import { cn } from "../../lib/cn";
+import { formatMatchDate } from "../../lib/format";
+import { Badge, Card, CardBody, CardHeader, CardTitle, Query, Skeleton, useToast } from "../../ui";
+import { useManagerContext } from "./context";
+
+const t = de.manager;
+
+// Overview is /manager: what's left to set up, and the team's matches.
+export default function Overview() {
+  const { slug, search } = useManagerContext();
+  const query = useManagerTeam(slug);
+  return (
+    <Query query={query} loading={<Skeleton className="h-64" />}>
+      {(data) => (
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2 xl:items-start">
+          <Checklist data={data} search={search} />
+          <Matches data={data} />
+        </div>
+      )}
+    </Query>
+  );
+}
+
+function Panel({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id}>
+      <Card>
+        <CardHeader className="flex-wrap">
+          <CardTitle id={id}>{title}</CardTitle>
+          {aside}
+        </CardHeader>
+        <CardBody>{children}</CardBody>
+      </Card>
+    </section>
+  );
+}
+
+const fixPath: Partial<Record<OnboardingStep["step"], string>> = { profile: "/manager/profil", logo: "/manager/profil", roster: "/manager/kader" };
+
+function Checklist({ data, search }: { data: ManagerTeam; search: string }) {
+  const set = useSetOnboarding(data.team.slug);
+  const toast = useToast();
+  const pending = set.isPending ? set.variables : undefined;
+  const isDone = (s: OnboardingStep) => (pending?.step === s.step ? pending.done : s.done);
+  const steps = data.onboarding;
+  const done = steps.filter(isDone).length;
+  return (
+    <Panel title={t.onboarding.title} aside={<span className="text-sm text-muted tabular-nums">{t.onboarding.progress(done, steps.length)}</span>}>
+      <div aria-hidden className="mb-4 h-2 overflow-hidden rounded-full bg-surface-2">
+        <div className="h-full rounded-full bg-accent transition-[width] duration-200" style={{ width: `${steps.length ? (done / steps.length) * 100 : 0}%` }} />
+      </div>
+      {done === steps.length && <p className="mb-2 text-sm">{t.onboarding.allDone}</p>}
+      <ul className="flex flex-col divide-y divide-border">
+        {steps.map((s) => (
+          <li key={s.step} className="flex items-start gap-3 py-3">
+            {s.manual ? (
+              <ManualStep
+                step={s}
+                checked={isDone(s)}
+                disabled={set.isPending}
+                onChange={(checked) =>
+                  set.mutate({ step: s.step, done: checked }, { onError: (err) => toast({ title: t.onboarding.saveFailed, description: err.message, tone: "danger" }) })
+                }
+              />
+            ) : (
+              <ComputedStep step={s} fix={fixPath[s.step] && `${fixPath[s.step]}${search}`} />
+            )}
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
+function StepText({ step, labelFor }: { step: OnboardingStep; labelFor?: string }) {
+  const label = t.onboarding.steps[step.step];
+  return (
+    <div className="min-w-0 flex-1">
+      {labelFor ? (
+        <label htmlFor={labelFor} className="font-medium">
+          {label}
+        </label>
+      ) : (
+        <p className="font-medium">{label}</p>
+      )}
+      <p className="text-xs text-muted">
+        {t.onboarding.hints[step.step]}
+        {step.step === "rules" && (
+          <>
+            {" "}
+            <Link to="/regelwerk" className="underline underline-offset-2">{t.onboarding.toRules}</Link>
+          </>
+        )}
+      </p>
+    </div>
+  );
+}
+
+function ManualStep({ step, checked, disabled, onChange }: { step: OnboardingStep; checked: boolean; disabled: boolean; onChange: (checked: boolean) => void }) {
+  const id = useId();
+  return (
+    <>
+      <input
+        id={id}
+        type="checkbox"
+        className="mt-1 size-5 shrink-0 accent-[var(--accent)]"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <StepText step={step} labelFor={id} />
+    </>
+  );
+}
+
+function ComputedStep({ step, fix }: { step: OnboardingStep; fix?: string }) {
+  const Icon = step.done ? Check : Circle;
+  return (
+    <>
+      <Icon aria-hidden className={cn("mt-1 size-5 shrink-0", step.done ? "text-ink-emerald" : "text-muted")} />
+      <StepText step={step} />
+      <div className="flex shrink-0 flex-col items-end gap-1">
+        <Badge tone={step.done ? "success" : "warning"}>{step.done ? t.onboarding.done : t.onboarding.open}</Badge>
+        {!step.done && fix && (
+          <Link to={fix} className="text-sm">
+            {t.onboarding.fix[step.step as keyof typeof t.onboarding.fix]}
+          </Link>
+        )}
+      </div>
+    </>
+  );
+}
+
+const time = (m: ManagerMatch) => (m.scheduledAt ? Date.parse(m.scheduledAt) : Number.POSITIVE_INFINITY);
+
+function Matches({ data }: { data: ManagerTeam }) {
+  const upcoming = data.matches.filter((m) => !m.hasResult).sort((a, b) => time(a) - time(b));
+  const results = data.matches.filter((m) => m.hasResult).sort((a, b) => time(b) - time(a));
+  const aside = data.season && <span className="text-sm text-muted">{t.matches.season(data.season.name, data.division)}</span>;
+  return (
+    <Panel title={t.matches.title} aside={aside}>
+      {!data.season ? (
+        <p className="text-sm text-muted">{t.matches.noSeason}</p>
+      ) : data.matches.length === 0 ? (
+        <p className="text-sm text-muted">{t.matches.none}</p>
+      ) : (
+        <div className="flex flex-col gap-5">
+          {upcoming.length > 0 && <MatchList title={t.matches.upcoming} matches={upcoming} />}
+          {results.length > 0 && <MatchList title={t.matches.results} matches={results} />}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function MatchList({ title, matches }: { title: string; matches: ManagerMatch[] }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="label-caps text-muted">{title}</h3>
+      <ul className="flex flex-col gap-2">
+        {matches.map((m) => (
+          <li key={m.id}>
+            <MatchRow match={m} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function outcome(m: ManagerMatch): FormResult | null {
+  if (m.scoreFor === null || m.scoreAgainst === null) return null;
+  return m.scoreFor > m.scoreAgainst ? "W" : m.scoreFor < m.scoreAgainst ? "L" : "D";
+}
+
+const rowClass = "flex items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-text no-underline";
+
+function MatchRow({ match: m }: { match: ManagerMatch }) {
+  const stage = m.stage === "regular" ? (m.matchday ? m.matchday : null) : de.admin.overview.stage[m.stage];
+  const date = m.scheduledAt ? formatMatchDate(m.scheduledAt) : null;
+  const result = m.hasResult ? outcome(m) : null;
+  const body = (
+    <>
+      <TeamCrest slug={m.opponent.slug} name={m.opponent.name} className="size-8" />
+      <div className="min-w-0 flex-1">
+        <p className="font-medium break-words">{t.matches.against(m.opponent.name)}</p>
+        <p className="text-xs text-muted tabular-nums">{[stage, date ?? de.status.noDate].filter(Boolean).join(" · ")}</p>
+        {m.hasResult && !m.published && (
+          <Badge tone="warning" className="mt-1">
+            {t.matches.unpublished}
+          </Badge>
+        )}
+      </div>
+      {result && (
+        <span className="flex shrink-0 items-center gap-2">
+          <span className="font-display text-lg font-semibold tabular-nums">{`${m.scoreFor}:${m.scoreAgainst}`}</span>
+          <ResultBadge result={result} />
+        </span>
+      )}
+    </>
+  );
+  if (!m.published) return <div className={rowClass}>{body}</div>;
+  return (
+    <Link to={`/match/${m.id}`} className={cn(rowClass, "transition-colors duration-150 hover:bg-surface-2")}>
+      {body}
+    </Link>
+  );
+}

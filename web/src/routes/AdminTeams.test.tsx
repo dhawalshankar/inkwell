@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import App from "../App";
-import type { AdminTeam } from "../api/admin";
+import type { AdminTeam, TeamManager } from "../api/admin";
 import { renderWithProviders } from "../test/render";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -30,6 +30,7 @@ const team = (over: Partial<AdminTeam>): AdminTeam => ({
   entry: { division: 1, qualifier: false },
   players: 6,
   matches: 4,
+  managers: 0,
   ...over,
 });
 
@@ -37,9 +38,13 @@ const team = (over: Partial<AdminTeam>): AdminTeam => ({
 function fakeTeams() {
   const calls: Call[] = [];
   const teams: AdminTeam[] = [
-    team({ logo: "abc.png", imported: true }),
+    team({ logo: "abc.png", imported: true, managers: 2 }),
     team({ id: 2, slug: "glimmer-gang", name: "Glimmer Gang", short: null, entry: { division: 2, qualifier: false }, players: 0, matches: 0 }),
     team({ id: 3, slug: "kartenkobolde", name: "Kartenkobolde", seasons: 0, entry: null, players: 0, matches: 0, active: false }),
+  ];
+  const managers: TeamManager[] = [
+    { accountId: 5, email: "mo@example.org", name: "Mo", active: true, addedAt: "2026-10-01T10:00:00Z" },
+    { accountId: 6, email: "neu@example.org", name: "", active: false, addedAt: "2026-11-01T10:00:00Z" },
   ];
   const json = (body: unknown, status = 200) => Response.json(body, { status });
   vi.stubGlobal(
@@ -48,6 +53,17 @@ function fakeTeams() {
       const method = init?.method ?? "GET";
       const body = typeof init?.body === "string" ? JSON.parse(init.body) : init?.body;
       calls.push({ method, url, body });
+      if (url === "/api/admin/teams/1/managers") {
+        if (method === "GET") return json(managers);
+        const manager = { accountId: 9, email: body.email, name: "", active: false, addedAt: "2026-11-08T10:00:00Z" };
+        managers.push(manager);
+        return json({ manager, link: "http://x/manager-signup#tok", mailed: false });
+      }
+      const gone = url.match(/^\/api\/admin\/teams\/1\/managers\/(\d+)\/delete$/);
+      if (gone) {
+        managers.splice(managers.findIndex((x) => x.accountId === Number(gone[1])), 1);
+        return new Response(null, { status: 204 });
+      }
       const m = url.match(/^\/api\/admin\/teams\/(\d+)(.*)$/);
       if (method === "POST" && m) {
         const tm = teams.find((x) => x.id === Number(m[1]))!;
@@ -221,4 +237,43 @@ test("removing a logo asks first", async () => {
   await user.click(within(await screen.findByRole("dialog", { name: "Logo von Tintenfische Köln entfernen?" })).getByRole("button", { name: "Logo entfernen" }));
   expect(await screen.findByText("Logo entfernt")).toBeInTheDocument();
   expect(calls.some((c) => c.url === "/api/admin/teams/1/logo/delete")).toBe(true);
+});
+
+test("each team shows its manager count, and the dialog adds a manager with the link to pass on", async () => {
+  const calls = fakeTeams();
+  const user = userEvent.setup();
+  render("/admin/teams");
+  const row = (await screen.findByText("Tintenfische Köln")).closest("tr")!;
+  expect(within(row).getByText("2")).toBeInTheDocument();
+  await user.click(within(row).getByRole("button", { name: "Aktionen für Tintenfische Köln" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Manager" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Manager von Tintenfische Köln" }));
+  expect(await dialog.findByText("Mo")).toBeInTheDocument();
+  const invited = within(dialog.getByText("neu@example.org").closest("li")!);
+  expect(invited.getByText("Einladung offen")).toBeInTheDocument();
+
+  await user.type(dialog.getByLabelText("E-Mail-Adresse"), "kai@example.org");
+  await user.click(dialog.getByRole("button", { name: "Hinzufügen" }));
+  expect(await dialog.findByDisplayValue("http://x/manager-signup#tok")).toBeInTheDocument();
+  expect(dialog.getByText(/Gib den Einladungslink an kai@example.org weiter/)).toBeInTheDocument();
+  expect(calls.find((c) => c.method === "POST" && c.url === "/api/admin/teams/1/managers")?.body).toEqual({ email: "kai@example.org" });
+  expect(await dialog.findByText("kai@example.org")).toBeInTheDocument();
+});
+
+test("removing a manager says what follows and asks first", async () => {
+  const calls = fakeTeams();
+  const user = userEvent.setup();
+  render("/admin/teams");
+  await user.click(await screen.findByRole("button", { name: "Aktionen für Tintenfische Köln" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Manager" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Manager von Tintenfische Köln" }));
+  await user.click(await dialog.findByRole("button", { name: "Mo entfernen" }));
+  const confirm = within(await screen.findByRole("dialog", { name: "Mo als Manager von Tintenfische Köln entfernen?" }));
+  expect(confirm.getByText(/behält seine Anmeldung/)).toBeInTheDocument();
+  expect(calls.some((c) => c.url.endsWith("/delete"))).toBe(false);
+  await user.click(confirm.getByRole("button", { name: "Entfernen" }));
+  await vi.waitFor(() => expect(calls.some((c) => c.url === "/api/admin/teams/1/managers/5/delete")).toBe(true));
+  expect(await screen.findByText("Manager entfernt")).toBeInTheDocument();
+  const back = within(await screen.findByRole("dialog", { name: "Manager von Tintenfische Köln" }));
+  await vi.waitFor(() => expect(back.queryByText("Mo")).not.toBeInTheDocument());
 });

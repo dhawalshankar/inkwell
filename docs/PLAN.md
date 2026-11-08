@@ -126,17 +126,13 @@ Go + SQLite + React: one static binary and one SQLite file on the shared arm64 V
   - Vitest blanks CSS imports unless they're listed in `test.css.include`.
   - While a Radix menu or dialog is open, it hides everything else from role queries.
 
-### Design system: "ink on paper at night"
-What's shipped today. The target is the "Sternstunde" redesign in `docs/DESIGN.md` (palette, type, motifs, components and the new navigation), not yet ported.
-Deep blue-black surfaces in dark mode and warm paper in light mode, accented by the six ink colours as soft washes. It avoids the original's black-and-gold look.
-- **Tokens:** each is one `light-dark()` value, and `data-theme` pins the scheme (a manual toggle stored in `localStorage`). `contrast.test.ts` checks every text/background pair for WCAG AA, and the e2e axe run fails on serious violations. Don't dim text with `opacity`; use `text-muted`.
-- **Type and motion:** *Fraunces* for headings, *Inter* for UI text, `tabular-nums` for numbers. Cards have a 12 px radius; motion is 150–250 ms and off under `prefers-reduced-motion`.
-- **Built:** TeamCrest (logo with its admin scale, else a seeded ink-blob monogram), PlayerAvatar (a photo only with consent), InkPair, MatchCard, StandingsTable (zones, form dots, the deduction marker), Bracket, EmptyState, Skeleton.
-- **Planned:**
-  - DeckView refinements
-  - grouped mega-menus (*Liga*, *Turniere*, *Community*, *Über*) once more areas exist; the nav is a flat list of nine items today
-  - a ⌘K palette and a live-match banner
-  - a featured stream on Home (Phase 5)
+### Design system: "Sternstunde"
+`docs/DESIGN.md` is the guide (palette, type, motifs, components, navigation); it was ported in PR #38. Indigo night surfaces with a starfield in dark mode, "Morgenpapier" in light mode, gold as the single accent, and the six inks as faceted gems with their German names.
+- **Tokens:** each is one `light-dark()` value in `web/src/styles/tokens.css`, and `data-theme` pins the scheme (a manual toggle stored in `localStorage`). `contrast.test.ts` checks every text/background pair for WCAG AA, and the e2e axe run fails on serious violations. Don't dim text with `opacity`; use `text-muted`.
+- **Type and motion:** *Fraunces* for headings and scores, *Plus Jakarta Sans* for UI text, `tabular-nums` for numbers. Utilities `frame`, `frame-strong`, `hero-glow`, `glimmer`, `label-caps`. Motion is 150–250 ms and off under `prefers-reduced-motion`.
+- **Shell:** grouped mega-menus from `web/src/shell/nav.ts` (new areas become one entry each), the ⌘K palette, the live banner, the "Mein Team" shortcut, the phone tab bar with a "Mehr" sheet, a skip link.
+- **Built:** TeamCrest, PlayerAvatar (a photo only with consent), InkPair (gems), MatchCard, StandingsTable (zone bars, S/R/N form, deduction badge), Bracket, EmptyState, Skeleton.
+- **Not built yet (no data):** the matchday count on Tabelle, playoff chances, player of the matchday, the match step indicator (Phase 4), roster stats and the position chart; a featured stream on Home (Phase 5).
 - **Phones:** 16 px gutter and no horizontal page scroll at 375 px. Tables drop columns (`max-sm:hidden`) rather than turning into cards.
 - **Dashboards** share the admin layout: grouped sidebar from `lg` up, a section picker below it, `max-w-7xl`. The header's account menu links to every role dashboard the account has.
 
@@ -159,12 +155,13 @@ The schema is `001_schema.sql`, squashed on 2026-11-05 before any real data exis
 - `007_match_edits.sql`: `matches.edited_at`.
 - `008_warnings.sql`: `warning_categories` (seeded from the Strafenkatalog), `warnings`, `point_deductions`.
 - `009_inbox_analytics.sql`: `page_views` (day, path, count) and `contact_messages`.
+- `010_managers.sql`: `team_managers` (team ↔ account) and `onboarding_steps` (the manually ticked steps).
 - Planned:
-  - `010_managers.sql`: `team_managers`, `onboarding_steps`, `schedule_slots`, `schedule_proposals`, `match_chat`, `team_billing` (status only, no payments), `surveys`; approval and reveal columns on `deck_submissions` (`approved_by/at`, `rejected_reason`, `revealed_at`); `seasons.decklists_public`
-  - `011_draft.sql`: `room_events`
-  - `012_staff.sql`: `judges` (availability), `judge_tests`, `streamers` (Twitch tokens encrypted), `streamer_availability`, `streams`, `stream_stats`, `shipping_addresses` (encrypted, purged after use)
-  - `013_tournaments.sql`: `tournaments`, `participants`, `rounds`, `t_pairings`, `t_decks`, `quali_registrations`
-  - `014_community.sql`: `stores` (lat/lng), `community_events`, `community_results`, `set_champs_events`, `set_champs_top8`, `contests`, `contest_entries`, `sponsors`, `recruit_links`, `calendar_events`
+  - `011_decks_scheduling.sql`: `schedule_slots`, `schedule_proposals`, `match_chat`, `team_billing` (status only, no payments), `surveys`; approval and reveal columns on `deck_submissions` (`approved_by/at`, `rejected_reason`, `revealed_at`); `seasons.decklists_public`; roster submission links
+  - `012_draft.sql`: `room_events`
+  - `013_staff.sql`: `judges` (availability), `judge_tests`, `streamers` (Twitch tokens encrypted), `streamer_availability`, `streams`, `stream_stats`, `shipping_addresses` (encrypted, purged after use)
+  - `014_tournaments.sql`: `tournaments`, `participants`, `rounds`, `t_pairings`, `t_decks`, `quali_registrations`
+  - `015_community.sql`: `stores` (lat/lng), `community_events`, `community_results`, `set_champs_events`, `set_champs_top8`, `contests`, `contest_entries`, `sponsors`, `recruit_links`, `calendar_events`
 - Once their tables exist, give `judge_id`, `streamer_id`, `games.recorded_by` and `pages.updated_by` foreign keys (by rebuilding the table).
 
 ## API surface
@@ -180,7 +177,7 @@ The schema is `001_schema.sql`, squashed on 2026-11-05 before any real data exis
 |---|---|
 | Original's shape | `/api/table/:division`, `/api/public/postseason`, `/api/public/matches`, `/api/public/match/:id`, `/api/teams`, `/api/public/team/:slug`, `/api/players/index`, `/api/player/:slug`, `/api/public/decks`, `/api/public/deck/:id`, `/api/public/decklists-status`, `/api/public/elo`, `/api/public/stats`, `/api/public/news` |
 | Ours | `/api/public/page/:slug`, `/api/public/recap`, `/api/public/news/:slug`, `/api/public/logos`, `POST /api/public/contact`, `POST /api/public/view`, `/calendar.ics[?team=]`, `/media/{cards,teams,players}/…` |
-| Authenticated | `/api/auth/*`, `/api/admin/*`. Still to come: `/api/manager/*`, `/api/judge/*`, `/api/streamer/*`, `/api/room/:id/*`, `/api/roster/:token/*`, `/api/quali/*`, `/api/caster/:token`. Their paths mirror the original's where they exist; their shapes are ours. |
+| Authenticated | `/api/auth/*`, `/api/admin/*`, `/api/manager/*`. Still to come: `/api/judge/*`, `/api/streamer/*`, `/api/room/:id/*`, `/api/roster/:token/*`, `/api/quali/*`, `/api/caster/:token`. Their paths mirror the original's where they exist; their shapes are ours. |
 
 **What's public:**
 - Nothing of a result (score, games, lineup, inks) shows before `matches.published`. A live match is published while it runs.
@@ -207,7 +204,7 @@ CI (`.gitea/workflows/ci.yml`) runs on PRs and on pushes to `main`/`staging`, on
   - `e2e`: the Playwright image with Go 1.27.3 from `proxy.golang.org`, checked against a pinned sha256
 - **Reading CI results:** the Gitea Actions API isn't reachable from the shell; use the `mcp__gitea__*` tools (repo `apps/inkwell`).
 
-## Built so far (Phases 0–2.5)
+## Built so far (Phases 0–2.5, Phase 3 step 1)
 
 These are the facts future steps build on. How each step was built is in git history.
 
@@ -253,12 +250,17 @@ These are the facts future steps build on. How each step was built is in git his
   - imports that keep admin edits
   - the Playwright suite
   - this plan brought up to date
+- **Phase 3 step 1, team managers:**
+  - `team_managers` links accounts to teams (several per team, several teams per account). Admins add a manager by email in the team's row menu on `/admin/teams`: a new or pending address gets an invite (role `manager`) to `/manager-signup#<token>`, whose mail names every team the account manages; an active account is linked at once. Removing a pending account's last team takes back its manager role and, if it has no other role, its invite.
+  - `/manager` (lazy, the shared `features/DashboardLayout`, team in `?team=`; admins see every team): Übersicht with the onboarding checklist and the team's matches, Profil (Discord, founded, logo; sets `teams.edited_at`), Kader (read-only until step 2). `/api/manager/*` answers 404 for a team the account doesn't manage.
+  - Onboarding steps: `profile`, `logo` and `roster` (≥ 5 in the current season) are computed; `rules` and `discord` are ticked by the manager (`onboarding_steps`).
+  - Demo manager: `manager@example.org` / `inkwell-demo-manager`, managing Tintenfische Köln.
 - **Privacy in what's built:**
   - Page views store no cookies, ids, addresses or user agents, and never token paths. The beacon counts only known pages, at most 500 paths a day, pruned after 400 days.
   - Contact messages are kept 180 days after handling, two years at most. Admins get a notice mail without the sender's data.
   - The audit log names a warning's player by id.
 - **Known gaps:**
-  - The 10-person roster cap can't count managers until Phase 3.
+  - The 10-person roster cap counts roster entries only; managers are accounts and not counted yet.
   - Screenshots aren't compared against baselines.
   - The analytics page doesn't group its top pages by area.
   - Card images on the original (`imageUrl`/`pdfUrl` on match decks) wait for Phase 3's PDFs.
@@ -267,7 +269,7 @@ These are the facts future steps build on. How each step was built is in git his
 ## Next phases
 
 ### Phase 3: team managers
-1. `/manager-signup/:token`, onboarding steps, team profile, `/manager` dashboard.
+1. ✅ `/manager-signup#<token>`, onboarding steps, team profile, `/manager` dashboard.
 2. Roster submission links `/roster/:token`: players enter their own data and optionally upload a photo, with an explicit consent checkbox that sets `image_consent_at`.
 3. Deck submission per match:
    - paste the standard export text; it is parsed against `cards`

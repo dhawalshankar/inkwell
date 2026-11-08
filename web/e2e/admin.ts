@@ -23,3 +23,14 @@ export const adminPages = [
   { path: "/admin/postfach", title: de.admin.sections.inbox },
   { path: "/admin/analyse", title: de.admin.sections.analytics },
 ];
+
+// testdata/demo: linked to one team of the current season, "rules" ticked.
+export const demoManager = { email: "manager@example.org", password: "inkwell-demo-manager" };
+
+export const managerState = "e2e/.auth/manager.json";
+
+export const managerPages = [
+  { path: "/manager", title: de.manager.sections.overview },
+  { path: "/manager/profil", title: de.manager.sections.profile },
+  { path: "/manager/kader", title: de.manager.sections.roster },
+];

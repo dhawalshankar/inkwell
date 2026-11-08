@@ -65,8 +65,9 @@ type adminTeamJSON struct {
 	Entry *teamEntryJSON `json:"entry"`
 	// In the season shown; an entry without either can be removed, and one
 	// without matches can change division.
-	Players int `json:"players"`
-	Matches int `json:"matches"`
+	Players  int `json:"players"`
+	Matches  int `json:"matches"`
+	Managers int `json:"managers"`
 }
 
 type teamEntryJSON struct {
@@ -78,7 +79,7 @@ func toAdminTeam(t store.TeamAdmin) adminTeamJSON {
 	out := adminTeamJSON{
 		ID: t.ID, Slug: t.Slug, Name: t.Name, Short: t.Short, Founded: t.Founded, Discord: t.Discord,
 		LogoScale: t.LogoScale, Active: t.Active, SortOrder: t.SortOrder, Imported: t.Imported,
-		Seasons: t.Seasons, Players: t.Players, Matches: t.Matches,
+		Seasons: t.Seasons, Players: t.Players, Matches: t.Matches, Managers: t.Managers,
 	}
 	if t.LogoPath != nil {
 		name := path.Base(*t.LogoPath)
@@ -191,16 +192,28 @@ func (req teamRequest) settings() (store.TeamSettings, error) {
 		return t, BadRequest("Die Adresse besteht aus Kleinbuchstaben, Ziffern und einzelnen Bindestrichen (höchstens " + strconv.Itoa(maxTeamSlug) + " Zeichen).").On("slug")
 	case tooLong(t.Short, maxTeamShort):
 		return t, BadRequest("Das Kürzel hat höchstens " + strconv.Itoa(maxTeamShort) + " Zeichen.").On("short")
-	case tooLong(t.Founded, maxFounded):
-		return t, BadRequest("Die Angabe zur Gründung hat höchstens " + strconv.Itoa(maxFounded) + " Zeichen.").On("founded")
-	case t.Discord != nil && !isHTTPS(*t.Discord, maxDiscord):
-		return t, BadRequest("Der Discord-Link muss eine https-Adresse sein (höchstens " + strconv.Itoa(maxDiscord) + " Zeichen).").On("discord")
+	}
+	if err := checkTeamProfile(t.Founded, t.Discord); err != nil {
+		return t, err
+	}
+	switch {
 	case t.LogoScale < minLogoScale || t.LogoScale > maxLogoScale:
 		return t, BadRequest("Die Logo-Größe muss zwischen 0,25 und 4 liegen.").On("logoScale")
 	case t.SortOrder < -maxSortOrder || t.SortOrder > maxSortOrder:
 		return t, BadRequest("Die Reihenfolge muss zwischen -" + strconv.Itoa(maxSortOrder) + " und " + strconv.Itoa(maxSortOrder) + " liegen.").On("sortOrder")
 	}
 	return t, nil
+}
+
+// checkTeamProfile checks what a team's managers may change too.
+func checkTeamProfile(founded, discord *string) error {
+	switch {
+	case tooLong(founded, maxFounded):
+		return BadRequest("Die Angabe zur Gründung hat höchstens " + strconv.Itoa(maxFounded) + " Zeichen.").On("founded")
+	case discord != nil && !isHTTPS(*discord, maxDiscord):
+		return BadRequest("Der Discord-Link muss eine https-Adresse sein (höchstens " + strconv.Itoa(maxDiscord) + " Zeichen).").On("discord")
+	}
+	return nil
 }
 
 func isHTTPS(s string, n int) bool {
@@ -342,18 +355,22 @@ func (a *API) adminRemoveEntry(w http.ResponseWriter, r *http.Request) error {
 	return a.writeAdminTeam(w, r, id, season)
 }
 
-func (a *API) adminUploadLogo(w http.ResponseWriter, r *http.Request) error {
+func (a *API) saveLogo(r *http.Request, id int64) (string, error) {
 	if a.dataDir == "" {
-		return &Error{Status: http.StatusServiceUnavailable, Code: "unavailable", Message: "Uploads sind nicht eingerichtet."}
+		return "", &Error{Status: http.StatusServiceUnavailable, Code: "unavailable", Message: "Uploads sind nicht eingerichtet."}
 	}
+	if _, err := a.store.TeamAdmin(r.Context(), id, 0); err != nil {
+		return "", teamError(err)
+	}
+	return a.saveImage(r, logoDir, fmt.Sprintf("logo upload for team %d", id))
+}
+
+func (a *API) adminUploadLogo(w http.ResponseWriter, r *http.Request) error {
 	id, err := pathTeam(r)
 	if err != nil {
 		return err
 	}
-	if _, err := a.store.TeamAdmin(r.Context(), id, 0); err != nil {
-		return teamError(err)
-	}
-	rel, err := a.saveImage(r, logoDir, fmt.Sprintf("logo upload for team %d", id))
+	rel, err := a.saveLogo(r, id)
 	if err != nil {
 		return err
 	}
@@ -372,6 +389,21 @@ func (a *API) adminDeleteLogo(w http.ResponseWriter, r *http.Request) error {
 		return teamError(err)
 	}
 	return a.writeAdminTeam(w, r, id, 0)
+}
+
+// logoVersion is a stored logo's content hash, which pages add to
+// /media/teams/{slug} as ?v= so a new logo loads at once.
+func logoVersion(rel string) string {
+	name := path.Base(rel)
+	return strings.TrimSuffix(name, path.Ext(name))
+}
+
+func teamLogoURL(slug string, logoPath *string) *string {
+	if logoPath == nil {
+		return nil
+	}
+	u := "/media/teams/" + url.PathEscape(slug) + "?v=" + url.QueryEscape(logoVersion(*logoPath))
+	return &u
 }
 
 // teamLogo serves GET /media/teams/{slug}. The file name is a content hash,
@@ -403,8 +435,7 @@ func (a *API) teamLogos(w http.ResponseWriter, r *http.Request) error {
 	}
 	out, scales := make(map[string]string, len(logos)), map[string]float64{}
 	for slug, l := range logos {
-		name := path.Base(l.Path)
-		out[slug] = strings.TrimSuffix(name, path.Ext(name))
+		out[slug] = logoVersion(l.Path)
 		if l.Scale != 1 {
 			scales[slug] = l.Scale
 		}

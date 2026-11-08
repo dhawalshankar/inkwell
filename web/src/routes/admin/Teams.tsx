@@ -1,17 +1,22 @@
-import { ImageUp, Plus } from "lucide-react";
+import { Copy, ImageUp, Plus, UserMinus } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import {
+  useAddManager,
   useAdminTeams,
   useCreateTeam,
   useDeleteLogo,
   useDeleteTeam,
   useRemoveEntry,
+  useRemoveManager,
   useSetEntry,
+  useTeamManagers,
   useUpdateTeam,
   useUploadLogo,
   type AdminTeam,
   type AdminTeams,
+  type ManagerAdded,
+  type TeamManager,
   type TeamSettings,
 } from "../../api/admin";
 import { fieldError, formError } from "../../api/client";
@@ -25,12 +30,14 @@ import { onSubmit } from "../../features/AuthCard";
 import { TeamCrest } from "../../features/TeamCrest";
 import { de } from "../../i18n/de";
 import { cn } from "../../lib/cn";
+import { formatDay } from "../../lib/format";
 import { slugify } from "../../lib/slug";
 import {
   Badge,
   Button,
   Dialog,
   DialogCancel,
+  DialogClose,
   DialogContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -47,11 +54,12 @@ import {
 } from "../../ui";
 
 const t = de.admin.teams;
+const tm = de.admin.teamManagers;
 const common = de.admin;
 
 type Season = NonNullable<AdminTeams["season"]>;
 
-type Dialogs = { create: void; edit: AdminTeam; logo: AdminTeam; entry: AdminTeam; leave: AdminTeam; delete: AdminTeam };
+type Dialogs = { create: void; edit: AdminTeam; logo: AdminTeam; managers: AdminTeam; entry: AdminTeam; leave: AdminTeam; delete: AdminTeam };
 
 // Teams is /admin/teams: every team with its details and logo, and its
 // division in the season shown.
@@ -86,6 +94,7 @@ export default function Teams() {
           create: () => <TeamDialog onDone={dialog.close} />,
           edit: (team) => <TeamDialog team={team} onDone={dialog.close} />,
           logo: (team) => <LogoDialog team={team} onDone={dialog.close} />,
+          managers: (team) => <ManagersDialog team={team} />,
           delete: (team) => <DeleteDialog team={team} onDone={dialog.close} />,
           entry: (team) => season && <EntryDialog team={team} season={season} onDone={dialog.close} />,
           leave: (team) => season && <LeaveDialog team={team} season={season} onDone={dialog.close} />,
@@ -125,13 +134,14 @@ function TeamTable({ data, dialog }: { data: AdminTeams; dialog: DialogControl<D
           {season && <TH align="left">{t.divisionCol}</TH>}
           {season && <TH className="max-sm:hidden">{t.rosterCol}</TH>}
           {season && <TH className="max-sm:hidden">{t.matchesCol}</TH>}
+          <TH className="max-sm:hidden">{tm.col}</TH>
         </>
       }
     >
       {byDivision(data).map((g) => (
         <tbody key={g.key}>
           {g.label && (
-            <TGroup cols={5}>
+            <TGroup cols={6}>
               {g.label} · {t.groupCount(g.teams.length)}
             </TGroup>
           )}
@@ -168,6 +178,7 @@ function TeamTable({ data, dialog }: { data: AdminTeams; dialog: DialogControl<D
               )}
               {season && <TD className="text-sm text-muted max-sm:hidden">{team.entry ? team.players : "–"}</TD>}
               {season && <TD className="text-sm text-muted max-sm:hidden">{team.entry ? team.matches : "–"}</TD>}
+              <TD className="text-sm text-muted max-sm:hidden">{team.managers}</TD>
               <TD>
                 <TeamMenu team={team} season={season} dialog={dialog} />
               </TD>
@@ -185,6 +196,7 @@ function TeamMenu({ team, season, dialog }: { team: AdminTeam; season: Season | 
     <RowMenu label={common.actionsFor(team.name)}>
       <DropdownMenuItem onSelect={() => dialog.open("edit", team)}>{common.edit}</DropdownMenuItem>
       <DropdownMenuItem onSelect={() => dialog.open("logo", team)}>{t.editLogo}</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => dialog.open("managers", team)}>{tm.menu}</DropdownMenuItem>
       {season && (
         <>
           <DropdownMenuSeparator />
@@ -395,6 +407,129 @@ function LogoDialog({ team, onDone }: { team: AdminTeam; onDone: () => void }) {
         )}
       </Dialog>
     </DialogContent>
+  );
+}
+
+const managerName = (m: TeamManager) => m.name || m.email;
+
+function ManagersDialog({ team }: { team: AdminTeam }) {
+  const query = useTeamManagers(team.id);
+  const add = useAddManager();
+  const remove = useRemoveManager();
+  const toast = useToast();
+  const [email, setEmail] = useState("");
+  const [added, setAdded] = useState<ManagerAdded | null>(null);
+  const [removing, setRemoving] = useState<TeamManager | null>(null);
+  const submit = () =>
+    add.mutate(
+      { team: team.id, email: email.trim() },
+      {
+        onSuccess: (result) => {
+          setEmail("");
+          setAdded(result);
+          toast({ title: tm.added, tone: "success" });
+        },
+      },
+    );
+  return (
+    <DialogContent title={tm.title(team.name)} description={tm.intro} dirty={email !== ""} className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <div className="flex flex-col gap-5">
+        <Query query={query} loading={<Skeleton className="h-16" />}>
+          {(managers) =>
+            managers.length === 0 ? (
+              <p className="text-sm text-muted">{tm.empty}</p>
+            ) : (
+              <ul className="flex flex-col divide-y divide-border">
+                {managers.map((m) => (
+                  <li key={m.accountId} className="flex items-center gap-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2 font-medium break-all">
+                        {managerName(m)}
+                        {!m.active && <Badge tone="warning">{tm.inviteOpen}</Badge>}
+                      </div>
+                      <div className="text-xs break-all text-muted">
+                        {m.name && `${m.email} · `}
+                        {tm.since(formatDay(m.addedAt) ?? "")}
+                      </div>
+                    </div>
+                    <Button variant="ghost" size="icon" aria-label={tm.remove(managerName(m))} onClick={() => setRemoving(m)}>
+                      <UserMinus />
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )
+          }
+        </Query>
+        <form className="flex flex-col gap-3 sm:flex-row sm:items-start" onSubmit={onSubmit(submit)}>
+          <Field
+            label={tm.emailLabel}
+            type="email"
+            autoComplete="off"
+            required
+            className="flex-1"
+            value={email}
+            error={fieldError(add.error, "email")}
+            onChange={(e) => setEmail(e.target.value)}
+            hint={tm.emailHint}
+          />
+          <Button type="submit" disabled={add.isPending} className="self-start sm:mt-6">
+            <Plus />
+            {tm.add}
+          </Button>
+        </form>
+        <FormError>{formError(add.error, ["email"])}</FormError>
+        {added && added.link !== "" && !added.mailed && <InviteLink result={added} />}
+        <DialogClose asChild>
+          <Button variant="secondary" className="self-end">
+            {common.done}
+          </Button>
+        </DialogClose>
+      </div>
+      <Dialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
+        {removing && (
+          <ConfirmDialog
+            title={tm.removeConfirm(managerName(removing), team.name)}
+            description={tm.removeHint}
+            action={tm.removeButton}
+            pending={remove.isPending}
+            error={remove.error?.message}
+            onConfirm={() =>
+              remove.mutate(
+                { team: team.id, account: removing.accountId },
+                {
+                  onSuccess: () => {
+                    setRemoving(null);
+                    toast({ title: tm.removed, tone: "success" });
+                  },
+                },
+              )
+            }
+          />
+        )}
+      </Dialog>
+    </DialogContent>
+  );
+}
+
+function InviteLink({ result }: { result: ManagerAdded }) {
+  const toast = useToast();
+  const a = de.admin.accounts;
+  const copy = () =>
+    void navigator.clipboard
+      ?.writeText(result.link)
+      .then(() => toast({ title: a.linkCopied, tone: "success" }))
+      .catch(() => undefined);
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-sm text-muted">{tm.linkNotMailed(result.manager.email)}</p>
+      <div className="flex items-end gap-2">
+        <Field label={a.linkLabel} readOnly value={result.link} className="flex-1" onFocus={(e) => e.currentTarget.select()} hint={a.linkOnce} />
+        <Button variant="secondary" size="icon" aria-label={a.copy} onClick={copy} className="mb-5">
+          <Copy />
+        </Button>
+      </div>
+    </div>
   );
 }
 

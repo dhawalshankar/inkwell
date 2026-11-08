@@ -1,0 +1,210 @@
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useLocation } from "react-router";
+import { afterEach, expect, test, vi } from "vitest";
+import App from "../App";
+import type { Role } from "../api/auth";
+import type { ManagerTeam, ManagerTeamRef } from "../api/manager";
+import { renderWithProviders } from "../test/render";
+
+afterEach(() => vi.unstubAllGlobals());
+
+type Call = { method: string; url: string; body: unknown };
+
+const body = (slug: string, name: string, over: Partial<ManagerTeam> = {}): ManagerTeam => ({
+  team: { slug, name, short: null, discord: "https://discord.gg/abc", founded: "2023", logoUrl: null, logoScale: 1 },
+  season: { id: 3, name: "Saison 3" },
+  division: 1,
+  roster: [
+    { slug: "anton-wolf", name: "Anton Wolf", role: "captain" },
+    { slug: "bea-berg", name: "Bea Berg", role: "player" },
+    { slug: "cem-celik", name: "Cem Çelik", role: "sub" },
+  ],
+  matches: [
+    {
+      id: 11,
+      stage: "regular",
+      matchday: "Spieltag 1",
+      scheduledAt: "2026-10-01T18:00:00Z",
+      opponent: { slug: "kartenkobolde", name: "Kartenkobolde" },
+      isA: true,
+      published: true,
+      hasResult: true,
+      scoreFor: 4,
+      scoreAgainst: 2,
+    },
+    {
+      id: 12,
+      stage: "regular",
+      matchday: "Spieltag 5",
+      scheduledAt: "2026-11-20T18:00:00Z",
+      opponent: { slug: "funkenflug", name: "Funkenflug Hamburg" },
+      isA: false,
+      published: false,
+      hasResult: false,
+      scoreFor: null,
+      scoreAgainst: null,
+    },
+  ],
+  onboarding: [
+    { step: "profile", done: true, manual: false, doneAt: "2026-10-01T10:00:00Z" },
+    { step: "logo", done: false, manual: false, doneAt: null },
+    { step: "roster", done: true, manual: false, doneAt: "2026-10-01T10:00:00Z" },
+    { step: "rules", done: false, manual: true, doneAt: null },
+    { step: "discord", done: false, manual: true, doneAt: null },
+  ],
+  ...over,
+});
+
+function fakeManager({ refs = [{ slug: "glimmer-gang", name: "Glimmer Gang", logoUrl: null }] as ManagerTeamRef[], roles = ["manager"] as Role[] } = {}) {
+  const calls: Call[] = [];
+  const teams = new Map(refs.map((r) => [r.slug, body(r.slug, r.name)]));
+  const json = (b: unknown, status = 200) => Response.json(b, { status });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      const sent = typeof init?.body === "string" ? JSON.parse(init.body) : init?.body;
+      calls.push({ method, url, body: sent });
+      if (url === "/api/auth/me") return json({ account: { id: 7, email: "mo@example.org", name: "Mo", roles } });
+      if (url === "/api/manager/teams") return json(refs);
+      if (url === "/api/public/logos") return json({ teams: {} });
+      const m = url.match(/^\/api\/manager\/team\/([^/]+)(\/.*)?$/);
+      const team = m && teams.get(m[1]);
+      if (team && method === "GET" && !m[2]) return json(team);
+      if (team && method === "POST") {
+        const step = m[2]?.match(/^\/onboarding\/(\w+)$/)?.[1];
+        if (step) {
+          team.onboarding = team.onboarding.map((s) => (s.step === step ? { ...s, done: sent.done } : s));
+          return json(team);
+        }
+        if (m[2] === "/profile") {
+          if (!sent.discord.startsWith("https://")) return json({ error: { code: "invalid", message: "Bitte eine https-Adresse.", field: "discord" } }, 400);
+          team.team = { ...team.team, ...sent };
+          return json(team);
+        }
+      }
+      return json({ error: { code: "not_found", message: "Gibt es nicht" } }, 404);
+    }),
+  );
+  return calls;
+}
+
+function Where() {
+  const { pathname, search } = useLocation();
+  return <span data-testid="where">{pathname + search}</span>;
+}
+
+const render = (route: string) =>
+  renderWithProviders(
+    <>
+      <App />
+      <Where />
+    </>,
+    { route },
+  );
+
+test("the checklist shows what's done, links what's open and ticks the manual steps", async () => {
+  const calls = fakeManager();
+  const user = userEvent.setup();
+  render("/manager");
+  const list = within(await screen.findByRole("region", { name: "Erste Schritte" }));
+  expect(list.getByText("2 von 5 erledigt")).toBeInTheDocument();
+  const logo = within(list.getByText("Logo hochladen").closest("li")!);
+  expect(logo.getByText("Offen")).toBeInTheDocument();
+  expect(logo.getByRole("link", { name: "Zum Logo" })).toHaveAttribute("href", "/manager/profil");
+  const profile = within(list.getByText("Teamprofil ausfüllen").closest("li")!);
+  expect(profile.getByText("Erledigt")).toBeInTheDocument();
+  expect(profile.queryByRole("link")).not.toBeInTheDocument();
+
+  const discord = list.getByRole("checkbox", { name: "Dem Liga-Discord beigetreten" });
+  expect(discord).not.toBeChecked();
+  await user.click(discord);
+  await vi.waitFor(() => expect(list.getByText("3 von 5 erledigt")).toBeInTheDocument());
+  expect(discord).toBeChecked();
+  expect(calls.find((c) => c.method === "POST")).toEqual({ method: "POST", url: "/api/manager/team/glimmer-gang/onboarding/discord", body: { done: true } });
+});
+
+test("the overview lists upcoming matches before results", async () => {
+  fakeManager();
+  render("/manager");
+  const matches = within(await screen.findByRole("region", { name: "Spiele" }));
+  const headings = matches.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+  expect(headings).toEqual(["Anstehend", "Ergebnisse"]);
+  expect(matches.getByText("gegen Funkenflug Hamburg")).toBeInTheDocument();
+  expect(matches.getByText(/Spieltag 5 ·/)).toBeInTheDocument();
+  expect(matches.queryByText("Ergebnis noch nicht veröffentlicht")).not.toBeInTheDocument();
+  expect(matches.getByText("4:2")).toBeInTheDocument();
+  expect(matches.getByRole("link", { name: /Kartenkobolde/ })).toHaveAttribute("href", "/match/11");
+});
+
+test("the team picker only shows with more than one team and switches the team", async () => {
+  fakeManager();
+  const { unmount } = render("/manager");
+  expect(await screen.findByRole("region", { name: "Erste Schritte" })).toBeInTheDocument();
+  expect(screen.queryByRole("combobox", { name: "Team" })).not.toBeInTheDocument();
+  unmount();
+
+  const calls = fakeManager({
+    refs: [
+      { slug: "glimmer-gang", name: "Glimmer Gang", logoUrl: null },
+      { slug: "tintenfische-koeln", name: "Tintenfische Köln", logoUrl: null },
+    ],
+    roles: ["admin"],
+  });
+  const user = userEvent.setup();
+  render("/manager");
+  const picker = await screen.findByRole("combobox", { name: "Team" });
+  expect(picker).toHaveTextContent("Glimmer Gang");
+  await user.click(picker);
+  await user.click(await screen.findByRole("option", { name: "Tintenfische Köln" }));
+  await vi.waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/manager?team=tintenfische-koeln"));
+  await vi.waitFor(() => expect(calls.some((c) => c.url === "/api/manager/team/tintenfische-koeln")).toBe(true));
+  const nav = within(screen.getByRole("navigation", { name: "Teambereich" }));
+  expect(nav.getByRole("link", { name: "Profil" })).toHaveAttribute("href", "/manager/profil?team=tintenfische-koeln");
+});
+
+test("an account without a team learns that an admin links it", async () => {
+  fakeManager({ refs: [] });
+  render("/manager");
+  expect(await screen.findByRole("heading", { level: 1, name: "Noch kein Team verknüpft" })).toBeInTheDocument();
+  expect(screen.getByText(/keinem Team zugeordnet/)).toBeInTheDocument();
+});
+
+test("the manager area is closed to accounts without the role", async () => {
+  fakeManager({ roles: ["judge"] });
+  render("/manager");
+  expect(await screen.findByRole("heading", { level: 1, name: "Der Teambereich ist für Teammanager." })).toBeInTheDocument();
+});
+
+test("the profile saves Discord and founding year and shows field errors", async () => {
+  const calls = fakeManager();
+  const user = userEvent.setup();
+  render("/manager/profil");
+  const discord = await screen.findByLabelText("Discord-Link");
+  expect(discord).toHaveValue("https://discord.gg/abc");
+  expect(screen.queryByText("Nicht gespeichert")).not.toBeInTheDocument();
+  await user.clear(discord);
+  await user.type(discord, "discord.gg/neu");
+  expect(screen.getByText("Nicht gespeichert")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Speichern" }));
+  expect(await screen.findByText("Bitte eine https-Adresse.")).toBeInTheDocument();
+
+  await user.clear(discord);
+  await user.type(discord, "https://discord.gg/neu");
+  await user.clear(screen.getByLabelText("Gegründet"));
+  await user.type(screen.getByLabelText("Gegründet"), "2024");
+  await user.click(screen.getByRole("button", { name: "Speichern" }));
+  expect(await screen.findByText("Profil gespeichert")).toBeInTheDocument();
+  expect(calls.filter((c) => c.url === "/api/manager/team/glimmer-gang/profile").at(-1)?.body).toEqual({ discord: "https://discord.gg/neu", founded: "2024" });
+  await vi.waitFor(() => expect(screen.queryByText("Nicht gespeichert")).not.toBeInTheDocument());
+});
+
+test("the roster lists the season's players with their roles", async () => {
+  fakeManager();
+  render("/manager/kader");
+  const row = (await screen.findByText("Anton Wolf")).closest("tr")!;
+  expect(within(row).getByText("Captain")).toBeInTheDocument();
+  expect(within(screen.getByText("Cem Çelik").closest("tr")!).getByText("Ersatz")).toBeInTheDocument();
+  expect(screen.getByText("Der Kader in Saison 3.")).toBeInTheDocument();
+});

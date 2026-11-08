@@ -214,6 +214,8 @@ export type AdminTeam = TeamSettings & {
   // In the season shown.
   players: number;
   matches: number;
+  // Accounts managing the team, invites not yet taken up included.
+  managers: number;
 };
 
 export type AdminTeams = {
@@ -251,6 +253,27 @@ export const useSetEntry = () =>
 
 export const useRemoveEntry = () =>
   useSeasonMutation((v: { id: number; season: number }) => postJSON<AdminTeam>(`/api/admin/teams/${v.id}/seasons/${v.season}/delete`, {}));
+
+// A team's managers; active is false while the invite is open.
+export type TeamManager = { accountId: number; email: string; name: string; active: boolean; addedAt: string };
+
+// link is "" when the account already existed, so no invite was needed.
+export type ManagerAdded = { manager: TeamManager; link: string; mailed: boolean };
+
+const managersKey = (team: number) => ["admin", "teams", team, "managers"] as const;
+
+export function useTeamManagers(team: number) {
+  return useQuery({
+    queryKey: managersKey(team),
+    queryFn: ({ signal }) => getJSON<TeamManager[]>(`/api/admin/teams/${team}/managers`, signal),
+  });
+}
+
+export const useAddManager = () =>
+  useAccountMutation((v: { team: number; email: string }) => postJSON<ManagerAdded>(`/api/admin/teams/${v.team}/managers`, { email: v.email }));
+
+export const useRemoveManager = () =>
+  useAccountMutation((v: { team: number; account: number }) => postJSON<null>(`/api/admin/teams/${v.team}/managers/${v.account}/delete`, {}));
 
 // Players and rosters (/admin/spieler).
 

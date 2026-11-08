@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
-import { useLink, useLinkToken, useSignup } from "../api/auth";
+import { useLink, useLinkToken, useSignup, type LinkResponse } from "../api/auth";
 import { AuthCard, onSubmit, usePasswordPair } from "../features/AuthCard";
 import { de } from "../i18n/de";
 import { useTitle } from "../lib/useTitle";
@@ -13,10 +13,20 @@ const t = de.auth;
 export default function Signup() {
   useTitle(t.signupTitle);
   const token = useLinkToken();
-  return <SignupForm key={token} token={token} />;
+  return <SignupForm key={token} token={token} title={t.signupTitle} intro={(link) => t.signupFor(link.email)} next="/konto" />;
 }
 
-function SignupForm({ token }: { token: string }) {
+type FormProps = {
+  token: string;
+  title: string;
+  // The heading once the link is checked; title until then.
+  heading?: (link: LinkResponse) => string;
+  intro: (link: LinkResponse) => ReactNode;
+  // Where the new account goes once it is set up.
+  next: string;
+};
+
+export function SignupForm({ token, title, heading, intro, next }: FormProps) {
   const link = useLink("invite", token);
   const signup = useSignup();
   const pair = usePasswordPair();
@@ -25,7 +35,7 @@ function SignupForm({ token }: { token: string }) {
   const navigate = useNavigate();
   const toast = useToast();
 
-  if (link.isPending) return <AuthCard title={t.signupTitle}><Skeleton className="h-56" /></AuthCard>;
+  if (link.isPending) return <AuthCard title={title}><Skeleton className="h-56" /></AuthCard>;
   if (link.isError) return <InvalidLink hint={t.linkInvalidInvite} action={<Link to="/login">{t.toLogin}</Link>} />;
 
   const submit = () => {
@@ -37,13 +47,13 @@ function SignupForm({ token }: { token: string }) {
       {
         onSuccess: (me) => {
           toast({ title: t.welcome(me.account?.name ?? name), tone: "success" });
-          navigate("/konto", { replace: true });
+          navigate(next, { replace: true });
         },
       },
     );
   };
   return (
-    <AuthCard title={t.signupTitle} intro={t.signupFor(link.data.email)}>
+    <AuthCard title={heading?.(link.data) ?? title} intro={intro(link.data)}>
       <form className="flex flex-col gap-4" onSubmit={onSubmit(submit)}>
         <input type="email" autoComplete="username" value={link.data.email} readOnly hidden />
         <Field

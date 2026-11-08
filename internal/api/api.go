@@ -51,6 +51,7 @@ func New(s *store.Store, publicURL string) *API {
 	a.mux.Handle("POST /api/auth/reset", a.mutation(a.useLink(store.TokenReset)))
 	a.mux.Handle("POST /api/auth/signup", a.mutation(a.useLink(store.TokenInvite)))
 	a.routeAdmin()
+	a.routeManager()
 	a.mux.Handle("GET /api/table/{division}", a.cached(handlerFunc(a.table)))
 	a.mux.Handle("GET /api/public/postseason", a.cached(handlerFunc(a.postseason)))
 	a.mux.Handle("GET /api/public/matches", a.cached(handlerFunc(a.matches)))
