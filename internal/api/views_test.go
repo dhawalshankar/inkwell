@@ -40,6 +40,7 @@ func TestViewPath(t *testing.T) {
 		{"/manager-signup/abc", ""},
 		{"/caster/abc", ""},
 		{"/judge-test/abc", ""},
+		{"/overlay/scoreboard", ""},
 		{"/r/abc", ""},
 		{"/rueckblick", "/rueckblick"},
 		{"/regelwerk", "/regelwerk"},

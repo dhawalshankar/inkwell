@@ -1,7 +1,6 @@
 package api
 
 import (
-	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -66,33 +65,12 @@ func (a *API) adminJudges(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func adminJudgeError(err error) error {
-	if errors.Is(err, store.ErrNoAccount) {
-		return errJudgeNotFound
-	}
-	return judgeError(err)
-}
-
 func (a *API) adminRevealKit(w http.ResponseWriter, r *http.Request) error {
-	if a.secrets == nil {
-		return errKitOff
-	}
 	id, err := pathID(r, "id", errJudgeNotFound.Message)
 	if err != nil {
 		return err
 	}
-	sealed, err := a.store.RevealJudgeKit(r.Context(), id, &accountFrom(r).ID)
-	if err != nil {
-		return adminJudgeError(err)
-	}
-	addr, err := a.openAddress(id, sealed)
-	if err != nil {
-		return Conflict("Die Adresse lässt sich mit dem jetzigen Schlüssel nicht entschlüsseln. Der Judge muss sie neu eingeben.")
-	}
-	writeJSON(w, struct {
-		Address *addressJSON `json:"address"`
-	}{addr})
-	return nil
+	return kitError(a.revealKit(w, r, id, "judge"), errJudgeNotFound)
 }
 
 func (a *API) adminShipKit(w http.ResponseWriter, r *http.Request) error {
@@ -100,8 +78,8 @@ func (a *API) adminShipKit(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if err := a.store.ShipJudgeKit(r.Context(), id, &accountFrom(r).ID, a.now()); err != nil {
-		return adminJudgeError(err)
+	if err := a.store.ShipKit(r.Context(), id, "judge", &accountFrom(r).ID, a.now()); err != nil {
+		return kitError(err, errJudgeNotFound)
 	}
 	return a.adminJudges(w, r)
 }

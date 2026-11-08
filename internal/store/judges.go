@@ -17,7 +17,6 @@ var (
 	ErrMatchClosed    = errors.New("match is past, finished or not in the current season")
 	ErrNotJudgeOf     = errors.New("caller isn't the match's judge")
 	ErrReleaseTooLate = errors.New("the deck check has started")
-	ErrNoKit          = errors.New("judge has no shipping address")
 )
 
 const (
@@ -149,58 +148,15 @@ func (s *Store) ReleaseMatch(ctx context.Context, judgeID, matchID int64, now ti
 
 // JudgeSlots are the judge's windows that haven't ended, by start.
 func (s *Store) JudgeSlots(ctx context.Context, judgeID int64, now time.Time) ([]ScheduleSlot, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, starts_at, ends_at, note FROM judge_slots
-		WHERE account_id = ? AND ends_at > ? ORDER BY starts_at, id`, judgeID, stamp(now))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []ScheduleSlot{}
-	for rows.Next() {
-		var sl ScheduleSlot
-		if err := rows.Scan(&sl.ID, &sl.StartsAt, &sl.EndsAt, &sl.Note); err != nil {
-			return nil, err
-		}
-		out = append(out, sl)
-	}
-	return out, rows.Err()
+	return s.availability(ctx, judgeSlots, judgeID, now)
 }
 
 func (s *Store) CreateJudgeSlot(ctx context.Context, judgeID int64, start, end time.Time, note *string, now time.Time) error {
-	switch {
-	case !start.After(now):
-		return ErrSlotPast
-	case end.Sub(start) > MaxJudgeSlotLength:
-		return ErrSlotTooLong
-	}
-	return s.writeAuth(ctx, func(tx *sql.Tx) error {
-		var n int
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM judge_slots WHERE account_id = ? AND ends_at > ?", judgeID, stamp(now)).Scan(&n); err != nil {
-			return err
-		}
-		if n >= MaxJudgeSlots {
-			return ErrTooManySlots
-		}
-		_, err := tx.ExecContext(ctx, "INSERT INTO judge_slots (account_id, starts_at, ends_at, note, created_at) VALUES (?, ?, ?, ?, ?)",
-			judgeID, stamp(start), stamp(end), note, stamp(now))
-		return err
-	})
+	return s.createAvailability(ctx, judgeSlots, judgeID, start, end, note, now)
 }
 
 func (s *Store) DeleteJudgeSlot(ctx context.Context, judgeID, id int64) error {
-	return s.writeAuth(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, "DELETE FROM judge_slots WHERE id = ? AND account_id = ?", id, judgeID)
-		if err != nil {
-			return err
-		}
-		if n, err := res.RowsAffected(); err != nil || n == 0 {
-			if err == nil {
-				err = ErrNoSlot
-			}
-			return err
-		}
-		return nil
-	})
+	return s.deleteAvailability(ctx, judgeSlots, judgeID, id)
 }
 
 type JudgeWarning struct {
@@ -238,93 +194,6 @@ func (s *Store) JudgeWarnings(ctx context.Context, judgeID int64) ([]JudgeWarnin
 		out = append(out, w)
 	}
 	return out, rows.Err()
-}
-
-// JudgeKit is what is stored of a judge's shipping address; Address is sealed
-// (secretbox) and nil once shipped or deleted.
-type JudgeKit struct {
-	Address   []byte
-	UpdatedAt *string
-	ShippedAt *string
-}
-
-func (s *Store) JudgeKit(ctx context.Context, judgeID int64) (JudgeKit, error) {
-	var k JudgeKit
-	err := s.db.QueryRowContext(ctx, "SELECT address, updated_at, shipped_at FROM kit_addresses WHERE account_id = ?", judgeID).
-		Scan(&k.Address, &k.UpdatedAt, &k.ShippedAt)
-	if errors.Is(err, sql.ErrNoRows) {
-		return k, nil
-	}
-	return k, err
-}
-
-// SaveJudgeKit stores a sealed address; saving one after shipping starts over.
-func (s *Store) SaveJudgeKit(ctx context.Context, judgeID int64, sealed []byte, now time.Time) error {
-	return s.writeAuth(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO kit_addresses (account_id, address, updated_at, shipped_at) VALUES (?, ?, ?, NULL)
-			ON CONFLICT (account_id) DO UPDATE SET address = excluded.address, updated_at = excluded.updated_at, shipped_at = NULL`,
-			judgeID, sealed, stamp(now))
-		return err
-	})
-}
-
-func (s *Store) DeleteJudgeKit(ctx context.Context, judgeID int64) error {
-	return s.writeAuth(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "UPDATE kit_addresses SET address = NULL, updated_at = NULL WHERE account_id = ?", judgeID)
-		return err
-	})
-}
-
-func judgeTarget(ctx context.Context, q querier, judgeID int64) (string, error) {
-	var email string
-	err := q.QueryRowContext(ctx, `SELECT a.email FROM accounts a JOIN account_roles r ON r.account_id = a.id AND r.role = 'judge'
-		WHERE a.id = ?`, judgeID).Scan(&email)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrNoAccount
-	}
-	return email, err
-}
-
-// RevealJudgeKit gives an admin the sealed address and records that they looked.
-func (s *Store) RevealJudgeKit(ctx context.Context, judgeID int64, by *int64) ([]byte, error) {
-	var sealed []byte
-	err := s.writeAuth(ctx, func(tx *sql.Tx) error {
-		target, err := judgeTarget(ctx, tx, judgeID)
-		if err != nil {
-			return err
-		}
-		err = tx.QueryRowContext(ctx, "SELECT address FROM kit_addresses WHERE account_id = ? AND address IS NOT NULL", judgeID).Scan(&sealed)
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNoKit
-		}
-		if err != nil {
-			return err
-		}
-		return audit(ctx, tx, by, "judge.kit_viewed", target, nil)
-	})
-	return sealed, err
-}
-
-// ShipJudgeKit marks the kit as sent and deletes the address with it.
-func (s *Store) ShipJudgeKit(ctx context.Context, judgeID int64, by *int64, now time.Time) error {
-	return s.writeAuth(ctx, func(tx *sql.Tx) error {
-		target, err := judgeTarget(ctx, tx, judgeID)
-		if err != nil {
-			return err
-		}
-		res, err := tx.ExecContext(ctx, "UPDATE kit_addresses SET address = NULL, shipped_at = ? WHERE account_id = ? AND address IS NOT NULL",
-			stamp(now), judgeID)
-		if err != nil {
-			return err
-		}
-		if n, err := res.RowsAffected(); err != nil || n == 0 {
-			if err == nil {
-				err = ErrNoKit
-			}
-			return err
-		}
-		return audit(ctx, tx, by, "judge.kit_shipped", target, nil)
-	})
 }
 
 type JudgeSummary struct {

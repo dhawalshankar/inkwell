@@ -107,7 +107,7 @@ type adminScheduleResponse struct {
 	// The season's entered teams by division, without qualifier teams.
 	Teams   []scheduleTeamJSON  `json:"teams"`
 	Matches []scheduleMatchJSON `json:"matches"`
-	// The accounts that can be assigned to a match.
+	// The judge accounts and streamer profiles that can be assigned to a match.
 	Judges    []scheduleAccountJSON `json:"judges"`
 	Streamers []scheduleAccountJSON `json:"streamers"`
 }
@@ -147,14 +147,19 @@ func (a *API) adminSchedule(w http.ResponseWriter, r *http.Request) error {
 			resp.Matches = append(resp.Matches, toScheduleMatch(m))
 		}
 	}
-	for role, list := range map[string]*[]scheduleAccountJSON{"judge": &resp.Judges, "streamer": &resp.Streamers} {
-		accs, err := a.store.ScheduleAccounts(ctx, role)
-		if err != nil {
-			return err
-		}
-		for i := range accs {
-			*list = append(*list, *toScheduleAccount(&accs[i]))
-		}
+	judges, err := a.store.ScheduleAccounts(ctx, "judge")
+	if err != nil {
+		return err
+	}
+	for i := range judges {
+		resp.Judges = append(resp.Judges, *toScheduleAccount(&judges[i]))
+	}
+	streamers, err := a.store.StreamerRefs(ctx)
+	if err != nil {
+		return err
+	}
+	for _, st := range streamers {
+		resp.Streamers = append(resp.Streamers, scheduleAccountJSON{st.ID, st.Name})
 	}
 	writeJSON(w, resp)
 	return nil
@@ -262,7 +267,7 @@ func scheduleError(err error) error {
 	case store.ProblemNoJudge:
 		e = BadRequest("Dieses Konto hat keine Judge-Rolle.")
 	case store.ProblemNoStreamer:
-		e = BadRequest("Dieses Konto hat keine Streamer-Rolle.")
+		e = BadRequest("Diesen Streamer gibt es nicht.")
 	case store.ProblemTooFewTeams:
 		e = Conflict("In dieser Division spielen weniger als zwei Teams.")
 	case store.ProblemTooFewMatchdays:

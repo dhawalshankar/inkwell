@@ -94,3 +94,5 @@ CREATE TABLE stream_lore (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (match_id, table_no)
 ) WITHOUT ROWID;
+
+ALTER TABLE matches DROP COLUMN streamer_id;
