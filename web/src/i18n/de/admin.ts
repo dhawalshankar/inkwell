@@ -75,6 +75,7 @@ export const admin = {
   // Names of the settings in the activity log.
   fieldNames: {
     name: "Name",
+    topic: "Thema",
     startsOn: "Start",
     current: "aktuell",
     playoffDivisions: "Divisionen mit Playoffs",
@@ -189,6 +190,9 @@ export const admin = {
       "roster.update": "hat einen Kaderplatz geändert",
       "roster.delete": "hat jemanden aus einem Kader genommen",
       "roster.copy": "hat einen Kader aus der Vorsaison übernommen",
+      "inbox.handled": "hat eine Nachricht erledigt",
+      "inbox.reopened": "hat eine Nachricht wieder geöffnet",
+      "inbox.delete": "hat eine Nachricht gelöscht",
     } as Record<string, string>,
   },
   seasons: {

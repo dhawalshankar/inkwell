@@ -1,4 +1,46 @@
+const nf = new Intl.NumberFormat("de-DE");
+
 export const adminAnalytics = {
-  analytics: {},
-  inbox: {},
+  analytics: {
+    intro:
+      "Wie oft die öffentlichen Seiten aufgerufen werden, gezählt ohne Cookies: nur Seite und Tag, keine Adressen, keine Geräte, keine Wiedererkennung. Bots und die Verwaltung zählen nicht mit.",
+    rangeLabel: "Zeitraum",
+    range: (days: number) => (days === 365 ? "Ein Jahr" : `${days} Tage`),
+    total: "Aufrufe",
+    perDayAvg: "Pro Tag im Schnitt",
+    busiest: "Stärkster Tag",
+    none: "In diesem Zeitraum hat noch niemand eine Seite aufgerufen.",
+    chartTitle: "Aufrufe pro Tag",
+    chartLabel: (days: number, total: number, peakDay: string, peak: number) =>
+      `Aufrufe pro Tag in den letzten ${days} Tagen: ${nf.format(total)} insgesamt, am meisten am ${peakDay} mit ${nf.format(peak)}.`,
+    dayCol: "Tag",
+    viewsCol: "Aufrufe",
+    showTable: "Als Tabelle",
+    topTitle: "Meistbesuchte Seiten",
+    pathCol: "Seite",
+    shareCol: "Anteil",
+    other: "Weitere Seiten",
+    otherHint: "Ab 500 verschiedenen Seiten an einem Tag zählen weitere hier zusammen.",
+    views: (n: number) => nf.format(n),
+  },
+  inbox: {
+    intro:
+      "Nachrichten aus dem Kontaktformular. Erledigte werden 180 Tage danach gelöscht, alle anderen spätestens nach zwei Jahren.",
+    statusLabel: "Anzeigen",
+    status: { offen: "Offen", erledigt: "Erledigt", alle: "Alle" },
+    empty: { offen: "Nichts offen. Alle Nachrichten sind erledigt.", erledigt: "Noch nichts erledigt.", alle: "Noch keine Nachrichten." },
+    unread: (n: number) => (n === 1 ? "1 offene Nachricht" : `${n} offene Nachrichten`),
+    topics: { team: "Team anmelden", question: "Frage", press: "Presse", other: "Sonstiges" } as Record<string, string>,
+    team: (name: string) => `Team: ${name}`,
+    showMessage: "Nachricht lesen",
+    handledBy: (when: string, who: string | null) => (who ? `Erledigt am ${when} von ${who}` : `Erledigt am ${when}`),
+    markHandled: "Als erledigt markieren",
+    markOpen: "Wieder öffnen",
+    markedHandled: "Als erledigt markiert",
+    markedOpen: "Wieder offen",
+    deleteFor: (name: string) => `Nachricht von ${name} löschen`,
+    deleteConfirm: (name: string) => `Nachricht von ${name} löschen?`,
+    deleteHint: "Die Nachricht ist danach weg. Das lässt sich nicht rückgängig machen.",
+    deleted: "Nachricht gelöscht",
+  },
 };
