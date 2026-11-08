@@ -393,18 +393,22 @@ func (a *API) teamLogo(w http.ResponseWriter, r *http.Request) error {
 }
 
 // teamLogos is GET /api/public/logos: each team with a logo, by slug, and the
-// logo's version, which a page adds to /media/teams/{slug} as ?v=. Pages
-// look a team's logo up here instead of every answer carrying it.
+// logo's version, which a page adds to /media/teams/{slug} as ?v=, and in
+// scales the logo scale of those not at 1. Pages look a team's logo up here
+// instead of every answer carrying it.
 func (a *API) teamLogos(w http.ResponseWriter, r *http.Request) error {
 	logos, err := a.store.TeamLogos(r.Context())
 	if err != nil {
 		return err
 	}
-	out := make(map[string]string, len(logos))
-	for slug, rel := range logos {
-		name := path.Base(rel)
+	out, scales := make(map[string]string, len(logos)), map[string]float64{}
+	for slug, l := range logos {
+		name := path.Base(l.Path)
 		out[slug] = strings.TrimSuffix(name, path.Ext(name))
+		if l.Scale != 1 {
+			scales[slug] = l.Scale
+		}
 	}
-	writeJSON(w, map[string]any{"teams": out})
+	writeJSON(w, map[string]any{"teams": out, "scales": scales})
 	return nil
 }

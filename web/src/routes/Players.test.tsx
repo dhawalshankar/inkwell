@@ -201,13 +201,14 @@ test("a photo shows where the player agreed, and a team's logo where it has one"
       ...index,
       players: [listed("Anna Alt", bears, { imageUrl: "/media/players/anna-alt?v=f00" }), listed("Bo Berg", crows)],
     },
-    "/api/public/logos": { teams: { "ink-crows": "c0ffee" } },
+    "/api/public/logos": { teams: { "ink-crows": "c0ffee" }, scales: { "ink-crows": 0.8 } },
   });
   renderWithProviders(<Players />, { route: "/players" });
   const anna = await screen.findByRole("link", { name: /Anna Alt/ });
   expect(anna.querySelector("img")).toHaveAttribute("src", "/media/players/anna-alt?v=f00");
   const bo = screen.getByRole("link", { name: /Bo Berg/ });
   await vi.waitFor(() => expect(bo.querySelector("img")).toHaveAttribute("src", "/media/teams/ink-crows?v=c0ffee"));
+  expect(bo.querySelector("img")).toHaveStyle({ transform: "scale(0.8)" });
   // Battle Bears has no logo, Bo no photo: crest and monogram.
   expect(anna.querySelectorAll("img")).toHaveLength(1);
   expect(bo.querySelectorAll("img")).toHaveLength(1);
