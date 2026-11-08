@@ -67,12 +67,52 @@ func (a *API) calendar(w http.ResponseWriter, r *http.Request) error {
 		cal.line("URL:" + a.publicURL + "/match/" + strconv.FormatInt(m.ID, 10))
 		cal.line("END:VEVENT")
 	}
+	if team == "" {
+		entries, err := a.store.CalendarEntries(ctx)
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			a.calendarEntry(&cal, stamp, e)
+		}
+	}
 	cal.line("END:VCALENDAR")
 
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 	w.Header().Set("Content-Disposition", `inline; filename="inkwell.ics"`)
 	w.Write([]byte(cal.String()))
 	return nil
+}
+
+// calendarEntry is an all-day event; DTEND is the day after the last (RFC 5545 3.6.1).
+func (a *API) calendarEntry(cal *icsWriter, stamp string, e store.CalendarEntry) {
+	start, err := time.Parse(time.DateOnly, e.StartsOn)
+	if err != nil {
+		return
+	}
+	end := start
+	if e.EndsOn != nil {
+		if t, err := time.Parse(time.DateOnly, *e.EndsOn); err == nil {
+			end = t
+		}
+	}
+	cal.line("BEGIN:VEVENT")
+	cal.line("UID:calendar-" + strconv.FormatInt(e.ID, 10) + "@inkwell")
+	cal.line("DTSTAMP:" + stamp)
+	cal.line("DTSTART;VALUE=DATE:" + start.Format("20060102"))
+	cal.line("DTEND;VALUE=DATE:" + end.AddDate(0, 0, 1).Format("20060102"))
+	cal.line("SUMMARY:" + icsText(e.Title))
+	if e.Location != nil {
+		cal.line("LOCATION:" + icsText(*e.Location))
+	}
+	if e.URL != nil {
+		link := *e.URL
+		if strings.HasPrefix(link, "/") {
+			link = a.publicURL + link
+		}
+		cal.line("URL:" + link)
+	}
+	cal.line("END:VEVENT")
 }
 
 func eventDescription(m store.MatchSummary) string {
