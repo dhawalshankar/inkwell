@@ -14,9 +14,10 @@ const (
 	PenaltyMatchLoss        = "match_loss"
 	PenaltyPointDeduction   = "point_deduction"
 	PenaltyDisqualification = "disqualification"
+	PenaltyTeamBan          = "team_ban"
 )
 
-var Penalties = []string{PenaltyWarning, PenaltyGameLoss, PenaltyMatchLoss, PenaltyPointDeduction, PenaltyDisqualification}
+var Penalties = []string{PenaltyWarning, PenaltyGameLoss, PenaltyMatchLoss, PenaltyPointDeduction, PenaltyDisqualification, PenaltyTeamBan}
 
 // A warning issued by mistake can be deleted this long; after that it can
 // only be revoked, which keeps it on record.

@@ -48,7 +48,7 @@ func TestMigrationSeedsWarningCategories(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cats) < 5 || cats[0].Name != "Verspätung" || !cats[0].Active {
+	if len(cats) < 5 || cats[0].Name != "Kamera und Technik" || !cats[0].Active {
 		t.Fatalf("categories = %+v", cats)
 	}
 	for _, c := range cats {

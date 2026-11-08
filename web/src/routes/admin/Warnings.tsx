@@ -87,6 +87,7 @@ const penaltyTone: Record<Penalty, BadgeTone> = {
   match_loss: "amethyst",
   point_deduction: "danger",
   disqualification: "danger",
+  team_ban: "danger",
 };
 
 const active = (w: Warning) => w.revokedAt === null;
@@ -829,7 +830,7 @@ function CategoryDialog({ category, onDone }: { category?: WarningCategory; onDo
             value={form.penalty}
             onValueChange={(v) => set("penalty", v as Penalty)}
             error={fieldError(err, "penalty")}
-            options={(["warning", "game_loss", "match_loss", "point_deduction", "disqualification"] as const).map((p) => ({ value: p, label: t.penalties[p] }))}
+            options={(["warning", "game_loss", "match_loss", "point_deduction", "disqualification", "team_ban"] as const).map((p) => ({ value: p, label: t.penalties[p] }))}
           />
           {isDeduction && (
             <Field

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getJSON, postJSON } from "./client";
 
-export type Penalty = "warning" | "game_loss" | "match_loss" | "point_deduction" | "disqualification";
+export type Penalty = "warning" | "game_loss" | "match_loss" | "point_deduction" | "disqualification" | "team_ban";
 
 export type Ref = { id: number; name: string };
 

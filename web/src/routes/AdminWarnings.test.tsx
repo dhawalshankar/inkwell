@@ -36,7 +36,7 @@ function state(): AdminWarnings {
   return {
     season: { id: 3, name: "Saison 3", current: true },
     seasons: [{ id: 3, name: "Saison 3", current: true }],
-    penalties: ["warning", "game_loss", "match_loss", "point_deduction", "disqualification"],
+    penalties: ["warning", "game_loss", "match_loss", "point_deduction", "disqualification", "team_ban"],
     categories,
     warnings: [
       warning(3, { team: { id: 2, name: "Lore Owls" }, player: null, category: { id: 6, name: "Punktabzug" }, penalty: "point_deduction", note: "Kader zu spät", deduction: { id: 9, points: 2 }, deletable: true }),
@@ -126,7 +126,7 @@ test("a warning in a deduction category takes its points in the same step", asyn
   expect(dialog.getByText("Schon 1 aktive Verwarnung in dieser Saison.")).toBeInTheDocument();
   await user.click(dialog.getByLabelText("Kategorie"));
   expect(screen.queryByRole("option", { name: /^Alt/ })).not.toBeInTheDocument();
-  await user.click(await screen.findByRole("option", { name: "Punktabzug (Punktabzug)" }));
+  await user.click(await screen.findByRole("option", { name: "Punktabzug (S4 Punktabzug)" }));
   expect(dialog.getByLabelText("Punkte")).toHaveValue(2);
   await user.type(dialog.getByLabelText("Grund"), "wiederholt");
   await user.type(dialog.getByLabelText("Notiz"), "zweimal zu spät");
@@ -180,7 +180,7 @@ test("categories: one in use can only be switched off", async () => {
   const user = userEvent.setup();
   render("/admin/verwarnungen?ansicht=kategorien");
   const row = (await screen.findByText("Nicht rechtzeitig spielbereit.")).closest("tr")!;
-  expect(within(row).getAllByText("Verwarnung").length).toBeGreaterThan(0);
+  expect(within(row).getAllByText("S1 Verwarnung").length).toBeGreaterThan(0);
   await user.click(screen.getByRole("button", { name: "Aktionen für Verspätung" }));
   expect(await screen.findByRole("menuitem", { name: /^Löschen.*abschalten/ })).toHaveAttribute("aria-disabled", "true");
   await user.click(screen.getByRole("menuitem", { name: "Abschalten" }));
