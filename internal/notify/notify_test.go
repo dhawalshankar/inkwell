@@ -218,6 +218,13 @@ func TestNotifyDiscordResults(t *testing.T) {
 	if h.calls.Load() != 3 {
 		t.Fatal("posted again")
 	}
+
+	exec(t, s, `INSERT INTO matches (id, season_id, stage, team_a, team_b, scheduled_at, has_result, published, score_a, score_b)
+		VALUES (22, 1, 'final', 1, 3, '2026-10-20T18:00:00Z', 1, 1, 4, 0)`)
+	run(t, n, t0.Add(4*time.Minute))
+	if h.calls.Load() != 3 {
+		t.Fatal("posted the result of a match played weeks ago")
+	}
 }
 
 func TestNotifyRetriesFailedMails(t *testing.T) {

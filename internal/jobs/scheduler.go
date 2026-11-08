@@ -33,8 +33,7 @@ var (
 type Scheduler struct {
 	store *store.Store
 	jobs  []Job
-	// Now is the clock; tests set it.
-	Now func() time.Time
+	Now   func() time.Time
 	// How often Run looks for due jobs.
 	Tick time.Duration
 
@@ -51,7 +50,7 @@ func NewScheduler(st *store.Store, jobs ...Job) *Scheduler {
 		running: map[string]bool{}, again: map[string]bool{}, ctx: context.Background()}
 }
 
-// Add adds jobs; only before Run.
+// Add is only safe before Run.
 func (s *Scheduler) Add(jobs ...Job) { s.jobs = append(s.jobs, jobs...) }
 
 func (s *Scheduler) Jobs() []Job { return s.jobs }
@@ -91,10 +90,8 @@ func (s *Scheduler) Run(ctx context.Context) {
 	}
 }
 
-// Wait waits for the runs started so far.
 func (s *Scheduler) Wait() { s.wg.Wait() }
 
-// RunDue starts every job that is due at now and isn't running.
 func (s *Scheduler) RunDue(now time.Time) error {
 	last, err := s.store.LastJobRuns(s.context())
 	if err != nil {
@@ -124,7 +121,6 @@ func due(j Job, last *time.Time, now time.Time) bool {
 	return now.Sub(*last) >= j.Every
 }
 
-// RunNow starts the job at once, for an admin.
 func (s *Scheduler) RunNow(name string, by int64) error {
 	j, ok := s.job(name)
 	if !ok {
@@ -153,7 +149,6 @@ func (s *Scheduler) Kick(name string) {
 	}
 }
 
-// Running is whether the job runs right now.
 func (s *Scheduler) Running(name string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -45,6 +45,7 @@ const (
 	// Surveys: a reminder two days before they close.
 	surveyReminder = 48 * time.Hour
 	sendTimeout    = 30 * time.Second
+	resultNews     = 7 * 24 * time.Hour
 )
 
 const (
@@ -440,10 +441,20 @@ func (n *Notifier) league(ctx context.Context, now, since time.Time) ([]message,
 	if err != nil {
 		return nil, err
 	}
-	type matchday struct{ all, final int }
+	type matchday struct {
+		all, final int
+		recent     bool
+	}
 	byMatchday := map[int64]*matchday{}
 	numbers := map[int64]int{}
 	for _, m := range matches {
+		// A result of a match played long ago (an import, a correction) is no news.
+		recent := true
+		if m.ScheduledAt != nil {
+			if at, err := time.Parse(time.RFC3339, *m.ScheduledAt); err == nil {
+				recent = !at.Before(now.Add(-resultNews))
+			}
+		}
 		if m.Stage == "regular" && m.MatchdayID != nil {
 			md := byMatchday[*m.MatchdayID]
 			if md == nil {
@@ -451,6 +462,7 @@ func (n *Notifier) league(ctx context.Context, now, since time.Time) ([]message,
 				byMatchday[*m.MatchdayID] = md
 			}
 			md.all++
+			md.recent = md.recent || recent
 			if m.Final() {
 				md.final++
 			}
@@ -458,7 +470,7 @@ func (n *Notifier) league(ctx context.Context, now, since time.Time) ([]message,
 				numbers[*m.MatchdayID] = *m.MatchdayNo
 			}
 		}
-		if !m.Final() {
+		if !m.Final() || !recent {
 			continue
 		}
 		out = append(out, message{keys: []string{"discord.result:" + strconv.FormatInt(m.ID, 10)}, channel: channelDiscord, group: "results",
@@ -466,7 +478,7 @@ func (n *Notifier) league(ctx context.Context, now, since time.Time) ([]message,
 				n.link("/match/"+strconv.FormatInt(m.ID, 10), ""))})
 	}
 	for _, id := range slices.Sorted(maps.Keys(byMatchday)) {
-		if md := byMatchday[id]; md.final == md.all {
+		if md := byMatchday[id]; md.final == md.all && md.recent {
 			out = append(out, message{keys: []string{"discord.recap:" + strconv.FormatInt(id, 10)}, channel: channelDiscord,
 				body: fmt.Sprintf("**Spieltag %d ist komplett.** Alle Ergebnisse und der Rückblick: %s", numbers[id], n.link("/news", ""))})
 		}

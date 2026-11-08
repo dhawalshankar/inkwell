@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { useAdminOverview, type AdminOverview, type OpenMatch } from "../../api/admin";
 import { inSeason } from "../../features/admin/SeasonPicker";
 import { de } from "../../i18n/de";
+import { formatDay } from "../../lib/format";
 import { Badge, Card, CardBody, CardHeader, CardTitle, Query, Skeleton } from "../../ui";
 
 const t = de.admin.overview;
@@ -116,6 +117,17 @@ function Cards({ data }: { data: AdminOverview }) {
       items: data.teamsWithoutLogo.map((x) => ({ key: x.id, label: x.name })),
       to: inSeason("/admin/teams", season),
       toLabel: t.toTeams,
+    },
+    {
+      title: t.fees,
+      hint: data.feeDueOn ? t.feesHint(formatDay(data.feeDueOn) ?? data.feeDueOn) : t.feesHintUndated,
+      items: data.unpaidFees.map((f) => ({
+        key: f.id,
+        label: f.name,
+        detail: f.overdue ? de.admin.billing.overdue : de.admin.billing.statuses[f.status],
+      })),
+      to: inSeason("/admin/beitraege", season),
+      toLabel: t.toFees,
     },
     {
       title: t.matchdays,

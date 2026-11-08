@@ -1,0 +1,41 @@
+export const adminJobs = {
+  jobs: {
+    intro:
+      "Was der Server im Hintergrund erledigt, wann es zuletzt lief und wie es ausging. Ein Job lässt sich hier auch sofort starten, etwa für eine Sicherung vor einem größeren Umbau.",
+    empty: "Auf diesem Server laufen keine Hintergrundjobs.",
+    names: {
+      backup: "Datensicherung",
+      sweep: "Ungenutzte Dateien",
+      prune: "Aufbewahrungsfristen",
+      cleanup: "Sitzungen und Links",
+      schedule: "Verbindliche Termine",
+      notify: "Benachrichtigungen",
+      cards: "Kartendaten",
+      "twitch-titles": "Twitch-Titel",
+    } as Record<string, string>,
+    descriptions: {
+      backup: "Kopiert die Datenbank in den Sicherungsordner und behält die letzten 14 Kopien.",
+      sweep: "Löscht hochgeladene Bilder, die nichts mehr verwendet.",
+      prune: "Löscht Seitenaufrufe, Nachrichten, Match-Chats und Job-Läufe nach Ablauf ihrer Frist.",
+      cleanup: "Löscht abgelaufene Anmeldungen, benutzte oder abgelaufene Links und nie beantwortete Judge-Tests 30 Tage nach Ablauf.",
+      schedule: "Macht Terminvorschläge verbindlich, die bis zur Frist niemand beantwortet hat.",
+      notify: "Schickt Mails an Teammanager und Beiträge in den Discord der Liga, jede Meldung nur einmal.",
+      cards: "Holt die Karten von Lorcast, sobald der letzte Abgleich einen Tag alt ist.",
+      "twitch-titles": "Setzt 15 Minuten vor einem Stream auf einem Ligakanal den Titel, falls ihn niemand von Hand gesetzt hat.",
+    } as Record<string, string>,
+    nightly: "Jede Nacht um 3 Uhr",
+    every: (seconds: number) =>
+      seconds % 3600 === 0
+        ? seconds === 3600
+          ? "Stündlich"
+          : `Alle ${seconds / 3600} Stunden`
+        : `Alle ${Math.round(seconds / 60)} Minuten`,
+    status: { running: "Läuft", ok: "Erfolgreich", error: "Fehlgeschlagen" } as Record<string, string>,
+    neverRan: "Noch nicht gelaufen",
+    byHand: (who: string | null) => (who ? `von Hand gestartet von ${who}` : "von Hand gestartet"),
+    runNow: "Jetzt ausführen",
+    runNowFor: (name: string) => `${name} jetzt ausführen`,
+    started: (name: string) => `${name} läuft`,
+    history: "Letzte Läufe",
+  },
+};

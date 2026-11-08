@@ -12,7 +12,6 @@ import (
 	"inkwell/internal/store"
 )
 
-// BackupsKept is how many nightly backups stay in the backup folder.
 const BackupsKept = 14
 
 const backupLayout = "20060102T150405Z"

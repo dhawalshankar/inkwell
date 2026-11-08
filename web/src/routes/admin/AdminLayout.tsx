@@ -51,6 +51,7 @@ const groups: SectionGroup[] = [
       { to: "/admin/aktivitaet", label: t.sections.activity },
       { to: "/admin/postfach", label: t.sections.inbox },
       { to: "/admin/analyse", label: t.sections.analytics },
+      { to: "/admin/jobs", label: t.sections.jobs },
     ],
   },
 ];

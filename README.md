@@ -62,6 +62,17 @@ docker exec inkwell-app-1 /server account disable kim@example.org        # also:
 
 Logins, failed logins (unknown emails too), invites, resets, password changes, role changes, disabling, season and matchday changes are recorded in `audit_log`, with the acting account (none for the command line).
 
+## Background jobs and notifications
+
+The server runs its background work in-process (`internal/jobs`). Every run is a row in `job_runs` (kept 90 days, at most 500 per job), so a nightly job that already ran since 03:00 server time doesn't run again after a restart. `/admin/jobs` shows each job's latest runs and starts one by hand (audited as `job.run`).
+
+- Nightly: the backup, the file sweep, the retention prune and the cleanup of expired sessions, used or expired links, Twitch OAuth states, caster links past their end and judge test links never answered (30 days after they expired; answered ones stay).
+- Backups: `VACUUM INTO` a file `inkwell-<UTC time>.db` in `$BACKUP_DIR` (default `$DATA_DIR/backups`, so `/opt/apps/inkwell/data/backups` in production). The newest 14 are kept; nothing else in the folder is ever deleted. Copying them off the VM is up to you. To restore, stop the stack, replace `inkwell.db` (and delete `inkwell.db-wal`/`-shm`) with a backup, start it again.
+- Every 5 minutes: unanswered date proposals become binding at their deadline, and their draft rooms are updated. Hourly: the card sync (unless `CARD_SYNC=off`). Every 5 minutes with Twitch on: the default title on a connected league channel 15 minutes before a stream, unless someone set one by hand.
+- Every 2 minutes, and right after the writes that cause them: notifications (`internal/notify`). Mails go to the active manager accounts of the teams concerned: a new date proposal, an accepted or declined one, a date that became binding, a new survey (and a reminder 2 days before it closes), an unpaid fee two weeks and three days before the first matchday. Without SMTP they are skipped. With `DISCORD_WEBHOOK_URL` set (a channel webhook, from the env file), results, a matchday once all its results are in, news posts and, from 9:00, the day's streams are posted there; mentions are switched off. Each message is recorded in `notifications_sent` and goes out once; a failed one is tried 3 times. The first run only marks what already exists, so turning notifications on doesn't announce old events, and nothing older than 48 hours is announced late.
+
+`/robots.txt` keeps crawlers out of the dashboards, token pages and the API, and points to `/sitemap.xml`, which lists the public pages on `$PUBLIC_URL`.
+
 ## Roadmap
 
 The full plan, including the survey of the original's ~55 routes, the design system, data model, API surface and open questions, is in [docs/PLAN.md](docs/PLAN.md). Each phase is several reviewable PRs:

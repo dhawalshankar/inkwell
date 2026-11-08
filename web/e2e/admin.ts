@@ -23,6 +23,7 @@ export const adminPages = [
   { path: "/admin/news", title: de.admin.sections.newsAdmin },
   { path: "/admin/postfach", title: de.admin.sections.inbox },
   { path: "/admin/analyse", title: de.admin.sections.analytics },
+  { path: "/admin/jobs", title: de.admin.sections.jobs },
   { path: "/admin/umfragen", title: de.admin.sections.surveys },
   { path: "/admin/beitraege", title: de.admin.sections.billing },
   { path: "/admin/judges", title: de.admin.sections.judges },
