@@ -322,6 +322,13 @@ func (s *Store) RemoveTeamEntry(ctx context.Context, id, seasonID int64, by *int
 		case t.Players > 0 || t.Matches > 0:
 			return ErrEntryInUse
 		}
+		sanctioned, err := teamHasSanctions(ctx, tx, seasonID, id)
+		if err != nil {
+			return err
+		}
+		if sanctioned {
+			return ErrEntryInUse
+		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM season_teams WHERE season_id = ? AND team_id = ?", seasonID, id); err != nil {
 			return err
 		}

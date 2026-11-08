@@ -140,3 +140,16 @@ func TestFormShowsTheLastFiveInOrder(t *testing.T) {
 		t.Errorf("form = %v", form)
 	}
 }
+
+func TestPointDeductionsLowerPointsAndRank(t *testing.T) {
+	// a wins both its matches and leads b by three points; four points off put it below b.
+	ts := teams("a", "b", "c")
+	ts[0].Deduction = 4
+	got := ComputeStandings(ts, []MatchResult{{"a", "b", 4, 2}, {"b", "c", 4, 2}, {"a", "c", 4, 2}})
+	if order(got) != "b a c" {
+		t.Fatalf("order = %s, want b a c", order(got))
+	}
+	if b, a := got[0], got[1]; b.Points != 3 || b.PointDeduction != 0 || a.Points != 2 || a.PointDeduction != 4 || a.Wins != 2 {
+		t.Errorf("b = %+v, a = %+v; want a on 6 - 4 = 2 points", b, a)
+	}
+}

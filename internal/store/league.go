@@ -55,6 +55,10 @@ type DivisionTable struct {
 }
 
 func (s *Store) Standings(ctx context.Context, seasonID int64) ([]DivisionTable, error) {
+	deductions, err := deductionsBySlug(ctx, s.db, seasonID)
+	if err != nil {
+		return nil, err
+	}
 	teamRows, err := s.db.QueryContext(ctx, `
 		SELECT st.division, t.slug, t.name, t.logo_path IS NOT NULL
 		FROM season_teams st JOIN teams t ON t.id = st.team_id
@@ -70,6 +74,7 @@ func (s *Store) Standings(ctx context.Context, seasonID int64) ([]DivisionTable,
 		if err := teamRows.Scan(&div, &t.Slug, &t.Name, &t.HasLogo); err != nil {
 			return nil, err
 		}
+		t.Deduction = deductions[t.Slug]
 		teams[div] = append(teams[div], t)
 	}
 	if err := teamRows.Err(); err != nil {

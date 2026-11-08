@@ -120,6 +120,8 @@ type tableRow struct {
 	Form       []league.Result `json:"form"`
 	Playoffs   bool            `json:"playoffs"`
 	Move       league.Move     `json:"move"`
+	// Already taken off Points; 0 without a deduction.
+	PointDeduction int `json:"pointDeduction"`
 }
 
 type tableResponse struct {
@@ -184,7 +186,7 @@ func (a *API) table(w http.ResponseWriter, r *http.Request) error {
 			Played: row.Played, Wins: row.Wins, Draws: row.Draws, Losses: row.Losses,
 			GameWins: row.GameWins, GameLosses: row.GameLosses, Points: row.Points,
 			Rank: row.Rank, LogoSlug: logoSlug(row.Team), Form: row.Form,
-			Playoffs: zone.Playoffs, Move: zone.Move,
+			Playoffs: zone.Playoffs, Move: zone.Move, PointDeduction: row.PointDeduction,
 		})
 	}
 	writeJSON(w, resp)

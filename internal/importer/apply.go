@@ -826,6 +826,7 @@ func (w *writer) mergeAliases() error {
 			"UPDATE pairings SET player_a = ?2 WHERE player_a = ?1",
 			"UPDATE pairings SET player_b = ?2 WHERE player_b = ?1",
 			"UPDATE deck_submissions SET player_id = ?2 WHERE player_id = ?1",
+			"UPDATE warnings SET player_id = ?2 WHERE player_id = ?1",
 		} {
 			if err := w.exec(q, a, c); err != nil {
 				return fmt.Errorf("merge %s into %s: %w", m.sourceID, m.slug, err)

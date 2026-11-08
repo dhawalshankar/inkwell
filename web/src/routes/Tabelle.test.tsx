@@ -29,6 +29,7 @@ function row(rank: number, team: string, extra: Partial<TableRow> = {}): TableRo
     form: ["W", "D", "L", "W"],
     playoffs: false,
     move: "",
+    pointDeduction: 0,
     ...extra,
   };
 }
