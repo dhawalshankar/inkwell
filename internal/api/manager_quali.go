@@ -232,7 +232,9 @@ func (a *API) writeManagerQuali(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (a *API) managerQuali(w http.ResponseWriter, r *http.Request) error { return a.writeManagerQuali(w, r) }
+func (a *API) managerQuali(w http.ResponseWriter, r *http.Request) error {
+	return a.writeManagerQuali(w, r)
+}
 
 func qualiError(err error) error {
 	switch {

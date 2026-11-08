@@ -23,10 +23,15 @@ func TestRobots(t *testing.T) {
 	body := rec.Body.String()
 	for _, want := range []string{"User-agent: *\n", "Allow: /streamer-team\n", "Disallow: /admin\n", "Disallow: /manager\n",
 		"Disallow: /judge\n", "Disallow: /streamer\n", "Disallow: /caster\n", "Disallow: /overlay\n", "Disallow: /api/\n",
-		"Disallow: /konto\n", "Disallow: /passwort-reset\n", "Disallow: /account-signup\n",
+		"Disallow: /konto\n", "Disallow: /gewinnspiel/versand\n", "Disallow: /passwort-reset\n", "Disallow: /account-signup\n",
 		"Sitemap: https://liga.example/sitemap.xml\n"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("robots.txt lacks %q:\n%s", want, body)
+		}
+	}
+	for _, unwanted := range []string{"/r\n", "/regelwerk\n", "/ranking\n"} {
+		if strings.Contains(body, "Disallow: "+unwanted) {
+			t.Errorf("robots disallows %q", unwanted)
 		}
 	}
 }
@@ -85,7 +90,9 @@ func TestSitemap(t *testing.T) {
 	}
 	const base = "https://liga.example"
 	for _, want := range []string{"/", "/tabelle", "/kalender", "/teamuebersicht", "/players", "/decklisten", "/statistik",
-		"/ranking", "/news", "/rueckblick", "/streamer-team", "/regelwerk", "/team/kartenkobolde", "/match/105"} {
+		"/ranking", "/news", "/rueckblick", "/streamer-team", "/regelwerk", "/team/kartenkobolde", "/match/105",
+		"/sponsoren", "/sponsoren/spielwiese-tintenhafen", "/gewinnspiel/winterlos", "/community/stores/1", "/community/events/3",
+		"/qualifikation", "/set-champs"} {
 		if _, ok := locs[base+want]; !ok {
 			t.Errorf("sitemap lacks %s", want)
 		}

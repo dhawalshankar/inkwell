@@ -25,7 +25,7 @@ type sitemapSource func(ctx context.Context) ([]sitemapURL, error)
 
 // noIndex are the areas behind a login or a link token, for robots.txt.
 var noIndex = []string{"/admin", "/manager", "/judge", "/streamer", "/caster", "/overlay", "/api/", "/konto",
-	"/login", "/passwort-reset", "/account-signup", "/manager-signup"}
+	"/login", "/passwort-reset", "/account-signup", "/manager-signup", "/gewinnspiel/versand"}
 
 type seo struct {
 	publicURL string
@@ -92,14 +92,7 @@ func sitemapSources(st *store.Store) []sitemapSource {
 		staticPages(st),
 		slugPages("/team/", st.SitemapTeams),
 		slugPages("/player/", st.SitemapPlayers),
-		func(ctx context.Context) ([]sitemapURL, error) {
-			ids, err := st.SitemapMatches(ctx)
-			out := make([]sitemapURL, len(ids))
-			for i, id := range ids {
-				out[i] = sitemapURL{Path: "/match/" + strconv.FormatInt(id, 10)}
-			}
-			return out, err
-		},
+		idPages("/match/", st.SitemapMatches),
 		func(ctx context.Context) ([]sitemapURL, error) {
 			posts, err := st.NewsPosts(ctx, time.Now())
 			out := make([]sitemapURL, len(posts))
@@ -109,6 +102,10 @@ func sitemapSources(st *store.Store) []sitemapSource {
 			return out, err
 		},
 		slugPages("/streamer-team/", st.SitemapStreamers),
+		slugPages("/sponsoren/", st.SitemapSponsors),
+		slugPages("/gewinnspiel/", st.SitemapContests),
+		idPages("/community/stores/", st.SitemapCommunityStores),
+		idPages("/community/events/", st.SitemapCommunityEvents),
 	}
 }
 
@@ -122,6 +119,20 @@ func slugPages(prefix string, list func(context.Context) ([]string, error)) site
 		return out, err
 	}
 }
+
+func idPages(prefix string, list func(context.Context) ([]int64, error)) sitemapSource {
+	return func(ctx context.Context) ([]sitemapURL, error) {
+		ids, err := list(ctx)
+		out := make([]sitemapURL, len(ids))
+		for i, id := range ids {
+			out[i] = sitemapURL{Path: prefix + strconv.FormatInt(id, 10)}
+		}
+		return out, err
+	}
+}
+
+// listPages are content pages whose text is only an intro to a list.
+var listPages = map[string]bool{"/sponsoren": true}
 
 // staticPages are the fixed routes, and the content pages with a text: an
 // empty one only says that its text follows.
@@ -147,7 +158,7 @@ func staticPages(st *store.Store) sitemapSource {
 		for _, path := range slices.Compact(paths) {
 			u := sitemapURL{Path: path}
 			if p, ok := content[path]; ok {
-				if !p.HasBody {
+				if !p.HasBody && !listPages[path] {
 					continue
 				}
 				if p.UpdatedAt != nil && len(*p.UpdatedAt) >= 10 {

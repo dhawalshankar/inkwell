@@ -271,7 +271,9 @@ func (a *API) adminTournaments(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func pathTournament(r *http.Request) (int64, error) { return pathID(r, "id", "Dieses Turnier gibt es nicht.") }
+func pathTournament(r *http.Request) (int64, error) {
+	return pathID(r, "id", "Dieses Turnier gibt es nicht.")
+}
 
 func (a *API) adminTournament(w http.ResponseWriter, r *http.Request) error {
 	id, err := pathTournament(r)
