@@ -96,6 +96,7 @@ type pageTitles interface {
 	MatchTitle(r *http.Request, id int64) (title, description string, ok bool, err error)
 	DeckTitle(r *http.Request, id int64) (title, description string, ok bool, err error)
 	TeamTitle(r *http.Request, slug string) (title, description string, ok bool, err error)
+	NewsTitle(r *http.Request, slug string) (title, description string, ok bool, err error)
 	PlayerTitle(r *http.Request, slug string) (title, description, canonical string, ok bool, err error)
 }
 
@@ -205,6 +206,8 @@ func (s *spa) lookupMeta(r *http.Request, clean string) (pageMeta, string, bool)
 		title, description, ok, err = s.lookup.DeckTitle(r, id)
 	} else if rest, found := strings.CutPrefix(clean, "/team/"); found && isSlug(rest) {
 		title, description, ok, err = s.lookup.TeamTitle(r, rest)
+	} else if rest, found := strings.CutPrefix(clean, "/news/"); found && isSlug(rest) {
+		title, description, ok, err = s.lookup.NewsTitle(r, rest)
 	} else if rest, found := strings.CutPrefix(clean, "/player/"); found && isSlug(rest) {
 		var slug string
 		title, description, slug, ok, err = s.lookup.PlayerTitle(r, rest)

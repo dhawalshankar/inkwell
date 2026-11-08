@@ -9,6 +9,7 @@ import Konto from "./routes/Konto";
 import Login from "./routes/Login";
 import Match from "./routes/Match";
 import News from "./routes/News";
+import NewsPost from "./routes/NewsPost";
 import NotFound from "./routes/NotFound";
 import PasswordReset from "./routes/PasswordReset";
 import Player from "./routes/Player";
@@ -68,6 +69,7 @@ export default function App() {
             <Route path="/statistik" element={<Statistik />} />
             <Route path="/ranking" element={<Ranking />} />
             <Route path="/news" element={<News />} />
+            <Route path="/news/:slug" element={<NewsPost />} />
             <Route path="/rueckblick" element={<Rueckblick />} />
             <Route path="/login" element={<Login />} />
             <Route path="/konto" element={<Konto />} />
