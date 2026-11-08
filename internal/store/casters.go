@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"time"
 
 	"inkwell/internal/auth"
@@ -22,6 +23,13 @@ const (
 	casterUndated    = 30 * 24 * time.Hour
 )
 
+// casterExpiry is when a link ends, from the match's date as it is now, so
+// a postponed match keeps its links; caster_links.expires_at only records
+// what it was when the link was made.
+var casterExpiry = `CASE WHEN m.scheduled_at IS NOT NULL
+	THEN strftime('%Y-%m-%dT%H:%M:%SZ', m.scheduled_at, '+` + strconv.Itoa(int(casterAfterMatch.Hours()/24)) + ` days')
+	ELSE strftime('%Y-%m-%dT%H:%M:%SZ', l.created_at, '+` + strconv.Itoa(int(casterUndated.Hours()/24)) + ` days') END`
+
 type CasterLink struct {
 	ID        int64
 	MatchID   int64
@@ -32,8 +40,9 @@ type CasterLink struct {
 
 // CasterLinks are a match's links that still work, newest first.
 func (s *Store) CasterLinks(ctx context.Context, matchID int64, now time.Time) ([]CasterLink, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, match_id, label, created_at, expires_at FROM caster_links
-		WHERE match_id = ? AND expires_at > ? ORDER BY created_at DESC, id DESC`, matchID, stamp(now))
+	rows, err := s.db.QueryContext(ctx, `SELECT * FROM (SELECT l.id, l.match_id, l.label, l.created_at, `+casterExpiry+` AS expires
+		FROM caster_links l JOIN matches m ON m.id = l.match_id WHERE l.match_id = ?)
+		WHERE expires > ? ORDER BY created_at DESC, id DESC`, matchID, stamp(now))
 	if err != nil {
 		return nil, err
 	}
@@ -113,8 +122,8 @@ func (s *Store) DeleteCasterLink(ctx context.Context, matchID, linkID int64, by 
 
 func (s *Store) CasterMatch(ctx context.Context, token string, now time.Time) (int64, error) {
 	var matchID int64
-	err := s.db.QueryRowContext(ctx, "SELECT match_id FROM caster_links WHERE token_hash = ? AND expires_at > ?",
-		auth.HashToken(token), stamp(now)).Scan(&matchID)
+	err := s.db.QueryRowContext(ctx, `SELECT l.match_id FROM caster_links l JOIN matches m ON m.id = l.match_id
+		WHERE l.token_hash = ? AND `+casterExpiry+` > ?`, auth.HashToken(token), stamp(now)).Scan(&matchID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, ErrNoCasterLink
 	}

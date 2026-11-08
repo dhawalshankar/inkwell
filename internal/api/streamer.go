@@ -58,6 +58,8 @@ func streamerError(err error) error {
 	case errors.Is(err, store.ErrChannelBusy):
 		return Conflict("Auf diesem Kanal läuft dann schon ein anderer Stream (weniger als " +
 			strconv.Itoa(int(store.ChannelGap.Hours())) + " Stunden Abstand).").On("channel")
+	case errors.Is(err, store.ErrChannelLocked):
+		return Conflict("Ab einer Stunde vor Beginn bleibt der Kanal. Ändern kann ihn dann nur noch die Ligaleitung.").On("channel")
 	case errors.Is(err, store.ErrStreamNotStarted):
 		return Conflict("Die Zahlen kannst du erst nach dem Beginn des Matches eintragen.")
 	case errors.Is(err, store.ErrNoCurrentSeason):

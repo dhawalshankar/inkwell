@@ -200,3 +200,21 @@ func TestImportWithoutStreamFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestImportKeepsAStreamEditedHere(t *testing.T) {
+	ctx := context.Background()
+	db := newTestDB(t)
+	must(t, db.st.AddAlias(ctx, "nova", "owl-nova", ""))
+	var log strings.Builder
+	opt := fixtureOptions(t, t.TempDir(), &log)
+	opt.NoFiles = true
+	run(t, db, opt)
+	db.adminWrite(t, "UPDATE streams SET channel = 'ltd2', co_streamer = 'Hier', source_id = NULL WHERE source_id = 'stream:2'")
+	again := run(t, db, opt)
+	if got := db.query(t, "SELECT channel, co_streamer, coalesce(source_id, '-') FROM streams WHERE match_id = 18"); got != "ltd2|Hier|-" {
+		t.Errorf("stream of match 18 = %s", got)
+	}
+	if out := again.Diff.String(); !strings.Contains(out, "  kept stream:2 ") {
+		t.Errorf("diff:\n%s", out)
+	}
+}

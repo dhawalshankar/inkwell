@@ -136,7 +136,6 @@ func (a *API) deleteKit(w http.ResponseWriter, r *http.Request) error {
 	return a.kit(w, r)
 }
 
-// revealKit answers an admin with the address of accountID, which must have role.
 func (a *API) revealKit(w http.ResponseWriter, r *http.Request, accountID int64, role string) error {
 	if a.secrets == nil {
 		return errKitOff

@@ -16,6 +16,7 @@ var (
 	ErrNotStreamerOf    = errors.New("streamer doesn't stream this match")
 	ErrChannelBusy      = errors.New("another stream is on the channel then")
 	ErrStreamNotStarted = errors.New("match hasn't started yet")
+	ErrChannelLocked    = errors.New("the channel is fixed from the deck check on")
 )
 
 // ChannelGap is how far apart two streams on one league channel must start.
@@ -177,6 +178,9 @@ func (s *Store) ReleaseStream(ctx context.Context, streamerID, matchID int64, by
 		if _, err := tx.ExecContext(ctx, "UPDATE streamers SET active_match_id = NULL WHERE id = ? AND active_match_id = ?", streamerID, matchID); err != nil {
 			return err
 		}
+		if err := dropCasterLinks(ctx, tx, matchID, by); err != nil {
+			return err
+		}
 		return auditStream(ctx, tx, by, "stream.release", matchID, nil)
 	})
 }
@@ -185,7 +189,9 @@ func auditStreamSettings(channel, coStreamer *string) map[string]any {
 	return map[string]any{"channel": orDash(channel), "coStreamer": orDash(coStreamer)}
 }
 
-func (s *Store) UpdateStream(ctx context.Context, streamerID, matchID int64, channel string, coStreamer *string, by *int64) error {
+// UpdateStream sets the channel and co-streamer of the streamer's match.
+// From the deck check (S−60) on, only an admin changes the channel.
+func (s *Store) UpdateStream(ctx context.Context, streamerID, matchID int64, channel string, coStreamer *string, admin bool, by *int64, now time.Time) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		m, err := ownStream(ctx, tx, streamerID, matchID)
 		if err != nil {
@@ -195,13 +201,20 @@ func (s *Store) UpdateStream(ctx context.Context, streamerID, matchID int64, cha
 		if len(diff["to"].(map[string]any)) == 0 {
 			return nil
 		}
-		if busy, err := channelBusy(ctx, tx, matchID, &channel); err != nil || busy {
-			if err == nil {
-				err = ErrChannelBusy
+		if _, moved := diff["to"].(map[string]any)["channel"]; moved {
+			if !admin && !m.JudgeMatch.CanRelease(now) {
+				return ErrChannelLocked
 			}
-			return err
+			if busy, err := channelBusy(ctx, tx, matchID, &channel); err != nil || busy {
+				if err == nil {
+					err = ErrChannelBusy
+				}
+				return err
+			}
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE streams SET channel = ?, co_streamer = ? WHERE match_id = ?", channel, coStreamer, matchID); err != nil {
+		// A row edited here is no longer the import's, which then keeps it.
+		if _, err := tx.ExecContext(ctx, "UPDATE streams SET channel = ?, co_streamer = ?, source_id = NULL WHERE match_id = ?",
+			channel, coStreamer, matchID); err != nil {
 			return err
 		}
 		return auditStream(ctx, tx, by, "stream.update", matchID, diff)
@@ -283,7 +296,6 @@ func streamLore(ctx context.Context, q querier, matchID int64) ([]Lore, error) {
 	return out, rows.Err()
 }
 
-// StreamLore is the lore per table of the streamer's own match.
 func (s *Store) StreamLore(ctx context.Context, streamerID, matchID int64) ([]Lore, error) {
 	if _, err := ownStream(ctx, s.db, streamerID, matchID); err != nil {
 		return nil, err
@@ -475,7 +487,8 @@ func setStream(ctx context.Context, tx *sql.Tx, matchID int64, want *streamRow, 
 				matchID, want.streamerID, want.channel, want.coStreamer, stamp(now))
 		}
 	default:
-		_, err = tx.ExecContext(ctx, "UPDATE streams SET channel = ?, co_streamer = ? WHERE match_id = ?", want.channel, want.coStreamer, matchID)
+		_, err = tx.ExecContext(ctx, "UPDATE streams SET channel = ?, co_streamer = ?, source_id = NULL WHERE match_id = ?",
+			want.channel, want.coStreamer, matchID)
 	}
 	if err != nil {
 		return err
@@ -484,8 +497,25 @@ func setStream(ctx context.Context, tx *sql.Tx, matchID int64, want *streamRow, 
 		if _, err := tx.ExecContext(ctx, "UPDATE streamers SET active_match_id = NULL WHERE id = ? AND active_match_id = ?", old.streamerID, matchID); err != nil {
 			return err
 		}
+		if err := dropCasterLinks(ctx, tx, matchID, by); err != nil {
+			return err
+		}
 	}
 	return auditStream(ctx, tx, by, "stream.assign", matchID, diff)
+}
+
+// dropCasterLinks ends the match's caster links, which its streamer handed
+// out, once the match changes hands.
+func dropCasterLinks(ctx context.Context, tx *sql.Tx, matchID int64, by *int64) error {
+	res, err := tx.ExecContext(ctx, "DELETE FROM caster_links WHERE match_id = ?", matchID)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil || n == 0 {
+		return err
+	}
+	return auditStream(ctx, tx, by, "caster_link.delete", matchID, map[string]any{"links": n, "streamChanged": true})
 }
 
 // AssignStream is the admin's way to set a match's streamer (nil: none),
@@ -552,7 +582,7 @@ const publicStreamQuery = `SELECT m.id, m.season_id, m.scheduled_at, m.stage, md
 	ta.id, ta.slug, ta.name, tb.id, tb.slug, tb.name, st.id, st.slug, st.name, st.public, x.co_streamer, x.channel,
 	coalesce(m.stream_url,
 	         CASE WHEN x.channel IN ('ltd1', 'ltd2') THEN (SELECT 'https://www.twitch.tv/' || login FROM twitch_channels WHERE channel = x.channel)
-	              WHEN x.channel = 'own' THEN coalesce(st.stream_url, st.twitch) END),
+	              WHEN x.channel = 'own' AND st.public THEN coalesce(st.stream_url, st.twitch) END),
 	m.vod_url, m.is_live, m.has_result
 	FROM streams x JOIN matches m ON m.id = x.match_id JOIN streamers st ON st.id = x.streamer_id
 	LEFT JOIN matchdays md ON md.id = m.matchday_id

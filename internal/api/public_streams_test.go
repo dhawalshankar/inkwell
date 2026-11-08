@@ -159,3 +159,26 @@ func TestPublicStreamsETagFollowsClaims(t *testing.T) {
 		t.Fatal("claiming kept the ETag")
 	}
 }
+
+func TestPublicStreamsHideAHiddenProfilesLinks(t *testing.T) {
+	a, s, _, _, _, _ := streamerAPI(t)
+	exec(t, s, `UPDATE matches SET stream_url = NULL WHERE id = 123;
+		UPDATE streams SET channel = 'own' WHERE match_id = 123;
+		UPDATE streamers SET stream_url = 'https://funkenfee.example/live' WHERE id = 2`)
+	url := func() any {
+		var raw struct {
+			Streams []map[string]any `json:"streams"`
+		}
+		if err := json.Unmarshal(get(t, a, "/api/public/streams").Body.Bytes(), &raw); err != nil {
+			t.Fatal(err)
+		}
+		return raw.Streams[1]["streamUrl"]
+	}
+	if got := url(); got != "https://funkenfee.example/live" {
+		t.Fatalf("public profile's own channel = %v", got)
+	}
+	exec(t, s, "UPDATE streamers SET public = 0 WHERE id = 2")
+	if got := url(); got != nil {
+		t.Fatalf("hidden profile's own channel = %v", got)
+	}
+}

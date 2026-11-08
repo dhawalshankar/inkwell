@@ -306,3 +306,43 @@ func TestCasterBriefingDemo(t *testing.T) {
 		t.Fatalf("demo caster link: %+v", demo.Match)
 	}
 }
+
+func TestCasterLinksEndWhenTheStreamChangesHands(t *testing.T) {
+	for _, change := range []struct {
+		name string
+		do   func(f casterFixture)
+	}{
+		{"release", func(f casterFixture) {
+			wantStatus(t, post(t, f.a, "/api/streamer/matches/1/release", `{}`, f.streamer...), http.StatusOK, "")
+		}},
+		{"reassign", func(f casterFixture) {
+			wantStatus(t, post(t, f.a, "/api/admin/streams/1", `{"streamerId":902,"channel":"ltd1"}`, f.admin...), http.StatusOK, "")
+		}},
+	} {
+		t.Run(change.name, func(t *testing.T) {
+			f := casterAPI(t)
+			_, token := createCasterLink(t, f, `{}`)
+			wantStatus(t, post(t, f.a, "/api/admin/streams/1", `{"streamerId":901,"channel":"ltd1","coStreamer":"Neu"}`, f.admin...), http.StatusOK, "")
+			briefing(t, f, token)
+			change.do(f)
+			wantStatus(t, post(t, f.a, "/api/caster", `{"token":"`+token+`"}`), http.StatusNotFound, "not_found")
+			if n := sqlString(t, f.s, "SELECT count(*) FROM caster_links"); n != "0" {
+				t.Fatalf("links left: %s", n)
+			}
+		})
+	}
+}
+
+func TestCasterLinksFollowAPostponedMatch(t *testing.T) {
+	f := casterAPI(t)
+	_, token := createCasterLink(t, f, `{}`)
+	exec(t, f.s, "UPDATE matches SET scheduled_at = '2026-11-21T18:30:00Z' WHERE id = 1")
+	at(f.a, roomKickoff.Add(3*24*time.Hour))
+	briefing(t, f, token)
+	list := decode[[]casterLinkResp](t, get(t, f.a, casterLinks, f.streamer...).Body.Bytes())
+	if len(list) != 1 || list[0].ExpiresAt != "2026-11-23T18:30:00Z" {
+		t.Fatalf("links = %+v", list)
+	}
+	exec(t, f.s, "UPDATE matches SET scheduled_at = '2026-11-16T18:30:00Z' WHERE id = 1")
+	wantStatus(t, post(t, f.a, "/api/caster", `{"token":"`+token+`"}`), http.StatusNotFound, "not_found")
+}

@@ -281,6 +281,7 @@ func assertNoTokenStored(t *testing.T, f twitchFixture) {
 
 func TestTwitchActions(t *testing.T) {
 	f := twitchAPI(t)
+	at(f.a, roomKickoff.Add(-30*time.Minute))
 	connectLtd1(t, f)
 	const actions = "/api/streamer/matches/1/twitch/"
 
@@ -331,7 +332,7 @@ func TestTwitchActions(t *testing.T) {
 		}
 	}
 
-	at(f.a, roomKickoff.Add(-3*time.Hour+61*time.Minute))
+	at(f.a, roomKickoff.Add(31*time.Minute))
 	wantStatus(t, post(t, f.a, actions+"title", `{}`, f.streamer...), http.StatusOK, "")
 	if refreshes := f.fake.find("POST", "/oauth2/token"); len(refreshes) != 2 || refreshes[1].Body != "refresh_token" {
 		t.Fatalf("token calls %+v", refreshes)
@@ -355,6 +356,33 @@ func TestTwitchActions(t *testing.T) {
 	}
 	exec(t, f.s, "UPDATE streams SET channel = 'own' WHERE match_id = 1")
 	wantStatus(t, post(t, f.a, actions+"title", `{}`, f.streamer...), http.StatusConflict, "conflict")
+}
+
+func TestTwitchActionsOnlyAroundTheMatch(t *testing.T) {
+	f := twitchAPI(t)
+	connectLtd1(t, f)
+	const title = "/api/streamer/matches/1/twitch/title"
+	for _, tc := range []struct {
+		at     time.Duration
+		status int
+	}{
+		{-61 * time.Minute, http.StatusConflict},
+		{-60 * time.Minute, http.StatusOK},
+		{6*time.Hour - time.Minute, http.StatusOK},
+		{6 * time.Hour, http.StatusConflict},
+	} {
+		at(f.a, roomKickoff.Add(tc.at))
+		rec := post(t, f.a, title, `{}`, f.streamer...)
+		if rec.Code != tc.status {
+			t.Errorf("S%+v: %d %s", tc.at, rec.Code, rec.Body)
+		}
+		if tc.status == http.StatusConflict && !strings.Contains(rec.Body.String(), "einer Stunde vor bis sechs Stunden nach") {
+			t.Errorf("S%+v: %s", tc.at, rec.Body)
+		}
+		wantStatus(t, post(t, f.a, title, `{}`, f.admin...), http.StatusOK, "")
+	}
+	exec(t, f.s, "UPDATE matches SET scheduled_at = NULL WHERE id = 1")
+	wantStatus(t, post(t, f.a, title, `{}`, f.streamer...), http.StatusConflict, "conflict")
 }
 
 func TestTwitchOffWithoutConfig(t *testing.T) {
@@ -388,4 +416,19 @@ func TestTwitchDisconnect(t *testing.T) {
 		t.Fatal("no twitch.disconnect audit")
 	}
 	wantStatus(t, post(t, f.a, "/api/streamer/matches/1/twitch/title", `{}`, f.streamer...), http.StatusConflict, "conflict")
+}
+
+func TestTwitchConnectionChangesThePublicStreamsETag(t *testing.T) {
+	f := twitchAPI(t)
+	etag := func() string { return get(t, f.a, "/api/public/streams").Header().Get("ETag") }
+	before := etag()
+	connectLtd1(t, f)
+	connected := etag()
+	if connected == before {
+		t.Fatal("connecting kept the ETag")
+	}
+	wantStatus(t, post(t, f.a, "/api/admin/twitch/ltd1/disconnect", `{}`, f.admin...), http.StatusOK, "")
+	if etag() == connected {
+		t.Fatal("disconnecting kept the ETag")
+	}
 }
