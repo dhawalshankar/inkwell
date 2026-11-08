@@ -250,7 +250,7 @@ type JudgeKit struct {
 
 func (s *Store) JudgeKit(ctx context.Context, judgeID int64) (JudgeKit, error) {
 	var k JudgeKit
-	err := s.db.QueryRowContext(ctx, "SELECT address, updated_at, shipped_at FROM judge_kits WHERE account_id = ?", judgeID).
+	err := s.db.QueryRowContext(ctx, "SELECT address, updated_at, shipped_at FROM kit_addresses WHERE account_id = ?", judgeID).
 		Scan(&k.Address, &k.UpdatedAt, &k.ShippedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return k, nil
@@ -261,7 +261,7 @@ func (s *Store) JudgeKit(ctx context.Context, judgeID int64) (JudgeKit, error) {
 // SaveJudgeKit stores a sealed address; saving one after shipping starts over.
 func (s *Store) SaveJudgeKit(ctx context.Context, judgeID int64, sealed []byte, now time.Time) error {
 	return s.writeAuth(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO judge_kits (account_id, address, updated_at, shipped_at) VALUES (?, ?, ?, NULL)
+		_, err := tx.ExecContext(ctx, `INSERT INTO kit_addresses (account_id, address, updated_at, shipped_at) VALUES (?, ?, ?, NULL)
 			ON CONFLICT (account_id) DO UPDATE SET address = excluded.address, updated_at = excluded.updated_at, shipped_at = NULL`,
 			judgeID, sealed, stamp(now))
 		return err
@@ -270,7 +270,7 @@ func (s *Store) SaveJudgeKit(ctx context.Context, judgeID int64, sealed []byte, 
 
 func (s *Store) DeleteJudgeKit(ctx context.Context, judgeID int64) error {
 	return s.writeAuth(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "UPDATE judge_kits SET address = NULL, updated_at = NULL WHERE account_id = ?", judgeID)
+		_, err := tx.ExecContext(ctx, "UPDATE kit_addresses SET address = NULL, updated_at = NULL WHERE account_id = ?", judgeID)
 		return err
 	})
 }
@@ -293,7 +293,7 @@ func (s *Store) RevealJudgeKit(ctx context.Context, judgeID int64, by *int64) ([
 		if err != nil {
 			return err
 		}
-		err = tx.QueryRowContext(ctx, "SELECT address FROM judge_kits WHERE account_id = ? AND address IS NOT NULL", judgeID).Scan(&sealed)
+		err = tx.QueryRowContext(ctx, "SELECT address FROM kit_addresses WHERE account_id = ? AND address IS NOT NULL", judgeID).Scan(&sealed)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNoKit
 		}
@@ -312,7 +312,7 @@ func (s *Store) ShipJudgeKit(ctx context.Context, judgeID int64, by *int64, now 
 		if err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, "UPDATE judge_kits SET address = NULL, shipped_at = ? WHERE account_id = ? AND address IS NOT NULL",
+		res, err := tx.ExecContext(ctx, "UPDATE kit_addresses SET address = NULL, shipped_at = ? WHERE account_id = ? AND address IS NOT NULL",
 			stamp(now), judgeID)
 		if err != nil {
 			return err
@@ -349,7 +349,7 @@ func (s *Store) Judges(ctx context.Context, now time.Time) ([]JudgeSummary, erro
 		       (SELECT count(*) FROM judge_slots s WHERE s.account_id = a.id AND s.ends_at > ?1),
 		       k.address IS NOT NULL, k.updated_at, k.shipped_at
 		FROM accounts a JOIN account_roles r ON r.account_id = a.id AND r.role = 'judge'
-		LEFT JOIN judge_kits k ON k.account_id = a.id
+		LEFT JOIN kit_addresses k ON k.account_id = a.id
 		ORDER BY a.name COLLATE NOCASE, a.email`, stamp(now))
 	if err != nil {
 		return nil, err

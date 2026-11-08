@@ -1,5 +1,6 @@
 -- Phase 5 step 1: judges. A judge says when they can judge, claims matches
--- (matches.judge_id), and may leave a shipping address for the judge kit.
+-- (matches.judge_id), and may leave a shipping address for the judge kit (kit_addresses, which
+-- streamers use too).
 -- Candidates take the judge test through a link.
 
 CREATE TABLE judge_slots (
@@ -13,10 +14,11 @@ CREATE TABLE judge_slots (
 
 CREATE INDEX judge_slots_by_account ON judge_slots (account_id, starts_at);
 
+-- A judge's or streamer's shipping address for the kit the league sends them.
 -- address is the JSON address sealed with AES-256-GCM under INKWELL_SECRET_KEY
 -- (nonce first, the account id as additional data). It goes once the kit is
--- shipped, or when the judge deletes it.
-CREATE TABLE judge_kits (
+-- shipped, or when its owner deletes it.
+CREATE TABLE kit_addresses (
     account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
     address    BLOB,
     updated_at TEXT,
