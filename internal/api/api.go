@@ -73,6 +73,7 @@ func New(s *store.Store, publicURL string) *API {
 	a.routeContests()
 	a.routeSponsors()
 	a.routeRecruit()
+	a.routeCommunity()
 	a.mux.Handle("GET /api/table/{division}", a.cached(handlerFunc(a.table)))
 	a.mux.Handle("GET /api/public/postseason", a.cached(handlerFunc(a.postseason)))
 	a.mux.Handle("GET /api/public/matches", a.cached(handlerFunc(a.matches)))

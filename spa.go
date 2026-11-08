@@ -105,6 +105,22 @@ var pageMetas = map[string]pageMeta{
 		Title:       "Sponsoren · Inkwell",
 		Description: "Die Sponsoren, die die Lorcana-Teamliga möglich machen.",
 	},
+	"/community": {
+		Title:       "Community · Inkwell",
+		Description: "Lorcana in den Läden: kommende Events, die Community-Rangliste und Läden in deiner Nähe.",
+	},
+	"/community/termine": {
+		Title:       "Community-Termine · Inkwell",
+		Description: "Kommende und vergangene Lorcana-Events in den Läden, nach Laden und Kategorie filterbar.",
+	},
+	"/community/statistik": {
+		Title:       "Community-Statistik · Inkwell",
+		Description: "Zahlen zur Lorcana-Community: Events, Spielerinnen und Spieler, Wertungsstufen und Rekorde.",
+	},
+	"/community/stores": {
+		Title:       "Läden · Inkwell",
+		Description: "Läden mit Lorcana-Events, als Liste und auf der Karte.",
+	},
 	"/decklisten": {
 		Title:       "Decklisten · Inkwell",
 		Description: "Alle gespielten Decks der Lorcana-Teamliga, nach Inks, Team, Spieltag und Division filterbar.",
@@ -256,6 +272,12 @@ func (s *spa) lookupMeta(r *http.Request, clean string) (pageMeta, string, bool)
 		var slug string
 		title, description, slug, ok, err = s.lookup.PlayerTitle(r, rest)
 		canonical = "/player/" + slug
+	} else if kind, id, found := communityPage(clean); found {
+		ct, has := s.lookup.(communityTitles)
+		if !has {
+			return pageMeta{}, "", false
+		}
+		title, description, ok, err = ct.CommunityTitle(r, kind, id)
 	} else {
 		return pageMeta{}, "", false
 	}
@@ -266,6 +288,22 @@ func (s *spa) lookupMeta(r *http.Request, clean string) (pageMeta, string, bool)
 		return pageMeta{}, "", false
 	}
 	return pageMeta{Title: title + " · Inkwell", Description: description}, canonical, true
+}
+
+// communityTitles looks up the head of a community store, event or player page.
+type communityTitles interface {
+	CommunityTitle(r *http.Request, kind string, id int64) (title, description string, ok bool, err error)
+}
+
+// communityPage is the kind ("store", "event" or "player") and id of a community detail path.
+func communityPage(clean string) (string, int64, bool) {
+	for prefix, kind := range map[string]string{"/community/stores/": "store", "/community/events/": "event", "/community/spieler/": "player"} {
+		if rest, found := strings.CutPrefix(clean, prefix); found {
+			id, valid := pageID(rest)
+			return kind, id, valid
+		}
+	}
+	return "", 0, false
 }
 
 // pageID accepts a positive id written without leading zeros, so a page has one URL.

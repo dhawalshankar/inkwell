@@ -2,6 +2,7 @@ import { CalendarPlus, CalendarSearch } from "lucide-react";
 import { useMemo } from "react";
 import { useSearchParams } from "react-router";
 import { useMatches, type Matchday, type MatchesResponse, type MatchListItem } from "../api/matches";
+import { CalendarEntries } from "../features/community/CalendarEntries";
 import { MatchCard } from "../features/MatchCard";
 import { de } from "../i18n/de";
 import { dayInBerlin, formatDayRange } from "../lib/format";
@@ -190,6 +191,8 @@ export default function Kalender() {
           </Button>
         </Card>
       )}
+
+      <CalendarEntries />
 
       <Query query={query} loading={<CalendarSkeleton />}>
         {(d) => (

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { de } from "../src/i18n/de";
-import { adminPages, adminState, demoOverlays, extrasPages, judgePages, judgeState, managerPages, managerState, openOverlay, streamerPages, streamerState, streamerTeamPages } from "./admin";
+import { adminPages, adminState, demoOverlays, communityPages, extrasPages, judgePages, judgeState, managerPages, managerState, openOverlay, streamerPages, streamerState, streamerTeamPages } from "./admin";
 import { seriousViolations } from "./axe";
 
 const variants = [
@@ -17,6 +17,7 @@ const areas = [
   { name: "streamer", state: streamerState, pages: streamerPages },
   { name: "streamer team", state: undefined, pages: streamerTeamPages },
   { name: "extras", state: undefined, pages: extrasPages },
+  { name: "community", state: undefined, pages: communityPages },
 ];
 
 for (const area of areas) {

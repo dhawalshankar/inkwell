@@ -49,6 +49,7 @@ const groups: SectionGroup[] = [
       { to: "/admin/news", label: t.sections.newsAdmin },
       { to: "/admin/gewinnspiele", label: t.sections.contests },
       { to: "/admin/sponsoren", label: t.sections.sponsors },
+      { to: "/admin/community", label: t.sections.community },
     ],
   },
   {

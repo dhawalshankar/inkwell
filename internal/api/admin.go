@@ -49,6 +49,7 @@ func (a *API) routeAdmin() {
 	a.routeAdminContests(admin)
 	a.routeAdminSponsors(admin)
 	a.routeAdminRecruit(admin)
+	a.routeAdminCommunity(admin)
 }
 
 // Account states as the admin pages show them.
