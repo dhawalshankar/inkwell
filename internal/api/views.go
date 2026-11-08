@@ -167,19 +167,21 @@ func (a *API) view(w http.ResponseWriter, r *http.Request) error {
 	if err := decodeBody(r, &req); err != nil {
 		return err
 	}
-	if p, ok := viewPath(req.Path); ok && humanView(r) &&
+	if p, ok := viewPath(req.Path); ok && a.viewPage != nil && humanView(r) &&
 		a.limits.take(a.now(), viewWindow, limitKey{"view-ip:" + clientIP(r), viewsPerAddr}) {
-		a.views.add(p)
+		if canonical, known := a.viewPage(r, p); known {
+			a.views.add(canonical)
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
 
-// WithViews sets the page view counter, which the server flushes on shutdown.
-func (a *API) WithViews(v *Views) *API {
-	a.views = v
+// page gives a beacon path's canonical path if the server knows the page;
+// without it the beacon counts nothing.
+func (a *API) WithViews(v *Views, page func(r *http.Request, path string) (canonical string, ok bool)) *API {
+	a.views, a.viewPage = v, page
 	return a
 }
 
-// Views is the page view counter, for counting the pages the SPA serves.
 func (a *API) Views() *Views { return a.views }

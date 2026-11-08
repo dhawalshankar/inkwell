@@ -74,9 +74,9 @@ const match = (m: Partial<AdminResult> = {}): AdminResult => ({
 
 // fakeResults answers the auth and results API and records every call; a
 // save fails with saveError when one is given.
-function fakeResults({ saveError }: { saveError?: { message: string; field: string } } = {}) {
+function fakeResults({ saveError, initial }: { saveError?: { message: string; field: string }; initial?: Partial<AdminResult> } = {}) {
   const calls: Call[] = [];
-  const current = match();
+  const current = match(initial);
   const list: AdminResults = {
     season: seasons[0],
     seasons,
@@ -103,6 +103,10 @@ function fakeResults({ saveError }: { saveError?: { message: string; field: stri
         return json(list);
       }
       if (method === "GET" && path === "/api/admin/results/1") return json(current);
+      if (method === "POST" && path === "/api/admin/results/1/live") {
+        Object.assign(current, { isLive: body.live, published: body.live || current.hasResult ? current.published : false });
+        return json(current);
+      }
       if (method === "POST" && path === "/api/admin/results/1") {
         if (saveError) return json({ error: { code: "bad_request", ...saveError } }, 400);
         Object.assign(current, { tables: body.tables, scoreA: body.scoreA, scoreB: body.scoreB, hasResult: body.complete });
@@ -181,6 +185,16 @@ test("filling a table and saving sends the whole result", async () => {
   await vi.waitFor(() => expect(screen.queryByText("Ungespeicherte Änderungen")).not.toBeInTheDocument());
 });
 
+test("another player drops a deck that isn't theirs, as the server refuses that pair", async () => {
+  fakeResults();
+  const user = userEvent.setup();
+  render("/admin/ergebnisse/1");
+  const table = within(await screen.findByRole("region", { name: "Tisch 1" }));
+  await pick(user, table, "Deck Drachen", "1. Ada · Amber / Steel");
+  await pick(user, table, "Spieler Drachen", "Bo");
+  expect(table.getByLabelText("Deck Drachen")).toHaveTextContent("Kein Deck");
+});
+
 test("a server error about a field shows under it, in the right table", async () => {
   fakeResults({ saveError: { message: "Diese Person steht nicht im Kader dieses Teams.", field: "tables.0.playerB" } });
   const user = userEvent.setup();
@@ -191,6 +205,16 @@ test("a server error about a field shows under it, in the right table", async ()
   await user.click(screen.getByRole("button", { name: "Speichern" }));
   expect(await table2.findByText("Diese Person steht nicht im Kader dieses Teams.")).toBeInTheDocument();
   expect(within(screen.getByRole("region", { name: "Tisch 1" })).queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("ending live without a result says the match is no longer published", async () => {
+  const calls = fakeResults({ initial: { isLive: true, published: true } });
+  const user = userEvent.setup();
+  render("/admin/ergebnisse/1");
+  await user.click(await screen.findByRole("button", { name: "Weitere Aktionen" }));
+  await user.click(await screen.findByRole("menuitem", { name: /^Live beenden/ }));
+  await vi.waitFor(() => expect(calls.some((c) => c.url === "/api/admin/results/1/live")).toBe(true));
+  expect(await screen.findByText("Live beendet. Ohne Ergebnis ist das Match nicht mehr veröffentlicht.")).toBeInTheDocument();
 });
 
 test("the running score and deciders follow the server's rules", () => {

@@ -255,6 +255,8 @@ func TestAdminResultValidation(t *testing.T) {
 		{"empty ink", "1", body(`{"tableNo":1,"inkB":"","games":[]}`), "tables.0.inkB"},
 		{"deck of the other team", "1", body(`{"tableNo":1,"deckA":2,"games":[]}`), "tables.0.deckA"},
 		{"deck of another match", "1", body(`{"tableNo":1,"deckA":3,"games":[]}`), "tables.0.deckA"},
+		{"deck of another player", "1", body(`{"tableNo":1,"playerA":2,"deckA":1,"games":[]}`), "tables.0.deckA"},
+		{"deck of another player on side B", "1", body(`{"tableNo":1,"playerB":6,"deckB":2,"games":[]}`), "tables.0.deckB"},
 		{"game 2 without game 1", "1", body(`{"tableNo":1,"games":[{"gameNo":2,"winner":"a"}]}`), "tables.0.games.0.gameNo"},
 		{"game 3", "1", body(`{"tableNo":1,"games":[{"gameNo":1,"winner":"a"},{"gameNo":2,"winner":"a"},{"gameNo":3,"winner":"a"}]}`), "tables.0.games.2.gameNo"},
 		{"unknown winner", "1", body(`{"tableNo":1,"games":[{"gameNo":1,"winner":"x"}]}`), "tables.0.games.0.winner"},

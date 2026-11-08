@@ -26,7 +26,6 @@ function useStatus(): [InboxStatus, (s: InboxStatus) => void] {
   return [status, set];
 }
 
-// Inbox is /admin/postfach: the contact form's messages, newest first.
 export default function Inbox() {
   const [status, setStatus] = useStatus();
   const query = useInbox(status);

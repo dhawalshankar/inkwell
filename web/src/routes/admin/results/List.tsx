@@ -33,7 +33,6 @@ export function rowState(m: ResultRow): { label: string; tone?: BadgeTone } {
 
 const where = (m: ResultRow) => m.stageLabel ?? t.matchday(m.matchdayNo);
 
-// ResultList is /admin/ergebnisse: a season's matches, what needs doing first.
 export function ResultList() {
   const [status, setStatus] = useStatusParam();
   const query = useAdminResults(useSeasonParam(), status);

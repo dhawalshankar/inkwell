@@ -162,11 +162,7 @@ func (s *spa) index(w http.ResponseWriter, r *http.Request, clean string) {
 	}
 	// Unknown paths get no canonical URL, so crawlers aren't invited to index them.
 	meta, url, counted := defaultMeta, "", ""
-	if clean == "/" {
-		url, counted = s.publicURL+"/", clean
-	} else if m, ok := pageMetas[clean]; ok {
-		meta, url, counted = m, s.publicURL+clean, clean
-	} else if m, canonical, ok := s.lookupMeta(r, clean); ok {
+	if m, canonical, ok := s.page(r, clean); ok {
 		meta, url, counted = m, s.publicURL+canonical, canonical
 	}
 	nonce := base64.RawURLEncoding.EncodeToString(randomBytes(16))
@@ -190,6 +186,23 @@ func (s *spa) index(w http.ResponseWriter, r *http.Request, clean string) {
 	if counted != "" && r.Method == http.MethodGet && s.views != nil {
 		s.views.Count(r, counted)
 	}
+}
+
+func (s *spa) page(r *http.Request, clean string) (pageMeta, string, bool) {
+	if clean == "/" {
+		return defaultMeta, clean, true
+	}
+	if m, ok := pageMetas[clean]; ok {
+		return m, clean, true
+	}
+	return s.lookupMeta(r, clean)
+}
+
+// knownPage is the canonical path of a page the server knows, for the view
+// beacon: counting only those keeps one client from filling a day's paths.
+func (s *spa) knownPage(r *http.Request, p string) (string, bool) {
+	_, canonical, ok := s.page(r, p)
+	return canonical, ok
 }
 
 // lookupMeta is the head of /match/{id}, /deck/{id}, /team/{slug} or /player/{slug} for one

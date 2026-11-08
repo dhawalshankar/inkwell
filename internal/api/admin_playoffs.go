@@ -98,6 +98,8 @@ type adminPlayoffDivisionJSON struct {
 	Third       *adminKnockoutJSON `json:"third"`
 	CanSeed     bool               `json:"canSeed"`
 	CanAdvance  bool               `json:"canAdvance"`
+	// "unpublished" while a semi's result isn't published yet; null otherwise.
+	AdvanceBlocked *string `json:"advanceBlocked"`
 }
 
 type adminRelegationDiv1JSON struct {
@@ -148,8 +150,14 @@ func toAdminPlayoffs(ps store.PostseasonAdmin) ([]adminPlayoffDivisionJSON, admi
 		}
 		out.Semi1, out.Semi2, out.Final, out.Third = match("semi1"), match("semi2"), match("final"), match("third")
 		out.CanSeed = len(d.Seeds) == league.PlayoffTeams && (out.Semi1 == nil || out.Semi2 == nil)
-		out.CanAdvance = out.Semi1 != nil && out.Semi2 != nil && out.Semi1.Winner != nil && out.Semi2.Winner != nil &&
-			(out.Final == nil || out.Third == nil)
+		semi1, semi2 := d.Matches["semi1"], d.Matches["semi2"]
+		open := out.Final == nil || out.Third == nil
+		if open && out.Semi1 != nil && out.Semi2 != nil && (!semi1.Final() || !semi2.Final()) {
+			unpublished := "unpublished"
+			out.AdvanceBlocked = &unpublished
+		}
+		out.CanAdvance = open && out.AdvanceBlocked == nil && out.Semi1 != nil && out.Semi2 != nil &&
+			out.Semi1.Winner != nil && out.Semi2.Winner != nil
 		divs = append(divs, out)
 	}
 	r := ps.Relegation
@@ -205,7 +213,7 @@ func playoffsError(err error) error {
 	case errors.Is(err, store.ErrStagesTaken):
 		return Conflict("Diese Spiele gibt es schon. Lösche sie, um sie neu zu setzen.")
 	case errors.Is(err, store.ErrSemisOpen):
-		return Conflict("Erst wenn beide Halbfinals ein Ergebnis haben, stehen Finale und Spiel um Platz 3 fest.")
+		return Conflict("Beide Halbfinals brauchen ein veröffentlichtes Ergebnis.")
 	case errors.Is(err, store.ErrSemiLevel):
 		return Conflict("Ein Halbfinale steht unentschieden. Trag den Entscheidungstisch ein, bis es einen Sieger gibt.")
 	case errors.Is(err, store.ErrNoRelegation):

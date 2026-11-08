@@ -130,8 +130,10 @@ func TestViewsCapPathsInMemory(t *testing.T) {
 func TestViewBeacon(t *testing.T) {
 	a, s := newTestAPI(t)
 	ctx := context.Background()
+	a.WithViews(a.views, func(r *http.Request, p string) (string, bool) { return p, p == "/kalender" || p == "/news" })
 	ua := []string{"User-Agent", browserUA}
 	wantStatus(t, post(t, a, "/api/public/view", `{"path":"/Kalender?x=1"}`, ua...), http.StatusNoContent, "")
+	wantStatus(t, post(t, a, "/api/public/view", `{"path":"/irgendwas"}`, ua...), http.StatusNoContent, "")
 	wantStatus(t, post(t, a, "/api/public/view", `{"path":"/konto"}`, ua...), http.StatusNoContent, "")
 	wantStatus(t, post(t, a, "/api/public/view", `{"path":"/kalender"}`, "User-Agent", "SomeBot"), http.StatusNoContent, "")
 	wantStatus(t, post(t, a, "/api/public/view", `{"path":"/kalender"}`, append(ua, "Sec-Fetch-Site", "cross-site")...), http.StatusForbidden, "forbidden")
@@ -144,8 +146,9 @@ func TestViewBeacon(t *testing.T) {
 	}
 	today := time.Now().Format(time.DateOnly)
 	top, _ := s.TopPaths(ctx, today, today, 10)
-	// The rate limit lets the address count viewsPerAddr views in all.
-	if fmt.Sprint(top) != fmt.Sprintf("[{/news %d} {/kalender 1}]", viewsPerAddr-1) {
+	// The rate limit lets the address count viewsPerAddr views in all, unknown
+	// pages included.
+	if fmt.Sprint(top) != fmt.Sprintf("[{/news %d} {/kalender 1}]", viewsPerAddr-2) {
 		t.Fatalf("top = %v", top)
 	}
 	if rec := post(t, a, "/api/public/view", `{"path":"/news"}`, ua...); rec.Code != http.StatusNoContent {

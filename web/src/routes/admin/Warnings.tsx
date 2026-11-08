@@ -118,9 +118,7 @@ function matchLabel(m: WarningMatch, teams: AdminWarnings["teams"]) {
   return `${when}: ${name(m.teamA)} – ${name(m.teamB)}`;
 }
 
-// Warnings is /admin/verwarnungen: a season's warnings, point deductions and
-// the warning categories. ?team= filters the warnings by a team's slug,
-// ?ansicht= picks the tab.
+// ?team= filters the warnings by a team's slug, ?ansicht= picks the tab.
 export default function Warnings() {
   const query = useAdminWarnings(useSeasonParam());
   const dialog = useDialog<Dialogs>();

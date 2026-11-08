@@ -183,8 +183,9 @@ func routes(st *store.Store, cfg config, images *cards.Images) http.Handler {
 	if cfg.mail != nil {
 		a.WithMail(cfg.mail)
 	}
+	pages := &spa{dir: cfg.webDir, publicURL: cfg.publicURL, lookup: a}
 	if cfg.views != nil {
-		a.WithViews(cfg.views)
+		a.WithViews(cfg.views, pages.knownPage)
 	}
 	if src := cfg.originalSource(); src != nil {
 		a.WithOriginalCalendar(func(ctx context.Context, season int) (*api.OriginalCalendar, error) {
@@ -200,7 +201,8 @@ func routes(st *store.Store, cfg config, images *cards.Images) http.Handler {
 	mux.Handle("GET /media/cards/{id}", images)
 	mux.Handle("GET /media/teams/{slug}", a)
 	mux.Handle("GET /media/players/{slug}", a)
-	mux.Handle("/", &spa{dir: cfg.webDir, publicURL: cfg.publicURL, lookup: a, views: a.Views()})
+	pages.views = a.Views()
+	mux.Handle("/", pages)
 	return secureHeaders(mux)
 }
 

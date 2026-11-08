@@ -88,6 +88,26 @@ func TestResultStateChanges(t *testing.T) {
 	if err := s.SetResultPublished(ctx, 1, true, &by); !errors.Is(err, ErrPublishWithoutResult) {
 		t.Fatalf("publish without result = %v", err)
 	}
+	if err := s.SetResultLive(ctx, 1, true, &by); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetResultPublished(ctx, 1, true, &by); err != nil {
+		t.Fatal(err)
+	}
+	// Stopping live without a result would leave a published incomplete result.
+	if err := s.SetResultLive(ctx, 1, false, &by); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := s.ResultMatch(ctx, 1); m.IsLive || m.Published {
+		t.Fatalf("after ending live without result = %+v", m)
+	}
+	var detail string
+	if err := s.db.QueryRow("SELECT detail FROM audit_log WHERE action = 'match.live' ORDER BY id DESC LIMIT 1").Scan(&detail); err != nil {
+		t.Fatal(err)
+	}
+	if detail != `{"live":false,"unpublished":true}` {
+		t.Fatalf("audit = %s", detail)
+	}
 	if err := s.SaveResult(ctx, 1, Result{Complete: true}, &by); err != nil {
 		t.Fatal(err)
 	}

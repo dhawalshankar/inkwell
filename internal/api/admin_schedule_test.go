@@ -31,6 +31,7 @@ type scheduleTestMatch struct {
 		Name string `json:"name"`
 	} `json:"judge"`
 	Imported bool `json:"imported"`
+	Official bool `json:"official"`
 	Games    int  `json:"games"`
 	Decks    int  `json:"decks"`
 }
@@ -169,6 +170,16 @@ func TestAdminScheduleCreateEditDelete(t *testing.T) {
 	rec = post(t, a, "/api/admin/schedule", `{"season":1,"matchday":12,"teamA":3,"teamB":4}`, c...)
 	wantStatus(t, rec, http.StatusOK, "")
 	other := decode[scheduleTestMatch](t, rec.Body.Bytes())
+	exec(t, a.store, fmt.Sprintf("UPDATE matches SET score_a = 6, score_b = 0 WHERE id = %d", other.ID))
+	rec = post(t, a, fmt.Sprintf("/api/admin/schedule/%d/delete", other.ID), `{}`, c...)
+	if wantStatus(t, rec, http.StatusConflict, "conflict"); !strings.Contains(rec.Body.String(), "schon ein Ergebnis") {
+		t.Fatalf("delete with an official score = %s", rec.Body)
+	}
+	list = decode[scheduleTestList](t, get(t, a, "/api/admin/schedule?season=1", c...).Body.Bytes())
+	if !list.Matches[1].Official || list.Matches[0].Official {
+		t.Fatalf("official = %+v", list.Matches)
+	}
+	exec(t, a.store, fmt.Sprintf("UPDATE matches SET score_a = NULL, score_b = NULL WHERE id = %d", other.ID))
 	if rec := post(t, a, fmt.Sprintf("/api/admin/schedule/%d/delete", other.ID), `{}`, c...); rec.Code != http.StatusNoContent {
 		t.Fatalf("delete = %d %s", rec.Code, rec.Body)
 	}

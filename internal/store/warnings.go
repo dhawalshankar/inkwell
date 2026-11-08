@@ -312,11 +312,13 @@ func matchLabel(ctx context.Context, q querier, id int64) (string, error) {
 	return when + ": " + a + " – " + b, nil
 }
 
-// auditWarning is a stored warning as its log entries name it.
+// auditWarning is a stored warning as its log entries name it. The player is
+// an id: an entry links only one player, whom ErasePlayer scrubs it for, and
+// an edit can move the warning to someone else.
 func auditWarning(ctx context.Context, q querier, w Warning) (map[string]any, error) {
 	out := map[string]any{"team": w.TeamName, "category": w.CategoryName, "player": "–", "match": "–", "note": w.Note}
-	if w.PlayerName != nil {
-		out["player"] = *w.PlayerName
+	if w.PlayerID != nil {
+		out["player"] = *w.PlayerID
 	}
 	if w.MatchID != nil {
 		label, err := matchLabel(ctx, q, *w.MatchID)

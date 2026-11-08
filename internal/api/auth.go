@@ -97,7 +97,6 @@ func (a *API) mutation(h handlerFunc) handlerFunc {
 	return a.mutationUpTo(16<<10, h)
 }
 
-// mutationUpTo is mutation for a body of up to limit bytes.
 func (a *API) mutationUpTo(limit int64, h handlerFunc) handlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		w.Header().Set("Cache-Control", "no-store")

@@ -92,7 +92,6 @@ func (s *Store) ContactMessages(ctx context.Context, status string) ([]ContactMe
 	return out, rows.Err()
 }
 
-// OpenContactMessages counts the messages nobody has handled yet.
 func (s *Store) OpenContactMessages(ctx context.Context) (int, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM contact_messages WHERE handled_at IS NULL").Scan(&n)

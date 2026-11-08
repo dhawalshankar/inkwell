@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -93,6 +94,41 @@ func TestSPACountsPageViews(t *testing.T) {
 	today := time.Now().Format(time.DateOnly)
 	top, _ := st.TopPaths(context.Background(), today, today, 10)
 	if got := fmt.Sprint(top); got != "[{/ 1} {/match/93 1} {/player/anton-wolf 1} {/tabelle 1} {/team/tintenfische-koeln 1}]" {
+		t.Fatalf("top = %s", got)
+	}
+}
+
+func TestBeaconCountsOnlyKnownPages(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, err := st.SeedDemo(context.Background(), os.DirFS(demoDir)); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddAlias(context.Background(), "anton-w", "anton-wolf", ""); err != nil {
+		t.Fatal(err)
+	}
+	views := api.NewViews(st)
+	cfg := config{dataDir: t.TempDir(), webDir: t.TempDir(), publicURL: "https://liga.example", views: views}
+	h := routes(st, cfg, cfg.images(st))
+	for _, p := range []string{"/team/gibts-nicht", "/irgendwas", "/match/093", "/team/tintenfische-koeln", "/player/anton-w", "/tabelle?division=2", "/"} {
+		req := httptest.NewRequest(http.MethodPost, "/api/public/view", strings.NewReader(`{"path":"`+p+`"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("User-Agent", browserUA)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("beacon %s = %d %s", p, rec.Code, rec.Body)
+		}
+	}
+	if err := views.Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	today := time.Now().Format(time.DateOnly)
+	top, _ := st.TopPaths(context.Background(), today, today, 10)
+	if got := fmt.Sprint(top); got != "[{/ 1} {/player/anton-wolf 1} {/tabelle 1} {/team/tintenfische-koeln 1}]" {
 		t.Fatalf("top = %s", got)
 	}
 }

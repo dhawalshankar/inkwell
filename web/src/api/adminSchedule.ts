@@ -21,6 +21,7 @@ export type ScheduleMatch = {
   matchDate: string | null;
   published: boolean;
   hasResult: boolean;
+  official: boolean;
   isLive: boolean;
   featured: boolean;
   blindMode: boolean;

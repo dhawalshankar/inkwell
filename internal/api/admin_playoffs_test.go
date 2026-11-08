@@ -134,11 +134,21 @@ func TestAdminPlayoffsAdvanceAndDeleteBlocked(t *testing.T) {
 	a, c := playoffsAdmin(t)
 	wantStatus(t, post(t, a, "/api/admin/playoffs/93/delete", `{}`, c...), http.StatusConflict, "conflict")
 	exec(t, a.store, "DELETE FROM matches WHERE id IN (93, 94)")
-	resp := adminPlayoffsGet(t, a, c, 1)
-	if d := resp.Divisions[0]; !d.CanAdvance || d.CanSeed {
-		t.Fatalf("division 1 after deleting the final = %+v", d)
+	exec(t, a.store, "UPDATE matches SET published = 0 WHERE id = 92")
+	if d := adminPlayoffsGet(t, a, c, 1).Divisions[0]; d.CanAdvance || d.AdvanceBlocked == nil || *d.AdvanceBlocked != "unpublished" {
+		t.Fatalf("division 1 with an unpublished semi = %+v", d)
 	}
 	rec := post(t, a, "/api/admin/playoffs/advance", `{"season":1,"division":1}`, c...)
+	wantStatus(t, rec, http.StatusConflict, "conflict")
+	if !strings.Contains(rec.Body.String(), "veröffentlicht") {
+		t.Fatalf("unpublished semi = %s", rec.Body)
+	}
+	exec(t, a.store, "UPDATE matches SET published = 1 WHERE id = 92")
+	resp := adminPlayoffsGet(t, a, c, 1)
+	if d := resp.Divisions[0]; !d.CanAdvance || d.CanSeed || d.AdvanceBlocked != nil {
+		t.Fatalf("division 1 after deleting the final = %+v", d)
+	}
+	rec = post(t, a, "/api/admin/playoffs/advance", `{"season":1,"division":1}`, c...)
 	wantStatus(t, rec, http.StatusOK, "")
 	d := decode[adminPlayoffsResponse](t, rec.Body.Bytes()).Divisions[0]
 	if d.Final == nil || d.Final.TeamA.Slug != "nachtfalter" || d.Final.TeamB.Slug != "mondlicht-mainz" ||

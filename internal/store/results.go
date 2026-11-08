@@ -130,6 +130,7 @@ const (
 	RulePlayerTwice    = "player_twice"
 	RuleInk            = "ink"
 	RuleDeck           = "deck"
+	RuleDeckPlayer     = "deck_player"
 	RuleGameNo         = "game_no"
 	RuleDeciderGames   = "decider_games"
 	RuleWinner         = "winner"
@@ -202,8 +203,18 @@ func (m *ResultMatch) Check(r Result) *ResultError {
 	allowed := func(side ResultSide, id *int64) bool {
 		return id == nil || slices.ContainsFunc(side.Players, func(p ResultPlayer) bool { return p.ID == *id })
 	}
-	ownDeck := func(side ResultSide, id *int64) bool {
-		return id == nil || slices.ContainsFunc(side.Decks, func(d ResultDeck) bool { return d.ID == *id })
+	deckRule := func(side ResultSide, id, player *int64) string {
+		if id == nil {
+			return ""
+		}
+		i := slices.IndexFunc(side.Decks, func(d ResultDeck) bool { return d.ID == *id })
+		switch {
+		case i < 0:
+			return RuleDeck
+		case player != nil && side.Decks[i].PlayerID != *player:
+			return RuleDeckPlayer
+		}
+		return ""
 	}
 	index := map[int]int{}
 	seenA, seenB := map[int64]bool{}, map[int64]bool{}
@@ -241,11 +252,11 @@ func (m *ResultMatch) Check(r Result) *ResultError {
 				}
 			}
 		}
-		if !ownDeck(m.A, t.DeckA) {
-			return bad(RuleDeck, "tables.%d.deckA", i)
+		if rule := deckRule(m.A, t.DeckA, t.PlayerA); rule != "" {
+			return bad(rule, "tables.%d.deckA", i)
 		}
-		if !ownDeck(m.B, t.DeckB) {
-			return bad(RuleDeck, "tables.%d.deckB", i)
+		if rule := deckRule(m.B, t.DeckB, t.PlayerB); rule != "" {
+			return bad(rule, "tables.%d.deckB", i)
 		}
 		for j, g := range t.Games {
 			switch {
@@ -629,9 +640,11 @@ func (s *Store) SetResultPublished(ctx context.Context, id int64, published bool
 	})
 }
 
-// SetResultLive marks a match without a result as running, or not.
+// SetResultLive marks a match without a result as running, or not. A match
+// published while live and stopped without a result is unpublished with it.
 func (s *Store) SetResultLive(ctx context.Context, id int64, live bool, by *int64) error {
-	return s.resultChange(ctx, id, by, map[string]any{"live": live}, func(m *ResultMatch) (string, string, error) {
+	detail := map[string]any{"live": live}
+	return s.resultChange(ctx, id, by, detail, func(m *ResultMatch) (string, string, error) {
 		switch {
 		case m.IsLive == live:
 			return "", "", nil
@@ -639,6 +652,9 @@ func (s *Store) SetResultLive(ctx context.Context, id int64, live bool, by *int6
 			return "", "", ErrLiveWithResult
 		case live:
 			return "match.live", "is_live = 1", nil
+		case m.Published && !m.HasResult:
+			detail["unpublished"] = true
+			return "match.live", "is_live = 0, published = 0", nil
 		}
 		return "match.live", "is_live = 0", nil
 	})

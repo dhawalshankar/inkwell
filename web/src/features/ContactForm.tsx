@@ -13,7 +13,6 @@ const t = de.contact;
 const topics = Object.keys(t.topics) as ContactTopic[];
 const fields = ["name", "email", "team", "message"];
 
-// ContactForm sends a message to the league's inbox (/admin/postfach).
 export function ContactForm() {
   const send = useSendContact();
   const [topic, setTopic] = useState<ContactTopic>("team");

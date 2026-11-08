@@ -41,6 +41,8 @@ export const adminResults = {
     liveHint: "Ein Match mit Ergebnis läuft nicht mehr.",
     nowLive: "Das Match läuft jetzt live",
     liveEnded: "Live beendet",
+    liveEndedUnpublished: "Live beendet. Ohne Ergebnis ist das Match nicht mehr veröffentlicht.",
+    endLiveHint: "Ohne Ergebnis nimmst du die Veröffentlichung damit zurück.",
     more: "Weitere Aktionen",
     reset: "Ergebnis zurücksetzen",
     resetTitle: "Ergebnis zurücksetzen?",

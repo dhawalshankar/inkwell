@@ -132,7 +132,7 @@ func TestAdminWarningRules(t *testing.T) {
 		t.Fatalf("edited = %+v", got)
 	}
 	audit := decode[auditResponse](t, get(t, a, "/api/admin/audit?logins=0", c...).Body.Bytes())
-	if e := audit.Entries[0]; e.Action != "warning.update" || string(e.Detail) != `{"from":{"note":"","player":"–"},"to":{"note":"Tisch 2","player":"Sam"}}` {
+	if e := audit.Entries[0]; e.Action != "warning.update" || string(e.Detail) != `{"from":{"note":"","player":"–"},"to":{"note":"Tisch 2","player":2}}` {
 		t.Fatalf("audit = %s %s", e.Action, e.Detail)
 	}
 

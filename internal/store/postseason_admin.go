@@ -17,7 +17,7 @@ var (
 	ErrNoPlayoffs         = errors.New("division has no playoffs")
 	ErrTooFewTeams        = errors.New("too few teams for the postseason")
 	ErrStagesTaken        = errors.New("the postseason matches already exist")
-	ErrSemisOpen          = errors.New("a semi has no result yet")
+	ErrSemisOpen          = errors.New("a semi has no published result yet")
 	ErrSemiLevel          = errors.New("a semi is level")
 	ErrNoRelegation       = errors.New("the season has no relegation between division 1 and 2")
 	ErrNoQualifier        = errors.New("no qualifier team entered")
@@ -69,6 +69,10 @@ func (k KnockoutAdmin) Winner() string {
 	return league.KnockoutWinner(k.GamesA, k.GamesB)
 }
 
+// Final says the result is out: entered and published. Before that a final or
+// third place match made from it would reveal the winner on public pages.
+func (k KnockoutAdmin) Final() bool { return k.HasResult && k.Published }
+
 func (k KnockoutAdmin) loser() league.Team {
 	if k.Winner() == "a" {
 		return k.TeamB
@@ -99,7 +103,6 @@ func (k KnockoutAdmin) blocked(all []KnockoutAdmin) string {
 	return ""
 }
 
-// PlayoffDivision is one division with playoffs.
 type PlayoffDivision struct {
 	Division int
 	// The table's top four, in table order.
@@ -114,7 +117,6 @@ type PlayoffDivision struct {
 
 func (d PlayoffDivision) Complete() bool { return d.Open == 0 && d.Played > 0 }
 
-// RelegationAdmin is the season's relegation plan and the matches made from it.
 type RelegationAdmin struct {
 	// Both Division 1 and 2 exist.
 	Available bool
@@ -292,8 +294,9 @@ func pairing(a, b league.Team) string { return a.Name + " – " + b.Name }
 func insertKnockouts(ctx context.Context, tx *sql.Tx, seasonID int64, list []newKnockout) (map[string]any, error) {
 	detail := map[string]any{}
 	for _, k := range list {
-		_, err := tx.ExecContext(ctx, `INSERT INTO matches (season_id, stage, team_a, team_b)
-			VALUES (?, ?, (SELECT id FROM teams WHERE slug = ?), (SELECT id FROM teams WHERE slug = ?))`,
+		_, err := tx.ExecContext(ctx, `INSERT INTO matches (season_id, stage, team_a, team_b, edited_at)
+			VALUES (?, ?, (SELECT id FROM teams WHERE slug = ?), (SELECT id FROM teams WHERE slug = ?),
+			strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))`,
 			seasonID, k.stage, k.teamA.Slug, k.teamB.Slug)
 		if err != nil {
 			return nil, err
@@ -353,8 +356,8 @@ func (s *Store) SeedPlayoffs(ctx context.Context, se Season, division int, by *i
 }
 
 // AdvancePlayoffs creates the final (the semis' winners) and the third place
-// match (their losers) once both semis have a result, semi 1's team as team
-// A as in the demo seed. Only missing ones are created.
+// match (their losers) once both semis have a published result, semi 1's
+// team as team A as in the demo seed. Only missing ones are created.
 func (s *Store) AdvancePlayoffs(ctx context.Context, se Season, division int, by *int64) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		d, err := s.playoffDivision(ctx, tx, se, division)
@@ -363,7 +366,7 @@ func (s *Store) AdvancePlayoffs(ctx context.Context, se Season, division int, by
 		}
 		semi1, ok1 := d.Matches["semi1"]
 		semi2, ok2 := d.Matches["semi2"]
-		if !ok1 || !ok2 || !semi1.HasResult || !semi2.HasResult {
+		if !ok1 || !ok2 || !semi1.Final() || !semi2.Final() {
 			return ErrSemisOpen
 		}
 		if semi1.Winner() == "" || semi2.Winner() == "" {

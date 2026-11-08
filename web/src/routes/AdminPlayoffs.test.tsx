@@ -47,7 +47,7 @@ function knockout(id: number, stage: AdminKnockout["stage"], a: number, b: numbe
 const played = { hasResult: true, published: true, scoreA: 4, scoreB: 2, winner: "a" as const, games: 6, blocked: "result" as const };
 
 function division(more: Partial<PlayoffDivision> = {}): PlayoffDivision {
-  return { division: 1, complete: true, openMatches: 0, seeds, semi1: null, semi2: null, final: null, third: null, canSeed: true, canAdvance: false, ...more };
+  return { division: 1, complete: true, openMatches: 0, seeds, semi1: null, semi2: null, final: null, third: null, canSeed: true, canAdvance: false, advanceBlocked: null, ...more };
 }
 
 function playoffs(divisions: PlayoffDivision[], relegation: Partial<AdminPlayoffs["relegation"]> = {}): AdminPlayoffs {
@@ -135,6 +135,22 @@ test("played semis lead to the final; their results are entered elsewhere and th
   await user.click(screen.getByRole("button", { name: "Finale und Spiel um Platz 3 setzen" }));
   await vi.waitFor(() => expect(calls.some((c) => c.url === "/api/admin/playoffs/advance")).toBe(true));
   expect(calls.find((c) => c.url === "/api/admin/playoffs/advance")?.body).toEqual({ season: 3, division: 1 });
+});
+
+test("the final waits until both semis' results are published", async () => {
+  fakePlayoffs(
+    playoffs([
+      division({
+        semi1: knockout(11, "semi1", 0, 3, played),
+        semi2: knockout(12, "semi2", 1, 2, { ...played, published: false }),
+        canSeed: false,
+        advanceBlocked: "unpublished",
+      }),
+    ]),
+  );
+  render();
+  expect(await screen.findByRole("button", { name: "Finale und Spiel um Platz 3 setzen" })).toBeDisabled();
+  expect(screen.getByText("Beide Halbfinals brauchen ein veröffentlichtes Ergebnis.")).toBeInTheDocument();
 });
 
 test("an unplayed match gets a date and can be deleted", async () => {

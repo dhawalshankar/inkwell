@@ -54,7 +54,6 @@ export type AdminWarnings = {
   seasons: { id: number; name: string; current: boolean }[];
   penalties: Penalty[];
   categories: WarningCategory[];
-  // Newest first.
   warnings: Warning[];
   deductions: PointDeduction[];
   teams: WarningTeam[];

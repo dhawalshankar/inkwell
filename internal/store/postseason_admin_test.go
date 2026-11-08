@@ -127,9 +127,20 @@ func TestAdvancePlayoffsFromTheSemis(t *testing.T) {
 	if err := s.AdvancePlayoffs(ctx, se, 1, nil); !errors.Is(err, ErrSemiLevel) {
 		t.Fatalf("advance with a level semi = %v, want ErrSemiLevel", err)
 	}
-	mustExec(t, s, "UPDATE matches SET score_a = NULL, score_b = NULL WHERE id = 92")
+	mustExec(t, s, "UPDATE matches SET score_a = NULL, score_b = NULL, published = 0 WHERE id = 92")
+	if err := s.AdvancePlayoffs(ctx, se, 1, nil); !errors.Is(err, ErrSemisOpen) {
+		t.Fatalf("advance with an unpublished semi = %v, want ErrSemisOpen", err)
+	}
+	mustExec(t, s, "UPDATE matches SET published = 1 WHERE id = 92")
 	if err := s.AdvancePlayoffs(ctx, se, 1, nil); err != nil {
 		t.Fatal(err)
+	}
+	var unedited int
+	if err := s.db.QueryRow("SELECT COUNT(*) FROM matches WHERE season_id = 1 AND stage IN ('final', 'third') AND edited_at IS NULL").Scan(&unedited); err != nil {
+		t.Fatal(err)
+	}
+	if unedited != 0 {
+		t.Fatalf("%d new knockouts without edited_at", unedited)
 	}
 	got := pairings(t, s, 1, "m.stage IN ('final', 'third') AND sa.division = 1")
 	if got["1 final"] != "die-wandelnden-laternen-mondlicht-mainz" || got["1 third"] != "nachtfalter-funkenflug-hamburg" {

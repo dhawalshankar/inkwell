@@ -59,13 +59,17 @@ type ScheduleMatch struct {
 	A, B      ScheduleTeam
 	Published bool
 	HasResult bool
-	IsLive    bool
-	Judge     *ScheduleAccount
-	Streamer  *ScheduleAccount
-	Imported  bool
-	Games     int
-	Decks     int
+	// An official score (score_a) is set.
+	Official bool
+	IsLive   bool
+	Judge    *ScheduleAccount
+	Streamer *ScheduleAccount
+	Imported bool
+	Games    int
+	Decks    int
 }
+
+func (m ScheduleMatch) hasAnyResult() bool { return m.HasResult || m.Official || m.Published }
 
 type ScheduleProblem string
 
@@ -82,6 +86,7 @@ const (
 	ProblemTeamBusy        ScheduleProblem = "team_busy"
 	ProblemHasGames        ScheduleProblem = "has_games"
 	ProblemHasDecks        ScheduleProblem = "has_decks"
+	ProblemHasResult       ScheduleProblem = "has_result"
 	ProblemNoJudge         ScheduleProblem = "no_judge"
 	ProblemNoStreamer      ScheduleProblem = "no_streamer"
 	ProblemTooFewTeams     ScheduleProblem = "too_few_teams"
@@ -156,7 +161,7 @@ func (s *Store) ScheduleAccounts(ctx context.Context, role string) ([]ScheduleAc
 
 const scheduleMatchQuery = `
 	SELECT m.id, m.stage, m.matchday_id, md.no, m.team_a, ta.slug, ta.name, sa.division, m.team_b, tb.slug, tb.name, sb.division,
-	       m.scheduled_at, m.stream_url, m.vod_url, m.featured, m.blind_mode, m.published, m.has_result, m.is_live,
+	       m.scheduled_at, m.stream_url, m.vod_url, m.featured, m.blind_mode, m.published, m.has_result, m.score_a IS NOT NULL, m.is_live,
 	       m.judge_id, coalesce(nullif(j.name, ''), j.email, ''), m.streamer_id, coalesce(nullif(st.name, ''), st.email, ''),
 	       m.source_id IS NOT NULL,
 	       (SELECT count(*) FROM games g WHERE g.match_id = m.id),
@@ -178,7 +183,7 @@ func scanScheduleMatch(row interface{ Scan(...any) error }) (ScheduleMatch, int6
 	var matchday *int64
 	err := row.Scan(&m.ID, &m.Stage, &matchday, &m.MatchdayNo,
 		&m.A.ID, &m.A.Slug, &m.A.Name, &m.A.Division, &m.B.ID, &m.B.Slug, &m.B.Name, &m.B.Division,
-		&m.ScheduledAt, &m.StreamURL, &m.VodURL, &m.Featured, &m.BlindMode, &m.Published, &m.HasResult, &m.IsLive,
+		&m.ScheduledAt, &m.StreamURL, &m.VodURL, &m.Featured, &m.BlindMode, &m.Published, &m.HasResult, &m.Official, &m.IsLive,
 		&m.JudgeID, &judge, &m.StreamerID, &streamer, &m.Imported, &m.Games, &m.Decks, &season)
 	m.TeamA, m.TeamB = m.A.ID, m.B.ID
 	if matchday != nil {
@@ -403,7 +408,7 @@ func (s *Store) CreateScheduledMatch(ctx context.Context, seasonID int64, m Matc
 }
 
 // UpdateScheduledMatch replaces a regular match's settings. Its teams can
-// change only while it has no games or decks, which belong to them.
+// change only while it has no result, games or decks, which belong to them.
 func (s *Store) UpdateScheduledMatch(ctx context.Context, id int64, m MatchSettings, by *int64) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		old, seasonID, err := scheduleMatch(ctx, tx, id)
@@ -415,6 +420,8 @@ func (s *Store) UpdateScheduledMatch(ctx context.Context, id int64, m MatchSetti
 		}
 		if m.TeamA != old.TeamA || m.TeamB != old.TeamB {
 			switch {
+			case old.hasAnyResult():
+				return problem(ProblemHasResult, "teamA")
 			case old.Games > 0:
 				return problem(ProblemHasGames, "teamA")
 			case old.Decks > 0:
@@ -449,7 +456,8 @@ func (s *Store) UpdateScheduledMatch(ctx context.Context, id int64, m MatchSetti
 	})
 }
 
-// DeleteScheduledMatch removes a regular match nothing was entered for yet.
+// DeleteScheduledMatch removes a regular match nothing was entered for yet,
+// not even a result.
 func (s *Store) DeleteScheduledMatch(ctx context.Context, id int64, by *int64) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		m, seasonID, err := scheduleMatch(ctx, tx, id)
@@ -459,6 +467,8 @@ func (s *Store) DeleteScheduledMatch(ctx context.Context, id int64, by *int64) e
 		switch {
 		case m.Stage != "regular":
 			return problem(ProblemKnockout, "")
+		case m.hasAnyResult():
+			return problem(ProblemHasResult, "")
 		case m.Games > 0:
 			return problem(ProblemHasGames, "")
 		case m.Decks > 0:

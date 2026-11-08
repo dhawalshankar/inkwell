@@ -35,6 +35,7 @@ export const adminPlayoffs = {
     schedule: "Termin setzen",
     seedButton: "Halbfinale setzen",
     advanceButton: "Finale und Spiel um Platz 3 setzen",
+    semisUnpublished: "Beide Halbfinals brauchen ein veröffentlichtes Ergebnis.",
     seedConfirm: (division: number) => `Halbfinale in Division ${division} setzen?`,
     seedHint: "Aus der Tabelle, wie sie jetzt steht:",
     seedProvisionalHint: "Die Hauptrunde läuft noch. Ändert sich die Tabelle, löschst du die Halbfinals und setzt sie neu.",

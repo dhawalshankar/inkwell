@@ -69,6 +69,7 @@ type scheduleMatchJSON struct {
 	MatchDate *string              `json:"matchDate"`
 	Published bool                 `json:"published"`
 	HasResult bool                 `json:"hasResult"`
+	Official  bool                 `json:"official"`
 	IsLive    bool                 `json:"isLive"`
 	Featured  bool                 `json:"featured"`
 	BlindMode bool                 `json:"blindMode"`
@@ -77,7 +78,8 @@ type scheduleMatchJSON struct {
 	Judge     *scheduleAccountJSON `json:"judge"`
 	Streamer  *scheduleAccountJSON `json:"streamer"`
 	Imported  bool                 `json:"imported"`
-	// A match with games or decks can't be deleted, nor its teams changed.
+	// A match with a result (hasResult, official or published), games or decks
+	// can't be deleted, nor its teams changed.
 	Games int `json:"games"`
 	Decks int `json:"decks"`
 }
@@ -86,7 +88,7 @@ func toScheduleMatch(m store.ScheduleMatch) scheduleMatchJSON {
 	out := scheduleMatchJSON{
 		ID: m.ID, Stage: m.Stage, StageLabel: stageLabel(m.Stage), MatchdayNo: m.MatchdayNo,
 		TeamA: toScheduleTeam(m.A), TeamB: toScheduleTeam(m.B), ScheduledAt: m.ScheduledAt, MatchDate: localMatchDate(m.ScheduledAt),
-		Published: m.Published, HasResult: m.HasResult, IsLive: m.IsLive, Featured: m.Featured, BlindMode: m.BlindMode,
+		Published: m.Published, HasResult: m.HasResult, Official: m.Official, IsLive: m.IsLive, Featured: m.Featured, BlindMode: m.BlindMode,
 		StreamURL: m.StreamURL, VodURL: m.VodURL, Judge: toScheduleAccount(m.Judge), Streamer: toScheduleAccount(m.Streamer),
 		Imported: m.Imported, Games: m.Games, Decks: m.Decks,
 	}
@@ -251,6 +253,8 @@ func scheduleError(err error) error {
 		e = Conflict("Diese Paarung gibt es an diesem Spieltag schon.")
 	case store.ProblemTeamBusy:
 		e = Conflict(se.Team + " spielt an diesem Spieltag schon.")
+	case store.ProblemHasResult:
+		e = Conflict("Für dieses Spiel gibt es schon ein Ergebnis. Es bleibt mit seinen Teams.")
 	case store.ProblemHasGames:
 		e = Conflict("Für dieses Spiel sind schon Partien eingetragen. Es bleibt mit seinen Teams.")
 	case store.ProblemHasDecks:

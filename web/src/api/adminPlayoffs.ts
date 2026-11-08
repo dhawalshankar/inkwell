@@ -41,6 +41,7 @@ export type PlayoffDivision = {
   third: AdminKnockout | null;
   canSeed: boolean;
   canAdvance: boolean;
+  advanceBlocked: "unpublished" | null;
 };
 
 export type AdminRelegation = {

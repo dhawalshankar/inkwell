@@ -56,8 +56,6 @@ const divisionsOf = (data: Data) => [...new Set(data.teams.map((team) => team.di
 
 const positiveInt = (v: string | null) => (v && /^\d+$/.test(v) && Number(v) > 0 ? Number(v) : undefined);
 
-// Schedule is /admin/spielplan: a season's matches by matchday, with their
-// date, stream and crew, and a round robin generated from the matchdays.
 export default function Schedule() {
   const query = useAdminSchedule(useSeasonParam());
   const dialog = useDialog<Dialogs>();
@@ -150,7 +148,10 @@ function groups(data: Data, matches: ScheduleMatch[]): Group[] {
   return [...byKey.values()];
 }
 
-const blockedDelete = (m: ScheduleMatch) => (m.games > 0 ? t.hasGames : m.decks > 0 ? t.hasDecks : undefined);
+const hasAnyResult = (m: ScheduleMatch) => m.hasResult || m.official || m.published;
+
+const blockedDelete = (m: ScheduleMatch) =>
+  hasAnyResult(m) ? t.hasResult : m.games > 0 ? t.hasGames : m.decks > 0 ? t.hasDecks : undefined;
 
 function MatchTable({ data, season, division, dialog }: { data: Data; season: Season; division?: number; dialog: DialogControl<Dialogs> }) {
   const matches = division ? data.matches.filter((m) => m.teamA.division === division) : data.matches;
@@ -304,7 +305,7 @@ function MatchDialog({ data, season, match, division, onDone }: { data: Data; se
   const pending = createMatch.isPending || updateMatch.isPending;
   const err = match ? updateMatch.error : createMatch.error;
   const dirty = JSON.stringify(form) !== JSON.stringify(initial);
-  const locked = !!match && (match.games > 0 || match.decks > 0);
+  const locked = !!match && (hasAnyResult(match) || match.games > 0 || match.decks > 0);
 
   const md = data.matchdays.find((x) => String(x.id) === form.matchday);
   const dates = md ? formatDayRange(md.dateFrom || null, md.dateTo || null) : null;
@@ -503,7 +504,6 @@ function PlannedList({ matches }: { matches: PlannedMatch[] }) {
   );
 }
 
-// GenerateDialog previews a division's round robin, then creates its matches.
 function GenerateDialog({ data, season, initial, onDone }: { data: Data; season: Season; initial: number; onDone: () => void }) {
   const [division, setDivision] = useState(initial);
   const preview = useSchedulePreview(season.id, division);

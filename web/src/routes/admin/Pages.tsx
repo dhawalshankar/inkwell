@@ -16,7 +16,6 @@ const MAX_BODY = 100_000;
 
 type Dialogs = { edit: AdminPageRow };
 
-// Pages is /admin/seiten: the static pages' titles and Markdown texts.
 export default function Pages() {
   const query = useAdminPages();
   const dialog = useDialog<Dialogs>();

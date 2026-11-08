@@ -30,6 +30,7 @@ export const adminSchedule = {
     actionsFor: (a: string, b: string) => `Aktionen für ${a} – ${b}`,
     enterResult: "Ergebnis eintragen",
     toPlayoffs: "Unter Playoffs bearbeiten",
+    hasResult: "Geht nicht: Für das Spiel gibt es schon ein Ergebnis.",
     hasGames: "Geht nicht: Für das Spiel sind schon Partien eingetragen.",
     hasDecks: "Geht nicht: Für das Spiel sind schon Decks eingereicht.",
     createTitle: "Spiel anlegen",

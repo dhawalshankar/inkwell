@@ -128,11 +128,10 @@ type adminWarningsResponse struct {
 	Seasons    []store.Season        `json:"seasons"`
 	Penalties  []string              `json:"penalties"`
 	Categories []warningCategoryJSON `json:"categories"`
-	// Newest first.
-	Warnings   []warningJSON      `json:"warnings"`
-	Deductions []deductionJSON    `json:"deductions"`
-	Teams      []warningTeamJSON  `json:"teams"`
-	Matches    []warningMatchJSON `json:"matches"`
+	Warnings   []warningJSON         `json:"warnings"`
+	Deductions []deductionJSON       `json:"deductions"`
+	Teams      []warningTeamJSON     `json:"teams"`
+	Matches    []warningMatchJSON    `json:"matches"`
 	// How long after issuing a warning can be deleted.
 	DeleteHours int `json:"deleteHours"`
 }

@@ -195,6 +195,22 @@ func TestScheduledMatchRules(t *testing.T) {
 	}
 	wantProblem(t, s.DeleteScheduledMatch(ctx, other, nil), ProblemHasDecks, "")
 
+	// A result in any form keeps the teams too: entered, official score or published.
+	for _, set := range []string{"has_result = 1", "score_a = 6, score_b = 0", "published = 1"} {
+		res, err := s.CreateScheduledMatch(ctx, 1, MatchSettings{MatchdayID: 12, TeamA: 2, TeamB: 4}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.db.Exec("UPDATE matches SET "+set+" WHERE id = ?", res); err != nil {
+			t.Fatal(err)
+		}
+		wantProblem(t, s.UpdateScheduledMatch(ctx, res, MatchSettings{MatchdayID: 12, TeamA: 4, TeamB: 2}, nil), ProblemHasResult, "teamA")
+		wantProblem(t, s.DeleteScheduledMatch(ctx, res, nil), ProblemHasResult, "")
+		if _, err := s.db.Exec("DELETE FROM matches WHERE id = ?", res); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	empty, err := s.CreateScheduledMatch(ctx, 1, MatchSettings{MatchdayID: 12, TeamA: 2, TeamB: 4}, nil)
 	if err != nil {
 		t.Fatal(err)

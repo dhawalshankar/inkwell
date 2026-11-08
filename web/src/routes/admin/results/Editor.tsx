@@ -50,8 +50,6 @@ const inkLabel = (combo: string) => combo.split("_").map(inkName).join(" / ");
 
 type Side = "a" | "b";
 
-// ResultEditor is /admin/ergebnisse/:id: one match's tables and games, and
-// whether it is live and published.
 export function ResultEditor({ id }: { id: number }) {
   const query = useAdminResult(id);
   // A new form after a save or reset, so it starts from what the server kept.
@@ -79,7 +77,10 @@ function Header({ m, onReset }: { m: AdminResult; onReset: () => void }) {
   const err = publish.error ?? live.error;
   const setPublished = (on: boolean) =>
     publish.mutate(on, { onSuccess: () => toast({ title: on ? t.published : t.unpublished, tone: "success" }) });
-  const setLive = (on: boolean) => live.mutate(on, { onSuccess: () => toast({ title: on ? t.nowLive : t.liveEnded, tone: "success" }) });
+  const setLive = (on: boolean) =>
+    live.mutate(on, {
+      onSuccess: (r) => toast({ title: on ? t.nowLive : m.published && !r.published ? t.liveEndedUnpublished : t.liveEnded, tone: "success" }),
+    });
   return (
     <div className="flex flex-col gap-3">
       <Link to={`/admin/ergebnisse?saison=${m.season.id}`} className="inline-flex items-center gap-1 text-sm">
@@ -127,7 +128,9 @@ function Header({ m, onReset }: { m: AdminResult; onReset: () => void }) {
                 </DropdownMenuItem>
               )}
               {m.isLive ? (
-                <DropdownMenuItem onSelect={() => setLive(false)}>{t.endLive}</DropdownMenuItem>
+                <DropdownMenuItem hint={m.published && !m.hasResult ? t.endLiveHint : undefined} onSelect={() => setLive(false)}>
+                  {t.endLive}
+                </DropdownMenuItem>
               ) : (
                 <DropdownMenuItem disabled={m.hasResult} hint={m.hasResult ? t.liveHint : undefined} onSelect={() => setLive(true)}>
                   {t.goLive}
@@ -433,6 +436,10 @@ function SideFields({
     const d = decks.find((x) => String(x.id) === v);
     set(d ? { deck: d.id, player: d.playerId, ink: d.inks.split("_") } : { deck: null });
   };
+  const pickPlayer = (player: number | null) => {
+    const deck = decks.find((d) => d.id === value.deck);
+    set(deck && player !== null && deck.playerId !== player ? { player, deck: null } : { player });
+  };
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <h3 className="truncate text-sm font-semibold">{team.name}</h3>
@@ -440,7 +447,7 @@ function SideFields({
         <Select
           label={t.playerFor(team.name)}
           value={value.player == null ? "none" : String(value.player)}
-          onValueChange={(v) => set({ player: v === "none" ? null : Number(v) })}
+          onValueChange={(v) => pickPlayer(v === "none" ? null : Number(v))}
           options={[{ value: "none", label: t.noPlayer }, ...team.players.map((p) => ({ value: String(p.id), label: roleSuffix(p) }))]}
           className="w-full"
         />

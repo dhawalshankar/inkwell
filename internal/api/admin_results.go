@@ -267,6 +267,7 @@ var resultRuleMessages = map[string]string{
 	store.RulePlayerTwice:    "Diese Person spielt schon an einem anderen Tisch.",
 	store.RuleInk:            "Bitte wähle eine oder zwei Farben.",
 	store.RuleDeck:           "Dieses Deck gehört nicht zu diesem Team in diesem Match.",
+	store.RuleDeckPlayer:     "Dieses Deck hat eine andere Person eingereicht.",
 	store.RuleGameNo:         "Ein Tisch hat Game 1 und höchstens Game 2.",
 	store.RuleDeciderGames:   "Ein Entscheidungsspiel hat nur ein Game.",
 	store.RuleWinner:         "Bitte wähle, wer das Game gewonnen hat.",

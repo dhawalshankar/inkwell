@@ -21,6 +21,7 @@ const base: Omit<ScheduleMatch, "id" | "teamA" | "teamB"> = {
   matchDate: null,
   published: false,
   hasResult: false,
+  official: false,
   isLive: false,
   featured: false,
   blindMode: false,
@@ -76,9 +77,8 @@ const plan: SchedulePlan = {
 
 // fakeSchedule answers the auth and schedule API and records every call. A
 // match of Alpha and Gamma on matchday 2 exists already.
-function fakeSchedule() {
+function fakeSchedule(data = schedule()) {
   const calls: Call[] = [];
-  const data = schedule();
   const json = (body: unknown, status = 200) => Response.json(body, { status });
   vi.stubGlobal(
     "fetch",
@@ -144,13 +144,26 @@ test("a played match links to its result and can't be deleted; knockout matches 
   const [, final] = await vi.waitFor(() => row("Alpha – Beta"));
   await user.click(within(row("Alpha – Beta")[0]).getByRole("button", { name: "Aktionen für Alpha – Beta" }));
   expect(await screen.findByRole("menuitem", { name: "Ergebnis eintragen" })).toHaveAttribute("href", "/admin/ergebnisse/10");
-  expect(screen.getByRole("menuitem", { name: /^Löschen.*Partien eingetragen/ })).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByRole("menuitem", { name: /^Löschen.*schon ein Ergebnis/ })).toHaveAttribute("aria-disabled", "true");
   await user.keyboard("{Escape}");
 
   await user.click(within(final).getByRole("button", { name: "Aktionen für Alpha – Beta" }));
   expect(await screen.findByRole("menuitem", { name: "Unter Playoffs bearbeiten" })).toHaveAttribute("href", "/admin/playoffs");
   expect(screen.getByRole("menuitem", { name: "Ergebnis eintragen" })).toHaveAttribute("href", "/admin/ergebnisse/20");
   expect(screen.queryByRole("menuitem", { name: /Löschen/ })).not.toBeInTheDocument();
+});
+
+test("an official score alone keeps the match and its teams", async () => {
+  const data = schedule();
+  Object.assign(data.matches[1], { official: true });
+  fakeSchedule(data);
+  const user = userEvent.setup();
+  render("/admin/spielplan");
+  await user.click(await screen.findByRole("button", { name: "Aktionen für Delta – Epsilon" }));
+  expect(await screen.findByRole("menuitem", { name: /^Löschen.*schon ein Ergebnis/ })).toHaveAttribute("aria-disabled", "true");
+  await user.click(screen.getByRole("menuitem", { name: "Bearbeiten" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Delta – Epsilon bearbeiten" }));
+  expect(dialog.getByText("Für das Spiel ist schon etwas eingetragen, die Teams bleiben.")).toBeInTheDocument();
 });
 
 async function openCreate() {

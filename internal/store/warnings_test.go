@@ -288,3 +288,33 @@ func TestWarningsKeepTeamsAndPlayersAndEraseScrubsNotes(t *testing.T) {
 		}
 	}
 }
+
+func TestErasingEitherPlayerOfAMovedWarningLeavesNoNameInTheLog(t *testing.T) {
+	for _, erased := range []struct {
+		id   int64
+		name string
+	}{{1, "Kim"}, {2, "Alex"}} {
+		s, by := warningLeague(t)
+		ctx := context.Background()
+		cat := categoryID(t, s, "Punktabzug")
+		id, err := s.CreateWarning(ctx, 1, WarningSettings{TeamID: 1, PlayerID: ptr[int64](1), CategoryID: cat}, nil, by)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.UpdateWarning(ctx, id, WarningSettings{TeamID: 1, PlayerID: ptr[int64](2), CategoryID: cat}, by); err != nil {
+			t.Fatal(err)
+		}
+		mustExec(t, s, "INSERT INTO deck_submissions (match_id, team_id, slot, player_id, inks, list) VALUES (1, 1, 1, ?, 'amber_steel', '')", erased.id)
+		if _, err := s.ErasePlayer(ctx, erased.id, by); err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		if err := s.db.QueryRow(`SELECT count(*) FROM audit_log WHERE action LIKE 'warning.%'
+			AND (instr(coalesce(target, ''), ?1) > 0 OR instr(coalesce(detail, ''), ?1) > 0)`, erased.name).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != 0 {
+			t.Errorf("after erasing %s, %d warning entries still name them", erased.name, n)
+		}
+	}
+}

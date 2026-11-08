@@ -51,8 +51,6 @@ type Dialogs = { seed: PlayoffDivision; schedule: AdminKnockout; delete: AdminKn
 
 const pairing = (k: AdminKnockout) => t.vs(k.teamA.name, k.teamB.name);
 
-// Playoffs is /admin/playoffs: each playoff division's bracket, set step by
-// step from the table and the semis, and the season's relegation matches.
 export default function Playoffs() {
   const query = useAdminPlayoffs(useSeasonParam());
   const dialog = useDialog<Dialogs>();
@@ -126,6 +124,7 @@ function DivisionCard({ season, division: d, dialog }: { season: Season; divisio
       </CardHeader>
       <CardBody className="flex flex-col gap-4">
         {!d.complete && <Provisional>{d.openMatches > 0 ? t.provisional(d.openMatches) : t.noMatches}</Provisional>}
+        {d.advanceBlocked === "unpublished" && <p className="text-sm text-muted">{t.semisUnpublished}</p>}
         <FormError>{advance.error?.message}</FormError>
         <div className="grid gap-4 md:grid-cols-[minmax(0,14rem)_1fr]">
           <section className="flex flex-col gap-1">

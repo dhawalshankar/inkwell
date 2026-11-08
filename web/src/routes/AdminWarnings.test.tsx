@@ -101,7 +101,7 @@ test("/admin/verwarnungen lists the season's warnings, revoked ones marked, and 
   const rows = screen.getAllByRole("row").slice(1);
   expect(rows).toHaveLength(3);
   expect(within(rows[1]).getByText("Spieltag 4: Ink Crows – Lore Owls")).toBeInTheDocument();
-  expect(rows[2]).toHaveClass("opacity-60");
+  expect(rows[2]).toHaveClass("text-muted");
   expect(within(rows[2]).getByText("Zurückgezogen")).toBeInTheDocument();
   expect(within(screen.getByRole("list", { name: "Je Person" })).getByText("Kim (Ink Crows)").nextSibling).toHaveTextContent("1");
   expect(screen.getByRole("link", { name: "Verwarnungen" })).toHaveAttribute("aria-current", "page");

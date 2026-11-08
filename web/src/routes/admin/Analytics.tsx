@@ -23,8 +23,6 @@ function useRange(): [AnalyticsRange, (days: AnalyticsRange) => void] {
   return [range, set];
 }
 
-// Analytics is /admin/analyse: the public pages' views per day and the most
-// viewed ones, counted without cookies.
 export default function Analytics() {
   const [range, setRange] = useRange();
   const query = useAnalytics(range);

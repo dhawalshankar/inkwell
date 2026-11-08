@@ -69,7 +69,6 @@ type Choice = "draft" | "publish" | "scheduled";
 
 const choiceOf = (post?: AdminNewsPost): Choice => (!post || post.state === "draft" ? "draft" : post.state === "scheduled" ? "scheduled" : "publish");
 
-// NewsAdmin is /admin/news: the posts written by hand, drafts and scheduled ones too.
 export default function NewsAdmin() {
   const query = useAdminNews();
   const dialog = useDialog<Dialogs>();

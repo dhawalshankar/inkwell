@@ -61,6 +61,16 @@ func TestContactValidation(t *testing.T) {
 	}
 }
 
+func TestContactTakesTheLongestMessage(t *testing.T) {
+	a, s := newTestAPI(t)
+	longest := strings.Repeat("🃏", maxContactMessage)
+	body := `{"topic":"question","name":"Lou","email":"l@example.org","message":"` + longest + `"}`
+	wantStatus(t, post(t, a, "/api/public/contact", body), http.StatusOK, "")
+	if list, _ := s.ContactMessages(context.Background(), store.InboxAll); len(list) != 1 || list[0].Message != longest {
+		t.Fatalf("stored %d messages", len(list))
+	}
+}
+
 func TestContactTeamOnlyForTeamTopic(t *testing.T) {
 	a, s := newTestAPI(t)
 	wantStatus(t, post(t, a, "/api/public/contact", `{"topic":"press","name":"Lou","email":"l@example.org","team":"Crows","message":"Eine Frage zur Presse."}`), http.StatusOK, "")
@@ -106,7 +116,7 @@ func TestContactNotifiesAdmins(t *testing.T) {
 	select {
 	case m := <-mails.sent:
 		if m.to != "admin@example.org" || m.subject != ContactMailSubject ||
-			!strings.Contains(m.body, "Kim Mai") || !strings.Contains(m.body, "Team anmelden") ||
+			strings.Contains(m.body, "Kim") || strings.Contains(m.body, "Soot Crows") || !strings.Contains(m.body, "Team anmelden") ||
 			!strings.Contains(m.body, "https://liga.example/admin/postfach") || strings.Contains(m.body, "mitmachen.") ||
 			strings.Contains(m.body, "kim@example.org") {
 			t.Fatalf("mail = %+v", m)

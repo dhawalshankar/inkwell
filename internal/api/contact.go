@@ -14,8 +14,8 @@ import (
 )
 
 // The contact form on /mitmachen. Messages land in /admin/postfach; admins
-// are told by mail that one came in, without its text, so the personal data
-// stays in one place.
+// are told by mail that one came in, with only its topic, so the personal
+// data stays in one place.
 
 const (
 	contactWindow  = time.Hour
@@ -27,6 +27,9 @@ const (
 	maxContactEmail   = 254
 	minContactMessage = 10
 	maxContactMessage = 5000
+
+	// Up to four bytes per rune of the message, and room for the rest.
+	contactBodyLimit = utf8.UTFMax*maxContactMessage + 4<<10
 )
 
 var contactTopicNames = map[string]string{
@@ -108,21 +111,19 @@ func (a *API) contact(w http.ResponseWriter, r *http.Request) error {
 
 const ContactMailSubject = "Inkwell: Neue Nachricht im Postfach"
 
-func ContactMailBody(topic, name, link string) string {
+func ContactMailBody(topic, link string) string {
 	return fmt.Sprintf(`Hallo,
 
 über das Kontaktformular ist eine neue Nachricht gekommen.
 
 Thema: %s
-Von: %s
 
 Lesen und beantworten kannst du sie im Postfach:
 
 %s
-`, topic, name, link)
+`, topic, link)
 }
 
-// notifyAdmins mails every active admin that a message came in.
 func (a *API) notifyAdmins(m store.ContactMessage) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
@@ -131,7 +132,7 @@ func (a *API) notifyAdmins(m store.ContactMessage) {
 		log.Printf("contact mail: %v", err)
 		return
 	}
-	body := ContactMailBody(contactTopicNames[m.Topic], m.Name, a.publicURL+"/admin/postfach")
+	body := ContactMailBody(contactTopicNames[m.Topic], a.publicURL+"/admin/postfach")
 	for _, acc := range accounts {
 		if !acc.HasRole("admin") || acc.Disabled || acc.PasswordHash == "" {
 			continue
