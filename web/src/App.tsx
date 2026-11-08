@@ -52,6 +52,7 @@ const AdminBilling = lazyRoute(() => import("./routes/admin/Billing"));
 const AdminJudges = lazyRoute(() => import("./routes/admin/Judges"));
 const AdminJudgeTest = lazyRoute(() => import("./routes/admin/JudgeTest"));
 const AdminStreamers = lazyRoute(() => import("./routes/admin/Streamers"));
+const AdminQuali = lazyRoute(() => import("./routes/admin/Qualifikation"));
 
 const ManagerLayout = lazyRoute(() => import("./routes/manager/ManagerLayout"));
 const ManagerOverview = lazyRoute(() => import("./routes/manager/Overview"));
@@ -63,6 +64,13 @@ const ManagerSchedule = lazyRoute(() => import("./routes/manager/Schedule"));
 const ManagerScheduleMatch = lazyRoute(() => import("./routes/manager/ScheduleMatch"));
 const ManagerSurveys = lazyRoute(() => import("./routes/manager/Surveys"));
 const ManagerBilling = lazyRoute(() => import("./routes/manager/Billing"));
+const ManagerQuali = lazyRoute(() => import("./routes/manager/Quali"));
+
+const Qualifikation = lazyRoute(() => import("./routes/Qualifikation"));
+const QualiAnmelden = lazyRoute(() => import("./routes/QualiAnmelden"));
+const QualiTurnier = lazyRoute(() => import("./routes/QualiTurnier"));
+const QualiDecklisten = lazyRoute(() => import("./routes/QualiDecklisten"));
+const QualiTeam = lazyRoute(() => import("./routes/QualiTeam"));
 
 const JudgeLayout = lazyRoute(() => import("./routes/judge/JudgeLayout"));
 const JudgeOverview = lazyRoute(() => import("./routes/judge/Overview"));
@@ -124,6 +132,11 @@ export default function App() {
             <Route path="/rueckblick" element={<Rueckblick />} />
             <Route path="/streamer-team" element={<StreamerTeam />} />
             <Route path="/streamer-team/:slug" element={<StreamerProfile />} />
+            <Route path="/qualifikation" element={<Qualifikation />} />
+            <Route path="/qualifikation/anmelden" element={<QualiAnmelden />} />
+            <Route path="/quali-turnier" element={<QualiTurnier />} />
+            <Route path="/quali-turnier/decklisten" element={<QualiDecklisten />} />
+            <Route path="/quali-turnier/team/:name" element={<QualiTeam />} />
             <Route path="/login" element={<Login />} />
             <Route path="/konto" element={<Konto />} />
             <Route path="/passwort-reset" element={<PasswordReset />} />
@@ -139,6 +152,7 @@ export default function App() {
               <Route path="termine/:id" element={<ManagerScheduleMatch />} />
               <Route path="umfragen" element={<ManagerSurveys />} />
               <Route path="beitrag" element={<ManagerBilling />} />
+              <Route path="quali" element={<ManagerQuali />} />
             </Route>
             <Route path="/judge" element={<JudgeLayout />}>
               <Route index element={<JudgeOverview />} />
@@ -181,6 +195,7 @@ export default function App() {
               <Route path="judges" element={<AdminJudges />} />
               <Route path="judge-test" element={<AdminJudgeTest />} />
               <Route path="streamer" element={<AdminStreamers />} />
+              <Route path="qualifikation" element={<AdminQuali />} />
             </Route>
             {pageSlugs.map((slug) => (
               <Route key={slug} path={`/${slug}`} element={<ContentPage key={slug} slug={slug} />} />

@@ -280,9 +280,10 @@ func TestAdminTournamentCRUD(t *testing.T) {
 	}
 	base := fmt.Sprintf("/api/admin/quali/%d", d.Tournament.ID)
 	wantStatus(t, post(t, a, base, `{"name":"Quali 4","roundsTotal":20}`, ses.admin...), http.StatusBadRequest, "bad_request")
-	rec = post(t, a, base, `{"name":"Quali Vier","roundsTotal":5,"registrationOpen":true}`, ses.admin...)
+	rec = post(t, a, base, `{"name":"Quali Vier","roundsTotal":5,"registrationOpen":true,"registrationUntil":"2027-01-10T20:00"}`, ses.admin...)
 	wantStatus(t, rec, http.StatusOK, "")
-	if d := decode[adminTournamentDetailJSON](t, rec.Body.Bytes()); d.Tournament.Name != "Quali Vier" || d.Tournament.RoundsTotal != 5 || d.Tournament.Slug != "quali-4" {
+	if d := decode[adminTournamentDetailJSON](t, rec.Body.Bytes()); d.Tournament.Name != "Quali Vier" || d.Tournament.RoundsTotal != 5 || d.Tournament.Slug != "quali-4" ||
+		d.Tournament.RegistrationUntil == nil || *d.Tournament.RegistrationUntil != "2027-01-10T19:00:00Z" {
 		t.Errorf("updated = %+v", d.Tournament)
 	}
 	list := getAs[struct {

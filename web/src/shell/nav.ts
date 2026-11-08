@@ -60,6 +60,19 @@ export const sections: NavSection[] = [
       },
     ],
   },
+  {
+    id: "tournaments",
+    label: t.sections.tournaments,
+    columns: [
+      {
+        label: t.columns.qualifier,
+        items: [
+          { to: "/qualifikation", label: t.qualifier, description: t.descriptions.qualifier },
+          { to: "/quali-turnier", label: t.qualifierLive, description: t.descriptions.qualifierLive },
+        ],
+      },
+    ],
+  },
   { id: "news", label: t.sections.news, to: "/news" },
 ];
 

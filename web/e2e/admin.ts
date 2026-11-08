@@ -29,6 +29,7 @@ export const adminPages = [
   { path: "/admin/judge-test", title: de.admin.sections.judgeTest },
   { path: "/admin/streamer", title: de.admin.sections.streamer },
   { path: "/admin/streamer?ansicht=streams", title: de.admin.sections.streamer },
+  { path: "/admin/qualifikation", title: de.admin.sections.quali },
 ];
 
 // testdata/demo: linked to one team of the current season, "rules" ticked.
@@ -107,4 +108,13 @@ export const streamerPages = [
   { path: "/streamer/verguetung", title: de.streamer.sections.compensation },
   { path: "/streamer/versand", title: de.streamer.sections.kit },
   { path: "/streamer/briefing/127", title: de.streamer.sections.overview },
+];
+
+// testdata/demo/012_tournaments.sql: the qualifier and one of its teams.
+export const qualiPages = [
+  { path: "/qualifikation", title: de.quali.info.title },
+  { path: "/qualifikation/anmelden", title: de.quali.register.title },
+  { path: "/quali-turnier", title: "Qualifikation Saison 3" },
+  { path: "/quali-turnier/decklisten", title: de.quali.decks.title },
+  { path: "/quali-turnier/team/Wolkenschmiede%20W%C3%BCrzburg", title: "Wolkenschmiede Würzburg" },
 ];

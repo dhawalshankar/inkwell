@@ -29,5 +29,8 @@ import { teams } from "./de/teams";
 import { streams } from "./de/streams";
 import { caster } from "./de/caster";
 import { overlay } from "./de/overlay";
+import { quali } from "./de/quali";
+import { adminQuali } from "./de/adminQuali";
+import { managerQuali } from "./de/managerQuali";
 
-export const de = { ...shell, ...content, ...contact, ...league, ...teams, ...players, ...decks, ...stats, auth, room, judge, streamer, streams, caster, overlay, manager: { ...manager, ...managerDecks, ...managerSchedule, ...managerSurveys }, admin: { ...admin, ...adminTeams, ...adminSchedule, ...adminResults, ...adminPlayoffs, ...adminWarnings, ...adminContent, ...adminAnalytics, ...adminSeasonFormat, ...adminSurveys, ...adminJudges, ...adminStreamers } };
+export const de = { ...shell, ...content, ...contact, ...league, ...teams, ...players, ...decks, ...stats, ...quali, auth, room, judge, streamer, streams, caster, overlay, manager: { ...manager, ...managerDecks, ...managerSchedule, ...managerSurveys, ...managerQuali }, admin: { ...admin, ...adminTeams, ...adminSchedule, ...adminResults, ...adminPlayoffs, ...adminWarnings, ...adminContent, ...adminAnalytics, ...adminSeasonFormat, ...adminSurveys, ...adminJudges, ...adminStreamers, ...adminQuali } };

@@ -7,7 +7,6 @@ import {
   useDeleteDeck,
   useManagerDecks,
   useSaveDeck,
-  type DeckProblem,
   type ManagerDecks,
   type OwnDeck,
 } from "../../api/managerDecks";
@@ -20,7 +19,7 @@ import { de } from "../../i18n/de";
 import { formatDateTime, formatLongMatchDate } from "../../lib/format";
 import { Badge, Button, DialogCancel, DialogContent, Field, FormError, Query, Select, Skeleton, useToast } from "../../ui";
 import { useManagerContext } from "./context";
-import { DeckPanel, editableTone, stageText } from "./deckParts";
+import { DeckPanel, Problems, editableTone, stageText } from "./deckParts";
 
 const t = de.manager.decks;
 const slots = [1, 2, 3];
@@ -103,38 +102,6 @@ function Times({ data }: { data: ManagerDecks }) {
         {format.bannedCards.length > 0 && <p className="break-words text-muted">{t.formatBanned(format.bannedCards.join("; "))}</p>}
       </div>
     </DeckPanel>
-  );
-}
-
-function problemText(p: DeckProblem) {
-  const card = p.card ?? "";
-  const n = p.count ?? 0;
-  switch (p.code) {
-    case "unknown_card":
-      return t.problems.unknown_card(card);
-    case "too_few":
-      return t.problems.too_few(n);
-    case "too_many_copies":
-      return t.problems.too_many_copies(card, n);
-    case "inks":
-      return t.problems.inks(n);
-    case "not_legal":
-      return t.problems.not_legal(card);
-    case "banned":
-      return t.problems.banned(card);
-  }
-}
-
-function Problems({ problems }: { problems: DeckProblem[] }) {
-  if (problems.length === 0) return null;
-  return (
-    <ul className="flex list-disc flex-col gap-0.5 pl-5 text-xs text-danger">
-      {problems.map((p, i) => (
-        <li key={i} className="break-words">
-          {problemText(p)}
-        </li>
-      ))}
-    </ul>
   );
 }
 

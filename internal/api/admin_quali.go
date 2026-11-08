@@ -302,7 +302,9 @@ func optionalTime(p *string, field string) (*string, error) {
 	}
 	t, err := time.Parse(time.RFC3339, *v)
 	if err != nil {
-		return nil, BadRequest("Gib Datum und Uhrzeit an.").On(field)
+		if t, err = time.ParseInLocation("2006-01-02T15:04", *v, berlin); err != nil {
+			return nil, BadRequest("Gib Datum und Uhrzeit an.").On(field)
+		}
 	}
 	s := t.UTC().Format(time.RFC3339)
 	return &s, nil
