@@ -32,7 +32,7 @@ The original is a React SPA (Tailwind, Radix-style dialogs, Recharts, Leaflet) w
 | League (public) | `/` `/home` `/tabelle` `/kalender` `/match/:id` `/teamuebersicht` `/team/:slug` `/players` `/player/:slug` `/decklisten` `/deck/:id` `/statistik` `/ranking` `/news` `/rueckblick` |
 | Info | `/regelwerk` `/mitmachen` `/ueber-uns` `/partner` `/sponsoren` `/sponsoren/:slug` `/mediakit` `/impressum` `/datenschutz` |
 | Accounts | `/login` `/passwort-reset/:token` `/account-signup/:token` `/manager-signup/:token` `/roster/:token` (dropped: managers keep the roster) `/r/:token` (recruit) |
-| Dashboards | `/admin` `/manager` `/judge` `/judge-test/:token` `/streamer` `/caster/:token` |
+| Dashboards | `/admin` `/manager` `/judge` `/judge-test/:token` (ours: `/judge-test#<token>`) `/streamer` `/caster/:token` (ours: `/caster#<token>`); ours also `/overlay/{scoreboard,decks,lore}#<secret>` |
 | Streamers | `/streamer-team` `/streamer-team/:slug` |
 | Tournaments | `/qualifikation` `/qualifikation/anmelden` `/quali-turnier` `/quali-turnier/decklisten` `/quali-turnier/team/:name` `/set-champs` `/set-champs/ergebnisse` `/set-champs/rangliste` |
 | Community | `/community` `/community/termine` `/community/statistik` `/community/stores` `/community/stores/:id` `/community/events/:id` `/community/spieler/:id` |
@@ -83,7 +83,8 @@ Go + SQLite + React: one static binary and one SQLite file on the shared arm64 V
   - `elo`, `decks` (parser), `cards` (Lorcast sync and image cache), `imagefile`, `importer`, `auth`, `mail`
   - `jobs`: the file sweep and pruning
   - `draft`: the live draft room as a pure state machine (Replay, Validate, Project)
-  - Still to come: `swiss`, `notify`, `twitch`.
+  - `twitch` (OAuth and Helix client), `secretbox` (AES-GCM for stored secrets)
+  - Still to come: `swiss`, `notify`.
 - **HTTP:** stdlib `ServeMux` with method+pattern routes.
   - Errors are `api.Error` (`BadRequest/Unauthorized/Forbidden/NotFound/Conflict`, German message). `.On(field)` names the request field, so forms show it there.
   - Public GETs are ETag-cached on `meta.data_version`. News isn't cached, because scheduled posts go live with time.
@@ -95,7 +96,7 @@ Go + SQLite + React: one static binary and one SQLite file on the shared arm64 V
   - Sessions are a random token in an `HttpOnly`, `SameSite=Lax` `__Host-` cookie, stored as SHA-256, ending after 14 days idle or 90 days.
   - CSRF protection is `Sec-Fetch-Site`/`Origin` plus JSON-only POSTs (`a.mutation`, 16 KiB; `a.mutationUpTo(limit, h)` for larger bodies).
   - Logins are rate-limited in memory.
-  - Invite and reset links live in one `tokens` table, which roster, caster, judge-test and recruit links will join.
+  - Invite and reset links live in one `tokens` table, which caster and recruit links will join; judge-test links keep their hash in `judge_tests`, since they belong to no account.
   - The first admin comes from `ADMIN_BOOTSTRAP_EMAIL`. `inkwell account invite|reset|roles|disable|enable|list` works when no admin can log in.
 - **Files** (`internal/imagefile`): uploads of at most 8 MB, decoded, at most 4096 × 4096, re-encoded at no more than 1024 px without metadata, named by content hash.
   - Public files: `uploads/teams` (served at `/media/teams/{slug}`) and `private/players` (served at `/media/players/{slug}`; the folder name predates dropping the consent gate).
@@ -105,7 +106,7 @@ Go + SQLite + React: one static binary and one SQLite file on the shared arm64 V
 - **Still planned:**
   - a job scheduler with persisted `job_runs`, for nightly `VACUUM INTO` backups (keep 14), Discord announcements, Twitch title updates and session/token cleanup
   - `/sitemap.xml` and `/robots.txt`
-  - Field encryption with `INKWELL_SECRET_KEY` (Twitch tokens, shipping addresses).
+  - Field encryption with `INKWELL_SECRET_KEY` for contest shipping addresses (kit addresses and Twitch tokens use it already, `internal/secretbox`).
 
 ### Frontend
 - **Stack:**
@@ -133,7 +134,7 @@ Go + SQLite + React: one static binary and one SQLite file on the shared arm64 V
 - **Type and motion:** *Fraunces* for headings and scores, *Plus Jakarta Sans* for UI text, `tabular-nums` for numbers. Utilities `frame`, `frame-strong`, `hero-glow`, `glimmer`, `label-caps`. Motion is 150–250 ms and off under `prefers-reduced-motion`.
 - **Shell:** grouped mega-menus from `web/src/shell/nav.ts` (new areas become one entry each), the ⌘K palette, the live banner, the "Mein Team" shortcut, the phone tab bar with a "Mehr" sheet, a skip link.
 - **Built:** TeamCrest, PlayerAvatar (the photo when there is one), InkPair (gems), MatchCard, StandingsTable (zone bars, S/R/N form, deduction badge), Bracket, EmptyState, Skeleton.
-- **Not built yet (no data):** the matchday count on Tabelle, playoff chances, player of the matchday, the match step indicator (Phase 4), roster stats and the position chart; a featured stream on Home (Phase 5).
+- **Not built yet (no data):** the matchday count on Tabelle, playoff chances, player of the matchday, the match step indicator (Phase 4), roster stats and the position chart.
 - **Phones:** 16 px gutter and no horizontal page scroll at 375 px. Tables drop columns (`max-sm:hidden`) rather than turning into cards.
 - **Dashboards** share the admin layout: grouped sidebar from `lg` up, a section picker below it, `max-w-7xl`. The header's account menu links to every role dashboard the account has.
 
@@ -160,10 +161,14 @@ The schema is `001_schema.sql`, squashed on 2026-11-05 before any real data exis
 - `011_phase3.sql`: drops `players.image_consent_at`; `season_teams.captain_changed_at`; `seasons.legal_sets`/`banned_cards`; `deck_submissions.submitted_by`; `schedule_slots`, `schedule_proposals` (pending/accepted/declined/withdrawn/superseded, `respond_by`, `by_default`), `match_chat`; `surveys`, `survey_responses`; `team_billing`.
 - `012_draft.sql`: `room_events` (match, seq, type, team, account, JSON payload; the draft room's record, replayed after the last `reset`) and the judge's check on `deck_submissions` (`approved_by/at`, `rejected_by/at`, `rejected_reason`), materialised from the events.
 - Planned:
-  - `013_staff.sql`: `judges` (availability), `judge_tests`, `streamers` (Twitch tokens encrypted), `streamer_availability`, `streams`, `stream_stats`, `shipping_addresses` (encrypted, purged after use)
-  - `014_tournaments.sql`: `tournaments`, `participants`, `rounds`, `t_pairings`, `t_decks`, `quali_registrations`
-  - `015_community.sql`: `stores` (lat/lng), `community_events`, `community_results`, `set_champs_events`, `set_champs_top8`, `contests`, `contest_entries`, `sponsors`, `recruit_links`, `calendar_events`
-- Once their tables exist, give `judge_id`, `streamer_id`, `games.recorded_by` and `pages.updated_by` foreign keys (by rebuilding the table).
+- `013_judges.sql`: `judge_slots` (availability windows), `judge_kits` (the kit address, AES-GCM sealed, deleted once shipped), `judge_questions`, `judge_tests` (token hash, a snapshot of the active questions, answers, score).
+- Planned:
+- `014_streamers.sql`: `streamers` (public profiles; `account_id` optional, `overlay_hash`, `active_match_id`), `streamer_slots`, `streamer_onboarding`, `streams` (one per streamed match: main streamer, co-streamer, channel ltd1/ltd2/own, reported stats), `streamer_payouts`, `stream_lore`, `seasons.stream_rate_cents`; drops `matches.streamer_id`.
+- `015_casters_twitch.sql`: `caster_links` (token hash per match), `twitch_channels` (sealed tokens per league channel), `twitch_oauth_states`.
+- Planned:
+  - `016_tournaments.sql`: `tournaments`, `participants`, `rounds`, `t_pairings`, `t_decks`, `quali_registrations`
+  - `017_community.sql`: `stores` (lat/lng), `community_events`, `community_results`, `set_champs_events`, `set_champs_top8`, `contests`, `contest_entries`, `sponsors`, `recruit_links`, `calendar_events`
+- Once their tables exist, give `judge_id`, `games.recorded_by` and `pages.updated_by` foreign keys (by rebuilding the table).
 
 ## API surface
 
@@ -172,14 +177,14 @@ The schema is `001_schema.sql`, squashed on 2026-11-05 before any real data exis
 - `matchDate` is German local time without a zone everywhere; ours is `scheduledAt` in RFC 3339.
 - `season=current` is accepted wherever `season` is.
 - `/api/teams` is a bare array.
-- Endpoints the original has that are still to come: `/api/public/streams`, `/api/public/calendar-events`, `/api/public/tournament-current[/decks]`, `/api/public/contest[s]`, `/api/set-champs/events|ranking`, `/api/public/community/{status,stats,upcoming,rankings,stores,store/:id,event/:id,player/:id}`.
+- Endpoints the original has that are still to come: `/api/public/calendar-events`, `/api/public/tournament-current[/decks]`, `/api/public/contest[s]`, `/api/set-champs/events|ranking`, `/api/public/community/{status,stats,upcoming,rankings,stores,store/:id,event/:id,player/:id}`.
 
 | | Built |
 |---|---|
-| Original's shape | `/api/table/:division`, `/api/public/postseason`, `/api/public/matches`, `/api/public/match/:id`, `/api/teams`, `/api/public/team/:slug`, `/api/players/index`, `/api/player/:slug`, `/api/public/decks`, `/api/public/deck/:id`, `/api/public/decklists-status`, `/api/public/elo`, `/api/public/stats`, `/api/public/news` |
-| Ours | `/api/public/page/:slug`, `/api/public/recap`, `/api/public/news/:slug`, `/api/public/logos`, `POST /api/public/contact`, `POST /api/public/view`, `/calendar.ics[?team=]`, `/media/{cards,teams,players}/…` |
+| Original's shape | `/api/public/streams`, `/api/public/streamers[/:slug]`, `/api/table/:division`, `/api/public/postseason`, `/api/public/matches`, `/api/public/match/:id`, `/api/teams`, `/api/public/team/:slug`, `/api/players/index`, `/api/player/:slug`, `/api/public/decks`, `/api/public/deck/:id`, `/api/public/decklists-status`, `/api/public/elo`, `/api/public/stats`, `/api/public/news` |
+| Ours | `POST /api/judge-test` and `/api/judge-test/submit`, `POST /api/caster`, `POST /api/overlay` (tokens and secrets in the body), `/api/public/page/:slug`, `/api/public/recap`, `/api/public/news/:slug`, `/api/public/logos`, `POST /api/public/contact`, `POST /api/public/view`, `/calendar.ics[?team=]`, `/media/{cards,teams,players,streamers}/…` |
 | Draft room | `/api/room/:id` (the caller's View, public), `/events` (SSE), `open`, `decks/:deck/{approve,reject}`, `decks/:deck[/pdf]`, `override`, `roll`, `pick`, `games`, `games/void`, `tables/:no/end`, `finish`, `reset`, `chat`, `warnings`; `POST /api/admin/reconstruct-drafts` |
-| Authenticated | `/api/auth/*`, `/api/admin/*`, `/api/manager/*` (team, roster, decks, schedule, chat, surveys, billing). Still to come: `/api/judge/*`, `/api/streamer/*`, `/api/quali/*`, `/api/caster/:token`. Their paths mirror the original's where they exist; their shapes are ours. |
+| Authenticated | `/api/auth/*`, `/api/admin/*`, `/api/manager/*` (team, roster, decks, schedule, chat, surveys, billing). `/api/judge/*` (matches, claim/release, slots, warnings, kit), `/api/streamer/*` (profile, onboarding, matches, claim/release/update/activate/stats, lore, slots, compensation, kit, overlay secret, briefing, caster links, Twitch actions), `/api/admin/twitch/*`, `GET /api/twitch/callback`. Still to come: `/api/quali/*`. Their paths mirror the original's where they exist; their shapes are ours. |
 
 **What's public:**
 - Nothing of a result (score, games, lineup, inks) shows before `matches.published`. A live match is published while it runs.
@@ -206,7 +211,7 @@ CI (`.gitea/workflows/ci.yml`) runs on PRs and on pushes to `main`/`staging`, on
   - `e2e`: the Playwright image with Go 1.27.3 from `proxy.golang.org`, checked against a pinned sha256
 - **Reading CI results:** the Gitea Actions API isn't reachable from the shell; use the `mcp__gitea__*` tools (repo `apps/inkwell`).
 
-## Built so far (Phases 0–4)
+## Built so far (Phases 0–5)
 
 These are the facts future steps build on. How each step was built is in git history.
 
@@ -258,6 +263,23 @@ These are the facts future steps build on. How each step was built is in git his
   - Onboarding steps: `profile`, `logo` and `roster` (≥ 5 in the current season) are computed; `rules` and `discord` are ticked by the manager (`onboarding_steps`).
   - Demo manager: `manager@example.org` / `inkwell-demo-manager`, managing Tintenfische Köln.
 - **Phase 4, the live draft room** (backend): `internal/draft` replays `room_events` into phases waiting → check (S−60) → preparation (S−30) → roll (S−10 and all six decks approved, or the judge's override) → pick_start → pick_counter → playing → decider_pick (level knockouts) → review → finished. `store.RoomCommand` validates a command and writes its events and their effects in one transaction: deck reviews, and from `seated` on the tables and games through the same `saveResult` as `/admin/ergebnisse`, live and published at once; `finish` writes the complete result. Public standings, stats and ELO still count only `has_result` matches. Every answer and SSE push is the caller's projection (spectator, team, judge, admin), so hidden picks, lists and reasons never reach anyone else. An in-process hub pushes per room (25 s ping, gate timers, 200 streams per room, 1000 in all, 8 per IP, ended on shutdown). Judge = the account in `matches.judge_id` with role `judge`, or an admin. Demo: `judge@example.org` / `inkwell-demo-judge` and `manager2@example.org` / `inkwell-demo-manager2` for match 126.
+- **Phase 5 step 1, judges:**
+  - `/judge` (lazy, `DashboardLayout`): Übersicht (own matches, link to the draft room), Matches (the current season's dated, unjudged, unfinished matches; `fits` marks those inside one of the judge's windows), Verfügbarkeit (windows up to 24 h, at most 100 in the future), Verwarnungen (those the judge issued), Versand (judge-kit address).
+  - Claim sets `matches.judge_id` only while it is empty (409 otherwise; a claim within the last hour asks first); a judge releases their own claim before S−60 (an undated one any time), later only an admin in `spielplan`. Both go through `Store.Write` (`judge.claim`/`judge.release`) and push open rooms. Only dated matches can be claimed.
+  - Kit address: sealed with AES-256-GCM (`internal/secretbox`, key `INKWELL_SECRET_KEY`: 64 hex chars or base64 of 32 bytes; malformed stops startup; unset turns the address off). The AAD binds it to the account. Admins reveal it explicitly (`judge.kit_viewed`) and mark it shipped, which deletes it (`judge.kit_shipped`). A changed key makes stored addresses unreadable; the judge enters it again.
+  - Judge test: `/admin/judge-test` keeps a question pool (2–8 options, one or more correct, 1–100 points, active flag) and creates links for candidates (pass percent default 80, valid 1–90 days, default 14). A link snapshots the active questions; the token is shown once and stored as SHA-256. `/judge-test#<token>` (the token stays in the fragment, like every link token) is answered once; a question scores only when the chosen set equals the correct set; the candidate sees score and passed, never the answers. Admins see each answer per link.
+  - `/admin/judges` lists every judge account (status, upcoming claims, last match, windows, kit status). Both sections sit in the sidebar group "Personal".
+  - Demo: `judge@example.org` has three windows; test token `inkwell-demo-judge-test`.
+- **Phase 5 steps 2–3, casters and streamers:**
+  - **Profiles:** `streamers` are public on `/streamer-team[/:slug]` when `public`; imported ones have no account until an admin links one. A streamer account without a profile gets one on its first dashboard request. Photos at `/media/streamers/{slug}` (public profiles only). Discord is never public.
+  - **`/streamer`** (admins pick a profile with `?streamer=`): onboarding (computed profile, photo, twitch, discord; ticked obs, rules; `call` only by admins), matches (claim with a channel: ltd1/ltd2 are busy when another stream on them starts within 3 h; release before S−60 like judges; co-streamer, active toggle, stats after the start), availability, profile, overlay, compensation (season `stream_rate_cents` × the season's league-channel streams with stats; admins record payouts), kit address (shared `kit_addresses`, audited `kit.viewed`/`kit.shipped` for both roles).
+  - **Streams** replace `matches.streamer_id`: `/admin/spielplan`'s streamer field and `/admin/streamer` (streams view, CSV export of the stats) write the match's `streams` row. Stats aren't public; profiles and streams are league data (`Store.Write`).
+  - **Overlays:** `/overlay/{scoreboard,decks,lore}#<secret>`, outside the site shell with a transparent background, for a 1920×1080 OBS browser source. The secret is per streamer (rotating it invalidates old URLs). The page polls `POST /api/overlay` every 3 s for the active match (the one set active, else running, else next upcoming) and lore, and follows the room's public SSE.
+  - **Caster briefing:** `/caster#<token>`, made by the match's streamer or an admin, valid until 2 days after the match. Teams with rank, points, form, roster with ELO, ink combos, last matches, head to head, and decks under the room's rules (inks from S−30, players from `seated`, lists after publishing). The streamer sees the same at `/streamer/briefing/:id`.
+  - **Twitch:** admins connect ltd1/ltd2 by OAuth (state hashed, 10 minutes, single use, bound to the admin); tokens sealed, refreshed on expiry or 401. The match's streamer sets the title, runs a commercial or starts a raid for a match on a connected league channel. Off unless `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET` and `INKWELL_SECRET_KEY` are set. No automatic stats import (Helix has no per-stream viewer history).
+  - **Importer:** streamers (with photos) and streams from `/api/public/streamers|streams`, matched by Berlin day and team names; streams whose streamer name isn't in the list are reported and skipped (about 60 of 157 in the live data, often a shortened name; an alias list would be Sebastian's call).
+  - **Home** shows a live stream, or the next one within 7 days, as a link (no embed).
+  - Demo: `streamer@example.org` / `inkwell-demo-streamer` streams match 127 on ltd1; overlay secret `inkwell-demo-overlay`; caster token `inkwell-demo-caster`.
 - **Privacy in what's built:**
   - Page views store no cookies, ids, addresses or user agents, and never token paths. The beacon counts only known pages, at most 500 paths a day, pruned after 400 days.
   - Contact messages are kept 180 days after handling, two years at most. Admins get a notice mail without the sender's data.
@@ -316,13 +338,13 @@ Built: `internal/draft` (pure state machine and per-viewer projection), `interna
 **View** (`GET /api/room/:id`, every mutation answer and SSE `state` push): `matchId, seq, serverNow, phase, gates, opened, override, stopped, viewer{role, side, can[]}, teams, decks, roll, picks{round, table, a, b, revealed}, tables[{no, a, b, games[{no, onPlay, winner, overtime, awarded, voidable}], done, nextOnPlay, canEnd}], score, warnings?, log`. SSE: `event: state` with `id: <seq>` (the first state is always sent), `event: chat` to participants only, a 25 s ping; caps of 200 streams per room, 1000 in all and 8 per IP; the viewer is rechecked every 5 minutes; streams end on shutdown. Schedule, result, deck and chat changes elsewhere push to open rooms (except `jobs.RunSchedule`).
 
 ### Phase 5: judges, casters, streamers
-1. Judges: `/judge` (availability, claimable matches, claim, warnings issued, shipping address for judge kits); `/judge-test/:token` quiz with admin-defined questions and scoring.
-2. Casters: `/caster/:token` briefing (teams, rosters, ink history, head-to-head, ELO, storylines), read-only.
-3. Streamers:
-   - `/streamer` (onboarding, availability, claim and activate matches, decks after reveal, stats, compensation, Discord link)
-   - OBS overlays as browser-source pages `/overlay/:sid/{scoreboard,decks,lore}` that receive SSE updates
+1. ✅ Judges: `/judge` (availability, claimable matches, claim, warnings issued, shipping address for judge kits); `/judge-test#<token>` quiz with admin-defined questions and scoring.
+2. ✅ Casters: `/caster#<token>` briefing (teams, rosters, ink history, head-to-head, ELO, storylines), read-only.
+3. ✅ Streamers:
+   - `/streamer` (onboarding, availability, claim and activate matches, decks under the room's rules, stats, compensation, Discord link)
+   - OBS overlays as browser-source pages `/overlay/{scoreboard,decks,lore}#<secret>` that follow the room's SSE
    - Twitch OAuth (admin connects; title updates, commercials, raids through the Helix API)
-   - stream stats import
+   - stream stats reported by the streamer (no Twitch import possible), CSV export for admins
    - public `/streamer-team[/:slug]` and the streams list
 
 ### Phase 6: tournaments, community, extras
@@ -338,7 +360,7 @@ Make production public (the app handles its own auth) while staging stays behind
 ## Ops and secrets
 
 `/opt/doco-cd/secrets/inkwell.env` for production and `/opt/doco-cd/secrets/inkwell-staging.env` for staging (Sebastian adds them; referenced as `env_file: /opt/doco-cd/secrets/${INSTANCE:-inkwell}.env` in the PR that first needs them). Staging gets its own values, never production's: its own `INKWELL_SECRET_KEY`, and no SMTP, Discord or Twitch credentials that reach real people or channels unless a step needs testing against them:
-- `INKWELL_SECRET_KEY` (token/field encryption)
+- `INKWELL_SECRET_KEY` (kit addresses, Twitch tokens; 64 hex chars, e.g. `openssl rand -hex 32`)
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`
 - `DISCORD_WEBHOOK_URL`
 - `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`

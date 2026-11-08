@@ -25,10 +25,11 @@ import { ThemeMenu } from "./ThemeMenu";
 
 const container = "mx-auto w-full px-4";
 
-// The role dashboards. The judge and streamer ones join as they are built
-// (Phase 5); an admin passes every role check, so sees them all.
+// The role dashboards. An admin passes every role check, so sees them all.
 const dashboards: { role: Role; to: string; label: string }[] = [
   { role: "manager", to: "/manager", label: de.manager.title },
+  { role: "judge", to: "/judge", label: de.judge.title },
+  { role: "streamer", to: "/streamer", label: de.streamer.title },
   { role: "admin", to: "/admin", label: de.admin.title },
 ];
 

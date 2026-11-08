@@ -15,6 +15,10 @@ services:
     # Secrets per stack, never in git: SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS,
     # MAIL_FROM, ADMIN_BOOTSTRAP_EMAIL (README, Accounts). Optional, so a stack
     # without the file still deploys, with mail off.
+    # INKWELL_SECRET_KEY (64 hex chars, e.g. `openssl rand -hex 32`) encrypts
+    # the judges' shipping addresses and the Twitch tokens; unset, judge kits
+    # and Twitch are off. TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET (a Twitch
+    # app with redirect URL PUBLIC_URL/api/twitch/callback) turn Twitch on.
     env_file:
       - path: /opt/doco-cd/secrets/${INSTANCE:-inkwell}.env
         required: false

@@ -34,6 +34,7 @@ export const sections: NavSection[] = [
         items: [
           { to: "/teamuebersicht", label: t.teams, description: t.descriptions.teams },
           { to: "/players", label: t.players, description: t.descriptions.players },
+          { to: "/streamer-team", label: t.streamerTeam, description: t.descriptions.streamerTeam },
         ],
       },
       {

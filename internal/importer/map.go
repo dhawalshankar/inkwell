@@ -113,6 +113,7 @@ func Map(snap *Snapshot, aliases map[string]string, opt MapOptions) (*Plan, erro
 		}
 	}
 	m.mapPlayers()
+	m.mapStreams(m.mapStreamers())
 	if err := m.finish(); err != nil {
 		return nil, err
 	}
@@ -199,6 +200,8 @@ func (m *mapper) finish() error {
 		return cmp.Or(cmp.Compare(a.ID, b.ID), cmp.Compare(a.SeasonID, b.SeasonID), compareNumbered(a.SourceID, b.SourceID))
 	})
 	slices.SortFunc(p.Decks, func(a, b DeckRow) int { return cmp.Compare(a.ID, b.ID) })
+	slices.SortFunc(p.Streamers, func(a, b StreamerRow) int { return naturalCompare(a.SourceID, b.SourceID) })
+	slices.SortFunc(p.Streams, func(a, b StreamRow) int { return naturalCompare(a.SourceID, b.SourceID) })
 	slices.SortFunc(p.Files, func(a, b FileRow) int {
 		return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.OwnerSourceID, b.OwnerSourceID))
 	})

@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { useNews } from "../api/content";
 import { useElo } from "../api/elo";
 import { useMatches, type MatchesResponse, type MatchListItem } from "../api/matches";
+import { featuredStream, useStreams, type PublicStream } from "../api/streams";
 import { useTable } from "../api/table";
 import { ExternalLink } from "../features/ExternalLink";
 import { LiveBadge, MatchCard } from "../features/MatchCard";
@@ -125,6 +126,41 @@ function Hero({ data }: { data: MatchesResponse | undefined }) {
         </div>
       </div>
       {featured && <FeaturedMatch match={featured} />}
+    </section>
+  );
+}
+
+function FeaturedStream() {
+  const streams = useStreams().data?.streams;
+  const stream = streams && featuredStream(streams);
+  if (!stream) return null;
+  return <StreamCard stream={stream} />;
+}
+
+function StreamCard({ stream: s }: { stream: PublicStream }) {
+  const f = de.streams.featured;
+  const date = s.scheduledAt ? formatMatchDate(s.scheduledAt) : null;
+  return (
+    <section aria-labelledby="featured-stream" className={cn("flex flex-wrap items-center gap-x-6 gap-y-4 bg-surface px-5 py-4 sm:px-6", s.isLive ? "frame-strong" : "frame")}>
+      <div className="flex shrink-0 -space-x-2" aria-hidden>
+        <TeamCrest slug={s.teamA.slug} name={s.teamA.name} className="size-10" />
+        <TeamCrest slug={s.teamB.slug} name={s.teamB.name} className="size-10" />
+      </div>
+      <div className="min-w-0 flex-1 basis-56">
+        <h2 id="featured-stream" className="flex flex-wrap items-center gap-2 font-sans text-xs">
+          {s.isLive ? <LiveBadge /> : <span className="label-caps text-accent">{f.next}</span>}
+          {s.isLive && <span className="sr-only">{f.live}</span>}
+          {!s.isLive && date && <span className="text-muted tabular-nums">{date}</span>}
+        </h2>
+        <p className="mt-1 font-display text-xl break-words">{s.pairing}</p>
+        <p className="text-sm text-muted">{f.by(s.mainStreamer)}</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {s.streamUrl && <ExternalLink href={s.streamUrl} label={f.watch} primary={s.isLive} />}
+        <Button asChild variant="ghost" size="sm">
+          <Link to={`/match/${s.matchId}`}>{f.match}</Link>
+        </Button>
+      </div>
     </section>
   );
 }
@@ -290,6 +326,8 @@ export default function Home() {
   return (
     <div className="space-y-10">
       <Hero data={matches.data} />
+
+      <FeaturedStream />
 
       {matches.data ? <Matchday data={matches.data} /> : !matches.isError && <SectionSkeleton rows={2} />}
 

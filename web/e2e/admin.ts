@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { de } from "../src/i18n/de";
 
 // testdata/demo/003_admin.sql
@@ -24,6 +25,10 @@ export const adminPages = [
   { path: "/admin/analyse", title: de.admin.sections.analytics },
   { path: "/admin/umfragen", title: de.admin.sections.surveys },
   { path: "/admin/beitraege", title: de.admin.sections.billing },
+  { path: "/admin/judges", title: de.admin.sections.judges },
+  { path: "/admin/judge-test", title: de.admin.sections.judgeTest },
+  { path: "/admin/streamer", title: de.admin.sections.streamer },
+  { path: "/admin/streamer?ansicht=streams", title: de.admin.sections.streamer },
 ];
 
 // testdata/demo: linked to one team of the current season, "rules" ticked.
@@ -48,6 +53,58 @@ export const demoJudge = { email: "judge@example.org", password: "inkwell-demo-j
 
 export const judgeState = "e2e/.auth/judge.json";
 
+export const judgePages = [
+  { path: "/judge", title: de.judge.sections.overview },
+  { path: "/judge/matches", title: de.judge.sections.matches },
+  { path: "/judge/verfuegbarkeit", title: de.judge.sections.slots },
+  { path: "/judge/verwarnungen", title: de.judge.sections.warnings },
+  { path: "/judge/versand", title: de.judge.sections.kit },
+];
+
+// testdata/demo: the unsubmitted test link for "Demo Kandidat".
+export const demoJudgeTest = "/judge-test#inkwell-demo-judge-test";
+
+// testdata/demo: the caster link and overlay secret for Demo-Streamer's claimed match.
+export const demoCaster = "/caster#inkwell-demo-caster";
+
+export const demoOverlays = (["scoreboard", "decks", "lore"] as const).map((kind) => ({
+  name: `overlay-${kind}`,
+  path: `/overlay/${kind}#inkwell-demo-overlay`,
+}));
+
+// An overlay polls and may hold the room's stream open, so the network never
+// goes idle; it is ready once the overlay and its room have answered.
+export async function openOverlay(page: Page, path: string) {
+  const overlay = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/overlay" && r.ok());
+  const room = page.waitForResponse((r) => /^\/api\/room\/\d+$/.test(new URL(r.url()).pathname));
+  const response = await page.goto(path);
+  await overlay;
+  await room;
+  return response;
+}
+
+export const streamerTeamPages = [
+  { path: "/streamer-team", title: de.streams.team.title },
+  { path: "/streamer-team/demo-streamer", title: "Demo-Streamer" },
+  { path: demoCaster, title: de.caster.title },
+];
+
 export const demoManager2 = { email: "manager2@example.org", password: "inkwell-demo-manager2" };
 
 export const manager2State = "e2e/.auth/manager2.json";
+
+// testdata/demo/010_streamers.sql: a public profile with a claimed match (127) and a past one with stats.
+export const demoStreamer = { email: "streamer@example.org", password: "inkwell-demo-streamer" };
+
+export const streamerState = "e2e/.auth/streamer.json";
+
+export const streamerPages = [
+  { path: "/streamer", title: de.streamer.sections.overview },
+  { path: "/streamer/matches", title: de.streamer.sections.matches },
+  { path: "/streamer/verfuegbarkeit", title: de.streamer.sections.slots },
+  { path: "/streamer/overlay", title: de.streamer.sections.overlay },
+  { path: "/streamer/profil", title: de.streamer.sections.profile },
+  { path: "/streamer/verguetung", title: de.streamer.sections.compensation },
+  { path: "/streamer/versand", title: de.streamer.sections.kit },
+  { path: "/streamer/briefing/127", title: de.streamer.sections.overview },
+];

@@ -471,3 +471,44 @@ type Person struct {
 	Name     string  `json:"name"`
 	ImageURL *string `json:"imageUrl"`
 }
+
+type StreamerList struct {
+	Streamers []Streamer `json:"streamers"`
+}
+
+// Streamer is an entry of /api/public/streamers.
+type Streamer struct {
+	ID        int     `json:"id"`
+	Name      string  `json:"name"`
+	Slug      string  `json:"slug"`
+	PhotoURL  *string `json:"photoUrl"`
+	Bio       *string `json:"bio"`
+	Twitch    *string `json:"twitch"`
+	YouTube   *string `json:"youtube"`
+	Instagram *string `json:"instagram"`
+	TwitterX  *string `json:"twitterX"`
+	Facebook  *string `json:"facebook"`
+	StreamURL *string `json:"streamUrl"`
+}
+
+type StreamList struct {
+	Streams []Stream `json:"streams"`
+}
+
+// Stream is an entry of /api/public/streams, of every season. It names its
+// match only by date and teams (a show match has none) and its streamer only
+// by name.
+type Stream struct {
+	ID           int     `json:"id"`
+	StreamDate   string  `json:"streamDate"`
+	Division     Text    `json:"division"`
+	Spieltag     Text    `json:"spieltag"`
+	TeamAName    string  `json:"teamAName"`
+	TeamBName    string  `json:"teamBName"`
+	MainStreamer string  `json:"mainStreamer"`
+	CoStreamer   *string `json:"coStreamer"`
+	// "ltd1", "ltd2", "own" or null.
+	ChannelType *string `json:"channelType"`
+	StreamURL   *string `json:"streamUrl"`
+	VodURL      *string `json:"vodUrl"`
+}

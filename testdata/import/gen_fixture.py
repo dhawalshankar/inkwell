@@ -173,6 +173,43 @@ def stream(m):
         return m["stream"]
     return f"https://www.twitch.tv/inkwell_fixture{1 + m['id'] % 2}"
 
+# --- streamers -------------------------------------------------------------
+def streamer(id, name, slug, bio=None, twitch=None, youtube=None, instagram=None, twitterX=None, facebook=None):
+    return {"id": id, "name": name, "slug": slug, "bio": bio, "twitch": twitch, "youtube": youtube,
+            "instagram": instagram, "twitterX": twitterX, "facebook": facebook, "streamUrl": twitch}
+STREAMERS = [  # (streamer, its stream count)
+    (streamer(3, "Inky Fox", "inky-fox", bio="Streams every league night.", twitch="https://www.twitch.tv/inky_fixture",
+              youtube="https://www.youtube.com/@inky_fixture"), 2),
+    (streamer(5, "Quill Cast", "quill-cast", instagram="https://www.instagram.com/quill_fixture"), 1),
+    (streamer(8, "Paper Lantern", "paper-lantern", twitch="https://www.twitch.tv/lantern_fixture"), 2),
+]
+# id, date, match id (None: unmatched), team names (None: the match's), main streamer, co-streamer, channel, has a VOD
+STREAMS = [
+    (1, "2026-10-14", 17, ("Amber Owls", "Copper-Fox"), "inky fox", "Echo", "ltd1", True),  # an old team name
+    (2, "2026-10-15", 18, ("Ember's Elks", "Tide Turtles"), "Quill Cast", None, "own", True),  # sides swapped
+    (3, "2026-06-04", 2, None, "Paper Lantern", None, None, False),  # the match lists no stream
+    (4, "2026-10-16", 19, None, "Ghost Caster", None, "ltd2", False),  # not a listed streamer
+    (5, "2026-10-22", None, (None, None), None, None, "ltd2", False),  # a show match without teams
+    (6, "2026-10-15", None, ("Amber Owls", "Copper Foxes"), "Inky Fox", None, "ltd1", False),  # no match that day
+    (7, "2026-08-02", 29, None, "Paper Lantern", None, "ltd1", True),  # relegation
+]
+
+def stream_entry(id, date, match_id, names, main, co, channel, vod):
+    m = next((m for m in MATCHES if m["id"] == match_id), None)
+    a, b = names or (tname(m["a"]), tname(m["b"]))
+    division = None
+    if m and m["stage"].endswith("relegation"):
+        division = "Relegation"
+    elif a:
+        division = str(division_of(m["season"] if m else 2, m["a"] if m else "owls"))
+    url = "https://www.twitch.tv/quill_fixture" if channel == "own" else \
+        f"https://www.twitch.tv/inkwell_fixture{1 if channel == 'ltd1' else 2}"
+    return {"id": id, "streamDate": date, "division": division,
+            "spieltag": str(m["md"]) if m and m["md"] else None, "teamAName": a, "teamBName": b,
+            "pairing": f"{a} - {b}" if a else "Show match // casted by Inky Fox",
+            "mainStreamer": main, "coStreamer": co, "channelType": channel, "streamUrl": url,
+            "vodUrl": f"https://www.twitch.tv/videos/{9000 + id}" if vod else None}
+
 # --- decks -----------------------------------------------------------------
 def load_cards():
     cards = {}
@@ -540,5 +577,11 @@ def main():
 
     write_file("/team-logo/owls", PNG)
     write_file("/player-image/7", PNG)
+
+    write("/api/public/streamers", {"streamers": [
+        dict(s, photoUrl=f"/streamer-photo/{s['id']}", streams=n, ltdStreams=n) for s, n in STREAMERS]})
+    for s, _ in STREAMERS:
+        write_file(f"/streamer-photo/{s['id']}", PNG)
+    write("/api/public/streams", {"streams": [stream_entry(*s) for s in STREAMS]})
 
 main()

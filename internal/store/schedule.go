@@ -37,7 +37,7 @@ type ScheduleAccount struct {
 }
 
 // MatchSettings is what an admin sets on a regular match. ScheduledAt is RFC
-// 3339; JudgeID and StreamerID are accounts.id.
+// 3339; JudgeID is accounts.id, StreamerID streamers.id (the match's streams row).
 type MatchSettings struct {
 	MatchdayID   int64
 	TeamA, TeamB int64
@@ -138,7 +138,7 @@ func scheduleTeams(ctx context.Context, q querier, seasonID int64, division int)
 }
 
 // ScheduleAccounts lists the accounts with a role that aren't disabled, by
-// name, for assigning judges and streamers.
+// name, for assigning judges.
 func (s *Store) ScheduleAccounts(ctx context.Context, role string) ([]ScheduleAccount, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT a.id, coalesce(nullif(a.name, ''), a.email) AS label FROM accounts a
@@ -162,7 +162,7 @@ func (s *Store) ScheduleAccounts(ctx context.Context, role string) ([]ScheduleAc
 const scheduleMatchQuery = `
 	SELECT m.id, m.stage, m.matchday_id, md.no, m.team_a, ta.slug, ta.name, sa.division, m.team_b, tb.slug, tb.name, sb.division,
 	       m.scheduled_at, m.stream_url, m.vod_url, m.featured, m.blind_mode, m.published, m.has_result, m.score_a IS NOT NULL, m.is_live,
-	       m.judge_id, coalesce(nullif(j.name, ''), j.email, ''), m.streamer_id, coalesce(nullif(st.name, ''), st.email, ''),
+	       m.judge_id, coalesce(nullif(j.name, ''), j.email, ''), x.streamer_id, coalesce(xs.name, ''),
 	       m.source_id IS NOT NULL,
 	       (SELECT count(*) FROM games g WHERE g.match_id = m.id),
 	       (SELECT count(*) FROM deck_submissions d WHERE d.match_id = m.id),
@@ -174,7 +174,8 @@ const scheduleMatchQuery = `
 	JOIN season_teams sa ON sa.season_id = m.season_id AND sa.team_id = m.team_a
 	JOIN season_teams sb ON sb.season_id = m.season_id AND sb.team_id = m.team_b
 	LEFT JOIN accounts j ON j.id = m.judge_id
-	LEFT JOIN accounts st ON st.id = m.streamer_id`
+	LEFT JOIN streams x ON x.match_id = m.id
+	LEFT JOIN streamers xs ON xs.id = x.streamer_id`
 
 func scanScheduleMatch(row interface{ Scan(...any) error }) (ScheduleMatch, int64, error) {
 	var m ScheduleMatch
@@ -354,25 +355,22 @@ func checkMatch(ctx context.Context, tx *sql.Tx, seasonID, matchID int64, m, bef
 			return f, &ScheduleError{Problem: ProblemTeamBusy, Field: side.field, Team: side.name}
 		}
 	}
-	for _, acc := range []struct {
-		id, was *int64
-		role    string
-		problem ScheduleProblem
-		field   string
-		name    *string
-	}{
-		{m.JudgeID, before.JudgeID, "judge", ProblemNoJudge, "judge", &f.judge},
-		{m.StreamerID, before.StreamerID, "streamer", ProblemNoStreamer, "streamer", &f.streamer},
-	} {
-		// Someone assigned earlier stays assigned when they lose the role.
-		if acc.id == nil || sameID(acc.id, acc.was) {
-			continue
-		}
+	// A judge assigned earlier stays assigned when they lose the role.
+	if m.JudgeID != nil && !sameID(m.JudgeID, before.JudgeID) {
 		err := tx.QueryRowContext(ctx, `SELECT coalesce(nullif(a.name, ''), a.email) FROM accounts a
-			JOIN account_roles r ON r.account_id = a.id AND r.role = ? WHERE a.id = ? AND a.disabled_at IS NULL`,
-			acc.role, *acc.id).Scan(acc.name)
+			JOIN account_roles r ON r.account_id = a.id AND r.role = 'judge' WHERE a.id = ? AND a.disabled_at IS NULL`,
+			*m.JudgeID).Scan(&f.judge)
 		if errors.Is(err, sql.ErrNoRows) {
-			return f, problem(acc.problem, acc.field)
+			return f, problem(ProblemNoJudge, "judge")
+		}
+		if err != nil {
+			return f, err
+		}
+	}
+	if m.StreamerID != nil {
+		err := tx.QueryRowContext(ctx, "SELECT name FROM streamers WHERE id = ?", *m.StreamerID).Scan(&f.streamer)
+		if errors.Is(err, sql.ErrNoRows) {
+			return f, problem(ProblemNoStreamer, "streamer")
 		}
 		if err != nil {
 			return f, err
@@ -393,16 +391,19 @@ func (s *Store) CreateScheduledMatch(ctx context.Context, seasonID int64, m Matc
 			return err
 		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO matches (season_id, matchday_id, stage, team_a, team_b, scheduled_at, stream_url, vod_url,
-			featured, blind_mode, judge_id, streamer_id, edited_at)
-			VALUES (?, ?, 'regular', ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))`,
-			seasonID, m.MatchdayID, m.TeamA, m.TeamB, m.ScheduledAt, m.StreamURL, m.VodURL, m.Featured, m.BlindMode, m.JudgeID, m.StreamerID)
+			featured, blind_mode, judge_id, edited_at)
+			VALUES (?, ?, 'regular', ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))`,
+			seasonID, m.MatchdayID, m.TeamA, m.TeamB, m.ScheduledAt, m.StreamURL, m.VodURL, m.Featured, m.BlindMode, m.JudgeID)
 		if err != nil {
 			return err
 		}
 		if id, err = res.LastInsertId(); err != nil {
 			return err
 		}
-		return audit(ctx, tx, by, "match.create", f.target(season), f.audit(m))
+		if err := audit(ctx, tx, by, "match.create", f.target(season), f.audit(m)); err != nil {
+			return err
+		}
+		return scheduleStream(ctx, tx, id, m.StreamerID, by)
 	})
 	return id, err
 }
@@ -440,17 +441,19 @@ func (s *Store) UpdateScheduledMatch(ctx context.Context, id int64, m MatchSetti
 		if sameID(m.JudgeID, old.JudgeID) {
 			after.judge = before.judge
 		}
-		if sameID(m.StreamerID, old.StreamerID) {
-			after.streamer = before.streamer
-		}
 		diff := changed(before.audit(old.MatchSettings), after.audit(m))
 		if len(diff["to"].(map[string]any)) == 0 {
 			return nil
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE matches SET matchday_id = ?, team_a = ?, team_b = ?, scheduled_at = ?, stream_url = ?, vod_url = ?,
-			featured = ?, blind_mode = ?, judge_id = ?, streamer_id = ?, edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`,
-			m.MatchdayID, m.TeamA, m.TeamB, m.ScheduledAt, m.StreamURL, m.VodURL, m.Featured, m.BlindMode, m.JudgeID, m.StreamerID, id); err != nil {
+			featured = ?, blind_mode = ?, judge_id = ?, edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`,
+			m.MatchdayID, m.TeamA, m.TeamB, m.ScheduledAt, m.StreamURL, m.VodURL, m.Featured, m.BlindMode, m.JudgeID, id); err != nil {
 			return err
+		}
+		if !sameID(m.StreamerID, old.StreamerID) {
+			if err := scheduleStream(ctx, tx, id, m.StreamerID, by); err != nil {
+				return err
+			}
 		}
 		if dateText(m.ScheduledAt) != dateText(old.ScheduledAt) || m.MatchdayID != old.MatchdayID {
 			if err := supersedeProposals(ctx, tx, "m.id = ?", id); err != nil {
