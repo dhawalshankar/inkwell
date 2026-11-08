@@ -21,6 +21,8 @@ const emptyOverview: AdminOverview = {
   shortRosters: [],
   minRoster: 5,
   matchdaysWithoutDates: [],
+  resultsMissing: [],
+  unpublished: [],
 };
 
 function fakeAdmin({ me = kim as Account | null, mail = false, overview = emptyOverview } = {}) {
@@ -106,10 +108,12 @@ test("/admin opens the overview, with what needs doing linked to its section", a
       shortRosters: [{ id: 7, slug: "glimmer-gang", name: "Glimmer Gang", players: 3 }],
       minRoster: 5,
       matchdaysWithoutDates: [4, 5],
+      resultsMissing: [{ id: 41, teamA: "Glimmer Gang", teamB: "Ink Crows", matchday: 3, stage: "regular" }],
+      unpublished: [{ id: 50, teamA: "Ink Crows", teamB: "Glimmer Gang", matchday: 0, stage: "final" }],
     },
   });
   render("/admin");
-  expect(await screen.findByText("Teams, Kader und Spieltage: Saison 2")).toBeInTheDocument();
+  expect(await screen.findByText("Saison: Saison 2")).toBeInTheDocument();
   expect(screen.getByRole("heading", { level: 1, name: "Übersicht" })).toBeInTheDocument();
 
   const rosters = within(screen.getByRole("heading", { name: "Kader zu klein" }).closest("div.rounded-xl")! as HTMLElement);
@@ -125,6 +129,13 @@ test("/admin opens the overview, with what needs doing linked to its section", a
   const matchdays = within(screen.getByRole("heading", { name: "Spieltage ohne Termin" }).closest("div.rounded-xl")! as HTMLElement);
   expect(matchdays.getByText("4. Spieltag")).toBeInTheDocument();
   expect(matchdays.getByText("2")).toBeInTheDocument();
+
+  const results = within(screen.getByRole("heading", { name: "Ergebnisse fehlen" }).closest("div.rounded-xl")! as HTMLElement);
+  expect(results.getByRole("link", { name: "Glimmer Gang – Ink Crows" })).toHaveAttribute("href", "/admin/ergebnisse/41");
+  expect(results.getByText("3. Spieltag")).toBeInTheDocument();
+  const unpublished = within(screen.getByRole("heading", { name: "Nicht veröffentlicht" }).closest("div.rounded-xl")! as HTMLElement);
+  expect(unpublished.getByText("Finale")).toBeInTheDocument();
+  expect(unpublished.getByRole("link", { name: "Zu den Ergebnissen" })).toHaveAttribute("href", "/admin/ergebnisse?status=unveroeffentlicht&saison=2");
 
   const photos = within(screen.getByRole("heading", { name: "Fotos ohne Einwilligung" }).closest("div.rounded-xl")! as HTMLElement);
   expect(photos.getByText("Mira Tinte")).toBeInTheDocument();

@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Role } from "./auth";
+import type { Stage } from "./matches";
 import { getJSON, postFile, postJSON } from "./client";
 
 export type AccountState = "invited" | "active" | "disabled";
@@ -349,7 +350,12 @@ export type AdminOverview = {
   shortRosters: (Named & { players: number })[];
   minRoster: number;
   matchdaysWithoutDates: number[];
+  resultsMissing: OpenMatch[];
+  unpublished: OpenMatch[];
 };
+
+// matchday is 0 for a knockout or relegation match.
+export type OpenMatch = { id: number; teamA: string; teamB: string; matchday: number; stage: Stage };
 
 export function useAdminOverview() {
   return useQuery({
