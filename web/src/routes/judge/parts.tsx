@@ -6,22 +6,25 @@ import { formatMatchDate } from "../../lib/format";
 
 const t = de.judge;
 
-export const pairing = (m: JudgeMatch) => t.pairing(m.teamA.name, m.teamB.name);
+// A match as the judge and streamer dashboards list it.
+export type ListedMatch = Pick<JudgeMatch, "stage" | "matchday" | "division" | "scheduledAt" | "teamA" | "teamB">;
+
+export const pairing = (m: Pick<JudgeMatch, "teamA" | "teamB">) => t.pairing(m.teamA.name, m.teamB.name);
 
 const checkLeadMs = 60 * 60_000;
 
 // startsSoon is whether the deck check (S−60) has begun; from then on a judge
 // can't release the match.
-export const startsSoon = (m: JudgeMatch, now = Date.now()) => m.scheduledAt !== null && Date.parse(m.scheduledAt) - now <= checkLeadMs;
+export const startsSoon = (m: Pick<JudgeMatch, "scheduledAt">, now = Date.now()) => m.scheduledAt !== null && Date.parse(m.scheduledAt) - now <= checkLeadMs;
 
-export function matchMeta(m: JudgeMatch) {
+export function matchMeta(m: ListedMatch) {
   const stage = m.stage === "regular" ? m.matchday : (de.admin.overview.stage[m.stage] ?? m.stage);
   return [stage, m.division !== null ? t.division(m.division) : null, m.scheduledAt ? formatMatchDate(m.scheduledAt) : t.noDate].filter(Boolean).join(" · ");
 }
 
 // MatchRow is a match in a judge's list: both crests, the pairing and when,
 // with whatever the list offers for it in actions.
-export function MatchRow({ match: m, badge, actions, children }: { match: JudgeMatch; badge?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
+export function MatchRow({ match: m, badge, actions, children }: { match: ListedMatch; badge?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
       <div className="flex shrink-0 -space-x-2" aria-hidden>

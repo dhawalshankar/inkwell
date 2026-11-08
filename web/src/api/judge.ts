@@ -99,7 +99,7 @@ function useKitMutation<V>(fn: (vars: V) => Promise<Kit>) {
 
 export const useSaveKit = () => useKitMutation((a: Address) => postJSON<Kit>("/api/judge/kit", a));
 
-export const useDeleteKit = () => useKitMutation(() => postJSON<Kit>("/api/judge/kit/delete", {}));
+export const useDeleteKit = () => useKitMutation<void>(() => postJSON<Kit>("/api/judge/kit/delete", {}));
 
 export type JudgeTestQuestion = { id: number; prompt: string; options: string[]; multiple: boolean; points: number };
 

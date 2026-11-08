@@ -1,6 +1,6 @@
 import { expect, test, type Browser } from "@playwright/test";
 import { de } from "../src/i18n/de";
-import { adminPages, adminState, demoJudgeTest, judgePages, judgeState, managerPages, managerState } from "./admin";
+import { adminPages, adminState, demoJudgeTest, judgePages, judgeState, managerPages, managerState, streamerPages, streamerState } from "./admin";
 
 // Kept as files for a look by eye (CI lists them in its log); nothing compares them.
 const dir = "test-results/screenshots";
@@ -25,10 +25,11 @@ const publicPages = [
   { name: "judge-test", path: demoJudgeTest, title: de.judge.test.title },
 ];
 
-const named = (pages: { path: string; title: string }[]) => pages.map(({ path, title }) => ({ name: path.slice(1).replaceAll("/", "-"), path, title }));
+const named = (pages: { path: string; title: string }[]) => pages.map(({ path, title }) => ({ name: path.slice(1).replace(/[^\w-]+/g, "-"), path, title }));
 const admin = named(adminPages);
 const manager = named(managerPages);
 const judge = named(judgePages);
+const streamer = named(streamerPages);
 
 const widths = [375, 1280];
 const schemes = ["light", "dark"] as const;
@@ -69,4 +70,9 @@ test("manager pages", async ({ browser }) => {
 test("judge pages", async ({ browser }) => {
   test.setTimeout(120_000);
   await shoot(browser, judge, judgeState);
+});
+
+test("streamer pages", async ({ browser }) => {
+  test.setTimeout(120_000);
+  await shoot(browser, streamer, streamerState);
 });

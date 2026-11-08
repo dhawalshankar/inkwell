@@ -71,3 +71,22 @@ export function formatDateTime(value: string) {
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? null : shortDateTime.format(d);
 }
+
+const berlinParts = new Intl.DateTimeFormat("en-CA", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: "Europe/Berlin",
+});
+
+// localInBerlin is a moment as a datetime-local input holds it in German time,
+// e.g. "2026-12-12T14:00"; "" for none.
+export function localInBerlin(value: string | null) {
+  const d = value ? new Date(value) : null;
+  if (!d || Number.isNaN(d.getTime())) return "";
+  const p = Object.fromEntries(berlinParts.formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}

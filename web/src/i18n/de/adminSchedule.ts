@@ -52,6 +52,7 @@ export const adminSchedule = {
     urlHint: "Eine https-Adresse, zum Beispiel https://twitch.tv/…",
     judgeLabel: "Judge",
     streamerLabel: "Streamer",
+    streamerHint: "Ein Profil aus Personal › Streamer. Der Kanal bleibt, wie er ist.",
     nobody: "Niemand",
     featuredLabel: "Als Top-Spiel hervorheben",
     blindLabel: "Blind-Modus im Draftraum",

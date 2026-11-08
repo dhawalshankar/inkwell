@@ -7,6 +7,9 @@ export type ScheduleTeam = { id: number; name: string; slug: string; division: n
 
 export type ScheduleAccount = { id: number; name: string };
 
+// A match's stream belongs to a streamer profile, which needn't have an account.
+export type ScheduleStreamer = { id: number; name: string };
+
 export type ScheduleMatch = {
   id: number;
   stage: string;
@@ -28,7 +31,7 @@ export type ScheduleMatch = {
   streamUrl: string | null;
   vodUrl: string | null;
   judge: ScheduleAccount | null;
-  streamer: ScheduleAccount | null;
+  streamer: ScheduleStreamer | null;
   imported: boolean;
   games: number;
   decks: number;
@@ -43,7 +46,7 @@ export type AdminSchedule = {
   teams: ScheduleTeam[];
   matches: ScheduleMatch[];
   judges: ScheduleAccount[];
-  streamers: ScheduleAccount[];
+  streamers: ScheduleStreamer[];
 };
 
 // What a match form sends; scheduledAt is German local time or null. The
