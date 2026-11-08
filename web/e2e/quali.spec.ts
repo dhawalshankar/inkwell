@@ -29,12 +29,12 @@ test("a team registers, the admin approves it and pairs round 1, both managers r
   // The demo deadline is a fixed date; without it the registration stays open.
   await adminPage.goto("/admin/qualifikation");
   await expect(adminPage.getByRole("heading", { name: "Qualifikation Saison 3" })).toBeVisible();
-  await adminPage.getByRole("button", { name: a.settingsTitle }).click();
+  await adminPage.getByRole("button", { name: a.settingsTitle, exact: true }).click();
   await adminPage.getByRole("menuitem", { name: a.edit }).click();
   const settings = adminPage.getByRole("dialog", { name: a.dialog.editTitle });
   await settings.getByLabel(a.dialog.registrationUntil).fill("");
   await settings.getByRole("button", { name: de.admin.save }).click();
-  await expect(adminPage.getByText(a.dialog.saved)).toBeVisible();
+  await expect(adminPage.getByText(a.dialog.saved, { exact: true })).toBeVisible();
 
   await page.goto("/qualifikation");
   await page.getByRole("link", { name: q.info.register }).click();
@@ -59,7 +59,7 @@ test("a team registers, the admin approves it and pairs round 1, both managers r
 
   await adminPage.getByRole("button", { name: a.startRound(1) }).click();
   await adminPage.getByRole("dialog", { name: a.startRoundTitle(1) }).getByRole("button", { name: a.startRound(1) }).click();
-  await expect(adminPage.getByText(a.roundStarted(1))).toBeVisible();
+  await expect(adminPage.getByText(a.roundStarted(1), { exact: true })).toBeVisible();
   await expect(adminPage.getByRole("row").filter({ hasText: `${team} · ${a.bye}` })).toBeVisible();
 
   for (const [account, won, lost] of [

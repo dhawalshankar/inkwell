@@ -134,7 +134,7 @@ function EntryForm({ contest: c }: { contest: PublicContest }) {
                 onChange={(e) => setConsent(e.target.checked)}
               />
               <label htmlFor={consentId} className="text-sm">
-                {f.consent} <Link to="/datenschutz">{f.consentLink}</Link>.
+                {f.consent} <Link to="/datenschutz" className="underline">{f.consentLink}</Link>.
               </label>
             </div>
             {consentError && (
