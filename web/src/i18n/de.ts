@@ -1,4 +1,10 @@
 import { admin } from "./de/admin";
+import { adminSchedule } from "./de/adminSchedule";
+import { adminResults } from "./de/adminResults";
+import { adminPlayoffs } from "./de/adminPlayoffs";
+import { adminWarnings } from "./de/adminWarnings";
+import { adminContent } from "./de/adminContent";
+import { adminAnalytics } from "./de/adminAnalytics";
 import { auth } from "./de/auth";
 import { content } from "./de/content";
 import { decks } from "./de/decks";
@@ -8,4 +14,4 @@ import { shell } from "./de/shell";
 import { stats } from "./de/stats";
 import { teams } from "./de/teams";
 
-export const de = { ...shell, ...content, ...league, ...teams, ...players, ...decks, ...stats, auth, admin };
+export const de = { ...shell, ...content, ...league, ...teams, ...players, ...decks, ...stats, auth, admin: { ...admin, ...adminSchedule, ...adminResults, ...adminPlayoffs, ...adminWarnings, ...adminContent, ...adminAnalytics } };

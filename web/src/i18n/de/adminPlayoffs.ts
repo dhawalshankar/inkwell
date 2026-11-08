@@ -1,0 +1,3 @@
+export const adminPlayoffs = {
+  playoffs: {},
+};

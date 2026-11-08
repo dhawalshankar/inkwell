@@ -34,6 +34,14 @@ const AdminSeasons = lazyRoute(() => import("./routes/admin/Seasons"));
 const AdminMatchdays = lazyRoute(() => import("./routes/admin/Matchdays"));
 const AdminTeams = lazyRoute(() => import("./routes/admin/Teams"));
 const AdminPlayers = lazyRoute(() => import("./routes/admin/Players"));
+const AdminSchedule = lazyRoute(() => import("./routes/admin/Schedule"));
+const AdminResults = lazyRoute(() => import("./routes/admin/Results"));
+const AdminPlayoffs = lazyRoute(() => import("./routes/admin/Playoffs"));
+const AdminWarnings = lazyRoute(() => import("./routes/admin/Warnings"));
+const AdminPages = lazyRoute(() => import("./routes/admin/Pages"));
+const AdminNews = lazyRoute(() => import("./routes/admin/NewsAdmin"));
+const AdminAnalytics = lazyRoute(() => import("./routes/admin/Analytics"));
+const AdminInbox = lazyRoute(() => import("./routes/admin/Inbox"));
 
 const showKit = import.meta.env.DEV || import.meta.env.VITE_KIT === "1";
 const Kit = showKit ? lazyRoute(() => import("./routes/Kit")) : null;
@@ -73,6 +81,15 @@ export default function App() {
               <Route path="teams" element={<AdminTeams />} />
               <Route path="spieler" element={<AdminPlayers />} />
               <Route path="aktivitaet" element={<AdminActivity />} />
+              <Route path="spielplan" element={<AdminSchedule />} />
+              <Route path="ergebnisse" element={<AdminResults />} />
+              <Route path="ergebnisse/:id" element={<AdminResults />} />
+              <Route path="playoffs" element={<AdminPlayoffs />} />
+              <Route path="verwarnungen" element={<AdminWarnings />} />
+              <Route path="seiten" element={<AdminPages />} />
+              <Route path="news" element={<AdminNews />} />
+              <Route path="analyse" element={<AdminAnalytics />} />
+              <Route path="postfach" element={<AdminInbox />} />
             </Route>
             {pageSlugs.map((slug) => (
               <Route key={slug} path={`/${slug}`} element={<ContentPage key={slug} slug={slug} />} />
