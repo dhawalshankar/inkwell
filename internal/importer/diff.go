@@ -18,7 +18,8 @@ type Diff struct {
 }
 
 // TableDiff compares a table before and after the import. A row the plan
-// doesn't have is stale: kept, only reported. A kept row is one the plan has
+// doesn't have is stale: kept, only reported, and its label says if an admin
+// edited it. A kept row is one the plan has
 // but the import didn't write; it isn't counted as unchanged.
 type TableDiff struct {
 	Table     string

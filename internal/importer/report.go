@@ -101,18 +101,21 @@ type verifier struct {
 	edits                             store.AdminEdits
 	// A plan team's source_id → the one of the row the import wrote it to.
 	written map[string]string
-	// Failures become expected differences: in a whole season, or for a player
-	// on a roster an admin changed (rosterPlayers, by our slug).
+	// Failures become expected differences: in a whole season, in a division's
+	// table (editedDivisions), or for a player on a roster or in a match an
+	// admin changed (editedPlayers, by our slug).
 	seasonWide, lenient bool
-	rosterPlayers       map[string]bool
+	editedDivisions     map[int]bool
+	editedPlayers       map[string]bool
 }
 
 // Verify serves st through our API in-process and compares every season's
 // tables and ELO lists with the snapshot. Teams and players an admin edited are
 // compared under the slug and name they have here. What an admin's edits
 // explain is expected: a season's tables and ELO list after a team's entry
-// changed, its ELO list after its settings changed, and the players on a
-// roster an admin changed.
+// changed, its ELO list after its settings changed, the players on a roster an
+// admin changed, and after a match was changed, the tables of its teams'
+// divisions and the ELO rows of the players its games reach (matchPlayers).
 func Verify(ctx context.Context, st *store.Store, snap *Snapshot, plan *Plan) (*Report, error) {
 	edits, err := st.AdminEdits(ctx)
 	if err != nil {
@@ -142,13 +145,14 @@ func Verify(ctx context.Context, st *store.Store, snap *Snapshot, plan *Plan) (*
 	for _, season := range snap.Seasons {
 		s := int64(season)
 		v.seasonWide = edits.Entries[s]
-		v.lenient = v.seasonWide
+		v.editedDivisions = v.matchDivisions(s)
 		if err := v.tables(season); err != nil {
 			return nil, err
 		}
 		v.seasonWide = edits.Entries[s] || edits.Settings[s]
 		v.lenient = v.seasonWide
-		v.rosterPlayers = v.onEditedRosters(s)
+		v.editedPlayers = v.onEditedRosters(s)
+		maps.Copy(v.editedPlayers, v.matchPlayers(s))
 		if err := v.elo(season); err != nil {
 			return nil, err
 		}
@@ -180,6 +184,86 @@ func (v *verifier) onEditedRosters(season int64) map[string]bool {
 	for _, r := range v.plan.Rosters {
 		if r.SeasonID == season && edited[r.TeamSourceID] {
 			out[v.canonical(strings.TrimPrefix(r.PlayerSourceID, "player:"))] = true
+		}
+	}
+	return out
+}
+
+func (v *verifier) editedMatches(season int64) []MatchRow {
+	var out []MatchRow
+	for _, m := range v.plan.Matches {
+		if m.SeasonID == season && slices.Contains(v.edits.Matches[season], m.SourceID) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// matchDivisions is the divisions of the teams in the matches an admin changed
+// in season, as they are here and as the plan has them.
+func (v *verifier) matchDivisions(season int64) map[int]bool {
+	out := maps.Clone(v.edits.MatchDivisions[season])
+	if out == nil {
+		out = map[int]bool{}
+	}
+	division := map[string]int{}
+	for _, st := range v.plan.SeasonTeams {
+		if st.SeasonID == season {
+			division[st.TeamSourceID] = st.Division
+		}
+	}
+	for _, m := range v.editedMatches(season) {
+		for _, team := range []string{m.TeamASourceID, m.TeamBSourceID} {
+			if d, ok := division[team]; ok {
+				out[d] = true
+			}
+		}
+	}
+	return out
+}
+
+// matchPlayers is our slugs of the players who played in a match an admin
+// changed in season, here or in the plan, and since every game moves both
+// players' ratings, of everyone linked to them through the season's games.
+func (v *verifier) matchPlayers(season int64) map[string]bool {
+	out := maps.Clone(v.edits.MatchPlayers[season])
+	if out == nil {
+		out = map[string]bool{}
+	}
+	slug := func(sourceID string) string { return v.canonical(strings.TrimPrefix(sourceID, "player:")) }
+	for _, m := range v.editedMatches(season) {
+		for _, t := range m.Tables {
+			for _, p := range []*string{t.PlayerASourceID, t.PlayerBSourceID} {
+				if p != nil {
+					out[slug(*p)] = true
+				}
+			}
+		}
+	}
+	if len(out) == 0 {
+		return out
+	}
+	opponents := map[string][]string{}
+	for _, m := range v.plan.Matches {
+		if m.SeasonID != season || !m.Published || !m.HasResult || strings.HasSuffix(m.Stage, "relegation") {
+			continue
+		}
+		for _, t := range m.Tables {
+			if t.PlayerASourceID != nil && t.PlayerBSourceID != nil && len(t.Games) > 0 {
+				a, b := slug(*t.PlayerASourceID), slug(*t.PlayerBSourceID)
+				opponents[a], opponents[b] = append(opponents[a], b), append(opponents[b], a)
+			}
+		}
+	}
+	queue := slices.Collect(maps.Keys(out))
+	for len(queue) > 0 {
+		p := queue[0]
+		queue = queue[1:]
+		for _, o := range opponents[p] {
+			if !out[o] {
+				out[o] = true
+				queue = append(queue, o)
+			}
 		}
 	}
 	return out
@@ -222,6 +306,7 @@ func (v *verifier) tables(season int) error {
 		if orig == nil || len(orig.Rows) == 0 {
 			continue
 		}
+		v.lenient = v.seasonWide || v.editedDivisions[div]
 		where := fmt.Sprintf("table S%d D%d", season, div)
 		var ours ourTable
 		found, err := v.get(fmt.Sprintf("/api/table/%d?season=%d", div, season), &ours)
@@ -368,7 +453,7 @@ func (v *verifier) elo(season int) error {
 		// others; the others' ranks are compared among themselves.
 		affected := func(slug string) bool {
 			e, ok := elsewhere[slug]
-			return len(bySlug[slug]) != 1 || ok && (e.hiddenGames > 0 || e.only) || v.rosterPlayers[slug]
+			return len(bySlug[slug]) != 1 || ok && (e.hiddenGames > 0 || e.only) || v.editedPlayers[slug]
 		}
 		var affectedHere, affectedThere []int
 		for _, p := range oursByDiv[div] {
@@ -424,7 +509,7 @@ func (v *verifier) elo(season int) error {
 			return ""
 		}
 		for _, slug := range slices.Sorted(maps.Keys(bySlug)) {
-			v.lenient = v.seasonWide || v.rosterPlayers[slug]
+			v.lenient = v.seasonWide || v.editedPlayers[slug]
 			rows := bySlug[slug]
 			p, ok := here[slug]
 			if !ok {
@@ -440,7 +525,7 @@ func (v *verifier) elo(season int) error {
 				among(p.Rank, affectedHere)-among(rows[0].Rank, affectedThere), passed(p, rows[0]))
 		}
 		for _, slug := range slices.Sorted(maps.Keys(here)) {
-			v.lenient = v.seasonWide || v.rosterPlayers[slug]
+			v.lenient = v.seasonWide || v.editedPlayers[slug]
 			switch e, ok := elsewhere[slug]; {
 			case bySlug[slug] != nil:
 			case ok && e.only:
