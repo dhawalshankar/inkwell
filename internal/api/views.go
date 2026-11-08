@@ -101,7 +101,7 @@ func (v *Views) Run(ctx context.Context) {
 var unviewed = map[string]bool{
 	"api": true, "media": true, "assets": true, "admin": true, "konto": true, "login": true,
 	"passwort-reset": true, "account-signup": true, "roster": true, "manager-signup": true,
-	"caster": true, "judge-test": true, "r": true, "_kit": true, "healthz": true,
+	"caster": true, "judge-test": true, "overlay": true, "r": true, "_kit": true, "healthz": true,
 }
 
 // viewPath is p as counted: without query and fragment, lowercased, cleaned,

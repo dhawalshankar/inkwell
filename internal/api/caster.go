@@ -252,17 +252,17 @@ type briefingDeckJSON struct {
 	DeckURL *string      `json:"deckUrl"`
 }
 
-type streamerRefJSON struct {
+type briefingStreamerJSON struct {
 	Name string `json:"name"`
 }
 
 type briefingJSON struct {
-	Match      briefingMatchJSON  `json:"match"`
-	Teams      []briefingTeamJSON `json:"teams"`
-	HeadToHead []headToHeadJSON   `json:"headToHead"`
-	Decks      []briefingDeckJSON `json:"decks"`
-	Streamer   *streamerRefJSON   `json:"streamer"`
-	CoStreamer *string            `json:"coStreamer"`
+	Match      briefingMatchJSON     `json:"match"`
+	Teams      []briefingTeamJSON    `json:"teams"`
+	HeadToHead []headToHeadJSON      `json:"headToHead"`
+	Decks      []briefingDeckJSON    `json:"decks"`
+	Streamer   *briefingStreamerJSON `json:"streamer"`
+	CoStreamer *string               `json:"coStreamer"`
 }
 
 const briefingRecent = 5
@@ -297,7 +297,7 @@ func (a *API) briefing(ctx context.Context, id int64) (briefingJSON, error) {
 	stream, err := a.store.StreamAccess(ctx, id)
 	switch {
 	case err == nil:
-		out.Streamer, out.CoStreamer = &streamerRefJSON{stream.StreamerName}, stream.CoStreamer
+		out.Streamer, out.CoStreamer = &briefingStreamerJSON{stream.StreamerName}, stream.CoStreamer
 	case !errors.Is(err, store.ErrNoStream):
 		return out, err
 	}

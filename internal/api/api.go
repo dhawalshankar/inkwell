@@ -30,7 +30,7 @@ type API struct {
 	views    *Views
 	viewPage func(r *http.Request, path string) (string, bool)
 	hub      *roomHub
-	// Seals the judges' shipping addresses; nil: INKWELL_SECRET_KEY unset, kits off.
+	// Seals the judges' and streamers' shipping addresses; nil: INKWELL_SECRET_KEY unset, kits off.
 	secrets *secretbox.Box
 	// The league's Twitch app; nil: TWITCH_CLIENT_ID/SECRET unset, Twitch off.
 	twitch *twitch.Client
@@ -63,6 +63,7 @@ func New(s *store.Store, publicURL string) *API {
 	a.routeRoom()
 	a.routeJudge()
 	a.routeJudgeTest()
+	a.routeStreamer()
 	a.routeCasters()
 	a.routeTwitch()
 	a.mux.Handle("GET /api/table/{division}", a.cached(handlerFunc(a.table)))

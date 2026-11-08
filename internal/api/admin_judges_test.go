@@ -85,7 +85,7 @@ func TestJudgeKit(t *testing.T) {
 	if again := decode[kitResp](t, get(t, a, "/api/judge/kit", judge...).Body.Bytes()); again.Address == nil || again.Address.Name != "Jo Judge" {
 		t.Fatalf("kit = %+v", again)
 	}
-	stored, err := s.JudgeKit(context.Background(), acc.ID)
+	stored, err := s.Kit(context.Background(), acc.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,10 +107,10 @@ func TestJudgeKit(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), `"street":"Sternweg 7"`) {
 		t.Fatal(rec.Body)
 	}
-	viewed := hasAudit(t, s, "judge.kit_viewed")
+	viewed := hasAudit(t, s, "kit.viewed")
 	if viewed == nil || viewed.Target == nil || *viewed.Target != "judge@example.org" ||
 		(viewed.Detail != nil && strings.Contains(*viewed.Detail, "Sternweg")) {
-		t.Fatalf("judge_kit_viewed audit = %+v", viewed)
+		t.Fatalf("kit.viewed audit = %+v", viewed)
 	}
 	wantStatus(t, post(t, a, "/api/admin/judges/1/kit/reveal", `{}`, admin...), http.StatusNotFound, "not_found")
 
@@ -119,11 +119,11 @@ func TestJudgeKit(t *testing.T) {
 	if after := decode[adminJudgesResp](t, rec.Body.Bytes()); after.Judges[0].Kit.HasAddress || after.Judges[0].Kit.ShippedAt == nil {
 		t.Fatalf("after shipping: %+v", after)
 	}
-	if stored, err = s.JudgeKit(context.Background(), acc.ID); err != nil || stored.Address != nil || stored.ShippedAt == nil {
+	if stored, err = s.Kit(context.Background(), acc.ID); err != nil || stored.Address != nil || stored.ShippedAt == nil {
 		t.Fatalf("stored after shipping = %+v, %v", stored, err)
 	}
-	if hasAudit(t, s, "judge.kit_shipped") == nil {
-		t.Fatal("no judge_kit_shipped audit")
+	if hasAudit(t, s, "kit.shipped") == nil {
+		t.Fatal("no kit.shipped audit")
 	}
 	wantStatus(t, post(t, a, path+"reveal", `{}`, admin...), http.StatusNotFound, "not_found")
 	wantStatus(t, post(t, a, path+"shipped", `{}`, admin...), http.StatusNotFound, "not_found")
@@ -136,7 +136,7 @@ func TestJudgeKit(t *testing.T) {
 	if k := decode[kitResp](t, rec.Body.Bytes()); k.Address != nil || k.UpdatedAt != nil {
 		t.Fatalf("after deleting: %+v", k)
 	}
-	if stored, _ := s.JudgeKit(context.Background(), acc.ID); stored.Address != nil {
+	if stored, _ := s.Kit(context.Background(), acc.ID); stored.Address != nil {
 		t.Fatal("deleted address still stored")
 	}
 }

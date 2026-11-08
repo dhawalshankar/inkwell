@@ -30,6 +30,10 @@ type scheduleTestMatch struct {
 		ID   int64  `json:"id"`
 		Name string `json:"name"`
 	} `json:"judge"`
+	Streamer *struct {
+		ID   int64  `json:"id"`
+		Name string `json:"name"`
+	} `json:"streamer"`
 	Imported bool `json:"imported"`
 	Official bool `json:"official"`
 	Games    int  `json:"games"`
@@ -61,14 +65,14 @@ type scheduleTestPlan struct {
 
 // scheduleSeason is season 1 (current) with matchdays 1–3 (ids 11–13), Div 1
 // with Alpha, Beta, Gamma, Delta (ids 1–4), Div 2 with Epsilon and the
-// qualifier Quali, plus a judge and a streamer account.
+// qualifier Quali, plus a judge account and a streamer profile (id 7).
 func scheduleSeason(t *testing.T) (*API, []string, int64) {
 	t.Helper()
 	a, s := newTestAPI(t)
 	_, session := loggedIn(t, s, "admin@example.org", "admin")
 	judge, _ := loggedIn(t, s, "judge@example.org", "judge")
-	loggedIn(t, s, "streamer@example.org", "streamer")
-	exec(t, s, `INSERT INTO seasons (id, name, is_current) VALUES (1, 'Saison 3', 1), (2, 'Saison 2', 0);
+	exec(t, s, `INSERT INTO streamers (id, slug, name, created_at) VALUES (7, 'sina', 'Sina Stream', '2026-09-01T00:00:00Z');
+		INSERT INTO seasons (id, name, is_current) VALUES (1, 'Saison 3', 1), (2, 'Saison 2', 0);
 		INSERT INTO matchdays (id, season_id, no, date_from, date_to) VALUES
 			(11, 1, 1, '2026-09-07', '2026-09-20'), (12, 1, 2, '2026-09-21', '2026-10-04'), (13, 1, 3, '2026-10-05', '2026-10-18');
 		INSERT INTO teams (id, slug, name, sort_order) VALUES (1, 'alpha', 'Alpha', 1), (2, 'beta', 'Beta', 2), (3, 'gamma', 'Gamma', 3),
@@ -222,4 +226,61 @@ func TestAdminScheduleGenerate(t *testing.T) {
 		t.Fatalf("too few matchdays = %s", rec.Body)
 	}
 	wantStatus(t, post(t, a, "/api/admin/schedule/generate", `{"season":9,"division":1,"dryRun":true}`, c...), http.StatusNotFound, "not_found")
+}
+
+func scheduleStreamChannel(t *testing.T, a *API, c []string, matchID int64) (streamer string, channel *string) {
+	t.Helper()
+	list := decode[adminStreamsResp](t, get(t, a, "/api/admin/streams?season=1", c...).Body.Bytes())
+	for _, s := range list.Streams {
+		if s.MatchID == matchID {
+			return s.Streamer.Slug, s.Channel
+		}
+	}
+	return "", nil
+}
+
+func TestAdminScheduleStreamer(t *testing.T) {
+	a, c, _ := scheduleSeason(t)
+	list := decode[scheduleTestList](t, get(t, a, "/api/admin/schedule", c...).Body.Bytes())
+	if len(list.Streamers) != 1 || list.Streamers[0]["id"] != float64(7) || list.Streamers[0]["name"] != "Sina Stream" {
+		t.Fatalf("streamers = %v", list.Streamers)
+	}
+	rec := post(t, a, "/api/admin/schedule", `{"season":1,"matchday":11,"teamA":1,"teamB":2,"streamer":7}`, c...)
+	wantStatus(t, rec, http.StatusOK, "")
+	m := decode[scheduleTestMatch](t, rec.Body.Bytes())
+	if m.Streamer == nil || m.Streamer.ID != 7 || m.Streamer.Name != "Sina Stream" {
+		t.Fatalf("created = %+v", m.Streamer)
+	}
+	if slug, channel := scheduleStreamChannel(t, a, c, m.ID); slug != "sina" || channel != nil {
+		t.Fatalf("stream = %s %v", slug, channel)
+	}
+	exec(t, a.store, fmt.Sprintf("UPDATE streams SET channel = 'ltd2' WHERE match_id = %d", m.ID))
+
+	path := fmt.Sprintf("/api/admin/schedule/%d", m.ID)
+	rec = post(t, a, path, `{"matchday":11,"teamA":1,"teamB":2,"streamer":99}`, c...)
+	if wantStatus(t, rec, http.StatusBadRequest, "bad_request"); !strings.Contains(rec.Body.String(), `"field":"streamer"`) {
+		t.Fatal(rec.Body)
+	}
+	exec(t, a.store, "INSERT INTO streamers (id, slug, name, created_at) VALUES (8, 'tom', 'Tom', '2026-09-01T00:00:00Z')")
+	rec = post(t, a, path, `{"matchday":11,"teamA":1,"teamB":2,"streamer":8}`, c...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if m := decode[scheduleTestMatch](t, rec.Body.Bytes()); m.Streamer == nil || m.Streamer.Name != "Tom" {
+		t.Fatalf("reassigned = %+v", m.Streamer)
+	}
+	if slug, channel := scheduleStreamChannel(t, a, c, m.ID); slug != "tom" || channel == nil || *channel != "ltd2" {
+		t.Fatalf("stream after reassigning = %s %v", slug, channel)
+	}
+	audit := decode[auditResponse](t, get(t, a, "/api/admin/audit?logins=0", c...).Body.Bytes())
+	actions := audit.Entries[0].Action + " " + audit.Entries[1].Action
+	if !strings.Contains(actions, "stream.assign") || !strings.Contains(actions, "match.update") {
+		t.Fatalf("audit = %s", actions)
+	}
+	rec = post(t, a, path, `{"matchday":11,"teamA":1,"teamB":2}`, c...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if m := decode[scheduleTestMatch](t, rec.Body.Bytes()); m.Streamer != nil {
+		t.Fatalf("unassigned = %+v", m.Streamer)
+	}
+	if slug, _ := scheduleStreamChannel(t, a, c, m.ID); slug != "" {
+		t.Fatalf("stream left after unassigning: %s", slug)
+	}
 }

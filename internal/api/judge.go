@@ -1,13 +1,10 @@
 package api
 
 import (
-	"encoding/json"
 	"errors"
-	"log"
 	"net/http"
 	"strconv"
-	"strings"
-	"unicode/utf8"
+	"time"
 
 	"inkwell/internal/secretbox"
 	"inkwell/internal/store"
@@ -25,12 +22,12 @@ func (a *API) routeJudge() {
 	a.mux.Handle("POST /api/judge/slots", judge(a.mutation(a.judgeCreateSlot)))
 	a.mux.Handle("POST /api/judge/slots/{id}/delete", judge(a.mutation(a.judgeDeleteSlot)))
 	a.mux.Handle("GET /api/judge/warnings", judge(a.judgeWarnings))
-	a.mux.Handle("GET /api/judge/kit", judge(a.judgeKit))
-	a.mux.Handle("POST /api/judge/kit", judge(a.mutation(a.judgeSaveKit)))
-	a.mux.Handle("POST /api/judge/kit/delete", judge(a.mutation(a.judgeDeleteKit)))
+	a.mux.Handle("GET /api/judge/kit", judge(a.kit))
+	a.mux.Handle("POST /api/judge/kit", judge(a.mutation(a.saveKit)))
+	a.mux.Handle("POST /api/judge/kit/delete", judge(a.mutation(a.deleteKit)))
 }
 
-// WithSecrets turns on what needs INKWELL_SECRET_KEY: the judges' shipping addresses.
+// WithSecrets turns on what needs INKWELL_SECRET_KEY: the judges' and streamers' shipping addresses.
 func (a *API) WithSecrets(b *secretbox.Box) *API {
 	a.secrets = b
 	return a
@@ -57,7 +54,7 @@ func judgeError(err error) error {
 	case errors.Is(err, store.ErrTooManySlots):
 		return BadRequest("Du hast schon " + strconv.Itoa(store.MaxJudgeSlots) + " Zeitfenster. Lösch erst ein paar.").On("startsAt")
 	case errors.Is(err, store.ErrNoKit):
-		return NotFound("Es ist keine Versandadresse hinterlegt.")
+		return errNoKit
 	}
 	return err
 }
@@ -138,29 +135,35 @@ func (a *API) judgeSlots(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (a *API) judgeCreateSlot(w http.ResponseWriter, r *http.Request) error {
+// slotRequest reads a judge's or streamer's new availability window.
+func slotRequest(r *http.Request) (start, end time.Time, note *string, err error) {
 	var req struct {
 		StartsAt *string `json:"startsAt"`
 		EndsAt   *string `json:"endsAt"`
 		Note     *string `json:"note"`
 	}
-	if err := decodeBody(r, &req); err != nil {
-		return err
+	if err = decodeBody(r, &req); err != nil {
+		return
 	}
-	start, err := requestTime(req.StartsAt, "startsAt", "Bitte gib an, ab wann du kannst.")
-	if err != nil {
-		return err
+	if start, err = requestTime(req.StartsAt, "startsAt", "Bitte gib an, ab wann du kannst."); err != nil {
+		return
 	}
-	end, err := requestTime(req.EndsAt, "endsAt", "Bitte gib an, bis wann du kannst.")
-	if err != nil {
-		return err
+	if end, err = requestTime(req.EndsAt, "endsAt", "Bitte gib an, bis wann du kannst."); err != nil {
+		return
 	}
 	if !end.After(start) {
-		return BadRequest("Das Ende muss nach dem Beginn liegen.").On("endsAt")
+		return start, end, nil, BadRequest("Das Ende muss nach dem Beginn liegen.").On("endsAt")
 	}
-	note := optionalText(req.Note)
-	if tooLong(note, maxSlotNote) {
-		return BadRequest("Die Notiz ist zu lang (höchstens " + strconv.Itoa(maxSlotNote) + " Zeichen).").On("note")
+	if note = optionalText(req.Note); tooLong(note, maxSlotNote) {
+		return start, end, nil, BadRequest("Die Notiz ist zu lang (höchstens " + strconv.Itoa(maxSlotNote) + " Zeichen).").On("note")
+	}
+	return start, end, note, nil
+}
+
+func (a *API) judgeCreateSlot(w http.ResponseWriter, r *http.Request) error {
+	start, end, note, err := slotRequest(r)
+	if err != nil {
+		return err
 	}
 	if err := a.store.CreateJudgeSlot(r.Context(), accountFrom(r).ID, start, end, note, a.now()); err != nil {
 		return judgeError(err)
@@ -214,118 +217,4 @@ func (a *API) judgeWarnings(w http.ResponseWriter, r *http.Request) error {
 	}
 	writeJSON(w, out)
 	return nil
-}
-
-type addressJSON struct {
-	Name    string `json:"name"`
-	Street  string `json:"street"`
-	Extra   string `json:"extra"`
-	Zip     string `json:"zip"`
-	City    string `json:"city"`
-	Country string `json:"country"`
-}
-
-type kitJSON struct {
-	Enabled   bool         `json:"enabled"`
-	Address   *addressJSON `json:"address"`
-	UpdatedAt *string      `json:"updatedAt"`
-	ShippedAt *string      `json:"shippedAt"`
-}
-
-var errKitOff = Conflict("Der Versand ist noch nicht eingerichtet.")
-
-// kitContext binds a sealed address to its judge, so a row copied to another
-// account doesn't decrypt.
-func kitContext(judgeID int64) []byte { return []byte("judge-kit:" + strconv.FormatInt(judgeID, 10)) }
-
-func (a *API) openAddress(judgeID int64, sealed []byte) (*addressJSON, error) {
-	plain, err := a.secrets.Open(sealed, kitContext(judgeID))
-	if err != nil {
-		return nil, err
-	}
-	var addr addressJSON
-	if err := json.Unmarshal(plain, &addr); err != nil {
-		return nil, err
-	}
-	return &addr, nil
-}
-
-func (a *API) judgeKit(w http.ResponseWriter, r *http.Request) error {
-	id := accountFrom(r).ID
-	k, err := a.store.JudgeKit(r.Context(), id)
-	if err != nil {
-		return err
-	}
-	out := kitJSON{Enabled: a.secrets != nil, UpdatedAt: k.UpdatedAt, ShippedAt: k.ShippedAt}
-	if a.secrets != nil && k.Address != nil {
-		if out.Address, err = a.openAddress(id, k.Address); err != nil {
-			// A changed key leaves the old address unreadable; the judge enters it again.
-			log.Printf("judge %d: kit address: %v", id, err)
-		}
-	}
-	writeJSON(w, out)
-	return nil
-}
-
-const (
-	maxAddressField  = 100
-	maxAddressStreet = 200
-)
-
-func checkAddress(addr *addressJSON) error {
-	fields := []struct {
-		v            *string
-		field, label string
-		required     bool
-		limit        int
-	}{
-		{&addr.Name, "name", "deinen Namen", true, maxAddressField},
-		{&addr.Street, "street", "Straße und Hausnummer", true, maxAddressStreet},
-		{&addr.Extra, "extra", "", false, maxAddressStreet},
-		{&addr.Zip, "zip", "die Postleitzahl", true, maxAddressField},
-		{&addr.City, "city", "den Ort", true, maxAddressField},
-		{&addr.Country, "country", "", false, maxAddressField},
-	}
-	for _, f := range fields {
-		*f.v = strings.TrimSpace(*f.v)
-		if f.required && *f.v == "" {
-			return BadRequest("Bitte gib " + f.label + " an.").On(f.field)
-		}
-		if utf8.RuneCountInString(*f.v) > f.limit {
-			return BadRequest("Das ist zu lang (höchstens " + strconv.Itoa(f.limit) + " Zeichen).").On(f.field)
-		}
-	}
-	if addr.Country == "" {
-		addr.Country = "Deutschland"
-	}
-	return nil
-}
-
-func (a *API) judgeSaveKit(w http.ResponseWriter, r *http.Request) error {
-	if a.secrets == nil {
-		return errKitOff
-	}
-	var addr addressJSON
-	if err := decodeBody(r, &addr); err != nil {
-		return err
-	}
-	if err := checkAddress(&addr); err != nil {
-		return err
-	}
-	plain, err := json.Marshal(addr)
-	if err != nil {
-		return err
-	}
-	id := accountFrom(r).ID
-	if err := a.store.SaveJudgeKit(r.Context(), id, a.secrets.Seal(plain, kitContext(id)), a.now()); err != nil {
-		return err
-	}
-	return a.judgeKit(w, r)
-}
-
-func (a *API) judgeDeleteKit(w http.ResponseWriter, r *http.Request) error {
-	if err := a.store.DeleteJudgeKit(r.Context(), accountFrom(r).ID); err != nil {
-		return err
-	}
-	return a.judgeKit(w, r)
 }

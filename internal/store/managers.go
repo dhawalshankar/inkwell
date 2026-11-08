@@ -78,19 +78,8 @@ func (s *Store) AddManager(ctx context.Context, teamID int64, email string, by *
 				return ErrAlreadyManager
 			}
 		}
-		if a == nil || a.PasswordHash == "" {
-			if id, token, err = invite(ctx, tx, email, []string{"manager"}, by, now); err != nil {
-				return err
-			}
-		} else if !a.HasRole("manager") {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO account_roles (account_id, role) VALUES (?, 'manager')", id); err != nil {
-				return err
-			}
-			to := append(slices.Clone(a.Roles), "manager")
-			slices.Sort(to)
-			if err := audit(ctx, tx, by, "account.roles", a.Email, map[string]any{"from": a.Roles, "to": to}); err != nil {
-				return err
-			}
+		if id, token, err = grantRole(ctx, tx, a, email, "manager", by, now); err != nil {
+			return err
 		}
 		if !linked {
 			if _, err := tx.ExecContext(ctx, "INSERT INTO team_managers (team_id, account_id, added_at, added_by) VALUES (?, ?, ?, ?)",
@@ -136,21 +125,45 @@ func (s *Store) RemoveManager(ctx context.Context, teamID, accountID int64, by *
 }
 
 func dropUnusedManagerInvite(ctx context.Context, tx *sql.Tx, accountID int64, by *int64) error {
-	a, err := scanAccount(ctx, tx, "id = ?", accountID)
-	if err != nil {
-		return err
-	}
 	var managesOther bool
 	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM team_managers WHERE account_id = ?)", accountID).Scan(&managesOther); err != nil {
 		return err
 	}
-	if a.PasswordHash != "" || managesOther || !a.HasRole("manager") {
-		return nil
+	return dropUnusedRole(ctx, tx, accountID, "manager", managesOther, by)
+}
+
+// grantRole gives the account a (nil: none with email yet) role: an account
+// without a password gets a new invite, whose token it returns; an active one
+// gets the role at once and no token. It returns the account's id.
+func grantRole(ctx context.Context, tx *sql.Tx, a *Account, email, role string, by *int64, now time.Time) (int64, string, error) {
+	if a == nil || a.PasswordHash == "" {
+		return invite(ctx, tx, email, []string{role}, by, now)
 	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM account_roles WHERE account_id = ? AND role = 'manager'", accountID); err != nil {
+	if a.HasRole(role) {
+		return a.ID, "", nil
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO account_roles (account_id, role) VALUES (?, ?)", a.ID, role); err != nil {
+		return 0, "", err
+	}
+	to := append(slices.Clone(a.Roles), role)
+	slices.Sort(to)
+	return a.ID, "", audit(ctx, tx, by, "account.roles", a.Email, map[string]any{"from": a.Roles, "to": to})
+}
+
+// dropUnusedRole takes role back from a pending account that no longer needs
+// it (inUse false), and its invite too unless another role still needs it.
+func dropUnusedRole(ctx context.Context, tx *sql.Tx, accountID int64, role string, inUse bool, by *int64) error {
+	a, err := scanAccount(ctx, tx, "id = ?", accountID)
+	if err != nil {
 		return err
 	}
-	to := slices.DeleteFunc(slices.Clone(a.Roles), func(r string) bool { return r == "manager" })
+	if a.PasswordHash != "" || inUse || !a.HasRole(role) {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM account_roles WHERE account_id = ? AND role = ?", accountID, role); err != nil {
+		return err
+	}
+	to := slices.DeleteFunc(slices.Clone(a.Roles), func(r string) bool { return r == role })
 	if err := audit(ctx, tx, by, "account.roles", a.Email, map[string]any{"from": a.Roles, "to": to}); err != nil {
 		return err
 	}
