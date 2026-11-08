@@ -1,4 +1,4 @@
-import { ArrowLeft, FileDown, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, DoorOpen, FileDown, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { fieldError, formError } from "../../api/client";
@@ -52,6 +52,12 @@ function MatchDecks({ slug, data }: { slug: string; data: ManagerDecks }) {
       <div className="flex flex-col gap-1">
         <h2 className="text-2xl break-words">{m.label}</h2>
         <p className="text-sm text-muted">{[stageText(m), m.scheduledAt ? formatLongMatchDate(m.scheduledAt) : t.noDate].filter(Boolean).join(" · ")}</p>
+        {!m.hasResult && (
+          <Link to={`/match/${m.id}`} className="inline-flex items-center gap-1.5 self-start text-sm">
+            <DoorOpen aria-hidden className="size-4" />
+            {t.room}
+          </Link>
+        )}
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[3fr_2fr] xl:items-start">
         <OwnDecks data={data} dialog={dialog} />
@@ -145,6 +151,8 @@ function OwnDecks({ data, dialog }: { data: ManagerDecks; dialog: DialogControl<
                 <h3 className="label-caps text-muted">{t.slot(slot)}</h3>
                 {deck && <Badge tone={deck.valid ? "success" : "danger"}>{deck.valid ? t.valid : t.invalid}</Badge>}
                 {deck?.late && <Badge tone="warning">{t.late}</Badge>}
+                {deck?.approved && <Badge tone="success">{t.approved}</Badge>}
+                {deck?.rejected && <Badge tone="danger">{t.rejected}</Badge>}
               </div>
               {deck ? (
                 <>
@@ -158,6 +166,12 @@ function OwnDecks({ data, dialog }: { data: ManagerDecks; dialog: DialogControl<
                     {deck.submittedAt && <span className="text-xs text-muted tabular-nums">{t.submittedAt(formatDateTime(deck.submittedAt) ?? "")}</span>}
                   </div>
                   <Problems problems={deck.problems} />
+                  {deck.rejected && (
+                    <div className="flex flex-col gap-1 rounded-lg border border-danger bg-surface-2 p-3 text-sm">
+                      {deck.reason && <p className="break-words">{t.rejectedReason(deck.reason)}</p>}
+                      {data.editable === "empty_only" && <p className="text-muted">{t.resubmitHint}</p>}
+                    </div>
+                  )}
                   <div className="flex flex-wrap gap-2">
                     <Button asChild variant="secondary" size="sm">
                       <a href={deck.pdfUrl} target="_blank" rel="noreferrer" aria-label={t.pdfFor(slot)}>
@@ -176,6 +190,12 @@ function OwnDecks({ data, dialog }: { data: ManagerDecks; dialog: DialogControl<
                           {t.remove}
                         </Button>
                       </>
+                    )}
+                    {!changeable && deck.rejected && data.editable === "empty_only" && (
+                      <Button size="sm" onClick={() => dialog.open("edit", { slot, deck })}>
+                        <Pencil />
+                        {t.resubmit}
+                      </Button>
                     )}
                   </div>
                 </>

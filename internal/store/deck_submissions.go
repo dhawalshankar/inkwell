@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"inkwell/internal/decks"
+	"inkwell/internal/draft"
 )
 
 // Deck submissions in the manager area (Phase 3, Regelwerk §2.3, §3.2) and the
@@ -23,6 +24,7 @@ var (
 	ErrDeckPlayerTaken       = errors.New("player has a deck in another slot")
 	ErrDeckPlayerNotRostered = errors.New("player isn't on the team's roster")
 	ErrDeckInUse             = errors.New("deck is paired at a table")
+	ErrDeckSeeded            = errors.New("the draft room's seeding has begun")
 )
 
 type UnknownSetError struct{ Code string }
@@ -47,11 +49,15 @@ type TeamDeck struct {
 	Inks        string
 	List        string
 	SubmittedAt *string
+	// The judge's check in the draft room; Reason comes with a rejection.
+	Approved, Rejected bool
+	Reason             *string
 }
 
 func (s *Store) TeamDecks(ctx context.Context, matchID, teamID int64) ([]TeamDeck, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT d.id, d.slot, p.id, p.slug, p.name, d.name, d.inks, d.list, d.submitted_at
+		SELECT d.id, d.slot, p.id, p.slug, p.name, d.name, d.inks, d.list, d.submitted_at,
+		       d.approved_at IS NOT NULL, d.rejected_at IS NOT NULL, d.rejected_reason
 		FROM deck_submissions d JOIN players p ON p.id = d.player_id
 		WHERE d.match_id = ? AND d.team_id = ? ORDER BY d.slot, d.id`, matchID, teamID)
 	if err != nil {
@@ -62,7 +68,7 @@ func (s *Store) TeamDecks(ctx context.Context, matchID, teamID int64) ([]TeamDec
 	for rows.Next() {
 		var d TeamDeck
 		if err := rows.Scan(&d.ID, &d.Slot, &d.Player.ID, &d.Player.Slug, &d.Player.Name, &d.Name, &d.Inks, &d.List,
-			&d.SubmittedAt); err != nil {
+			&d.SubmittedAt, &d.Approved, &d.Rejected, &d.Reason); err != nil {
 			return nil, err
 		}
 		out = append(out, d)
@@ -144,7 +150,8 @@ func DeckEditable(scheduledAt *string, hasResult, isLive bool, now time.Time) st
 }
 
 // deckEditable reads the match inside the write, so a date or result set
-// since the caller looked can't be bypassed.
+// since the caller looked can't be bypassed. A draft room the judge opened
+// early counts as past the ink reveal.
 func deckEditable(ctx context.Context, tx *sql.Tx, matchID int64, now time.Time) (string, error) {
 	var scheduledAt *string
 	var hasResult, isLive bool
@@ -156,7 +163,17 @@ func deckEditable(ctx context.Context, tx *sql.Tx, matchID int64, now time.Time)
 	if err != nil {
 		return "", err
 	}
-	return DeckEditable(scheduledAt, hasResult, isLive, now), nil
+	mode := DeckEditable(scheduledAt, hasResult, isLive, now)
+	if mode == DecksOpen {
+		open, err := roomOpened(ctx, tx, matchID)
+		if err != nil {
+			return "", err
+		}
+		if open {
+			mode = DecksEmptyOnly
+		}
+	}
+	return mode, nil
 }
 
 func deckAudit(ctx context.Context, tx *sql.Tx, by *int64, action string, matchID, teamID, playerID int64, slot int,
@@ -180,7 +197,9 @@ const markMatchEdited = "UPDATE matches SET edited_at = strftime('%Y-%m-%dT%H:%M
 
 // SaveDeck puts a deck into a slot, replacing the one there (which keeps its
 // id, so pairings still name it). created tells whether the slot was empty.
-// The match counts as edited, so an import run keeps its decks.
+// The match counts as edited, so an import run keeps its decks. After the
+// ink reveal a manager may still replace a deck the judge rejected; a
+// replaced deck loses the judge's check (a deck_resubmit room event).
 func (s *Store) SaveDeck(ctx context.Context, w DeckWrite, by *int64) (created bool, err error) {
 	err = s.Write(ctx, func(tx *sql.Tx) error {
 		mode := DecksOpen
@@ -216,8 +235,9 @@ func (s *Store) SaveDeck(ctx context.Context, w DeckWrite, by *int64) (created b
 			return ErrDeckPlayerTaken
 		}
 		var id int64
-		err = tx.QueryRowContext(ctx, "SELECT id FROM deck_submissions WHERE match_id = ? AND team_id = ? AND slot = ?",
-			w.MatchID, w.TeamID, w.Slot).Scan(&id)
+		var approved, rejected bool
+		err = tx.QueryRowContext(ctx, `SELECT id, approved_at IS NOT NULL, rejected_at IS NOT NULL FROM deck_submissions
+			WHERE match_id = ? AND team_id = ? AND slot = ?`, w.MatchID, w.TeamID, w.Slot).Scan(&id, &approved, &rejected)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			created = true
@@ -227,13 +247,23 @@ func (s *Store) SaveDeck(ctx context.Context, w DeckWrite, by *int64) (created b
 				w.MatchID, w.TeamID, w.Slot, w.PlayerID, w.Name, w.Inks, w.List, stamp(w.At), by)
 		case err != nil:
 			return err
-		case mode == DecksEmptyOnly:
+		case mode == DecksEmptyOnly && !rejected:
 			return ErrDeckSlotTaken
+		case mode == DecksEmptyOnly && w.Open:
+			if seeded, err := roomSeeded(ctx, tx, w.MatchID); err != nil {
+				return err
+			} else if seeded {
+				return ErrDeckSeeded
+			}
+			fallthrough
 		default:
 			created = false
 			_, err = tx.ExecContext(ctx, `
-				UPDATE deck_submissions SET player_id = ?, name = ?, inks = ?, list = ?, submitted_at = ?, submitted_by = ?
+				UPDATE deck_submissions SET player_id = ?, name = ?, inks = ?, list = ?, submitted_at = ?, submitted_by = ?, `+clearReview+`
 				WHERE id = ?`, w.PlayerID, w.Name, w.Inks, w.List, stamp(w.At), by, id)
+			if err == nil && (approved || rejected) {
+				err = deckResubmitted(ctx, tx, w, id, by)
+			}
 		}
 		if err != nil {
 			return err
@@ -248,6 +278,29 @@ func (s *Store) SaveDeck(ctx context.Context, w DeckWrite, by *int64) (created b
 		return deckAudit(ctx, tx, by, action, w.MatchID, w.TeamID, w.PlayerID, w.Slot, w.Inks, w.Forced)
 	})
 	return created, err
+}
+
+func deckResubmitted(ctx context.Context, tx *sql.Tx, w DeckWrite, id int64, by *int64) error {
+	var side string
+	var scheduledAt *string
+	if err := tx.QueryRowContext(ctx, "SELECT CASE WHEN team_a = ? THEN 'a' ELSE 'b' END, scheduled_at FROM matches WHERE id = ?",
+		w.TeamID, w.MatchID).Scan(&side, &scheduledAt); err != nil {
+		return err
+	}
+	start := parseStamp(scheduledAt)
+	late := start != nil && w.At.After(start.Add(-DeckDeadline))
+	payload, err := json.Marshal(struct {
+		Deck int64  `json:"deck"`
+		Team string `json:"team"`
+		Slot int    `json:"slot"`
+		Inks string `json:"inks"`
+		Late bool   `json:"late"`
+	}{id, side, w.Slot, w.Inks, late})
+	if err != nil {
+		return err
+	}
+	return appendRoomEvents(ctx, tx, w.MatchID, draft.Event{Type: draft.EvDeckResubmit, Team: &w.TeamID, Account: by,
+		Payload: payload, At: w.At})
 }
 
 // DeleteDeck empties a slot; open applies the manager rules at now. A deck a

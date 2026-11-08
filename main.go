@@ -41,6 +41,9 @@ type config struct {
 	out io.Writer
 	// Counts page views; nil gives the API its own, which nothing flushes on shutdown.
 	views *api.Views
+	// The server routes runs in, which ends the draft rooms' event streams
+	// when it shuts down; nil in tests.
+	server *http.Server
 }
 
 func (c config) stdout() io.Writer {
@@ -107,9 +110,10 @@ func main() {
 	images := cfg.images(st)
 	httpSrv := &http.Server{
 		Addr:              ":" + cfg.port,
-		Handler:           routes(st, cfg, images),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
+	cfg.server = httpSrv
+	httpSrv.Handler = routes(st, cfg, images)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -183,6 +187,9 @@ func routes(st *store.Store, cfg config, images *cards.Images) http.Handler {
 	a := api.New(st, cfg.publicURL).WithDataDir(cfg.dataDir)
 	if cfg.mail != nil {
 		a.WithMail(cfg.mail)
+	}
+	if cfg.server != nil {
+		cfg.server.RegisterOnShutdown(a.Close)
 	}
 	pages := &spa{dir: cfg.webDir, publicURL: cfg.publicURL, lookup: a}
 	if cfg.views != nil {

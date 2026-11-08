@@ -1,8 +1,8 @@
 import { Check, Circle } from "lucide-react";
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useManagerBilling, useManagerSurveys } from "../../api/managerSurveys";
-import { useManagerTeam, useSetOnboarding, type ManagerMatch, type ManagerTeam, type OnboardingStep } from "../../api/manager";
+import { useManagerTeam, useSetOnboarding, type ManagerMatch, type ManagerTeam, type OnboardingStep, type OnboardingStepName } from "../../api/manager";
 import type { FormResult } from "../../api/table";
 import { ResultBadge } from "../../features/ResultBadge";
 import { TeamCrest } from "../../features/TeamCrest";
@@ -54,7 +54,8 @@ const fixPath: Partial<Record<OnboardingStep["step"], string>> = { profile: "/ma
 function Checklist({ data, search }: { data: ManagerTeam; search: string }) {
   const set = useSetOnboarding(data.team.slug);
   const toast = useToast();
-  const pending = set.isPending ? set.variables : undefined;
+  // set.variables only reaches the render after the mutation's own update, so a controlled checkbox would snap back first.
+  const [pending, setPending] = useState<{ step: OnboardingStepName; done: boolean }>();
   const isDone = (s: OnboardingStep) => (pending?.step === s.step ? pending.done : s.done);
   const steps = data.onboarding;
   const done = steps.filter(isDone).length;
@@ -71,10 +72,17 @@ function Checklist({ data, search }: { data: ManagerTeam; search: string }) {
               <ManualStep
                 step={s}
                 checked={isDone(s)}
-                disabled={set.isPending}
-                onChange={(checked) =>
-                  set.mutate({ step: s.step, done: checked }, { onError: (err) => toast({ title: t.onboarding.saveFailed, description: err.message, tone: "danger" }) })
-                }
+                disabled={pending !== undefined}
+                onChange={(checked) => {
+                  setPending({ step: s.step, done: checked });
+                  set.mutate(
+                    { step: s.step, done: checked },
+                    {
+                      onError: (err) => toast({ title: t.onboarding.saveFailed, description: err.message, tone: "danger" }),
+                      onSettled: () => setPending(undefined),
+                    },
+                  );
+                }}
               />
             ) : (
               <ComputedStep step={s} fix={fixPath[s.step] && `${fixPath[s.step]}${search}`} />

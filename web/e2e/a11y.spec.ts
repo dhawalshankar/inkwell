@@ -1,6 +1,6 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { adminPages, adminState, managerPages, managerState } from "./admin";
+import { seriousViolations } from "./axe";
 
 const variants = [
   { name: "1280 light", viewport: { width: 1280, height: 800 }, colorScheme: "light" },
@@ -23,10 +23,7 @@ for (const area of areas) {
           await page.goto(path);
           await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
           await page.waitForLoadState("networkidle");
-          const { violations } = await new AxeBuilder({ page }).analyze();
-          const serious = violations
-            .filter((x) => x.impact === "serious" || x.impact === "critical")
-            .map((x) => `${x.impact} ${x.id}: ${x.help}\n${x.nodes.map((n) => `  ${n.target.join(" ")}\n    ${n.failureSummary?.replaceAll("\n", "\n    ")}`).join("\n")}`);
+          const serious = await seriousViolations(page);
           expect(serious, serious.join("\n\n")).toEqual([]);
         });
       }

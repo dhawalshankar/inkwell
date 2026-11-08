@@ -23,7 +23,7 @@ func adminPlayoffsGet(t *testing.T, a *API, c []string, season int) adminPlayoff
 
 func TestAdminPlayoffsOnlyForAdmins(t *testing.T) {
 	a, s := seeded(t)
-	_, judge := loggedIn(t, s, "judge@example.org", "judge")
+	_, judge := loggedIn(t, s, "playoffs-judge@example.org", "judge")
 	wantStatus(t, get(t, a, "/api/admin/playoffs"), http.StatusUnauthorized, "unauthorized")
 	wantStatus(t, get(t, a, "/api/admin/playoffs", "Cookie", cookie+"="+judge), http.StatusForbidden, "forbidden")
 	wantStatus(t, post(t, a, "/api/admin/playoffs/seed", `{"season":2,"division":1}`, "Cookie", cookie+"="+judge), http.StatusForbidden, "forbidden")

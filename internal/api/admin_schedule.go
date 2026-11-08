@@ -325,6 +325,7 @@ func (a *API) adminUpdateScheduledMatch(w http.ResponseWriter, r *http.Request) 
 	if err := a.store.UpdateScheduledMatch(r.Context(), id, m, &accountFrom(r).ID); err != nil {
 		return scheduleError(err)
 	}
+	a.hub.Notify(id)
 	return a.writeScheduledMatch(w, r, id)
 }
 
@@ -336,6 +337,7 @@ func (a *API) adminDeleteScheduledMatch(w http.ResponseWriter, r *http.Request) 
 	if err := a.store.DeleteScheduledMatch(r.Context(), id, &accountFrom(r).ID); err != nil {
 		return scheduleError(err)
 	}
+	a.hub.Notify(id)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

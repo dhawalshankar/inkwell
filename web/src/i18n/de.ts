@@ -18,8 +18,9 @@ import { managerSurveys } from "./de/managerSurveys";
 import { adminSeasonFormat } from "./de/adminSeasonFormat";
 import { adminSurveys } from "./de/adminSurveys";
 import { players } from "./de/players";
+import { room } from "./de/room";
 import { shell } from "./de/shell";
 import { stats } from "./de/stats";
 import { teams } from "./de/teams";
 
-export const de = { ...shell, ...content, ...contact, ...league, ...teams, ...players, ...decks, ...stats, auth, manager: { ...manager, ...managerDecks, ...managerSchedule, ...managerSurveys }, admin: { ...admin, ...adminTeams, ...adminSchedule, ...adminResults, ...adminPlayoffs, ...adminWarnings, ...adminContent, ...adminAnalytics, ...adminSeasonFormat, ...adminSurveys } };
+export const de = { ...shell, ...content, ...contact, ...league, ...teams, ...players, ...decks, ...stats, auth, room, manager: { ...manager, ...managerDecks, ...managerSchedule, ...managerSurveys }, admin: { ...admin, ...adminTeams, ...adminSchedule, ...adminResults, ...adminPlayoffs, ...adminWarnings, ...adminContent, ...adminAnalytics, ...adminSeasonFormat, ...adminSurveys } };

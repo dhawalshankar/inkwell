@@ -41,6 +41,7 @@ func (a *API) routeAdmin() {
 	a.routeAdminWarnings(admin)
 	a.routeAdminContent(admin)
 	a.routeAdminAnalytics(admin)
+	a.routeAdminDrafts(admin)
 }
 
 // Account states as the admin pages show them.

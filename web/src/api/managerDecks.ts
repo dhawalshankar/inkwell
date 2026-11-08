@@ -50,6 +50,9 @@ export type OwnDeck = {
   problems: DeckProblem[];
   list: string;
   pdfUrl: string;
+  approved?: boolean;
+  rejected?: boolean;
+  reason?: string | null;
 };
 
 export type DeckFormat = { legalSets: string[] | null; bannedCards: string[] };

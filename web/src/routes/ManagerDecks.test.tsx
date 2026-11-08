@@ -208,3 +208,17 @@ test("after the published result the opponent's lists are linked", async () => {
   expect(opponent.getByRole("link", { name: "Deck 1 als PDF" })).toHaveAttribute("href", "/api/public/deck/90/pdf");
   expect(within(screen.getByRole("region", { name: "Eure Decks" })).queryByRole("button", { name: "Deck abgeben" })).not.toBeInTheDocument();
 });
+
+test("a rejected deck shows the reason and can be handed in again", async () => {
+  fakeManager(decks({ editable: "empty_only", revealed: true, own: [{ ...anton, rejected: true, reason: "Zu wenig Karten" }] }));
+  const user = userEvent.setup();
+  render("/manager/decks/12");
+  const own = within(await screen.findByRole("region", { name: "Eure Decks" }));
+  expect(own.getByText("Abgelehnt")).toBeInTheDocument();
+  expect(own.getByText("Die Ligaleitung hat das Deck abgelehnt: Zu wenig Karten")).toBeInTheDocument();
+  expect(own.queryByRole("button", { name: "Ändern" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Zum Draft-Raum" })).toHaveAttribute("href", "/match/12");
+  await user.click(own.getByRole("button", { name: "Neu einreichen" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Deck 1 abgeben" }));
+  expect(dialog.getByLabelText("Deckliste")).toHaveValue(anton.list);
+});

@@ -351,6 +351,7 @@ func (a *API) adminSaveResult(w http.ResponseWriter, r *http.Request) error {
 	if err := a.store.SaveResult(r.Context(), id, req.result(), &accountFrom(r).ID); err != nil {
 		return resultError(err)
 	}
+	a.hub.Notify(id)
 	return a.writeAdminResult(w, r, id)
 }
 
@@ -368,6 +369,7 @@ func (a *API) adminPublishResult(w http.ResponseWriter, r *http.Request) error {
 	if err := a.store.SetResultPublished(r.Context(), id, req.Published, &accountFrom(r).ID); err != nil {
 		return resultError(err)
 	}
+	a.hub.Notify(id)
 	return a.writeAdminResult(w, r, id)
 }
 
@@ -385,6 +387,7 @@ func (a *API) adminLiveResult(w http.ResponseWriter, r *http.Request) error {
 	if err := a.store.SetResultLive(r.Context(), id, req.Live, &accountFrom(r).ID); err != nil {
 		return resultError(err)
 	}
+	a.hub.Notify(id)
 	return a.writeAdminResult(w, r, id)
 }
 
@@ -396,5 +399,6 @@ func (a *API) adminResetResult(w http.ResponseWriter, r *http.Request) error {
 	if err := a.store.ResetResult(r.Context(), id, &accountFrom(r).ID); err != nil {
 		return resultError(err)
 	}
+	a.hub.Notify(id)
 	return a.writeAdminResult(w, r, id)
 }

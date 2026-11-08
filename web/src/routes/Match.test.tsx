@@ -208,3 +208,31 @@ test("says so for a match that doesn't exist", async () => {
   renderMatch("/match/abc");
   expect(screen.getAllByRole("heading", { name: "Dieses Match gibt es nicht." }).length).toBeGreaterThan(0);
 });
+
+test("shows the draft room for a match that isn't a recap", async () => {
+  const room = {
+    matchId: 7,
+    seq: 1,
+    serverNow: "2026-11-20T17:05:00Z",
+    phase: "check",
+    gates: { lists: null, prep: null, seeding: null, start: null },
+    opened: false,
+    override: false,
+    stopped: false,
+    viewer: { role: "spectator", side: null, can: [] },
+    teams: { a: { name: "Ink Crows", slug: "ink-crows" }, b: { name: "Battle Bears", slug: "battle-bears" } },
+    decks: { a: [], b: [] },
+    roll: { rounds: [], winner: null },
+    picks: { round: null, a: { picked: false }, b: { picked: false } },
+    tables: [],
+    score: { a: 0, b: 0 },
+    log: [],
+  };
+  stubAPI({
+    "/api/public/match/7": detail({ mode: "preview", status: "scheduled", winner: null, scoreA: null, scoreB: null, tables: [], decks: { a: [], b: [] } }),
+    "/api/room/7": room,
+  });
+  renderMatch("/match/7");
+  expect(await screen.findByRole("heading", { name: "Draft-Raum" })).toBeInTheDocument();
+  expect(screen.queryByText(/Die Aufstellung und die Inks erscheinen/)).not.toBeInTheDocument();
+});
