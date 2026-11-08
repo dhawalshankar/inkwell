@@ -131,7 +131,7 @@ test("recaps a finished match table by table", async () => {
   expect(document.title).toBe("Ink Crows – Battle Bears · Inkwell");
 
   const t1 = screen.getByRole("group", { name: "Tisch 1" });
-  expect(t1).toHaveTextContent("Amber / Steel");
+  expect(t1).toHaveTextContent("Bernstein · Stahl");
   expect(t1).toHaveTextContent("2:0");
   expect(within(t1).getByRole("img", { name: "Game 1: gewonnen von Anna Alt, Anna Alt beginnt" })).toBeInTheDocument();
   expect(within(t1).getByRole("img", { name: "Game 2: gewonnen von Anna Alt, Bo Berg beginnt" })).toBeInTheDocument();
@@ -178,6 +178,7 @@ test("shows a live match's running score and stream", async () => {
   renderMatch("/match/7");
   expect(await screen.findByLabelText("Ergebnis")).toHaveTextContent("2:0");
   expect(screen.getByRole("link", { name: /Live ansehen/ })).toHaveAttribute("href", "https://twitch.example/x");
+  expect(screen.getByText("LIVE")).toBeInTheDocument();
   expect(screen.getByRole("group", { name: "Tisch 2" })).toHaveTextContent("läuft");
   expect(screen.queryByRole("region", { name: /Decks/ })).not.toBeInTheDocument();
 });

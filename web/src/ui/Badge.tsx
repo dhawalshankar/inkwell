@@ -9,6 +9,11 @@ const tones = {
   danger: "bg-ink-ruby-soft text-ink-ruby",
   amethyst: "bg-ink-amethyst-soft text-ink-amethyst",
   steel: "bg-ink-steel-soft text-ink-steel",
+  live: "bg-live-soft text-live-text font-bold",
+  win: "bg-win-soft text-win font-semibold",
+  draw: "bg-draw-soft text-draw font-semibold",
+  loss: "bg-loss-soft text-loss font-semibold",
+  overtime: "bg-overtime-soft text-overtime font-semibold",
 };
 
 export type BadgeTone = keyof typeof tones;

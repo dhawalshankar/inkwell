@@ -26,6 +26,11 @@ const pairs: [string, string][] = [
     backgrounds.map((bg): [string, string] => [fg, bg]),
   ),
   ["accent-fg", "accent"],
+  ["live-text", "live-soft"],
+  ["win", "win-soft"],
+  ["draw", "draw-soft"],
+  ["loss", "loss-soft"],
+  ["overtime", "overtime-soft"],
   ["danger-fg", "danger"],
   ...inks.flatMap((ink): [string, string][] => [
     [`ink-${ink}`, `ink-${ink}-soft`],

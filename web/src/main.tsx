@@ -1,5 +1,5 @@
 import "./lib/csp";
-import "@fontsource-variable/inter";
+import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource-variable/fraunces/soft.css";
 import "./styles/app.css";
 import { StrictMode } from "react";

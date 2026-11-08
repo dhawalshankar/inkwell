@@ -1,4 +1,5 @@
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { Route, Routes } from "react-router";
 import type { TeamDetail, TeamListItem, TeamMatch } from "../api/teams";
@@ -7,7 +8,10 @@ import { stubAPI } from "../test/stubAPI";
 import Team from "./Team";
 import Teamuebersicht from "./Teamuebersicht";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
 
 function listed(name: string, slug: string, divisionNo: number | null, extra: Partial<TeamListItem> = {}): TeamListItem {
   return {
@@ -139,13 +143,13 @@ test("shows a team's season, roster, inks, matches and history", async () => {
   expect(captain).toHaveTextContent("Captain");
   expect(captain).toHaveTextContent("„Inkwizard“");
   expect(screen.getByRole("link", { name: /Cem Cay/ })).toHaveTextContent("Ersatz");
-  expect(screen.getByRole("meter", { name: "Siegquote Amber / Steel" })).toHaveAttribute("aria-valuenow", "75");
+  expect(screen.getByRole("meter", { name: "Siegquote Bernstein · Stahl" })).toHaveAttribute("aria-valuenow", "75");
 
   const draw = screen.getByRole("link", { name: "Spieltag 2, gegen Battle Bears, 3:3" });
   expect(draw).toHaveAttribute("href", "/match/12");
   expect(draw).toHaveTextContent("Auswärts");
   expect(draw).toHaveTextContent("OT");
-  expect(within(draw).getByTitle("Unentschieden")).toHaveTextContent("U");
+  expect(within(draw).getByTitle("Remis")).toHaveTextContent("R");
   // Results come per season once there are several.
   expect(screen.getByRole("region", { name: "Ergebnisse Saison 1" })).toHaveTextContent("1:5");
   const next = screen.getByRole("link", { name: "Spieltag 3, gegen Battle Bears" });
@@ -155,6 +159,16 @@ test("shows a team's season, roster, inks, matches and history", async () => {
   const history = screen.getByRole("region", { name: "Saisons" });
   expect(within(history).getByRole("link", { name: "Saison 1" })).toHaveAttribute("href", "/tabelle?saison=1&division=2");
   expect(within(history).getByRole("link", { name: "Saison 2" })).toHaveAttribute("href", "/tabelle");
+});
+
+test("a visitor can mark the team as theirs", async () => {
+  stubAPI({ "/api/public/team/ink-crows": detail() });
+  renderTeam("/team/ink-crows");
+  const follow = await screen.findByRole("button", { name: "Als mein Team merken" });
+  expect(follow).toHaveAttribute("aria-pressed", "false");
+  await userEvent.click(follow);
+  expect(screen.getByRole("button", { name: "Mein Team" })).toHaveAttribute("aria-pressed", "true");
+  expect(localStorage.getItem("inkwell.myTeam")).toBe("ink-crows");
 });
 
 test("an archived team says it isn't playing", async () => {

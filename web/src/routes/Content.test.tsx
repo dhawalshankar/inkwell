@@ -186,7 +186,7 @@ test("the front page shows the matchday, standings, news and top ELO", async () 
       generatedAt: 0, season: 2, currentSeason: 2, seasonOptions: seasons,
       matchdays: [{ id: 1, season: 2, no: 3, dateFrom: today, dateTo: today, setNo: null }],
     },
-    "/api/table/1": table(1, [row(1, "Ink Crows", "crows", 9)]),
+    "/api/table/1": table(1, [{ ...row(1, "Ink Crows", "crows", 9), playoffs: true }]),
     "/api/table/2": table(2, [row(1, "Night Owls", "owls", 7)]),
     "/api/public/news": news,
     "/api/public/elo": {
@@ -198,6 +198,11 @@ test("the front page shows the matchday, standings, news and top ELO", async () 
   renderWithProviders(<Home />);
   expect(await screen.findByRole("heading", { level: 2, name: /^Spieltag 3/ })).toBeInTheDocument();
   expect(screen.getByText("Jetzt live")).toBeInTheDocument();
+  expect(screen.getByText("Saison 2 · Spieltag 3")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /Zum Live-Match/ })).toHaveAttribute("href", "/match/1");
+  expect(screen.getByRole("link", { name: "LIVE: Ink Crows gegen Battle Bears, 4:2" })).toHaveAttribute("href", "/match/1");
+  const crows = within(await screen.findByRole("region", { name: "Division 1" })).getByText("Ink Crows").closest("li")!;
+  expect(within(crows).getByText("Playoffs:")).toHaveClass("sr-only");
   expect(screen.getByRole("link", { name: /Stream ansehen/ })).toHaveAttribute("href", "https://twitch.example/liga");
   expect(within(await screen.findByRole("region", { name: "Division 2" })).getByText("Night Owls")).toBeInTheDocument();
   expect(await screen.findByRole("link", { name: "Willkommen" })).toHaveAttribute("href", "/news");

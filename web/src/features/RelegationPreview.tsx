@@ -4,6 +4,7 @@ import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
 import { formatMatchDate } from "../lib/format";
 import { Badge } from "../ui";
+import { LiveBadge } from "./MatchCard";
 import { TeamLink } from "./NameLink";
 import { TeamCrest } from "./TeamCrest";
 
@@ -32,7 +33,7 @@ function Entry({ entry, division }: { entry: TeamEntry; division: number }) {
 function Item({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="py-2">
-      <dt className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">{label}</dt>
+      <dt className="mb-1 label-caps text-muted">{label}</dt>
       <dd className="flex flex-col gap-1.5">{children}</dd>
     </div>
   );
@@ -53,7 +54,7 @@ function Played({ match, winnerDivision }: { match: RelegationMatch; winnerDivis
       </span>
       <span className="text-xs text-muted">
         {match.isLive ? (
-          <Badge tone="danger">{t.live}</Badge>
+          <LiveBadge />
         ) : match.winnerTeam ? (
           t.stays(match.winnerTeam, winnerDivision)
         ) : (
@@ -85,12 +86,12 @@ export function RelegationPreview({ plan, matches }: { plan: RelegationPlan; mat
   return (
     <div>
       <div className="mb-1 flex flex-wrap items-center gap-2">
-        <h2 className="text-lg">{t.relegation}</h2>
+        <h2 className="text-2xl">{t.relegation}</h2>
         {projected && <Badge>{t.projected}</Badge>}
       </div>
       <p className="mb-3 text-sm text-muted">{t.model(plan.directMoves)}</p>
       <div className="grid gap-3 md:grid-cols-2">
-        <section aria-label={t.betweenDivisions} className="rounded-lg border border-border bg-surface px-4 py-2 text-sm">
+        <section aria-label={t.betweenDivisions} className="frame bg-surface px-4 py-2 text-sm">
           <h3 className="pt-1 text-base">{t.betweenDivisions}</h3>
           <dl className="divide-y divide-border">
             <Item label={t.directDown}>
@@ -110,7 +111,7 @@ export function RelegationPreview({ plan, matches }: { plan: RelegationPlan; mat
             </Item>
           </dl>
         </section>
-        <section aria-label={t.qualifierBoundary} className="rounded-lg border border-border bg-surface px-4 py-2 text-sm">
+        <section aria-label={t.qualifierBoundary} className="frame bg-surface px-4 py-2 text-sm">
           <h3 className="pt-1 text-base">{t.qualifierBoundary}</h3>
           <dl className="divide-y divide-border">
             <Item label={t.relegationMatch}>

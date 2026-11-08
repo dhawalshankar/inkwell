@@ -1,16 +1,79 @@
 import { de } from "../i18n/de";
 
-export const navItems = [
-  { to: "/tabelle", label: de.nav.table },
-  { to: "/kalender", label: de.nav.calendar },
-  { to: "/teamuebersicht", label: de.nav.teams },
-  { to: "/players", label: de.nav.players },
-  { to: "/decklisten", label: de.nav.decks },
-  { to: "/statistik", label: de.nav.stats },
-  { to: "/ranking", label: de.nav.ranking },
-  { to: "/news", label: de.nav.news },
-  { to: "/rueckblick", label: de.nav.recap },
+const t = de.nav;
+
+export type NavItem = { to: string; label: string; description: string };
+export type NavColumn = { label?: string; items: NavItem[] };
+
+// A section is either a mega-menu (columns) or a direct link (to). Detail
+// routes under `detail` count as the section's pages too.
+export type NavSection = {
+  id: string;
+  label: string;
+  to?: string;
+  columns?: NavColumn[];
+  detail?: string[];
+};
+
+export const sections: NavSection[] = [
+  {
+    id: "league",
+    label: t.sections.league,
+    detail: ["/team", "/player", "/match"],
+    columns: [
+      {
+        label: t.columns.competition,
+        items: [
+          { to: "/tabelle", label: t.table, description: t.descriptions.table },
+          { to: "/kalender", label: t.calendar, description: t.descriptions.calendar },
+          { to: "/rueckblick", label: t.recap, description: t.descriptions.recap },
+        ],
+      },
+      {
+        label: t.columns.people,
+        items: [
+          { to: "/teamuebersicht", label: t.teams, description: t.descriptions.teams },
+          { to: "/players", label: t.players, description: t.descriptions.players },
+        ],
+      },
+      {
+        label: t.columns.takePart,
+        items: [
+          { to: "/regelwerk", label: t.rules, description: t.descriptions.rules },
+          { to: "/mitmachen", label: t.join, description: t.descriptions.join },
+        ],
+      },
+    ],
+  },
+  {
+    id: "decks",
+    label: t.sections.decks,
+    detail: ["/deck"],
+    columns: [
+      {
+        items: [
+          { to: "/decklisten", label: t.decks, description: t.descriptions.decks },
+          { to: "/statistik", label: t.stats, description: t.descriptions.stats },
+          { to: "/ranking", label: t.ranking, description: t.descriptions.ranking },
+        ],
+      },
+    ],
+  },
+  { id: "news", label: t.sections.news, to: "/news" },
 ];
+
+export const sectionItems = (s: NavSection) => s.columns?.flatMap((c) => c.items) ?? [];
+
+const under = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
+
+export function sectionFor(pathname: string): NavSection | undefined {
+  return sections.find(
+    (s) =>
+      (s.to && under(pathname, s.to)) ||
+      sectionItems(s).some((i) => under(pathname, i.to)) ||
+      s.detail?.some((d) => pathname.startsWith(`${d}/`)),
+  );
+}
 
 // The static pages, in the footer. Their slugs are the API's page slugs.
 export const pageSlugs = ["regelwerk", "mitmachen", "ueber-uns", "partner", "mediakit", "impressum", "datenschutz"] as const;

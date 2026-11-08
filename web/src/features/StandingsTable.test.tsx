@@ -29,12 +29,12 @@ test("a deduction is marked at the points and explained below the table, without
   stubAPI({ "/api/public/logos": { teams: {}, scales: {} } });
   renderWithProviders(<StandingsTable rows={[row(1, "Ink Crows", 4), row(2, "Battle Bears", 1, 3)]} />);
   const bears = screen.getByText("Battle Bears").closest("tr")!;
-  expect(within(bears).getByTitle("inkl. 3 Punkte Abzug")).toHaveTextContent(/^1\*/);
+  expect(within(bears).getByTitle("inkl. 3 Punkte Abzug")).toHaveTextContent(/^1−3/);
   expect(within(bears).getByText("(inkl. 3 Punkte Abzug)")).toHaveClass("sr-only");
   expect(screen.getByText("Battle Bears: inkl. 3 Punkte Abzug")).toBeInTheDocument();
 
   const crows = screen.getByText("Ink Crows").closest("tr")!;
-  expect(within(crows).queryByText("*")).not.toBeInTheDocument();
+  expect(within(crows).queryByText(/^−\d/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Ink Crows: inkl/)).not.toBeInTheDocument();
 });
 

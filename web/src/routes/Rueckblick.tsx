@@ -115,7 +115,7 @@ function Combo({ label, hint, combo }: { label: string; hint?: string; combo: Co
         {label}
         {hint && <span className="font-normal"> ({hint})</span>}
       </p>
-      <InkPair combo={combo.combo} label={combo.label} alwaysLabel className="mt-1.5 text-sm text-text" />
+      <InkPair combo={combo.combo} className="mt-1.5 text-sm text-text" />
       <p className="mt-1 text-xs text-muted tabular-nums">{t.comboLine(combo.decks, combo.winrate)}</p>
     </div>
   );

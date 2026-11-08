@@ -1,9 +1,11 @@
-import { CircleUser, LayoutDashboard, LogOut, Menu, UserRound } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { CircleUser, LayoutDashboard, LogOut, Star, UserRound } from "lucide-react";
+import type { ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { useLogout, useMe, type Role } from "../api/auth";
+import { useTeams } from "../api/teams";
 import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
+import { useMyTeam } from "../lib/myTeam";
 import {
   Button,
   DropdownMenu,
@@ -12,12 +14,13 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  Sheet,
-  SheetContent,
-  SheetTrigger,
   useToast,
 } from "../ui";
-import { navItems, pageSlugs } from "./nav";
+import { BottomTabs } from "./BottomTabs";
+import { CommandPalette } from "./CommandPalette";
+import { LiveBanner } from "./LiveBanner";
+import { MegaMenu } from "./MegaMenu";
+import { type PageSlug } from "./nav";
 import { ThemeMenu } from "./ThemeMenu";
 
 const container = "mx-auto w-full px-4";
@@ -35,28 +38,33 @@ function Brand() {
       <svg viewBox="0 0 24 24" aria-hidden className="size-6">
         <path d="M12 2C9 8 4.5 11.5 4.5 15.5a7.5 7.5 0 0 0 15 0C19.5 11.5 15 8 12 2Z" fill="var(--accent)" />
         <path d="M9 15.5a3 3 0 0 0 3 3" fill="none" stroke="var(--accent-fg)" strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M19.5 1 20.3 3.2 22.5 4 20.3 4.8 19.5 7 18.7 4.8 16.5 4 18.7 3.2Z" fill="var(--accent)" />
       </svg>
       <span className="font-display text-xl font-semibold [font-variation-settings:'SOFT'_100]">{de.site.name}</span>
     </NavLink>
   );
 }
 
-function NavLinks({ vertical }: { vertical?: boolean }) {
-  return navItems.map((item) => (
-    <NavLink
-      key={item.to}
-      to={item.to}
-      className={({ isActive }) =>
-        cn(
-          "rounded-lg font-medium no-underline transition-colors duration-150",
-          vertical ? "block px-3 py-3 text-lg" : "px-3 py-2 text-sm",
-          isActive ? "bg-surface-2 text-text" : "text-muted hover:text-text",
-        )
-      }
+function MyTeamChip() {
+  const [slug] = useMyTeam();
+  if (!slug) return null;
+  return <KnownTeamChip slug={slug} />;
+}
+
+function KnownTeamChip({ slug }: { slug: string }) {
+  const { data } = useTeams();
+  const team = data?.find((t) => t.slug === slug);
+  if (!team) return null;
+  return (
+    <Link
+      to={`/team/${slug}`}
+      className="hidden h-9 max-w-44 items-center gap-2 rounded-full border border-border bg-surface px-3.5 text-sm text-text no-underline transition-colors duration-150 hover:border-accent lg:inline-flex xl:max-w-64"
     >
-      {item.label}
-    </NavLink>
-  ));
+      <Star aria-hidden className="size-4 shrink-0 fill-current text-accent" />
+      <span className="label-caps sr-only shrink-0 text-muted xl:not-sr-only">{de.myTeam.label}</span>
+      <span className="truncate font-semibold">{team.short ?? team.name}</span>
+    </Link>
+  );
 }
 
 // AccountMenu shows in the header once someone is logged in; visitors find
@@ -116,86 +124,108 @@ function AccountMenu() {
   );
 }
 
+const footerLink = "inline-flex min-h-11 items-center text-muted no-underline hover:text-text md:min-h-0";
+
 function FooterLogin() {
   const { account, isPending } = useMe();
   if (account || isPending) return null;
   return (
     <li>
-      <NavLink to="/login" className="text-muted hover:text-text">
+      <NavLink to="/login" className={footerLink}>
         {de.auth.login}
       </NavLink>
     </li>
   );
 }
 
-function MobileNav() {
-  // Open state is tied to the path it was opened on, so any navigation (link,
-  // back gesture, history) closes the sheet.
-  const { pathname } = useLocation();
-  const [openOn, setOpenOn] = useState<string | null>(null);
-  const open = openOn === pathname;
-  const setOpen = (next: boolean) => setOpenOn(next ? pathname : null);
+function PageLink({ slug }: { slug: PageSlug }) {
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={de.nav.openMenu} className="lg:hidden">
-          <Menu />
-        </Button>
-      </SheetTrigger>
-      <SheetContent title={de.nav.menu}>
-        <nav aria-label={de.nav.label} className="flex flex-col gap-1">
-          <NavLinks vertical />
+    <li>
+      <NavLink to={`/${slug}`} className={footerLink}>
+        {de.pages.titles[slug]}
+      </NavLink>
+    </li>
+  );
+}
+
+function FooterColumn({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="label-caps text-text">{title}</p>
+      <ul className="flex flex-col md:gap-2">{children}</ul>
+    </div>
+  );
+}
+
+function Footer({ width }: { width: string }) {
+  const f = de.footer;
+  return (
+    <footer className="border-t border-border">
+      <div className={cn(container, width, "grid gap-8 py-10 text-sm text-muted md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]")}>
+        <div className="flex flex-col gap-3">
+          <Brand />
+          <p className="font-display text-lg text-text italic">{de.site.tagline}</p>
+          <p className="max-w-md">{f.disclaimer}</p>
+        </div>
+        <nav aria-label={f.pagesLabel} className="grid grid-cols-2 gap-6 sm:grid-cols-3">
+          <FooterColumn title={f.columns.league}>
+            <PageLink slug="regelwerk" />
+            <PageLink slug="mitmachen" />
+            <li>
+              <a href="/calendar.ics" className={footerLink}>
+                {f.calendarFeed}
+              </a>
+            </li>
+          </FooterColumn>
+          <FooterColumn title={f.columns.about}>
+            <PageLink slug="ueber-uns" />
+            <PageLink slug="partner" />
+            <PageLink slug="mediakit" />
+          </FooterColumn>
+          <FooterColumn title={f.columns.legal}>
+            <PageLink slug="impressum" />
+            <PageLink slug="datenschutz" />
+            <FooterLogin />
+          </FooterColumn>
         </nav>
-      </SheetContent>
-    </Sheet>
+      </div>
+    </footer>
   );
 }
 
 export function Shell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
-  const width = isDashboard(pathname) ? "max-w-7xl" : "max-w-5xl";
+  const dashboard = isDashboard(pathname);
+  const width = dashboard ? "max-w-7xl" : "max-w-6xl";
   return (
-    <div className="flex min-h-dvh flex-col">
+    // Dashboards are calmer: a solid ground hides the starfield.
+    <div className={cn("flex min-h-dvh flex-col pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0", dashboard && "bg-bg")}>
       <a
         href="#main"
         className="sr-only z-50 rounded-md bg-surface px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
       >
         {de.site.skipToContent}
       </a>
+      {!dashboard && <LiveBanner className={width} />}
       <header className="sticky top-0 z-30 border-b border-border bg-bg/85 backdrop-blur-md">
-        <div className={cn(container, width, "flex h-14 items-center gap-4")}>
+        <div className={cn(container, width, "relative flex h-16 items-center gap-2 md:gap-4")}>
           <Brand />
-          <nav aria-label={de.nav.label} className="hidden items-center gap-1 lg:flex">
-            <NavLinks />
-          </nav>
-          <div className="ml-auto flex items-center gap-1">
+          <MegaMenu />
+          <div className="ml-auto flex items-center gap-1 md:gap-2">
+            <MyTeamChip />
+            <CommandPalette />
+            <div className="hidden md:block">
+              <ThemeMenu />
+            </div>
             <AccountMenu />
-            <ThemeMenu />
-            <MobileNav />
           </div>
         </div>
       </header>
       <main id="main" className={cn(container, width, "flex-1 py-8")}>
         {children}
       </main>
-      <footer className="border-t border-border">
-        <div className={cn(container, width, "flex flex-col gap-4 py-8 text-sm text-muted")}>
-          <p className="font-medium text-text">{de.site.title}</p>
-          <nav aria-label={de.footer.pagesLabel}>
-            <ul className="flex flex-wrap gap-x-4 gap-y-2">
-              {pageSlugs.map((slug) => (
-                <li key={slug}>
-                  <NavLink to={`/${slug}`} className="text-muted hover:text-text">
-                    {de.pages.titles[slug]}
-                  </NavLink>
-                </li>
-              ))}
-              <FooterLogin />
-            </ul>
-          </nav>
-          <p className="max-w-2xl">{de.footer.disclaimer}</p>
-        </div>
-      </footer>
+      <Footer width={width} />
+      <BottomTabs />
     </div>
   );
 }
