@@ -71,3 +71,12 @@ export function formatDateTime(value: string) {
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? null : shortDateTime.format(d);
 }
+
+const shortDay = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Berlin" });
+
+// formatShortDay is a calendar day ("2026-11-02") or a moment's German day, as "02.11.2026".
+export function formatShortDay(value: string) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return formatDayRange(value, null);
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : shortDay.format(d);
+}

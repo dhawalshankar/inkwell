@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { de } from "../src/i18n/de";
 
 // testdata/demo/003_admin.sql
@@ -60,6 +61,31 @@ export const judgePages = [
 
 // testdata/demo: the unsubmitted test link for "Demo Kandidat".
 export const demoJudgeTest = "/judge-test#inkwell-demo-judge-test";
+
+// testdata/demo: the caster link and overlay secret for Demo-Streamer's claimed match.
+export const demoCaster = "/caster#inkwell-demo-caster";
+
+export const demoOverlays = (["scoreboard", "decks", "lore"] as const).map((kind) => ({
+  name: `overlay-${kind}`,
+  path: `/overlay/${kind}#inkwell-demo-overlay`,
+}));
+
+// An overlay polls and may hold the room's stream open, so the network never
+// goes idle; it is ready once the overlay and its room have answered.
+export async function openOverlay(page: Page, path: string) {
+  const overlay = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/overlay" && r.ok());
+  const room = page.waitForResponse((r) => /^\/api\/room\/\d+$/.test(new URL(r.url()).pathname));
+  const response = await page.goto(path);
+  await overlay;
+  await room;
+  return response;
+}
+
+export const streamerTeamPages = [
+  { path: "/streamer-team", title: de.streams.team.title },
+  { path: "/streamer-team/demo-streamer", title: "Demo-Streamer" },
+  { path: demoCaster, title: de.caster.title },
+];
 
 export const demoManager2 = { email: "manager2@example.org", password: "inkwell-demo-manager2" };
 

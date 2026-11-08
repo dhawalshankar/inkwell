@@ -19,6 +19,8 @@ import Rueckblick from "./routes/Rueckblick";
 import ManagerSignup from "./routes/ManagerSignup";
 import Signup from "./routes/Signup";
 import Statistik from "./routes/Statistik";
+import StreamerProfile from "./routes/StreamerProfile";
+import StreamerTeam from "./routes/StreamerTeam";
 import Tabelle from "./routes/Tabelle";
 import Team from "./routes/Team";
 import Teamuebersicht from "./routes/Teamuebersicht";
@@ -68,6 +70,8 @@ const JudgeSlots = lazyRoute(() => import("./routes/judge/Slots"));
 const JudgeWarnings = lazyRoute(() => import("./routes/judge/Warnings"));
 const JudgeKit = lazyRoute(() => import("./routes/judge/Kit"));
 const JudgeTest = lazyRoute(() => import("./routes/JudgeTest"));
+const Caster = lazyRoute(() => import("./routes/Caster"));
+const Overlay = lazyRoute(() => import("./routes/overlay/Overlay"));
 
 const showKit = import.meta.env.DEV || import.meta.env.VITE_KIT === "1";
 const Kit = showKit ? lazyRoute(() => import("./routes/Kit")) : null;
@@ -75,6 +79,16 @@ const Kit = showKit ? lazyRoute(() => import("./routes/Kit")) : null;
 export default function App() {
   const { pathname } = useLocation();
   usePageViews();
+  // Overlays sit over a stream in OBS, so they come without the site around them.
+  if (pathname.startsWith("/overlay/")) {
+    return (
+      <Suspense>
+        <Routes>
+          <Route path="/overlay/:kind" element={<Overlay />} />
+        </Routes>
+      </Suspense>
+    );
+  }
   return (
     <Shell>
       <RouteProgress />
@@ -97,6 +111,8 @@ export default function App() {
             <Route path="/news" element={<News />} />
             <Route path="/news/:slug" element={<NewsPost />} />
             <Route path="/rueckblick" element={<Rueckblick />} />
+            <Route path="/streamer-team" element={<StreamerTeam />} />
+            <Route path="/streamer-team/:slug" element={<StreamerProfile />} />
             <Route path="/login" element={<Login />} />
             <Route path="/konto" element={<Konto />} />
             <Route path="/passwort-reset" element={<PasswordReset />} />
@@ -121,6 +137,7 @@ export default function App() {
               <Route path="versand" element={<JudgeKit />} />
             </Route>
             <Route path="/judge-test" element={<JudgeTest />} />
+            <Route path="/caster" element={<Caster />} />
             <Route path="/admin" element={<AdminLayout />}>
               <Route index element={<AdminOverview />} />
               <Route path="konten" element={<AdminAccounts />} />
