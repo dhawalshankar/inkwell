@@ -57,7 +57,7 @@ The source of truth is the rulebook, `https://luminariteamliga.de/downloads/LTD-
   - 1, through the original's Saison 2: Div 1 #10 down, Div 1 #9 v Div 2 #2 (`div1_relegation`), Div 2 #1 up, Div 2 #10 out, Div 2 #9 v a qualifier team (`qualifier_relegation`).
   - 2, from the end of Saison 3: Div 1 #9–10 down, Div 1 #8 v Div 2 #3, Div 2 #1–2 up, Div 2 #9–10 out, Div 2 #8 v the qualifier team.
   - Both relegation matches belong to the ending season. The qualifier team is entered in that season with `season_teams.is_qualifier`, which keeps it out of the table.
-- **Decklists:** the manager submits three decks per match (one per table) in `/manager`. Full lists go to the judge 60 minutes before (§3.2 (1)); the opponent sees only the inks per table from 30 minutes before (§3.2 (2)); full lists are public once the result is published. Managers can't change a deck once inks are revealed, only fill an empty slot until the start, flagged as late (Strafenkatalog 4.3.1). Validation: every card known, 60+ cards, at most 4 per name, 1–2 inks, legal in the season's format (`seasons.legal_sets`/`banned_cards`, default Lorcast core legality; the rulebook has no rotation rule). Admins may save an invalid deck with `force`. `blind_mode` per match hides more in the draft room; what exactly is open question 2.
+- **Decklists:** the manager submits three decks per match (one per table) in `/manager`. Full lists go to the judge 60 minutes before (§3.2 (1)); the opponent sees only the inks per table from 30 minutes before (§3.2 (2)); full lists are public once the result is published. Managers can't change a deck once inks are revealed, only fill an empty slot until the start, flagged as late (Strafenkatalog 4.3.1). Validation: every card known, 60+ cards, at most 4 per name, 1–2 inks, legal in the season's format (`seasons.legal_sets`/`banned_cards`, default Lorcast core legality; the rulebook has no rotation rule). Admins may save an invalid deck with `force`. `blind_mode` is imported but has no effect (open question 2).
 - **Scheduling** (§2.1, §2.5): 9 matchdays of 14 days. A regular match plays within its matchday's dates (Berlin). Managers propose dates at least 5 days ahead; the other team accepts or declines, the proposer may withdraw. Dates are due 5 days before the matchday starts (knockouts: 5 days before the match); an unanswered proposal becomes binding then (§2.5 (1); `jobs.RunSchedule`, every 5 minutes, and lazily on read). Later changes go through the admin's `spielplan`.
 - **Fees** (§1.2 (6)–(7)): 200 € in Div 1, 60 € in Div 2, due before the first matchday. Inkwell only tracks the status (`team_billing`), set by admins.
 - **ELO** per single game (Phase 1 step 5, checked against the original's Saison 3: all 142 ratings match):
@@ -82,7 +82,8 @@ Go + SQLite + React: one static binary and one SQLite file on the shared arm64 V
   - `league`: standings, zones, relegation plan, knockout winner
   - `elo`, `decks` (parser), `cards` (Lorcast sync and image cache), `imagefile`, `importer`, `auth`, `mail`
   - `jobs`: the file sweep and pruning
-  - Still to come: `draft`, `swiss`, `notify`, `twitch`.
+  - `draft`: the live draft room as a pure state machine (Replay, Validate, Project)
+  - Still to come: `swiss`, `notify`, `twitch`.
 - **HTTP:** stdlib `ServeMux` with method+pattern routes.
   - Errors are `api.Error` (`BadRequest/Unauthorized/Forbidden/NotFound/Conflict`, German message). `.On(field)` names the request field, so forms show it there.
   - Public GETs are ETag-cached on `meta.data_version`. News isn't cached, because scheduled posts go live with time.
@@ -102,7 +103,6 @@ Go + SQLite + React: one static binary and one SQLite file on the shared arm64 V
 - **Cards:** synced daily from Lorcast into `sets`/`cards` (`CARD_SYNC=off` turns it off; `go run . cards-sync [url|dir]` runs it by hand). `/media/cards/{id}` proxies and caches images. Deck lists are parsed when read, so they resolve against cards synced later.
 - **Security headers:** a strict CSP (`connect-src 'self'`, `img-src 'self' data: blob:`) with a per-response style nonce for Radix, `frame-ancestors 'self'`, nosniff and a referrer policy.
 - **Still planned:**
-  - realtime: a per-match SSE hub on `/api/room/:id/events` with `Last-Event-ID` replay from `room_events` and a 25 s heartbeat (Phase 4)
   - a job scheduler with persisted `job_runs`, for nightly `VACUUM INTO` backups (keep 14), Discord announcements, Twitch title updates and session/token cleanup
   - `/sitemap.xml` and `/robots.txt`
   - Field encryption with `INKWELL_SECRET_KEY` (Twitch tokens, shipping addresses).
@@ -158,8 +158,8 @@ The schema is `001_schema.sql`, squashed on 2026-11-05 before any real data exis
 - `009_inbox_analytics.sql`: `page_views` (day, path, count) and `contact_messages`.
 - `010_managers.sql`: `team_managers` (team ↔ account) and `onboarding_steps` (the manually ticked steps).
 - `011_phase3.sql`: drops `players.image_consent_at`; `season_teams.captain_changed_at`; `seasons.legal_sets`/`banned_cards`; `deck_submissions.submitted_by`; `schedule_slots`, `schedule_proposals` (pending/accepted/declined/withdrawn/superseded, `respond_by`, `by_default`), `match_chat`; `surveys`, `survey_responses`; `team_billing`.
+- `012_draft.sql`: `room_events` (match, seq, type, team, account, JSON payload; the draft room's record, replayed after the last `reset`) and the judge's check on `deck_submissions` (`approved_by/at`, `rejected_by/at`, `rejected_reason`), materialised from the events.
 - Planned:
-  - `012_draft.sql`: `room_events`; approval columns on `deck_submissions` (`approved_by/at`, `rejected_reason`)
   - `013_staff.sql`: `judges` (availability), `judge_tests`, `streamers` (Twitch tokens encrypted), `streamer_availability`, `streams`, `stream_stats`, `shipping_addresses` (encrypted, purged after use)
   - `014_tournaments.sql`: `tournaments`, `participants`, `rounds`, `t_pairings`, `t_decks`, `quali_registrations`
   - `015_community.sql`: `stores` (lat/lng), `community_events`, `community_results`, `set_champs_events`, `set_champs_top8`, `contests`, `contest_entries`, `sponsors`, `recruit_links`, `calendar_events`
@@ -178,7 +178,8 @@ The schema is `001_schema.sql`, squashed on 2026-11-05 before any real data exis
 |---|---|
 | Original's shape | `/api/table/:division`, `/api/public/postseason`, `/api/public/matches`, `/api/public/match/:id`, `/api/teams`, `/api/public/team/:slug`, `/api/players/index`, `/api/player/:slug`, `/api/public/decks`, `/api/public/deck/:id`, `/api/public/decklists-status`, `/api/public/elo`, `/api/public/stats`, `/api/public/news` |
 | Ours | `/api/public/page/:slug`, `/api/public/recap`, `/api/public/news/:slug`, `/api/public/logos`, `POST /api/public/contact`, `POST /api/public/view`, `/calendar.ics[?team=]`, `/media/{cards,teams,players}/…` |
-| Authenticated | `/api/auth/*`, `/api/admin/*`, `/api/manager/*` (team, roster, decks, schedule, chat, surveys, billing). Still to come: `/api/judge/*`, `/api/streamer/*`, `/api/room/:id/*`, `/api/quali/*`, `/api/caster/:token`. Their paths mirror the original's where they exist; their shapes are ours. |
+| Draft room | `/api/room/:id` (the caller's View, public), `/events` (SSE), `open`, `decks/:deck/{approve,reject}`, `decks/:deck[/pdf]`, `override`, `roll`, `pick`, `games`, `games/void`, `tables/:no/end`, `finish`, `reset`, `chat`, `warnings`; `POST /api/admin/reconstruct-drafts` |
+| Authenticated | `/api/auth/*`, `/api/admin/*`, `/api/manager/*` (team, roster, decks, schedule, chat, surveys, billing). Still to come: `/api/judge/*`, `/api/streamer/*`, `/api/quali/*`, `/api/caster/:token`. Their paths mirror the original's where they exist; their shapes are ours. |
 
 **What's public:**
 - Nothing of a result (score, games, lineup, inks) shows before `matches.published`. A live match is published while it runs.
@@ -205,7 +206,7 @@ CI (`.gitea/workflows/ci.yml`) runs on PRs and on pushes to `main`/`staging`, on
   - `e2e`: the Playwright image with Go 1.27.3 from `proxy.golang.org`, checked against a pinned sha256
 - **Reading CI results:** the Gitea Actions API isn't reachable from the shell; use the `mcp__gitea__*` tools (repo `apps/inkwell`).
 
-## Built so far (Phases 0–3)
+## Built so far (Phases 0–4)
 
 These are the facts future steps build on. How each step was built is in git history.
 
@@ -256,6 +257,7 @@ These are the facts future steps build on. How each step was built is in git his
   - `/manager` (lazy, the shared `features/DashboardLayout`, team in `?team=`; admins see every team): Übersicht with the onboarding checklist and the team's matches, Profil (Discord, founded, logo; sets `teams.edited_at`), Kader (read-only until step 2). `/api/manager/*` answers 404 for a team the account doesn't manage.
   - Onboarding steps: `profile`, `logo` and `roster` (≥ 5 in the current season) are computed; `rules` and `discord` are ticked by the manager (`onboarding_steps`).
   - Demo manager: `manager@example.org` / `inkwell-demo-manager`, managing Tintenfische Köln.
+- **Phase 4, the live draft room** (backend): `internal/draft` replays `room_events` into phases waiting → check (S−60) → preparation (S−30) → roll (S−10 and all six decks approved, or the judge's override) → pick_start → pick_counter → playing → decider_pick (level knockouts) → review → finished. `store.RoomCommand` validates a command and writes its events and their effects in one transaction: deck reviews, and from `seated` on the tables and games through the same `saveResult` as `/admin/ergebnisse`, live and published at once; `finish` writes the complete result. Public standings, stats and ELO still count only `has_result` matches. Every answer and SSE push is the caller's projection (spectator, team, judge, admin), so hidden picks, lists and reasons never reach anyone else. An in-process hub pushes per room (25 s ping, gate timers, 200 streams per room, 1000 in all, 8 per IP, ended on shutdown). Judge = the account in `matches.judge_id` with role `judge`, or an admin. Demo: `judge@example.org` / `inkwell-demo-judge` and `manager2@example.org` / `inkwell-demo-manager2` for match 126.
 - **Privacy in what's built:**
   - Page views store no cookies, ids, addresses or user agents, and never token paths. The beacon counts only known pages, at most 500 paths a day, pruned after 400 days.
   - Contact messages are kept 180 days after handling, two years at most. Admins get a notice mail without the sender's data.
@@ -280,7 +282,38 @@ These are the facts future steps build on. How each step was built is in git his
 4. ✅ Scheduling (`/manager/termine`): availability slots, propose/accept/decline/withdraw, the default-binding rule, per-match chat of both teams' managers and admins (polled every 15 s, kept 180 days), the team's ICS feed. Surveys (`/admin/umfragen`, answered per team in `/manager/umfragen`, CSV export) and fee status (`/admin/beitraege`, `/manager/beitrag`). The streamer-availability hint moves to Phase 5 (§2.1 (3): teams organise streamers).
 
 ### Phase 4: live draft room
-`/match/:id` in live mode is the `DraftRoom`. A server-side state machine per match: `scheduled → decks_submitted → reveal → review (approve/reject per deck, judge) → playing (live per-game reporting) → finished`. It includes blind mode, judge warnings, chat, and SSE updates for both teams, judge and spectators, using the original's `/api/room/:id/*` paths. **Confirm the exact draft rules with Sebastian before building** (see open questions). Includes `/api/admin/reconstruct-drafts` (rebuild room state from `room_events`).
+Built: `internal/draft` (pure state machine and per-viewer projection), `internal/store/room.go`, `internal/api/room*.go` and the `DraftRoom` on `/match/:id`. Rules as decided in open question 2.
+
+**Phases** (S = `scheduled_at`; an undated match moves only via `open`, which also passes every time gate):
+
+| Phase | Starts | Who acts |
+|---|---|---|
+| waiting | before S−60 | managers use /manager/decks |
+| check | S−60 (lists to the judge) | judge: approve, reject (with reason), override, open; managers resubmit a rejected slot until the start (flagged late) |
+| preparation | S−30 | all six decks' inks visible to both teams; check continues |
+| roll | S−10 (or open) and all six approved, or the judge's override | each manager rolls a d20 (server, crypto/rand); a tie rolls again |
+| pick_start | roll with a winner | each manager picks the start deck hidden; revealed together |
+| pick_counter | start decks revealed | each manager picks the counter deck hidden; the remaining one follows; `seated` |
+| playing | `seated` | managers and judge report games, end a table; judge voids or corrects |
+| decider_pick | knockout level after the tables | each manager picks the decider deck |
+| review | all tables done (a regular match may end level) | judge finishes; at a knockout still level after table 9, the judge awards it |
+| finished | `finish` | — |
+
+**Events** (`room_events`, JSON object payloads; replay starts after the last `reset`): open, deck_approve, deck_reject, deck_resubmit, deck_override, roll, roll_result, pick (hidden), reveal, seated, game, game_void, table_end, decider_open, decider_seated, warning, finish (with `award` for an awarded knockout), reset. `RoomCommand` replays, validates and writes the events and their effects in one IMMEDIATE transaction: deck review columns, and from `seated` on the pairings and games via `saveResult` with `is_live` and `published` set; `finish` writes the complete result. `/admin/reconstruct-drafts` rebuilds all this from the events.
+
+**Assumptions** (not in the rulebook):
+1. Judge = the account in `matches.judge_id` with role `judge`, or any admin. Admins may act for a team (`team: "a"|"b"`).
+2. Either manager or the judge reports a game; the first report counts. Only judge or admin correct (report again) or void (a table's last game only, not once a later decider is open). Judge or admin finish.
+3. `open` lets judge or admin start early; while open, decks follow the empty-only rule. Once the seeding began (a roll winner), a rejected deck can't be resubmitted.
+4. Override needs three decks per team; a missing deck is a forfeit via /admin/ergebnisse.
+5. Decider on the play: the roll winner at even tables (4, 6, …), the loser at odd ones (5, 7, …); a drawn decider opens the next. **To confirm with Sebastian.**
+6. `table_end` after one game only if game 1 went to overtime; correcting it to no overtime reopens the table.
+7. Room chat is the match's scheduling chat (`match_chat`): managers, judge and admins; spectators can't read it.
+8. Judge warnings use `CreateWarning` with the match, no deduction, not shown to spectators.
+9. Spectators see phase, timers, rolls and "picked" flags; players and inks per table from `seated`; tables, score and game log only to participants until the match is published. Full lists never appear in the room.
+10. `ResetResult` appends `reset`, clears the deck reviews, and the room checks again. If an admin stops the live match after `seated`, game reports, voids, table ends, picks and finish answer 409 until it is live again or has a result.
+
+**View** (`GET /api/room/:id`, every mutation answer and SSE `state` push): `matchId, seq, serverNow, phase, gates, opened, override, stopped, viewer{role, side, can[]}, teams, decks, roll, picks{round, table, a, b, revealed}, tables[{no, a, b, games[{no, onPlay, winner, overtime, awarded, voidable}], done, nextOnPlay, canEnd}], score, warnings?, log`. SSE: `event: state` with `id: <seq>` (the first state is always sent), `event: chat` to participants only, a 25 s ping; caps of 200 streams per room, 1000 in all and 8 per IP; the viewer is rechecked every 5 minutes; streams end on shutdown. Schedule, result, deck and chat changes elsewhere push to open rooms (except `jobs.RunSchedule`).
 
 ### Phase 5: judges, casters, streamers
 1. Judges: `/judge` (availability, claimable matches, claim, warnings issued, shipping address for judge kits); `/judge-test/:token` quiz with admin-defined questions and scoring.
@@ -332,7 +365,11 @@ Backups in `/opt/apps/inkwell/data/backups` (staging's in `/opt/apps/inkwell/sta
 
 The numbers stay as they were, since code and earlier notes refer to them.
 
-2. **Draft room rules.** §3.2 (5)–(7) covers the seeding (a d20 roll for who starts; start deck, then counter and remaining deck, each picked hidden and revealed together; table 1 = start A v counter B, 2 = counter A v start B, 3 = remaining v remaining) and §3.2 (1)–(2) the deck check. Still open: what blind mode hides, the approve/reject criteria, and what "Spiel 3" in §3.2 (5) means with two games per table.
+2. ✅ **Draft room rules** (decided 2026-11-08). §3.2 (5)–(7) covers the seeding (start deck, then counter and remaining deck, each picked hidden and revealed together; table 1 = start A v counter B, 2 = counter A v start B, 3 = remaining v remaining) and §3.2 (1)–(2) the deck check. Sebastian decided:
+   - "Spiel" in §3.2 (5) means table: the d20 winner is on the play in game 1 at tables 1 and 3, the loser at table 2; game 2 swaps.
+   - The roll happens on the site: each manager clicks to roll their own d20, the server rolls and logs both results in `room_events`; a tie rolls again.
+   - Deck check: the judge approves or rejects each deck with a reason; a rejected slot can be resubmitted until the start (flagged late, 4.3.1), and seeding waits until all six are approved or the judge overrides.
+   - Blind mode has no purpose: both teams see all ink pairs from the start of preparation (30 minutes before). `matches.blind_mode` stays for import compatibility but changes nothing.
 3. **Remaining league details.**
    - "Matchdifferenz" is read as game difference (§3.2 (11)); confirm with the league.
    - Head to head isn't re-applied to a subgroup still level after a mini table of 3+ teams; games won decide.

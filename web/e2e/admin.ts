@@ -42,3 +42,12 @@ export const managerPages = [
   { path: "/manager/umfragen", title: de.manager.sections.surveys },
   { path: "/manager/beitrag", title: de.manager.sections.billing },
 ];
+
+// testdata/demo/008_draft.sql: the judge of match 126, and the manager of its team B.
+export const demoJudge = { email: "judge@example.org", password: "inkwell-demo-judge" };
+
+export const judgeState = "e2e/.auth/judge.json";
+
+export const demoManager2 = { email: "manager2@example.org", password: "inkwell-demo-manager2" };
+
+export const manager2State = "e2e/.auth/manager2.json";

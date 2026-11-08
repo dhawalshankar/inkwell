@@ -103,6 +103,7 @@ func (a *API) managerPostChat(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	a.hub.chat(m.ID, roomChat{msg: &msg})
 	writeJSON(w, toChatMessage(msg, acc.ID))
 	return nil
 }
@@ -126,6 +127,7 @@ func (a *API) managerDeleteChat(w http.ResponseWriter, r *http.Request) error {
 	} else if err != nil {
 		return err
 	}
+	a.hub.chat(m.ID, roomChat{deleted: id})
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

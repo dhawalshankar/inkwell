@@ -27,6 +27,7 @@ type API struct {
 	dataDir  string
 	views    *Views
 	viewPage func(r *http.Request, path string) (string, bool)
+	hub      *roomHub
 }
 
 // New serves /api/ and /calendar.ics; publicURL is the site's base URL for links
@@ -42,6 +43,7 @@ func New(s *store.Store, publicURL string) *API {
 		now:       time.Now,
 		views:     NewViews(s),
 	}
+	a.hub = newRoomHub(s.Room, func() time.Time { return a.now() })
 	a.mux.Handle("GET /api/auth/me", handlerFunc(a.me))
 	a.mux.Handle("POST /api/auth/login", a.mutation(a.login))
 	a.mux.Handle("POST /api/auth/logout", a.mutation(a.logout))
@@ -52,6 +54,7 @@ func New(s *store.Store, publicURL string) *API {
 	a.mux.Handle("POST /api/auth/signup", a.mutation(a.useLink(store.TokenInvite)))
 	a.routeAdmin()
 	a.routeManager()
+	a.routeRoom()
 	a.mux.Handle("GET /api/table/{division}", a.cached(handlerFunc(a.table)))
 	a.mux.Handle("GET /api/public/postseason", a.cached(handlerFunc(a.postseason)))
 	a.mux.Handle("GET /api/public/matches", a.cached(handlerFunc(a.matches)))
@@ -84,5 +87,9 @@ func (a *API) WithMail(m mail.Sender) *API {
 	a.mail = m
 	return a
 }
+
+// Close ends the draft rooms' event streams, which would otherwise keep a
+// graceful shutdown waiting.
+func (a *API) Close() { a.hub.Close() }
 
 func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) { a.mux.ServeHTTP(w, r) }

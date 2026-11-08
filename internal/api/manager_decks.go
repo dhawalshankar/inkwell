@@ -103,6 +103,9 @@ type ownDeckJSON struct {
 	Problems    []decks.Problem `json:"problems"`
 	List        string          `json:"list"`
 	PdfURL      string          `json:"pdfUrl"`
+	Approved    bool            `json:"approved"`
+	Rejected    bool            `json:"rejected"`
+	Reason      *string         `json:"reason"`
 }
 
 type opponentInkJSON struct {
@@ -211,6 +214,16 @@ func (a *API) writeManagerDecks(w http.ResponseWriter, r *http.Request, teamID i
 	ctx := r.Context()
 	admin := accountFrom(r).HasRole("admin")
 	timing := deckTimes(m, a.now(), admin)
+	opened, err := a.store.RoomOpened(ctx, m.ID)
+	if err != nil {
+		return err
+	}
+	if opened {
+		timing.revealed = true
+		if timing.editable == editableFull && !admin {
+			timing.editable = editableEmpty
+		}
+	}
 	format, err := a.store.SeasonFormat(ctx, m.SeasonID)
 	if err != nil {
 		return err
@@ -254,7 +267,7 @@ func (a *API) writeManagerDecks(w http.ResponseWriter, r *http.Request, teamID i
 			Slot: d.Slot, ID: d.ID, Player: deckPlayerJSON{d.Player.ID, d.Player.Slug, d.Player.Name}, Name: d.Name,
 			Ink: d.Inks, Inks: league.Inks(d.Inks), CardCount: lists[i].Total(), SubmittedAt: d.SubmittedAt,
 			Late: timing.isLate(d.SubmittedAt), Valid: checks[i].Valid, Problems: checks[i].Problems, List: d.List,
-			PdfURL: base + "/" + strconv.Itoa(d.Slot) + "/pdf",
+			PdfURL: base + "/" + strconv.Itoa(d.Slot) + "/pdf", Approved: d.Approved, Rejected: d.Rejected, Reason: d.Reason,
 		}
 	}
 	if timing.revealed {
@@ -395,6 +408,8 @@ func deckError(err error) error {
 		return BadRequest("Diese Person steht in dieser Saison nicht im Kader.").On("player")
 	case errors.Is(err, store.ErrNoDeck):
 		return NotFound("Auf diesem Platz liegt kein Deck.")
+	case errors.Is(err, store.ErrDeckSeeded):
+		return Conflict("Die Auslosung im Draft-Raum hat begonnen. Ein abgelehntes Deck kann nicht mehr ersetzt werden.")
 	case errors.Is(err, store.ErrDeckInUse):
 		return Conflict("Dieses Deck ist schon einem Tisch zugeordnet. Ändere zuerst das Ergebnis.")
 	case errors.Is(err, store.ErrNoMatch):
@@ -457,6 +472,7 @@ func (a *API) managerSaveDeck(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return deckError(err)
 	}
+	a.hub.Notify(m.ID)
 	return a.writeManagerDecks(w, r, teamID, m)
 }
 
@@ -479,6 +495,7 @@ func (a *API) managerDeleteDeck(w http.ResponseWriter, r *http.Request) error {
 	if err := a.store.DeleteDeck(r.Context(), m.ID, teamID, slot, !admin, a.now(), &accountFrom(r).ID); err != nil {
 		return deckError(err)
 	}
+	a.hub.Notify(m.ID)
 	return a.writeManagerDecks(w, r, teamID, m)
 }
 

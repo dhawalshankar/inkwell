@@ -234,6 +234,7 @@ func (a *API) writeMatchSchedule(w http.ResponseWriter, r *http.Request, teamID 
 	if n, err := a.store.BindDueProposalsFor(ctx, m.ID, now); err != nil {
 		return err
 	} else if n > 0 {
+		a.hub.Notify(m.ID)
 		if m, err = a.store.ManagerMatch(ctx, teamID, m.ID); err != nil {
 			return datesError(err)
 		}
@@ -313,6 +314,7 @@ func (a *API) managerAnswer(accept bool) handlerFunc {
 		if err := a.store.AnswerProposal(r.Context(), teamID, m, id, accept, &accountFrom(r).ID, a.now()); err != nil {
 			return datesError(err)
 		}
+		a.hub.Notify(m.ID)
 		if m, err = a.store.ManagerMatch(r.Context(), teamID, m.ID); err != nil {
 			return datesError(err)
 		}

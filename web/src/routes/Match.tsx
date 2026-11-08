@@ -2,6 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { ApiError } from "../api/client";
 import { useMatch, type MatchDeck, type MatchDetail, type MatchTable, type Side, type TableGame, type TableSide } from "../api/matches";
+import { DraftRoom } from "../features/draft/DraftRoom";
 import { ExternalLink } from "../features/ExternalLink";
 import { InkPair } from "../features/InkPair";
 import { PlayerLink, TeamLink } from "../features/NameLink";
@@ -143,25 +144,27 @@ function TableCard({ table, m }: { table: MatchTable; m: MatchDetail }) {
   const decided = table.hasResult && table.a.wins !== table.b.wins;
   const running = m.isLive && !table.hasResult;
   return (
-    <li role="group" aria-label={title} className={cn("bg-surface px-4 py-4 sm:px-5", running ? "frame-strong" : "frame")}>
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <span className={cn("label-caps", table.isDecider ? "text-ink-amethyst" : "text-muted")}>{title}</span>
-        {running && <span className="label-caps text-accent">{t.playing}</span>}
-        {!table.hasResult && !m.isLive && <span className="text-xs text-muted">{t.notPlayed}</span>}
-      </div>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 sm:gap-5">
-        <PlayerSide ts={table.a} won={decided && table.a.wins > table.b.wins} align="left" />
-        <div className="flex flex-col items-center gap-2">
-          <span className="font-display text-3xl leading-none font-semibold tabular-nums">
-            {table.a.wins}:{table.b.wins}
-          </span>
-          <span className="flex gap-1.5">
-            {Array.from({ length: games }, (_, i) => (
-              <GamePill key={i} game={table.games[i]} names={names} n={i + 1} />
-            ))}
-          </span>
+    <li>
+      <div role="group" aria-label={title} className={cn("bg-surface px-4 py-4 sm:px-5", running ? "frame-strong" : "frame")}>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <span className={cn("label-caps", table.isDecider ? "text-ink-amethyst" : "text-muted")}>{title}</span>
+          {running && <span className="label-caps text-accent">{t.playing}</span>}
+          {!table.hasResult && !m.isLive && <span className="text-xs text-muted">{t.notPlayed}</span>}
         </div>
-        <PlayerSide ts={table.b} won={decided && table.b.wins > table.a.wins} align="right" />
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 sm:gap-5">
+          <PlayerSide ts={table.a} won={decided && table.a.wins > table.b.wins} align="left" />
+          <div className="flex flex-col items-center gap-2">
+            <span className="font-display text-3xl leading-none font-semibold tabular-nums">
+              {table.a.wins}:{table.b.wins}
+            </span>
+            <span className="flex gap-1.5">
+              {Array.from({ length: games }, (_, i) => (
+                <GamePill key={i} game={table.games[i]} names={names} n={i + 1} />
+              ))}
+            </span>
+          </div>
+          <PlayerSide ts={table.b} won={decided && table.b.wins > table.a.wins} align="right" />
+        </div>
       </div>
     </li>
   );
@@ -245,33 +248,40 @@ function DeckList({ team, decks }: { team: string; decks: MatchDeck[] }) {
 }
 
 function MatchView({ m }: { m: MatchDetail }) {
-  const hasDecks = m.decks.a.length + m.decks.b.length > 0;
+  const body = <MatchBody m={m} />;
   return (
     <>
       <BackLink />
       <h1 className="sr-only">{t.title(m.teamA.name, m.teamB.name)}</h1>
       <Scoreboard m={m} />
-      <div className={cn("grid items-start gap-8", hasDecks && "lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]")}>
-        <div className="min-w-0">
-          {m.tables.length > 0 ? (
-            <Tables m={m} />
-          ) : (
-            !m.awarded && <p className="text-center text-muted">{m.status === "pending" ? t.pending : t.preview}</p>
-          )}
-        </div>
-        {hasDecks && (
-          <Card role="region" aria-labelledby="decks-title">
-            <CardBody className="space-y-5">
-              <h2 id="decks-title" className="text-2xl">
-                {t.decks}
-              </h2>
-              {m.decks.a.length > 0 && <DeckList team={m.teamA.name} decks={m.decks.a} />}
-              {m.decks.b.length > 0 && <DeckList team={m.teamB.name} decks={m.decks.b} />}
-            </CardBody>
-          </Card>
+      {m.mode === "recap" ? body : <DraftRoom matchId={m.id} fallback={body} />}
+    </>
+  );
+}
+
+function MatchBody({ m }: { m: MatchDetail }) {
+  const hasDecks = m.decks.a.length + m.decks.b.length > 0;
+  return (
+    <div className={cn("grid items-start gap-8", hasDecks && "lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]")}>
+      <div className="min-w-0">
+        {m.tables.length > 0 ? (
+          <Tables m={m} />
+        ) : (
+          !m.awarded && <p className="text-center text-muted">{m.status === "pending" ? t.pending : t.preview}</p>
         )}
       </div>
-    </>
+      {hasDecks && (
+        <Card role="region" aria-labelledby="decks-title">
+          <CardBody className="space-y-5">
+            <h2 id="decks-title" className="text-2xl">
+              {t.decks}
+            </h2>
+            {m.decks.a.length > 0 && <DeckList team={m.teamA.name} decks={m.decks.a} />}
+            {m.decks.b.length > 0 && <DeckList team={m.teamB.name} decks={m.decks.b} />}
+          </CardBody>
+        </Card>
+      )}
+    </div>
   );
 }
 
