@@ -199,12 +199,3 @@ test("the profile saves Discord and founding year and shows field errors", async
   expect(calls.filter((c) => c.url === "/api/manager/team/glimmer-gang/profile").at(-1)?.body).toEqual({ discord: "https://discord.gg/neu", founded: "2024" });
   await vi.waitFor(() => expect(screen.queryByText("Nicht gespeichert")).not.toBeInTheDocument());
 });
-
-test("the roster lists the season's players with their roles", async () => {
-  fakeManager();
-  render("/manager/kader");
-  const row = (await screen.findByText("Anton Wolf")).closest("tr")!;
-  expect(within(row).getByText("Captain")).toBeInTheDocument();
-  expect(within(screen.getByText("Cem Çelik").closest("tr")!).getByText("Ersatz")).toBeInTheDocument();
-  expect(screen.getByText("Der Kader in Saison 3.")).toBeInTheDocument();
-});

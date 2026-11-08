@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"inkwell/internal/decks"
 )
 
 // The admin's season settings (Phase 2 step 3): everything a season row holds,
@@ -36,6 +38,7 @@ type SeasonAdmin struct {
 	SeasonSettings
 	Current  bool
 	Imported bool
+	Format   decks.Format
 	// What hangs off the season; one that has nothing can be deleted.
 	Teams, Matchdays, Matches, News int
 }
@@ -49,6 +52,7 @@ var (
 const seasonAdminQuery = `
 	SELECT s.id, s.name, coalesce(s.starts_on, ''), s.is_current, s.playoff_divisions, s.direct_moves,
 	       s.start_elo, s.k_factor, s.elo_includes_playoffs, s.elo_prizes, s.source_id IS NOT NULL,
+	       s.legal_sets, s.banned_cards,
 	       (SELECT count(*) FROM season_teams WHERE season_id = s.id),
 	       (SELECT count(*) FROM matchdays WHERE season_id = s.id),
 	       (SELECT count(*) FROM matches WHERE season_id = s.id),
@@ -57,11 +61,14 @@ const seasonAdminQuery = `
 
 func scanSeasonAdmin(row interface{ Scan(...any) error }) (SeasonAdmin, error) {
 	var se SeasonAdmin
-	var prizes sql.NullString
+	var prizes, sets, banned sql.NullString
 	err := row.Scan(&se.ID, &se.Name, &se.StartsOn, &se.Current, &se.PlayoffDivisions, &se.DirectMoves,
-		&se.StartElo, &se.KFactor, &se.EloIncludesPlayoffs, &prizes, &se.Imported,
+		&se.StartElo, &se.KFactor, &se.EloIncludesPlayoffs, &prizes, &se.Imported, &sets, &banned,
 		&se.Teams, &se.Matchdays, &se.Matches, &se.News)
 	if err != nil {
+		return se, err
+	}
+	if se.Format, err = parseFormat(se.ID, sets, banned); err != nil {
 		return se, err
 	}
 	if prizes.Valid {

@@ -15,7 +15,7 @@ func TestAdminOverview(t *testing.T) {
 	// No season yet: only the photo list can have entries.
 	rec := get(t, a, "/api/admin/overview", c...)
 	wantStatus(t, rec, http.StatusOK, "")
-	if got := rec.Body.String(); got != `{"season":null,"photosWithoutConsent":[],"teamsWithoutLogo":[],"shortRosters":[],"minRoster":5,"matchdaysWithoutDates":[],"resultsMissing":[],"unpublished":[],"openMessages":[]}`+"\n" {
+	if got := rec.Body.String(); got != `{"season":null,"teamsWithoutLogo":[],"shortRosters":[],"minRoster":5,"matchdaysWithoutDates":[],"resultsMissing":[],"unpublished":[],"openMessages":[]}`+"\n" {
 		t.Fatalf("empty overview = %s", got)
 	}
 
@@ -38,7 +38,6 @@ func TestAdminOverview(t *testing.T) {
 
 	got := decode[adminOverviewResponse](t, get(t, a, "/api/admin/overview", c...).Body.Bytes())
 	want := adminOverviewResponse{
-		PhotosWithoutConsent:  []namedJSON{},
 		TeamsWithoutLogo:      []namedJSON{{2, "b", "Beta"}},
 		ShortRosters:          []shortRosterJSON{{namedJSON{2, "b", "Beta"}, 0}},
 		MinRoster:             5,

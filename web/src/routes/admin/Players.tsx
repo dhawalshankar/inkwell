@@ -9,7 +9,6 @@ import {
   useDeletePlayer,
   useErasePlayer,
   useRemoveRoster,
-  useSetConsent,
   useSetRoster,
   useUpdatePlayer,
   useUploadPhoto,
@@ -29,7 +28,6 @@ import { ImageField, useImagePick } from "../../features/admin/ImageField";
 import { onSubmit } from "../../features/AuthCard";
 import { PlayerAvatar } from "../../features/PlayerAvatar";
 import { de } from "../../i18n/de";
-import { formatDateTime } from "../../lib/format";
 import { slugify } from "../../lib/slug";
 import {
   Badge,
@@ -78,12 +76,11 @@ const noTeam = "_ohne";
 
 const roles: RosterRole[] = ["captain", "player", "sub"];
 
-type PhotoFilter = "" | "mit" | "ohne-zustimmung" | "ohne";
+type PhotoFilter = "" | "mit" | "ohne";
 
 const photoFilters: { value: PhotoFilter; label: string }[] = [
   { value: "", label: t.photoAll },
   { value: "mit", label: t.photoWith },
-  { value: "ohne-zustimmung", label: t.photoWaiting },
   { value: "ohne", label: t.photoWithout },
 ];
 
@@ -95,7 +92,7 @@ const all = "_alle";
 type Filters = { team: string; photo: PhotoFilter; search: string };
 
 // Players is /admin/spieler: everyone who plays or played, with their details,
-// photo and consent, and their team in the season shown. ?team= filters by a
+// photo, and their team in the season shown. ?team= filters by a
 // team's slug, so the teams page can link to a team's roster; ?foto=, ?q= and
 // ?gruppe=team filter and group the list.
 export default function Players() {
@@ -219,7 +216,6 @@ function matches(p: AdminPlayer, f: Filters, teamID: number | undefined) {
   if (f.team === noTeam && p.roster) return false;
   if (f.team && f.team !== noTeam && p.roster?.teamId !== teamID) return false;
   if (f.photo === "mit" && !p.photo) return false;
-  if (f.photo === "ohne-zustimmung" && (!p.photo || p.consentAt)) return false;
   if (f.photo === "ohne" && p.photo) return false;
   const q = fold(f.search.trim());
   return !q || [p.name, p.nickname ?? "", p.slug, ...p.aliases].some((s) => fold(s).includes(q));
@@ -298,7 +294,6 @@ function PlayerList({
   );
 }
 
-// Admins see every photo, with or without consent; the list loads none.
 const adminPhoto = (p: AdminPlayer) => `/api/admin/players/${p.id}/photo?v=${encodeURIComponent(p.photo ?? "")}`;
 
 function PlayerRow({ player: p, season, inline, dialog }: { player: AdminPlayer; season: Season | null; inline: boolean; dialog: DialogControl<Dialogs> }) {
@@ -312,7 +307,6 @@ function PlayerRow({ player: p, season, inline, dialog }: { player: AdminPlayer;
               {p.name}
               {p.erased && <Badge>{t.erased}</Badge>}
               {p.imported && <ImportedBadge hint={t.importedHint} />}
-              {p.photo && (p.consentAt ? <Badge tone="success">{t.photoConsent}</Badge> : <Badge tone="warning">{t.photoNoConsent}</Badge>)}
             </div>
             <div className="text-xs text-muted">
               <span className="max-sm:hidden">/player/{p.slug}</span>
@@ -503,19 +497,17 @@ function PlayerDialog({ player, onDone }: { player?: AdminPlayer; onDone: () => 
   );
 }
 
-// PhotoDialog shows the stored photo (admins only), replaces or removes it and
-// records the player's consent. It stays open after each step, so consent can
-// follow an upload.
+// PhotoDialog shows the stored photo and replaces or removes it. It stays open
+// after an upload.
 function PhotoDialog({ player }: { player: AdminPlayer }) {
   const upload = useUploadPhoto();
   const remove = useDeletePhoto();
-  const consent = useSetConsent();
   const toast = useToast();
   const image = useImagePick();
   // A new input after each upload, so it doesn't still show the uploaded file.
   const [picker, setPicker] = useState(0);
   const [confirming, setConfirming] = useState(false);
-  const pending = upload.isPending || remove.isPending || consent.isPending;
+  const pending = upload.isPending || remove.isPending;
   const told = (title: string) => () => toast({ title, tone: "success" });
 
   return (
@@ -545,34 +537,10 @@ function PhotoDialog({ player }: { player: AdminPlayer }) {
           ) : (
             <PlayerAvatar slug={player.slug} name={player.name} className="size-24 text-xl" />
           )}
-          <div className="flex flex-col gap-2 text-sm">
-            {!player.photo ? (
-              <p className="text-muted">{t.photoNone}</p>
-            ) : player.consentAt ? (
-              <p>{t.consentSince(formatDateTime(player.consentAt) ?? player.consentAt)}</p>
-            ) : (
-              <p className="text-muted">{t.consentMissing}</p>
-            )}
-            {player.photo && (
-              <Button
-                variant="secondary"
-                size="sm"
-                className="self-start"
-                disabled={pending}
-                onClick={() =>
-                  consent.mutate(
-                    { id: player.id, consent: !player.consentAt },
-                    { onSuccess: told(player.consentAt ? t.consentWithdrawn : t.consentGiven) },
-                  )
-                }
-              >
-                {player.consentAt ? t.consentWithdraw : t.consentGive}
-              </Button>
-            )}
-          </div>
+          {!player.photo && <p className="text-sm text-muted">{t.photoNone}</p>}
         </div>
         <ImageField key={picker} label={t.photoFile} error={image.error} onPick={image.pick} />
-        <FormError>{(upload.error ?? consent.error)?.message}</FormError>
+        <FormError>{upload.error?.message}</FormError>
         <div className="flex flex-wrap justify-end gap-2">
           {player.photo && (
             <Button variant="danger" className="sm:mr-auto" disabled={pending} onClick={() => setConfirming(true)}>
@@ -590,7 +558,7 @@ function PhotoDialog({ player }: { player: AdminPlayer }) {
         {confirming && (
           <ConfirmDialog
             title={t.photoRemoveConfirm(player.name)}
-            description={player.consentAt ? t.photoRemoveConsent : t.photoRemoveHint}
+            description={t.photoRemoveHint}
             action={t.photoRemove}
             pending={remove.isPending}
             error={remove.error?.message}

@@ -16,7 +16,7 @@ The plan targets full parity with the original's ~55 routes, league core first a
   - self-hosted fonts and no third-party requests on page load (card images are proxied; the map is to load tiles only after a click)
   - cookieless first-party analytics
   - minimal personal data, deleted on request (player erase)
-- **Player photos** are stored under `/data/private/` and served only once `players.image_consent_at` is set.
+- **Player data and photos** are kept by the team's manager (or an admin), never by the players themselves. Every stored photo is public, including those imported from the original site (files stay under `private/players`, served at `/media/players/{slug}`); there is no consent gate (Sebastian, 2026-11-08).
 - **Platform rules from `CLAUDE.md`:**
   - one reviewable PR per step (Sebastian allows up to 3 steps per PR)
   - no host ports, hardening kept, arm64 images
@@ -31,7 +31,7 @@ The original is a React SPA (Tailwind, Radix-style dialogs, Recharts, Leaflet) w
 |---|---|
 | League (public) | `/` `/home` `/tabelle` `/kalender` `/match/:id` `/teamuebersicht` `/team/:slug` `/players` `/player/:slug` `/decklisten` `/deck/:id` `/statistik` `/ranking` `/news` `/rueckblick` |
 | Info | `/regelwerk` `/mitmachen` `/ueber-uns` `/partner` `/sponsoren` `/sponsoren/:slug` `/mediakit` `/impressum` `/datenschutz` |
-| Accounts | `/login` `/passwort-reset/:token` `/account-signup/:token` `/manager-signup/:token` `/roster/:token` `/r/:token` (recruit) |
+| Accounts | `/login` `/passwort-reset/:token` `/account-signup/:token` `/manager-signup/:token` `/roster/:token` (dropped: managers keep the roster) `/r/:token` (recruit) |
 | Dashboards | `/admin` `/manager` `/judge` `/judge-test/:token` `/streamer` `/caster/:token` |
 | Streamers | `/streamer-team` `/streamer-team/:slug` |
 | Tournaments | `/qualifikation` `/qualifikation/anmelden` `/quali-turnier` `/quali-turnier/decklisten` `/quali-turnier/team/:name` `/set-champs` `/set-champs/ergebnisse` `/set-champs/rangliste` |
@@ -46,7 +46,7 @@ The original is still live. Its public JSON can be fetched with curl, at most 2 
 
 The source of truth is the rulebook, `https://luminariteamliga.de/downloads/LTD-Regelwerk-Saison-3.pdf` (as of 28.07.2026), including the Strafenkatalog in its appendix. Section numbers below refer to it. To get its text: `pdftotext` in a `node:24-alpine` container with `apk add poppler-utils`.
 
-- **Teams** (§1.0, §1.2): 5–8 playing members, at most 10 people including manager and captain. Players must be 18+ and live in Germany; roster submission (Phase 3) asks them to confirm.
+- **Teams** (§1.0, §1.2): 5–8 playing members, at most 10 people including manager and captain. Players must be 18+ and live in Germany; that is the manager's responsibility, with no confirmation step. Rosters are frozen from the season's first matchday or first result (§1.2 (3)); after that the captain may change once (§1.2 (5)). All roles count toward the cap of 8 roster entries.
 - **Season** → **divisions** 1 and 2, about 10 teams each → **Spieltage** (matchdays) with a date range and a Lorcana **set**. One season is current.
 - **Team match:** 3 **Tische** (tables), one player pair each, best of 2 (games 1 and 2). The team with more games wins (3 points); level is a draw (1 point).
 - **Overtime** (§3.2 (8)–(9)): 40 minutes per table, then 5 overtime turns. A game still unfinished is a **draw** (`games.winner = 'draw'`, overtime only), and a table can end after one game, so fewer than six games (e.g. 3:2, 2:2) is normal.
@@ -57,7 +57,9 @@ The source of truth is the rulebook, `https://luminariteamliga.de/downloads/LTD-
   - 1, through the original's Saison 2: Div 1 #10 down, Div 1 #9 v Div 2 #2 (`div1_relegation`), Div 2 #1 up, Div 2 #10 out, Div 2 #9 v a qualifier team (`qualifier_relegation`).
   - 2, from the end of Saison 3: Div 1 #9–10 down, Div 1 #8 v Div 2 #3, Div 2 #1–2 up, Div 2 #9–10 out, Div 2 #8 v the qualifier team.
   - Both relegation matches belong to the ending season. The qualifier team is entered in that season with `season_teams.is_qualifier`, which keeps it out of the table.
-- **Decklists:** each player submits a deck per match. Under the closed-decklist rule decks stay hidden until the reveal (§3.2 (1)–(2): full lists 60 minutes before, inks 30 minutes before). `blind_mode` per match hides more in the draft room; what exactly is open question 2.
+- **Decklists:** the manager submits three decks per match (one per table) in `/manager`. Full lists go to the judge 60 minutes before (§3.2 (1)); the opponent sees only the inks per table from 30 minutes before (§3.2 (2)); full lists are public once the result is published. Managers can't change a deck once inks are revealed, only fill an empty slot until the start, flagged as late (Strafenkatalog 4.3.1). Validation: every card known, 60+ cards, at most 4 per name, 1–2 inks, legal in the season's format (`seasons.legal_sets`/`banned_cards`, default Lorcast core legality; the rulebook has no rotation rule). Admins may save an invalid deck with `force`. `blind_mode` per match hides more in the draft room; what exactly is open question 2.
+- **Scheduling** (§2.1, §2.5): 9 matchdays of 14 days. A regular match plays within its matchday's dates (Berlin). Managers propose dates at least 5 days ahead; the other team accepts or declines, the proposer may withdraw. Dates are due 5 days before the matchday starts (knockouts: 5 days before the match); an unanswered proposal becomes binding then (§2.5 (1); `jobs.RunSchedule`, every 5 minutes, and lazily on read). Later changes go through the admin's `spielplan`.
+- **Fees** (§1.2 (6)–(7)): 200 € in Div 1, 60 € in Div 2, due before the first matchday. Inkwell only tracks the status (`team_billing`), set by admins.
 - **ELO** per single game (Phase 1 step 5, checked against the original's Saison 3: all 142 ratings match):
   - start 1200, K 32, both per season
   - a drawn overtime game scores ½
@@ -95,14 +97,13 @@ Go + SQLite + React: one static binary and one SQLite file on the shared arm64 V
   - Invite and reset links live in one `tokens` table, which roster, caster, judge-test and recruit links will join.
   - The first admin comes from `ADMIN_BOOTSTRAP_EMAIL`. `inkwell account invite|reset|roles|disable|enable|list` works when no admin can log in.
 - **Files** (`internal/imagefile`): uploads of at most 8 MB, decoded, at most 4096 × 4096, re-encoded at no more than 1024 px without metadata, named by content hash.
-  - Public files: `uploads/teams` (served at `/media/teams/{slug}`). Consent-gated: `private/players` (served at `/media/players/{slug}`).
+  - Public files: `uploads/teams` (served at `/media/teams/{slug}`) and `private/players` (served at `/media/players/{slug}`; the folder name predates dropping the consent gate).
   - Requests never delete files; the nightly sweep removes unreferenced ones after 6 hours. Erasing a player and removing a photo delete the file at once.
 - **Cards:** synced daily from Lorcast into `sets`/`cards` (`CARD_SYNC=off` turns it off; `go run . cards-sync [url|dir]` runs it by hand). `/media/cards/{id}` proxies and caches images. Deck lists are parsed when read, so they resolve against cards synced later.
 - **Security headers:** a strict CSP (`connect-src 'self'`, `img-src 'self' data: blob:`) with a per-response style nonce for Radix, `frame-ancestors 'self'`, nosniff and a referrer policy.
 - **Still planned:**
   - realtime: a per-match SSE hub on `/api/room/:id/events` with `Last-Event-ID` replay from `room_events` and a 25 s heartbeat (Phase 4)
   - a job scheduler with persisted `job_runs`, for nightly `VACUUM INTO` backups (keep 14), Discord announcements, Twitch title updates and session/token cleanup
-  - deck PDFs with `go-pdf/fpdf`
   - `/sitemap.xml` and `/robots.txt`
   - Field encryption with `INKWELL_SECRET_KEY` (Twitch tokens, shipping addresses).
 
@@ -131,7 +132,7 @@ Go + SQLite + React: one static binary and one SQLite file on the shared arm64 V
 - **Tokens:** each is one `light-dark()` value in `web/src/styles/tokens.css`, and `data-theme` pins the scheme (a manual toggle stored in `localStorage`). `contrast.test.ts` checks every text/background pair for WCAG AA, and the e2e axe run fails on serious violations. Don't dim text with `opacity`; use `text-muted`.
 - **Type and motion:** *Fraunces* for headings and scores, *Plus Jakarta Sans* for UI text, `tabular-nums` for numbers. Utilities `frame`, `frame-strong`, `hero-glow`, `glimmer`, `label-caps`. Motion is 150–250 ms and off under `prefers-reduced-motion`.
 - **Shell:** grouped mega-menus from `web/src/shell/nav.ts` (new areas become one entry each), the ⌘K palette, the live banner, the "Mein Team" shortcut, the phone tab bar with a "Mehr" sheet, a skip link.
-- **Built:** TeamCrest, PlayerAvatar (a photo only with consent), InkPair (gems), MatchCard, StandingsTable (zone bars, S/R/N form, deduction badge), Bracket, EmptyState, Skeleton.
+- **Built:** TeamCrest, PlayerAvatar (the photo when there is one), InkPair (gems), MatchCard, StandingsTable (zone bars, S/R/N form, deduction badge), Bracket, EmptyState, Skeleton.
 - **Not built yet (no data):** the matchday count on Tabelle, playoff chances, player of the matchday, the match step indicator (Phase 4), roster stats and the position chart; a featured stream on Home (Phase 5).
 - **Phones:** 16 px gutter and no horizontal page scroll at 375 px. Tables drop columns (`max-sm:hidden`) rather than turning into cards.
 - **Dashboards** share the admin layout: grouped sidebar from `lg` up, a section picker below it, `max-w-7xl`. The header's account menu links to every role dashboard the account has.
@@ -156,9 +157,9 @@ The schema is `001_schema.sql`, squashed on 2026-11-05 before any real data exis
 - `008_warnings.sql`: `warning_categories` (seeded from the Strafenkatalog), `warnings`, `point_deductions`.
 - `009_inbox_analytics.sql`: `page_views` (day, path, count) and `contact_messages`.
 - `010_managers.sql`: `team_managers` (team ↔ account) and `onboarding_steps` (the manually ticked steps).
+- `011_phase3.sql`: drops `players.image_consent_at`; `season_teams.captain_changed_at`; `seasons.legal_sets`/`banned_cards`; `deck_submissions.submitted_by`; `schedule_slots`, `schedule_proposals` (pending/accepted/declined/withdrawn/superseded, `respond_by`, `by_default`), `match_chat`; `surveys`, `survey_responses`; `team_billing`.
 - Planned:
-  - `011_decks_scheduling.sql`: `schedule_slots`, `schedule_proposals`, `match_chat`, `team_billing` (status only, no payments), `surveys`; approval and reveal columns on `deck_submissions` (`approved_by/at`, `rejected_reason`, `revealed_at`); `seasons.decklists_public`; roster submission links
-  - `012_draft.sql`: `room_events`
+  - `012_draft.sql`: `room_events`; approval columns on `deck_submissions` (`approved_by/at`, `rejected_reason`)
   - `013_staff.sql`: `judges` (availability), `judge_tests`, `streamers` (Twitch tokens encrypted), `streamer_availability`, `streams`, `stream_stats`, `shipping_addresses` (encrypted, purged after use)
   - `014_tournaments.sql`: `tournaments`, `participants`, `rounds`, `t_pairings`, `t_decks`, `quali_registrations`
   - `015_community.sql`: `stores` (lat/lng), `community_events`, `community_results`, `set_champs_events`, `set_champs_top8`, `contests`, `contest_entries`, `sponsors`, `recruit_links`, `calendar_events`
@@ -177,11 +178,11 @@ The schema is `001_schema.sql`, squashed on 2026-11-05 before any real data exis
 |---|---|
 | Original's shape | `/api/table/:division`, `/api/public/postseason`, `/api/public/matches`, `/api/public/match/:id`, `/api/teams`, `/api/public/team/:slug`, `/api/players/index`, `/api/player/:slug`, `/api/public/decks`, `/api/public/deck/:id`, `/api/public/decklists-status`, `/api/public/elo`, `/api/public/stats`, `/api/public/news` |
 | Ours | `/api/public/page/:slug`, `/api/public/recap`, `/api/public/news/:slug`, `/api/public/logos`, `POST /api/public/contact`, `POST /api/public/view`, `/calendar.ics[?team=]`, `/media/{cards,teams,players}/…` |
-| Authenticated | `/api/auth/*`, `/api/admin/*`, `/api/manager/*`. Still to come: `/api/judge/*`, `/api/streamer/*`, `/api/room/:id/*`, `/api/roster/:token/*`, `/api/quali/*`, `/api/caster/:token`. Their paths mirror the original's where they exist; their shapes are ours. |
+| Authenticated | `/api/auth/*`, `/api/admin/*`, `/api/manager/*` (team, roster, decks, schedule, chat, surveys, billing). Still to come: `/api/judge/*`, `/api/streamer/*`, `/api/room/:id/*`, `/api/quali/*`, `/api/caster/:token`. Their paths mirror the original's where they exist; their shapes are ours. |
 
 **What's public:**
 - Nothing of a result (score, games, lineup, inks) shows before `matches.published`. A live match is published while it runs.
-- Decks show once their match is finished and published; that stands in for the reveal until Phase 3.
+- Full decklists show once their match is finished and published (`/api/public/deck/{id}/pdf` too). Before that only the two teams see anything: own decks always, the opponent's inks from 30 minutes before the start.
 - Player stats count only finished, published matches. They leave out awarded games and count drawn games as played.
 - `/statistik` counts regular matches only.
 - Player `discord` is never public.
@@ -204,7 +205,7 @@ CI (`.gitea/workflows/ci.yml`) runs on PRs and on pushes to `main`/`staging`, on
   - `e2e`: the Playwright image with Go 1.27.3 from `proxy.golang.org`, checked against a pinned sha256
 - **Reading CI results:** the Gitea Actions API isn't reachable from the shell; use the `mcp__gitea__*` tools (repo `apps/inkwell`).
 
-## Built so far (Phases 0–2.5, Phase 3 step 1)
+## Built so far (Phases 0–3)
 
 These are the facts future steps build on. How each step was built is in git history.
 
@@ -222,7 +223,7 @@ These are the facts future steps build on. How each step was built is in git his
   - Home and the static pages
   - Markdown is our own subset renderer (`features/Markdown.tsx`), which builds React elements and never HTML.
 - **Phase 2 step 1, the importer:** `go run . import --from https://luminariteamliga.de` or `--from-archive DIR`, with `--dry-run` for a diff.
-  - **What it imports:** seasons 2–3 (teams, players, rosters, matchdays, matches incl. relegation from `/api/public/postseason`, games, decks), photos (stored without consent) and logos.
+  - **What it imports:** seasons 2–3 (teams, players, rosters, matchdays, matches incl. relegation from `/api/public/postseason`, games, decks), photos and logos.
   - **Verification:** each run ends with a report comparing our standings and ELO with the original's.
   - **Duplicates:** duplicate player slugs merge through `player_aliases`. Sebastian approved 23 aliases (kept in Claude's project memory, `inkwell-progress`); add them with `inkwell alias` before the real import.
   - **Admin edits:** rows an admin edited, and erased players, are kept. Rosters are rewritten only where no admin touched them.
@@ -232,7 +233,7 @@ These are the facts future steps build on. How each step was built is in git his
 - **Phase 2 step 2:** auth (see Architecture), `/login`, `/konto`, password reset, invites. Mail is SMTP from the env file, off without `SMTP_HOST`, and logged with `MAIL_LOG=1` (staging).
 - **Phase 2 step 3, the admin** (`/admin`, admins only, lazily loaded):
   - **Overview:** open to-dos, each card linking to its section.
-  - **Liga:** `saisons`, `spieltage` (with the original's calendar import, `ORIGINAL_URL`), `teams` (logos, entries), `spieler` (photos with consent, rosters built from the team, copy from the previous season, erase).
+  - **Liga:** `saisons`, `spieltage` (with the original's calendar import, `ORIGINAL_URL`), `teams` (logos, entries), `spieler` (photos, rosters built from the team, copy from the previous season, erase).
   - **Spielbetrieb:**
     - `spielplan`: matches, details, round-robin generator
     - `ergebnisse`: result editor, publish, live, reset
@@ -245,7 +246,7 @@ These are the facts future steps build on. How each step was built is in git his
   - the admin navigation (grouped sidebar, section picker, account menu)
   - rosters built from the team; long lists with filters in the URL
   - confirm dialogs that say what follows; undo toasts; field errors at their fields; unsaved-change guards; the route progress bar
-  - logos and consented photos on public pages; the DSGVO erase
+  - logos and photos on public pages; the DSGVO erase
   - the shared admin parts; the backend split into `cmd_*.go`, `api/files.go` and `importer/map_*.go`
   - imports that keep admin edits
   - the Playwright suite
@@ -261,22 +262,22 @@ These are the facts future steps build on. How each step was built is in git his
   - The audit log names a warning's player by id.
 - **Known gaps:**
   - The 10-person roster cap counts roster entries only; managers are accounts and not counted yet.
+  - The 4-copy rule knows no card-text exceptions; an admin saves such a deck with `force`.
+  - Inks shown to the opponent stay visible if the match is moved later.
+  - No notifications yet for proposals, surveys or fees (mail/Discord come with the job scheduler); no overview to-do for unpaid fees.
+  - The demo seed has fixed dates: its pending proposal for match 132 binds on its own after 24.11.2026, and the scheduling e2e then needs a new seed date.
+  - Public `/match/:id` shows no PDF link yet (the API has `pdfUrl`); `/deck/:id` has one.
   - Screenshots aren't compared against baselines.
   - The analytics page doesn't group its top pages by area.
-  - Card images on the original (`imageUrl`/`pdfUrl` on match decks) wait for Phase 3's PDFs.
   - An import of a re-aliased erased player recreates the duplicate, so erase such players after the final import.
 
 ## Next phases
 
 ### Phase 3: team managers
 1. ✅ `/manager-signup#<token>`, onboarding steps, team profile, `/manager` dashboard.
-2. Roster submission links `/roster/:token`: players enter their own data and optionally upload a photo, with an explicit consent checkbox that sets `image_consent_at`.
-3. Deck submission per match:
-   - paste the standard export text; it is parsed against `cards`
-   - validation: 60+ cards, max 4 copies, 1–2 inks, cards legal in the season's format (rotation config per season)
-   - closed-decklist reveal at the configured time
-   - own and opponent deck PDFs once revealed
-4. Scheduling: slot overview, propose, confirm, withdraw, per-match chat, streamer-availability hint. Plus export, survey, and billing status (admin-set; no payment processing).
+2. ✅ Managers keep the roster and player data (`/manager/kader`): add new or free players, edit name, nickname, Discord and photo, roles, remove; the lock and captain rules above. No player links and no photo consent (decided 2026-11-08).
+3. ✅ Decks per match (`/manager/decks`): paste the export text, live check, the reveal times above, PDFs (`internal/deckpdf`, `go-pdf/fpdf`) for own decks and public ones; the per-season format in `/admin/saisons`.
+4. ✅ Scheduling (`/manager/termine`): availability slots, propose/accept/decline/withdraw, the default-binding rule, per-match chat of both teams' managers and admins (polled every 15 s, kept 180 days), the team's ICS feed. Surveys (`/admin/umfragen`, answered per team in `/manager/umfragen`, CSV export) and fee status (`/admin/beitraege`, `/manager/beitrag`). The streamer-availability hint moves to Phase 5 (§2.1 (3): teams organise streamers).
 
 ### Phase 4: live draft room
 `/match/:id` in live mode is the `DraftRoom`. A server-side state machine per match: `scheduled → decks_submitted → reveal → review (approve/reject per deck, judge) → playing (live per-game reporting) → finished`. It includes blind mode, judge warnings, chat, and SSE updates for both teams, judge and spectators, using the original's `/api/room/:id/*` paths. **Confirm the exact draft rules with Sebastian before building** (see open questions). Includes `/api/admin/reconstruct-drafts` (rebuild room state from `room_events`).
@@ -292,7 +293,7 @@ These are the facts future steps build on. How each step was built is in git his
    - public `/streamer-team[/:slug]` and the streams list
 
 ### Phase 6: tournaments, community, extras
-1. `/qualifikation` + `/qualifikation/anmelden` (team registration, roster, photos with consent).
+1. `/qualifikation` + `/qualifikation/anmelden` (team registration, roster, photos).
 2. `/quali-turnier`: `internal/swiss` (pairing by points avoiding rematches, bye to the lowest, drops, ID, round timer, dual reporting with conflict resolution, OMW/GW/OGW with the 33 % floor), the public standings and pairings live page, `/quali-turnier/decklisten`, `/quali-turnier/team/:name`. Includes manager check-in, decks and result reporting.
 3. Set Champs: `/set-champs`, `/ergebnisse`, `/rangliste`. Admin imports event results (CSV/JSON); the ranking uses configurable points per placement.
 4. Community: hub, `/termine`, `/statistik`, stores list and map (Leaflet, click-to-load OSM tiles), store and event detail, community player profiles and rankings (category, season, min events, search).
@@ -322,7 +323,7 @@ Backups in `/opt/apps/inkwell/data/backups` (staging's in `/opt/apps/inkwell/sta
 - **Go:** unit tests per package (standings, rules, ELO with hand-computed fixtures, deck parser, importer), and `httptest` API tests against `testdata/demo/` (`newTestAPI`, `loggedIn` helpers in `internal/api`). Still to write with their phases: Swiss pairings and tiebreakers, deck validation, room state machine transitions.
 - **Importer:** recorded **synthetic** JSON fixtures in `testdata/import/` (no real player data; generator `testdata/import/gen_fixture.py`). The live run's verification report must show standings and ELO identical to the original's.
 - **Frontend:** Vitest + Testing Library per page with a stubbed API (`web/src/test/`), e.g. `AdminMatchdays.test.tsx`.
-- **e2e** (`web/e2e/`, `npm run e2e`, CI's `e2e` job): `go run .` with `SEED=demo` on a fresh data dir. It covers login, the admin team/logo/roster flow, a result that reaches the table, focus return by keyboard, axe on every admin page at 375/1280 in light and dark, and the screenshot set in `web/test-results/screenshots/`. Still to add: browse table → match → deck; a manager submits a deck → reveal; two browser contexts in the draft room see each other's actions over SSE.
+- **e2e** (`web/e2e/`, `npm run e2e`, CI's `e2e` job): `go run .` with `SEED=demo` on a fresh data dir. It covers login, the admin team/logo/roster flow, a result that reaches the table, focus return by keyboard, axe on every admin page at 375/1280 in light and dark, and the screenshot set in `web/test-results/screenshots/`. Still to add: browse table → match → deck; two browser contexts in the draft room see each other's actions over SSE.
 - **Locally:** Node isn't installed. Run the web checks in `node:24-alpine` (`cp -r /src /w && npm ci && npm run lint && npm test && npm run build`), and e2e in `mcr.microsoft.com/playwright:v1.56.0-noble` with `--network host` and the Go 1.27.3 toolchain zip from the host's module cache.
 - **Visual check per UI PR:** look at the changed pages in the e2e screenshots.
 - **After each merge into `staging`:** check the webhook delivery in Gitea, `https://inkwell-staging.siebert.ai/healthz`, and the changed pages on staging. After each promotion, do the same on production; for a step with a migration, also check that the existing data still renders.

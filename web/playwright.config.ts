@@ -27,7 +27,9 @@ export default defineConfig({
       PORT: String(port),
       // http, so the session cookie is a plain (not __Host-, not Secure) one.
       PUBLIC_URL: baseURL,
-      CARD_SYNC: "off",
+      // The fixture cards, read from the directory; images are fetched only
+      // when a page asks for one, and no e2e page does.
+      LORCAST_URL: "testdata/lorcast",
       ORIGINAL_URL: "off",
       CGO_ENABLED: "0",
     },

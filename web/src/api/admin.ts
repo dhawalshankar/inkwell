@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { CardSet, SeasonFormat } from "./adminSeasonFormat";
 import type { Role } from "./auth";
 import type { Stage } from "./matches";
 import { getJSON, postFile, postJSON } from "./client";
@@ -96,13 +97,14 @@ export type AdminSeason = SeasonSettings & {
   id: number;
   current: boolean;
   imported: boolean;
+  format: SeasonFormat;
   counts: { teams: number; matchdays: number; matches: number; news: number };
 };
 
 export function useAdminSeasons() {
   return useQuery({
     queryKey: ["admin", "seasons"],
-    queryFn: ({ signal }) => getJSON<{ seasons: AdminSeason[] }>("/api/admin/seasons", signal),
+    queryFn: ({ signal }) => getJSON<{ seasons: AdminSeason[]; sets: CardSet[] }>("/api/admin/seasons", signal),
   });
 }
 
@@ -285,8 +287,6 @@ export type AdminPlayer = PlayerSettings & {
   id: number;
   // The photo's file name, which changes with the file; null without a photo.
   photo: string | null;
-  // When the player agreed to their photo being shown; null without consent.
-  consentAt: string | null;
   imported: boolean;
   // Old addresses that lead to this player.
   aliases: string[];
@@ -342,9 +342,6 @@ export const useUploadPhoto = () =>
 
 export const useDeletePhoto = () => useSeasonMutation((id: number) => postJSON<AdminPlayer>(`/api/admin/players/${id}/photo/delete`, {}));
 
-export const useSetConsent = () =>
-  useSeasonMutation((v: { id: number; consent: boolean }) => postJSON<AdminPlayer>(`/api/admin/players/${v.id}/consent`, { consent: v.consent }));
-
 export const useSetRoster = () =>
   useSeasonMutation((v: { id: number; season: number; team: number; role: RosterRole }) =>
     postJSON<AdminPlayer>(`/api/admin/players/${v.id}/seasons/${v.season}`, { team: v.team, role: v.role }),
@@ -368,7 +365,6 @@ type Named = { id: number; slug: string; name: string };
 export type AdminOverview = {
   // The season the team, roster and matchday lists are for; null while there is none.
   season: { id: number; name: string; current: boolean } | null;
-  photosWithoutConsent: Named[];
   teamsWithoutLogo: Named[];
   shortRosters: (Named & { players: number })[];
   minRoster: number;

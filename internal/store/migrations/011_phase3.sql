@@ -1,7 +1,7 @@
 -- Phase 3: what managers do for their team (rosters, decks, dates, surveys)
 -- and what admins track per team (fees). Photos lose their consent gate.
 
--- Photos are public once an admin or a manager uploads one, so the consent
+-- Every stored photo is public, imported ones included, so the consent
 -- column goes. No index, view, trigger or constraint uses it.
 ALTER TABLE players DROP COLUMN image_consent_at;
 

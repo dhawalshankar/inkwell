@@ -227,14 +227,14 @@ type matchTable struct {
 	HasResult bool        `json:"hasResult"`
 }
 
-// The original also has imageUrl and pdfUrl, the deck as an image and a PDF;
-// PDFs come with deck submissions (Phase 3).
+// The original also has imageUrl, the deck as an image.
 type matchDeck struct {
 	SlotIndex  int      `json:"slotIndex"`
 	PlayerName *string  `json:"playerName"`
 	DeckName   *string  `json:"deckName"`
 	Inks       []string `json:"inks"`
 	CardCount  int      `json:"cardCount"`
+	PdfURL     string   `json:"pdfUrl"`
 
 	DeckID     int64  `json:"deckId"`
 	PlayerSlug string `json:"playerSlug"`
@@ -330,7 +330,7 @@ func newMatchTable(t store.Table, matchDone bool) matchTable {
 
 func newMatchDeck(d store.Deck) matchDeck {
 	return matchDeck{SlotIndex: d.Slot, PlayerName: &d.Owner.Name, DeckName: d.Name, Inks: league.Inks(d.Inks),
-		CardCount: decks.Parse(d.List).Total(), DeckID: d.ID, PlayerSlug: d.Owner.Slug}
+		CardCount: decks.Parse(d.List).Total(), PdfURL: publicDeckPDF(d.ID), DeckID: d.ID, PlayerSlug: d.Owner.Slug}
 }
 
 // newMatchDetail shows decks, which store.PublicDecks only lists once the match is over.

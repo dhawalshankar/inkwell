@@ -1,6 +1,7 @@
 import { Check, Circle } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { Link } from "react-router";
+import { useManagerBilling, useManagerSurveys } from "../../api/managerSurveys";
 import { useManagerTeam, useSetOnboarding, type ManagerMatch, type ManagerTeam, type OnboardingStep } from "../../api/manager";
 import type { FormResult } from "../../api/table";
 import { ResultBadge } from "../../features/ResultBadge";
@@ -8,6 +9,7 @@ import { TeamCrest } from "../../features/TeamCrest";
 import { de } from "../../i18n/de";
 import { cn } from "../../lib/cn";
 import { formatMatchDate } from "../../lib/format";
+import { formatEuro } from "../../lib/money";
 import { Badge, Card, CardBody, CardHeader, CardTitle, Query, Skeleton, useToast } from "../../ui";
 import { useManagerContext } from "./context";
 
@@ -21,7 +23,10 @@ export default function Overview() {
     <Query query={query} loading={<Skeleton className="h-64" />}>
       {(data) => (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2 xl:items-start">
-          <Checklist data={data} search={search} />
+          <div className="flex flex-col gap-6">
+            <Checklist data={data} search={search} />
+            <Obligations slug={slug} search={search} />
+          </div>
           <Matches data={data} />
         </div>
       )}
@@ -76,6 +81,39 @@ function Checklist({ data, search }: { data: ManagerTeam; search: string }) {
             )}
           </li>
         ))}
+      </ul>
+    </Panel>
+  );
+}
+
+function Obligations({ slug, search }: { slug: string; search: string }) {
+  const billing = useManagerBilling(slug);
+  const surveys = useManagerSurveys(slug);
+  const waiting = surveys.data?.surveys.filter((s) => s.state === "open" && !s.submittedAt).length ?? 0;
+  const fee = billing.data;
+  if (!fee?.status || fee.amountCents === null) return waiting === 0 ? null : <ObligationsPanel fee={null} waiting={waiting} search={search} />;
+  return <ObligationsPanel fee={{ status: fee.status, cents: fee.amountCents, overdue: fee.overdue }} waiting={waiting} search={search} />;
+}
+
+function ObligationsPanel({ fee, waiting, search }: { fee: { status: keyof typeof t.billing.statuses; cents: number; overdue: boolean } | null; waiting: number; search: string }) {
+  return (
+    <Panel title={t.billing.overviewTitle}>
+      <ul className="flex flex-col divide-y divide-border">
+        {fee && (
+          <li className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
+            <p className="flex-1 font-medium">{t.billing.overviewFee(t.billing.statuses[fee.status], formatEuro(fee.cents))}</p>
+            {fee.overdue && <Badge tone="danger">{t.billing.overdue}</Badge>}
+            <Link to={`/manager/beitrag${search}`} className="text-sm">
+              {t.billing.toBilling}
+            </Link>
+          </li>
+        )}
+        <li className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
+          <p className="flex-1">{waiting > 0 ? t.billing.openSurvey(waiting) : t.billing.noOpenSurvey}</p>
+          <Link to={`/manager/umfragen${search}`} className="text-sm">
+            {t.billing.toSurveys}
+          </Link>
+        </li>
       </ul>
     </Panel>
   );

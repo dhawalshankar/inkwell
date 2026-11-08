@@ -16,7 +16,6 @@ type Call = { method: string; url: string; body: unknown };
 // fakeAdmin answers the auth and admin API from a little state and records every call.
 const emptyOverview: AdminOverview = {
   season: { id: 3, name: "Saison 3", current: true },
-  photosWithoutConsent: [],
   teamsWithoutLogo: [],
   shortRosters: [],
   minRoster: 5,
@@ -104,7 +103,6 @@ test("/admin opens the overview, with what needs doing linked to its section", a
   fakeAdmin({
     overview: {
       season: { id: 2, name: "Saison 2", current: false },
-      photosWithoutConsent: [{ id: 1, slug: "mira", name: "Mira Tinte" }],
       teamsWithoutLogo: [],
       shortRosters: [{ id: 7, slug: "glimmer-gang", name: "Glimmer Gang", players: 3 }],
       minRoster: 5,
@@ -142,10 +140,6 @@ test("/admin opens the overview, with what needs doing linked to its section", a
   const messages = within(screen.getByRole("heading", { name: "Offene Nachrichten" }).closest("div.frame")! as HTMLElement);
   expect(messages.getByText("Lena")).toBeInTheDocument();
   expect(messages.getByText("Team anmelden")).toBeInTheDocument();
-
-  const photos = within(screen.getByRole("heading", { name: "Fotos ohne Einwilligung" }).closest("div.frame")! as HTMLElement);
-  expect(photos.getByText("Mira Tinte")).toBeInTheDocument();
-  expect(photos.getByRole("link", { name: "Zu den Spielern" })).toHaveAttribute("href", "/admin/spieler");
 });
 
 test("without a season the overview asks for one first", async () => {
@@ -154,7 +148,7 @@ test("without a season the overview asks for one first", async () => {
   expect(await screen.findByText(/leg zuerst eine an/)).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Zu den Saisons" })).toHaveAttribute("href", "/admin/saisons");
   expect(screen.queryByRole("heading", { name: "Kader zu klein" })).not.toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Fotos ohne Einwilligung" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Offene Nachrichten" })).toBeInTheDocument();
 });
 
 test("the sections come in groups, and the picker goes to another one", async () => {

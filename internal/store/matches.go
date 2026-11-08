@@ -122,12 +122,12 @@ type Player struct {
 	Slug     string
 	Name     string
 	Nickname *string
-	// Set only where a page shows the player's photo, and only once they agreed
-	// to it being shown: relative to the data directory.
+	// Set only where a page shows the player's photo: relative to the data
+	// directory.
 	Photo *string
 }
 
-// shownPhoto is the photo a public page may show of players row pl.
+// shownPhoto is the photo a public page shows of players row pl.
 const shownPhoto = "pl.image_path"
 
 type Game struct {

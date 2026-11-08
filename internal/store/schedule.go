@@ -452,6 +452,11 @@ func (s *Store) UpdateScheduledMatch(ctx context.Context, id int64, m MatchSetti
 			m.MatchdayID, m.TeamA, m.TeamB, m.ScheduledAt, m.StreamURL, m.VodURL, m.Featured, m.BlindMode, m.JudgeID, m.StreamerID, id); err != nil {
 			return err
 		}
+		if dateText(m.ScheduledAt) != dateText(old.ScheduledAt) || m.MatchdayID != old.MatchdayID {
+			if err := supersedeProposals(ctx, tx, "m.id = ?", id); err != nil {
+				return err
+			}
+		}
 		return audit(ctx, tx, by, "match.update", after.target(season), diff)
 	})
 }

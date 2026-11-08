@@ -23,9 +23,8 @@ type shortRosterJSON struct {
 type adminOverviewResponse struct {
 	// The season the season lists are for: the current one, else the newest.
 	// Null while there is no season; the season lists are empty then.
-	Season               *store.Season `json:"season"`
-	PhotosWithoutConsent []namedJSON   `json:"photosWithoutConsent"`
-	TeamsWithoutLogo     []namedJSON   `json:"teamsWithoutLogo"`
+	Season           *store.Season `json:"season"`
+	TeamsWithoutLogo []namedJSON   `json:"teamsWithoutLogo"`
 	// Teams with fewer than minRoster on the season's roster.
 	ShortRosters          []shortRosterJSON `json:"shortRosters"`
 	MinRoster             int               `json:"minRoster"`
@@ -84,7 +83,6 @@ func (a *API) adminOverview(w http.ResponseWriter, r *http.Request) error {
 	}
 	resp := adminOverviewResponse{
 		Season:                season,
-		PhotosWithoutConsent:  toNamed(o.PhotosWithoutConsent),
 		TeamsWithoutLogo:      toNamed(o.TeamsWithoutLogo),
 		ShortRosters:          make([]shortRosterJSON, len(o.ShortRosters)),
 		MinRoster:             store.MinRoster,
