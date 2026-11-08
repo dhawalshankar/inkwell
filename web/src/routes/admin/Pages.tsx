@@ -42,7 +42,7 @@ export default function Pages() {
                   <TD align="left" wrap>
                     <div className="font-medium">{p.title}</div>
                     <div className="text-xs text-muted">
-                      <a href={`/${p.slug}`} target="_blank" rel="noreferrer" className="hover:underline">
+                      <a href={`/${p.slug}`} target="_blank" rel="noreferrer" className="underline">
                         /{p.slug}
                       </a>
                       <span className="sm:hidden"> · {changed(p)}</span>

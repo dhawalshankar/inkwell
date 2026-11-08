@@ -256,7 +256,7 @@ function WarningsView({ data, team, onTeam, dialog }: { data: Data; team: string
               {shown.map((w) => {
                 const match = w.match === null ? undefined : data.matches.find((m) => m.id === w.match);
                 return (
-                  <TR key={w.id} className={cn(!active(w) && "text-muted opacity-60")}>
+                  <TR key={w.id} className={cn(!active(w) && "text-muted")}>
                     <TD align="left" wrap>
                       <div className="font-medium">{w.player?.name ?? w.team.name}</div>
                       <div className="text-xs text-muted">{w.player ? w.team.name : t.wholeTeam}</div>

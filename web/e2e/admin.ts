@@ -15,6 +15,7 @@ export const adminPages = [
   { path: "/admin/aktivitaet", title: de.admin.sections.activity },
   { path: "/admin/spielplan", title: de.admin.sections.schedule },
   { path: "/admin/ergebnisse", title: de.admin.sections.results },
+  { path: "/admin/ergebnisse/105", title: de.admin.sections.results },
   { path: "/admin/playoffs", title: de.admin.sections.playoffs },
   { path: "/admin/verwarnungen", title: de.admin.sections.warnings },
   { path: "/admin/seiten", title: de.admin.sections.pages },
