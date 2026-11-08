@@ -52,6 +52,11 @@ export default function Konto() {
                 <Link to="/manager">{de.manager.toManager}</Link>
               </Button>
             )}
+            {account.roles.includes("judge") && (
+              <Button asChild variant={account.roles.includes("admin") || account.roles.includes("manager") ? "secondary" : undefined}>
+                <Link to="/judge">{de.judge.toJudge}</Link>
+              </Button>
+            )}
             <Button variant="secondary" onClick={doLogout} disabled={logout.isPending}>
               {t.logout}
             </Button>

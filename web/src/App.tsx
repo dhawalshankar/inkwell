@@ -47,6 +47,8 @@ const AdminAnalytics = lazyRoute(() => import("./routes/admin/Analytics"));
 const AdminInbox = lazyRoute(() => import("./routes/admin/Inbox"));
 const AdminSurveys = lazyRoute(() => import("./routes/admin/Surveys"));
 const AdminBilling = lazyRoute(() => import("./routes/admin/Billing"));
+const AdminJudges = lazyRoute(() => import("./routes/admin/Judges"));
+const AdminJudgeTest = lazyRoute(() => import("./routes/admin/JudgeTest"));
 
 const ManagerLayout = lazyRoute(() => import("./routes/manager/ManagerLayout"));
 const ManagerOverview = lazyRoute(() => import("./routes/manager/Overview"));
@@ -58,6 +60,14 @@ const ManagerSchedule = lazyRoute(() => import("./routes/manager/Schedule"));
 const ManagerScheduleMatch = lazyRoute(() => import("./routes/manager/ScheduleMatch"));
 const ManagerSurveys = lazyRoute(() => import("./routes/manager/Surveys"));
 const ManagerBilling = lazyRoute(() => import("./routes/manager/Billing"));
+
+const JudgeLayout = lazyRoute(() => import("./routes/judge/JudgeLayout"));
+const JudgeOverview = lazyRoute(() => import("./routes/judge/Overview"));
+const JudgeMatches = lazyRoute(() => import("./routes/judge/Matches"));
+const JudgeSlots = lazyRoute(() => import("./routes/judge/Slots"));
+const JudgeWarnings = lazyRoute(() => import("./routes/judge/Warnings"));
+const JudgeKit = lazyRoute(() => import("./routes/judge/Kit"));
+const JudgeTest = lazyRoute(() => import("./routes/JudgeTest"));
 
 const showKit = import.meta.env.DEV || import.meta.env.VITE_KIT === "1";
 const Kit = showKit ? lazyRoute(() => import("./routes/Kit")) : null;
@@ -103,6 +113,14 @@ export default function App() {
               <Route path="umfragen" element={<ManagerSurveys />} />
               <Route path="beitrag" element={<ManagerBilling />} />
             </Route>
+            <Route path="/judge" element={<JudgeLayout />}>
+              <Route index element={<JudgeOverview />} />
+              <Route path="matches" element={<JudgeMatches />} />
+              <Route path="verfuegbarkeit" element={<JudgeSlots />} />
+              <Route path="verwarnungen" element={<JudgeWarnings />} />
+              <Route path="versand" element={<JudgeKit />} />
+            </Route>
+            <Route path="/judge-test" element={<JudgeTest />} />
             <Route path="/admin" element={<AdminLayout />}>
               <Route index element={<AdminOverview />} />
               <Route path="konten" element={<AdminAccounts />} />
@@ -122,6 +140,8 @@ export default function App() {
               <Route path="postfach" element={<AdminInbox />} />
               <Route path="umfragen" element={<AdminSurveys />} />
               <Route path="beitraege" element={<AdminBilling />} />
+              <Route path="judges" element={<AdminJudges />} />
+              <Route path="judge-test" element={<AdminJudgeTest />} />
             </Route>
             {pageSlugs.map((slug) => (
               <Route key={slug} path={`/${slug}`} element={<ContentPage key={slug} slug={slug} />} />

@@ -24,6 +24,8 @@ export const adminPages = [
   { path: "/admin/analyse", title: de.admin.sections.analytics },
   { path: "/admin/umfragen", title: de.admin.sections.surveys },
   { path: "/admin/beitraege", title: de.admin.sections.billing },
+  { path: "/admin/judges", title: de.admin.sections.judges },
+  { path: "/admin/judge-test", title: de.admin.sections.judgeTest },
 ];
 
 // testdata/demo: linked to one team of the current season, "rules" ticked.
@@ -47,6 +49,17 @@ export const managerPages = [
 export const demoJudge = { email: "judge@example.org", password: "inkwell-demo-judge" };
 
 export const judgeState = "e2e/.auth/judge.json";
+
+export const judgePages = [
+  { path: "/judge", title: de.judge.sections.overview },
+  { path: "/judge/matches", title: de.judge.sections.matches },
+  { path: "/judge/verfuegbarkeit", title: de.judge.sections.slots },
+  { path: "/judge/verwarnungen", title: de.judge.sections.warnings },
+  { path: "/judge/versand", title: de.judge.sections.kit },
+];
+
+// testdata/demo: the unsubmitted test link for "Demo Kandidat".
+export const demoJudgeTest = "/judge-test#inkwell-demo-judge-test";
 
 export const demoManager2 = { email: "manager2@example.org", password: "inkwell-demo-manager2" };
 

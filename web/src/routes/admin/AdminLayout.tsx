@@ -30,6 +30,13 @@ const groups: SectionGroup[] = [
     ],
   },
   {
+    label: t.sectionGroups.staff,
+    sections: [
+      { to: "/admin/judges", label: t.sections.judges },
+      { to: "/admin/judge-test", label: t.sections.judgeTest },
+    ],
+  },
+  {
     label: t.sectionGroups.content,
     sections: [
       { to: "/admin/seiten", label: t.sections.pages },

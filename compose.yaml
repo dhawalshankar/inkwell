@@ -15,6 +15,8 @@ services:
     # Secrets per stack, never in git: SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS,
     # MAIL_FROM, ADMIN_BOOTSTRAP_EMAIL (README, Accounts). Optional, so a stack
     # without the file still deploys, with mail off.
+    # INKWELL_SECRET_KEY (64 hex chars, e.g. `openssl rand -hex 32`) encrypts
+    # the judges' shipping addresses; unset, judge kits are off.
     env_file:
       - path: /opt/doco-cd/secrets/${INSTANCE:-inkwell}.env
         required: false

@@ -19,6 +19,7 @@ import (
 	"inkwell/internal/importer"
 	"inkwell/internal/jobs"
 	"inkwell/internal/mail"
+	"inkwell/internal/secretbox"
 	"inkwell/internal/store"
 )
 
@@ -35,6 +36,8 @@ type config struct {
 	original string
 	// How password reset mails go out; nil is mail.Off.
 	mail mail.Sender
+	// From INKWELL_SECRET_KEY; nil turns the judge kit addresses off.
+	secrets *secretbox.Box
 	// Invited as the first admin when the database has no accounts yet.
 	bootstrapEmail string
 	// Where commands print their results; nil is stdout.
@@ -78,6 +81,9 @@ func main() {
 		log.Fatal(err)
 	}
 	cfg.mail = mailer
+	if cfg.secrets, err = secretbox.FromKey(os.Getenv("INKWELL_SECRET_KEY")); err != nil {
+		log.Fatal(err)
+	}
 	if err := os.MkdirAll(cfg.dataDir, 0o755); err != nil {
 		log.Fatal(err)
 	}
@@ -187,6 +193,9 @@ func routes(st *store.Store, cfg config, images *cards.Images) http.Handler {
 	a := api.New(st, cfg.publicURL).WithDataDir(cfg.dataDir)
 	if cfg.mail != nil {
 		a.WithMail(cfg.mail)
+	}
+	if cfg.secrets != nil {
+		a.WithSecrets(cfg.secrets)
 	}
 	if cfg.server != nil {
 		cfg.server.RegisterOnShutdown(a.Close)

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"inkwell/internal/mail"
+	"inkwell/internal/secretbox"
 	"inkwell/internal/store"
 )
 
@@ -28,6 +29,8 @@ type API struct {
 	views    *Views
 	viewPage func(r *http.Request, path string) (string, bool)
 	hub      *roomHub
+	// Seals the judges' shipping addresses; nil: INKWELL_SECRET_KEY unset, kits off.
+	secrets *secretbox.Box
 }
 
 // New serves /api/ and /calendar.ics; publicURL is the site's base URL for links
@@ -55,6 +58,8 @@ func New(s *store.Store, publicURL string) *API {
 	a.routeAdmin()
 	a.routeManager()
 	a.routeRoom()
+	a.routeJudge()
+	a.routeJudgeTest()
 	a.mux.Handle("GET /api/table/{division}", a.cached(handlerFunc(a.table)))
 	a.mux.Handle("GET /api/public/postseason", a.cached(handlerFunc(a.postseason)))
 	a.mux.Handle("GET /api/public/matches", a.cached(handlerFunc(a.matches)))

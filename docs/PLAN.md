@@ -32,7 +32,7 @@ The original is a React SPA (Tailwind, Radix-style dialogs, Recharts, Leaflet) w
 | League (public) | `/` `/home` `/tabelle` `/kalender` `/match/:id` `/teamuebersicht` `/team/:slug` `/players` `/player/:slug` `/decklisten` `/deck/:id` `/statistik` `/ranking` `/news` `/rueckblick` |
 | Info | `/regelwerk` `/mitmachen` `/ueber-uns` `/partner` `/sponsoren` `/sponsoren/:slug` `/mediakit` `/impressum` `/datenschutz` |
 | Accounts | `/login` `/passwort-reset/:token` `/account-signup/:token` `/manager-signup/:token` `/roster/:token` (dropped: managers keep the roster) `/r/:token` (recruit) |
-| Dashboards | `/admin` `/manager` `/judge` `/judge-test/:token` `/streamer` `/caster/:token` |
+| Dashboards | `/admin` `/manager` `/judge` `/judge-test/:token` (ours: `/judge-test#<token>`) `/streamer` `/caster/:token` |
 | Streamers | `/streamer-team` `/streamer-team/:slug` |
 | Tournaments | `/qualifikation` `/qualifikation/anmelden` `/quali-turnier` `/quali-turnier/decklisten` `/quali-turnier/team/:name` `/set-champs` `/set-champs/ergebnisse` `/set-champs/rangliste` |
 | Community | `/community` `/community/termine` `/community/statistik` `/community/stores` `/community/stores/:id` `/community/events/:id` `/community/spieler/:id` |
@@ -95,7 +95,7 @@ Go + SQLite + React: one static binary and one SQLite file on the shared arm64 V
   - Sessions are a random token in an `HttpOnly`, `SameSite=Lax` `__Host-` cookie, stored as SHA-256, ending after 14 days idle or 90 days.
   - CSRF protection is `Sec-Fetch-Site`/`Origin` plus JSON-only POSTs (`a.mutation`, 16 KiB; `a.mutationUpTo(limit, h)` for larger bodies).
   - Logins are rate-limited in memory.
-  - Invite and reset links live in one `tokens` table, which roster, caster, judge-test and recruit links will join.
+  - Invite and reset links live in one `tokens` table, which caster and recruit links will join; judge-test links keep their hash in `judge_tests`, since they belong to no account.
   - The first admin comes from `ADMIN_BOOTSTRAP_EMAIL`. `inkwell account invite|reset|roles|disable|enable|list` works when no admin can log in.
 - **Files** (`internal/imagefile`): uploads of at most 8 MB, decoded, at most 4096 × 4096, re-encoded at no more than 1024 px without metadata, named by content hash.
   - Public files: `uploads/teams` (served at `/media/teams/{slug}`) and `private/players` (served at `/media/players/{slug}`; the folder name predates dropping the consent gate).
@@ -105,7 +105,7 @@ Go + SQLite + React: one static binary and one SQLite file on the shared arm64 V
 - **Still planned:**
   - a job scheduler with persisted `job_runs`, for nightly `VACUUM INTO` backups (keep 14), Discord announcements, Twitch title updates and session/token cleanup
   - `/sitemap.xml` and `/robots.txt`
-  - Field encryption with `INKWELL_SECRET_KEY` (Twitch tokens, shipping addresses).
+  - Field encryption with `INKWELL_SECRET_KEY` for Twitch tokens and contest shipping addresses (judge-kit addresses use it already, `internal/secretbox`).
 
 ### Frontend
 - **Stack:**
@@ -160,9 +160,11 @@ The schema is `001_schema.sql`, squashed on 2026-11-05 before any real data exis
 - `011_phase3.sql`: drops `players.image_consent_at`; `season_teams.captain_changed_at`; `seasons.legal_sets`/`banned_cards`; `deck_submissions.submitted_by`; `schedule_slots`, `schedule_proposals` (pending/accepted/declined/withdrawn/superseded, `respond_by`, `by_default`), `match_chat`; `surveys`, `survey_responses`; `team_billing`.
 - `012_draft.sql`: `room_events` (match, seq, type, team, account, JSON payload; the draft room's record, replayed after the last `reset`) and the judge's check on `deck_submissions` (`approved_by/at`, `rejected_by/at`, `rejected_reason`), materialised from the events.
 - Planned:
-  - `013_staff.sql`: `judges` (availability), `judge_tests`, `streamers` (Twitch tokens encrypted), `streamer_availability`, `streams`, `stream_stats`, `shipping_addresses` (encrypted, purged after use)
-  - `014_tournaments.sql`: `tournaments`, `participants`, `rounds`, `t_pairings`, `t_decks`, `quali_registrations`
-  - `015_community.sql`: `stores` (lat/lng), `community_events`, `community_results`, `set_champs_events`, `set_champs_top8`, `contests`, `contest_entries`, `sponsors`, `recruit_links`, `calendar_events`
+- `013_judges.sql`: `judge_slots` (availability windows), `judge_kits` (the kit address, AES-GCM sealed, deleted once shipped), `judge_questions`, `judge_tests` (token hash, a snapshot of the active questions, answers, score).
+- Planned:
+  - `014_streamers.sql`: `streamers` (Twitch tokens encrypted), `streamer_availability`, `streams`, `stream_stats`
+  - `015_tournaments.sql`: `tournaments`, `participants`, `rounds`, `t_pairings`, `t_decks`, `quali_registrations`
+  - `016_community.sql`: `stores` (lat/lng), `community_events`, `community_results`, `set_champs_events`, `set_champs_top8`, `contests`, `contest_entries`, `sponsors`, `recruit_links`, `calendar_events`
 - Once their tables exist, give `judge_id`, `streamer_id`, `games.recorded_by` and `pages.updated_by` foreign keys (by rebuilding the table).
 
 ## API surface
@@ -177,9 +179,9 @@ The schema is `001_schema.sql`, squashed on 2026-11-05 before any real data exis
 | | Built |
 |---|---|
 | Original's shape | `/api/table/:division`, `/api/public/postseason`, `/api/public/matches`, `/api/public/match/:id`, `/api/teams`, `/api/public/team/:slug`, `/api/players/index`, `/api/player/:slug`, `/api/public/decks`, `/api/public/deck/:id`, `/api/public/decklists-status`, `/api/public/elo`, `/api/public/stats`, `/api/public/news` |
-| Ours | `/api/public/page/:slug`, `/api/public/recap`, `/api/public/news/:slug`, `/api/public/logos`, `POST /api/public/contact`, `POST /api/public/view`, `/calendar.ics[?team=]`, `/media/{cards,teams,players}/…` |
+| Ours | `POST /api/judge-test` and `/api/judge-test/submit` (token in the body), `/api/public/page/:slug`, `/api/public/recap`, `/api/public/news/:slug`, `/api/public/logos`, `POST /api/public/contact`, `POST /api/public/view`, `/calendar.ics[?team=]`, `/media/{cards,teams,players}/…` |
 | Draft room | `/api/room/:id` (the caller's View, public), `/events` (SSE), `open`, `decks/:deck/{approve,reject}`, `decks/:deck[/pdf]`, `override`, `roll`, `pick`, `games`, `games/void`, `tables/:no/end`, `finish`, `reset`, `chat`, `warnings`; `POST /api/admin/reconstruct-drafts` |
-| Authenticated | `/api/auth/*`, `/api/admin/*`, `/api/manager/*` (team, roster, decks, schedule, chat, surveys, billing). Still to come: `/api/judge/*`, `/api/streamer/*`, `/api/quali/*`, `/api/caster/:token`. Their paths mirror the original's where they exist; their shapes are ours. |
+| Authenticated | `/api/auth/*`, `/api/admin/*`, `/api/manager/*` (team, roster, decks, schedule, chat, surveys, billing). `/api/judge/*` (matches, claim/release, slots, warnings, kit). Still to come: `/api/streamer/*`, `/api/quali/*`, `/api/caster/:token`. Their paths mirror the original's where they exist; their shapes are ours. |
 
 **What's public:**
 - Nothing of a result (score, games, lineup, inks) shows before `matches.published`. A live match is published while it runs.
@@ -206,7 +208,7 @@ CI (`.gitea/workflows/ci.yml`) runs on PRs and on pushes to `main`/`staging`, on
   - `e2e`: the Playwright image with Go 1.27.3 from `proxy.golang.org`, checked against a pinned sha256
 - **Reading CI results:** the Gitea Actions API isn't reachable from the shell; use the `mcp__gitea__*` tools (repo `apps/inkwell`).
 
-## Built so far (Phases 0–4)
+## Built so far (Phases 0–5)
 
 These are the facts future steps build on. How each step was built is in git history.
 
@@ -258,6 +260,13 @@ These are the facts future steps build on. How each step was built is in git his
   - Onboarding steps: `profile`, `logo` and `roster` (≥ 5 in the current season) are computed; `rules` and `discord` are ticked by the manager (`onboarding_steps`).
   - Demo manager: `manager@example.org` / `inkwell-demo-manager`, managing Tintenfische Köln.
 - **Phase 4, the live draft room** (backend): `internal/draft` replays `room_events` into phases waiting → check (S−60) → preparation (S−30) → roll (S−10 and all six decks approved, or the judge's override) → pick_start → pick_counter → playing → decider_pick (level knockouts) → review → finished. `store.RoomCommand` validates a command and writes its events and their effects in one transaction: deck reviews, and from `seated` on the tables and games through the same `saveResult` as `/admin/ergebnisse`, live and published at once; `finish` writes the complete result. Public standings, stats and ELO still count only `has_result` matches. Every answer and SSE push is the caller's projection (spectator, team, judge, admin), so hidden picks, lists and reasons never reach anyone else. An in-process hub pushes per room (25 s ping, gate timers, 200 streams per room, 1000 in all, 8 per IP, ended on shutdown). Judge = the account in `matches.judge_id` with role `judge`, or an admin. Demo: `judge@example.org` / `inkwell-demo-judge` and `manager2@example.org` / `inkwell-demo-manager2` for match 126.
+- **Phase 5 step 1, judges:**
+  - `/judge` (lazy, `DashboardLayout`): Übersicht (own matches, link to the draft room), Matches (the current season's dated, unjudged, unfinished matches; `fits` marks those inside one of the judge's windows), Verfügbarkeit (windows up to 24 h, at most 100 in the future), Verwarnungen (those the judge issued), Versand (judge-kit address).
+  - Claim sets `matches.judge_id` only while it is empty (409 otherwise; a claim within the last hour asks first); a judge releases their own claim before S−60 (an undated one any time), later only an admin in `spielplan`. Both go through `Store.Write` (`judge.claim`/`judge.release`) and push open rooms. Only dated matches can be claimed.
+  - Kit address: sealed with AES-256-GCM (`internal/secretbox`, key `INKWELL_SECRET_KEY`: 64 hex chars or base64 of 32 bytes; malformed stops startup; unset turns the address off). The AAD binds it to the account. Admins reveal it explicitly (`judge.kit_viewed`) and mark it shipped, which deletes it (`judge.kit_shipped`). A changed key makes stored addresses unreadable; the judge enters it again.
+  - Judge test: `/admin/judge-test` keeps a question pool (2–8 options, one or more correct, 1–100 points, active flag) and creates links for candidates (pass percent default 80, valid 1–90 days, default 14). A link snapshots the active questions; the token is shown once and stored as SHA-256. `/judge-test#<token>` (the token stays in the fragment, like every link token) is answered once; a question scores only when the chosen set equals the correct set; the candidate sees score and passed, never the answers. Admins see each answer per link.
+  - `/admin/judges` lists every judge account (status, upcoming claims, last match, windows, kit status). Both sections sit in the sidebar group "Personal".
+  - Demo: `judge@example.org` has three windows; test token `inkwell-demo-judge-test`.
 - **Privacy in what's built:**
   - Page views store no cookies, ids, addresses or user agents, and never token paths. The beacon counts only known pages, at most 500 paths a day, pruned after 400 days.
   - Contact messages are kept 180 days after handling, two years at most. Admins get a notice mail without the sender's data.
@@ -316,7 +325,7 @@ Built: `internal/draft` (pure state machine and per-viewer projection), `interna
 **View** (`GET /api/room/:id`, every mutation answer and SSE `state` push): `matchId, seq, serverNow, phase, gates, opened, override, stopped, viewer{role, side, can[]}, teams, decks, roll, picks{round, table, a, b, revealed}, tables[{no, a, b, games[{no, onPlay, winner, overtime, awarded, voidable}], done, nextOnPlay, canEnd}], score, warnings?, log`. SSE: `event: state` with `id: <seq>` (the first state is always sent), `event: chat` to participants only, a 25 s ping; caps of 200 streams per room, 1000 in all and 8 per IP; the viewer is rechecked every 5 minutes; streams end on shutdown. Schedule, result, deck and chat changes elsewhere push to open rooms (except `jobs.RunSchedule`).
 
 ### Phase 5: judges, casters, streamers
-1. Judges: `/judge` (availability, claimable matches, claim, warnings issued, shipping address for judge kits); `/judge-test/:token` quiz with admin-defined questions and scoring.
+1. ✅ Judges: `/judge` (availability, claimable matches, claim, warnings issued, shipping address for judge kits); `/judge-test#<token>` quiz with admin-defined questions and scoring.
 2. Casters: `/caster/:token` briefing (teams, rosters, ink history, head-to-head, ELO, storylines), read-only.
 3. Streamers:
    - `/streamer` (onboarding, availability, claim and activate matches, decks after reveal, stats, compensation, Discord link)
