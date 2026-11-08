@@ -49,6 +49,7 @@ const AdminSurveys = lazyRoute(() => import("./routes/admin/Surveys"));
 const AdminBilling = lazyRoute(() => import("./routes/admin/Billing"));
 const AdminJudges = lazyRoute(() => import("./routes/admin/Judges"));
 const AdminJudgeTest = lazyRoute(() => import("./routes/admin/JudgeTest"));
+const AdminStreamers = lazyRoute(() => import("./routes/admin/Streamers"));
 
 const ManagerLayout = lazyRoute(() => import("./routes/manager/ManagerLayout"));
 const ManagerOverview = lazyRoute(() => import("./routes/manager/Overview"));
@@ -68,6 +69,16 @@ const JudgeSlots = lazyRoute(() => import("./routes/judge/Slots"));
 const JudgeWarnings = lazyRoute(() => import("./routes/judge/Warnings"));
 const JudgeKit = lazyRoute(() => import("./routes/judge/Kit"));
 const JudgeTest = lazyRoute(() => import("./routes/JudgeTest"));
+
+const StreamerLayout = lazyRoute(() => import("./routes/streamer/StreamerLayout"));
+const StreamerOverview = lazyRoute(() => import("./routes/streamer/Overview"));
+const StreamerMatches = lazyRoute(() => import("./routes/streamer/Matches"));
+const StreamerSlots = lazyRoute(() => import("./routes/streamer/Slots"));
+const StreamerProfile = lazyRoute(() => import("./routes/streamer/Profile"));
+const StreamerOverlay = lazyRoute(() => import("./routes/streamer/Overlay"));
+const StreamerCompensation = lazyRoute(() => import("./routes/streamer/Compensation"));
+const StreamerKit = lazyRoute(() => import("./routes/streamer/Kit"));
+const StreamerBriefing = lazyRoute(() => import("./routes/streamer/Briefing"));
 
 const showKit = import.meta.env.DEV || import.meta.env.VITE_KIT === "1";
 const Kit = showKit ? lazyRoute(() => import("./routes/Kit")) : null;
@@ -121,6 +132,16 @@ export default function App() {
               <Route path="versand" element={<JudgeKit />} />
             </Route>
             <Route path="/judge-test" element={<JudgeTest />} />
+            <Route path="/streamer" element={<StreamerLayout />}>
+              <Route index element={<StreamerOverview />} />
+              <Route path="matches" element={<StreamerMatches />} />
+              <Route path="verfuegbarkeit" element={<StreamerSlots />} />
+              <Route path="profil" element={<StreamerProfile />} />
+              <Route path="overlay" element={<StreamerOverlay />} />
+              <Route path="verguetung" element={<StreamerCompensation />} />
+              <Route path="versand" element={<StreamerKit />} />
+              <Route path="briefing/:matchId" element={<StreamerBriefing />} />
+            </Route>
             <Route path="/admin" element={<AdminLayout />}>
               <Route index element={<AdminOverview />} />
               <Route path="konten" element={<AdminAccounts />} />
@@ -142,6 +163,7 @@ export default function App() {
               <Route path="beitraege" element={<AdminBilling />} />
               <Route path="judges" element={<AdminJudges />} />
               <Route path="judge-test" element={<AdminJudgeTest />} />
+              <Route path="streamer" element={<AdminStreamers />} />
             </Route>
             {pageSlugs.map((slug) => (
               <Route key={slug} path={`/${slug}`} element={<ContentPage key={slug} slug={slug} />} />

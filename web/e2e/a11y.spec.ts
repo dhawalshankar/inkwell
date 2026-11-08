@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { adminPages, adminState, judgePages, judgeState, managerPages, managerState } from "./admin";
+import { adminPages, adminState, judgePages, judgeState, managerPages, managerState, streamerPages, streamerState } from "./admin";
 import { seriousViolations } from "./axe";
 
 const variants = [
@@ -13,6 +13,7 @@ const areas = [
   { name: "admin", state: adminState, pages: adminPages },
   { name: "manager", state: managerState, pages: managerPages },
   { name: "judge", state: judgeState, pages: judgePages },
+  { name: "streamer", state: streamerState, pages: streamerPages },
 ];
 
 for (const area of areas) {

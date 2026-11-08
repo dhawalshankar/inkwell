@@ -26,6 +26,8 @@ export const adminPages = [
   { path: "/admin/beitraege", title: de.admin.sections.billing },
   { path: "/admin/judges", title: de.admin.sections.judges },
   { path: "/admin/judge-test", title: de.admin.sections.judgeTest },
+  { path: "/admin/streamer", title: de.admin.sections.streamer },
+  { path: "/admin/streamer?ansicht=streams", title: de.admin.sections.streamer },
 ];
 
 // testdata/demo: linked to one team of the current season, "rules" ticked.
@@ -64,3 +66,19 @@ export const demoJudgeTest = "/judge-test#inkwell-demo-judge-test";
 export const demoManager2 = { email: "manager2@example.org", password: "inkwell-demo-manager2" };
 
 export const manager2State = "e2e/.auth/manager2.json";
+
+// testdata/demo/010_streamers.sql: a public profile with a claimed match (127) and a past one with stats.
+export const demoStreamer = { email: "streamer@example.org", password: "inkwell-demo-streamer" };
+
+export const streamerState = "e2e/.auth/streamer.json";
+
+export const streamerPages = [
+  { path: "/streamer", title: de.streamer.sections.overview },
+  { path: "/streamer/matches", title: de.streamer.sections.matches },
+  { path: "/streamer/verfuegbarkeit", title: de.streamer.sections.slots },
+  { path: "/streamer/overlay", title: de.streamer.sections.overlay },
+  { path: "/streamer/profil", title: de.streamer.sections.profile },
+  { path: "/streamer/verguetung", title: de.streamer.sections.compensation },
+  { path: "/streamer/versand", title: de.streamer.sections.kit },
+  { path: "/streamer/briefing/127", title: de.streamer.sections.overview },
+];

@@ -7,6 +7,7 @@ import { adminContent } from "./de/adminContent";
 import { adminAnalytics } from "./de/adminAnalytics";
 import { adminTeams } from "./de/adminTeams";
 import { adminJudges } from "./de/adminJudges";
+import { adminStreamers } from "./de/adminStreamers";
 import { auth } from "./de/auth";
 import { contact } from "./de/contact";
 import { content } from "./de/content";
@@ -23,6 +24,7 @@ import { players } from "./de/players";
 import { room } from "./de/room";
 import { shell } from "./de/shell";
 import { stats } from "./de/stats";
+import { streamer } from "./de/streamer";
 import { teams } from "./de/teams";
 
-export const de = { ...shell, ...content, ...contact, ...league, ...teams, ...players, ...decks, ...stats, auth, room, judge, manager: { ...manager, ...managerDecks, ...managerSchedule, ...managerSurveys }, admin: { ...admin, ...adminTeams, ...adminSchedule, ...adminResults, ...adminPlayoffs, ...adminWarnings, ...adminContent, ...adminAnalytics, ...adminSeasonFormat, ...adminSurveys, ...adminJudges } };
+export const de = { ...shell, ...content, ...contact, ...league, ...teams, ...players, ...decks, ...stats, auth, room, judge, streamer, manager: { ...manager, ...managerDecks, ...managerSchedule, ...managerSurveys }, admin: { ...admin, ...adminTeams, ...adminSchedule, ...adminResults, ...adminPlayoffs, ...adminWarnings, ...adminContent, ...adminAnalytics, ...adminSeasonFormat, ...adminSurveys, ...adminJudges, ...adminStreamers } };

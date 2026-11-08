@@ -34,6 +34,7 @@ const groups: SectionGroup[] = [
     sections: [
       { to: "/admin/judges", label: t.sections.judges },
       { to: "/admin/judge-test", label: t.sections.judgeTest },
+      { to: "/admin/streamer", label: t.sections.streamer },
     ],
   },
   {
