@@ -127,6 +127,7 @@ Go + SQLite + React: one static binary and one SQLite file on the shared arm64 V
   - While a Radix menu or dialog is open, it hides everything else from role queries.
 
 ### Design system: "ink on paper at night"
+What's shipped today. The target is the "Sternstunde" redesign in `docs/DESIGN.md` (palette, type, motifs, components and the new navigation), not yet ported.
 Deep blue-black surfaces in dark mode and warm paper in light mode, accented by the six ink colours as soft washes. It avoids the original's black-and-gold look.
 - **Tokens:** each is one `light-dark()` value, and `data-theme` pins the scheme (a manual toggle stored in `localStorage`). `contrast.test.ts` checks every text/background pair for WCAG AA, and the e2e axe run fails on serious violations. Don't dim text with `opacity`; use `text-muted`.
 - **Type and motion:** *Fraunces* for headings, *Inter* for UI text, `tabular-nums` for numbers. Cards have a 12 px radius; motion is 150–250 ms and off under `prefers-reduced-motion`.
