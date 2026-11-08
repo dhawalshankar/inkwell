@@ -94,6 +94,11 @@ func (a *API) authed(role string, h handlerFunc) http.Handler {
 // send without a CORS preflight that we never answer. With the SameSite=Lax
 // cookie this is the CSRF protection; there are no CSRF tokens.
 func (a *API) mutation(h handlerFunc) handlerFunc {
+	return a.mutationUpTo(16<<10, h)
+}
+
+// mutationUpTo is mutation for a body of up to limit bytes.
+func (a *API) mutationUpTo(limit int64, h handlerFunc) handlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		w.Header().Set("Cache-Control", "no-store")
 		if err := a.sameSite(r); err != nil {
@@ -102,7 +107,7 @@ func (a *API) mutation(h handlerFunc) handlerFunc {
 		if ct := r.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
 			return &Error{Status: http.StatusUnsupportedMediaType, Code: "unsupported_media_type", Message: "Erwartet JSON."}
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		return h(w, r)
 	}
 }

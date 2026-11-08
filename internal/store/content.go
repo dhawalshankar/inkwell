@@ -77,3 +77,27 @@ func (s *Store) NewsPosts(ctx context.Context, now time.Time) ([]NewsPost, error
 	})
 	return out, nil
 }
+
+// NewsPostBySlug is nil if there is no post with that slug that is published by now.
+func (s *Store) NewsPostBySlug(ctx context.Context, slug string, now time.Time) (*NewsPost, error) {
+	var p NewsPost
+	var at *string
+	err := s.db.QueryRowContext(ctx, `
+		SELECT id, slug, title, body, season_id, published_at, pinned FROM news WHERE slug = ?`, slug).
+		Scan(&p.ID, &p.Slug, &p.Title, &p.Body, &p.SeasonID, &at, &p.Pinned)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if at == nil {
+		return nil, nil
+	}
+	t, err := time.Parse(time.RFC3339, *at)
+	if err != nil || t.After(now) {
+		return nil, nil
+	}
+	p.PublishedAt = t
+	return &p, nil
+}

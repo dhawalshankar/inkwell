@@ -65,6 +65,15 @@ export function useNews(season?: number) {
   });
 }
 
+export type NewsPostResponse = NewsPost & { seasonName: string | null };
+
+export function useNewsPost(slug: string) {
+  return useQuery({
+    queryKey: ["news", "post", slug],
+    queryFn: ({ signal }) => getJSON<NewsPostResponse>(`/api/public/news/${slug}`, signal),
+  });
+}
+
 export type PageResponse = { slug: string; title: string; body: string; updatedAt: string | null };
 
 export function usePage(slug: string) {

@@ -44,7 +44,9 @@ export function PostCard({ post, headingLevel = 3 }: { post: NewsPost; headingLe
             {date && <time dateTime={post.publishedAt}>{t.published(date)}</time>}
           </div>
           <H id={`post-${post.id}`} className="text-xl">
-            {post.title}
+            <Link to={`/news/${post.slug}`} className="text-text no-underline hover:underline">
+              {post.title}
+            </Link>
           </H>
           <Markdown source={post.body} />
         </CardBody>

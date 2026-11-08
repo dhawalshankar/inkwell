@@ -35,6 +35,9 @@ export const content = {
     awarded: "gewertet",
     toMatchday: "Im Kalender",
     published: (date: string) => `Veröffentlicht am ${date}`,
+    back: "Alle News",
+    inSeason: (name: string) => `Saison: ${name}`,
+    notFound: "Diesen Beitrag gibt es nicht (mehr).",
   },
   recap: {
     title: "Saisonrückblick",
