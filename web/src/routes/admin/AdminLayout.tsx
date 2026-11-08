@@ -30,11 +30,16 @@ const groups: SectionGroup[] = [
     ],
   },
   {
+    label: t.sectionGroups.tournaments,
+    sections: [{ to: "/admin/set-champs", label: t.sections.setChamps }],
+  },
+  {
     label: t.sectionGroups.staff,
     sections: [
       { to: "/admin/judges", label: t.sections.judges },
       { to: "/admin/judge-test", label: t.sections.judgeTest },
       { to: "/admin/streamer", label: t.sections.streamer },
+      { to: "/admin/rekrutierung", label: t.sections.recruit },
     ],
   },
   {
@@ -42,6 +47,8 @@ const groups: SectionGroup[] = [
     sections: [
       { to: "/admin/seiten", label: t.sections.pages },
       { to: "/admin/news", label: t.sections.newsAdmin },
+      { to: "/admin/gewinnspiele", label: t.sections.contests },
+      { to: "/admin/sponsoren", label: t.sections.sponsors },
     ],
   },
   {

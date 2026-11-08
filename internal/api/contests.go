@@ -318,14 +318,6 @@ type contestRequest struct {
 	Published     bool    `json:"published"`
 }
 
-func instant(s string) (string, bool) {
-	t, err := time.Parse(time.RFC3339, strings.TrimSpace(s))
-	if err != nil {
-		return "", false
-	}
-	return t.UTC().Format(time.RFC3339), true
-}
-
 func (req contestRequest) settings() (store.ContestSettings, error) {
 	c := store.ContestSettings{Slug: strings.TrimSpace(req.Slug), Title: strings.Join(strings.Fields(req.Title), " "),
 		Description: strings.TrimSpace(req.Description), Winners: req.Winners, Published: req.Published}
@@ -343,10 +335,10 @@ func (req contestRequest) settings() (store.ContestSettings, error) {
 	case c.Winners < 1 || c.Winners > maxContestWinners:
 		return c, BadRequest(fmt.Sprintf("Es gibt 1 bis %d Gewinner.", maxContestWinners)).On("winners")
 	}
-	if c.StartsAt, ok = instant(req.StartsAt); !ok {
+	if c.StartsAt, ok = parsePublishedAt(req.StartsAt); !ok {
 		return c, BadRequest("Bitte gib den Beginn an.").On("startsAt")
 	}
-	if c.EndsAt, ok = instant(req.EndsAt); !ok || c.EndsAt <= c.StartsAt {
+	if c.EndsAt, ok = parsePublishedAt(req.EndsAt); !ok || c.EndsAt <= c.StartsAt {
 		return c, BadRequest("Das Ende muss nach dem Beginn liegen.").On("endsAt")
 	}
 	if c.Prize, err = trimmedText(req.Prize, "prize", "Der Preis", maxContestPrize); err != nil {

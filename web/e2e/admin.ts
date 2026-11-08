@@ -29,6 +29,11 @@ export const adminPages = [
   { path: "/admin/judge-test", title: de.admin.sections.judgeTest },
   { path: "/admin/streamer", title: de.admin.sections.streamer },
   { path: "/admin/streamer?ansicht=streams", title: de.admin.sections.streamer },
+  { path: "/admin/set-champs", title: de.admin.sections.setChamps },
+  { path: "/admin/gewinnspiele", title: de.admin.sections.contests },
+  { path: "/admin/gewinnspiele?id=2", title: de.admin.sections.contests },
+  { path: "/admin/sponsoren", title: de.admin.sections.sponsors },
+  { path: "/admin/rekrutierung", title: de.admin.sections.recruit },
 ];
 
 // testdata/demo: linked to one team of the current season, "rules" ticked.
@@ -87,6 +92,20 @@ export const streamerTeamPages = [
   { path: "/streamer-team", title: de.streams.team.title },
   { path: "/streamer-team/demo-streamer", title: "Demo-Streamer" },
   { path: demoCaster, title: de.caster.title },
+];
+
+// testdata/demo/014_extras.sql: the open contest and the recruit link for judges.
+export const demoRecruit = "/r#inkwell-demo-recruit";
+
+export const extrasPages = [
+  { path: "/set-champs", title: de.setChamps.title },
+  { path: "/set-champs/ergebnisse", title: de.setChamps.resultsTitle },
+  { path: "/set-champs/rangliste", title: de.setChamps.rankingTitle },
+  { path: "/gewinnspiel", title: de.contests.title },
+  { path: "/gewinnspiel/winterlos", title: "Winterlos" },
+  { path: "/sponsoren", title: de.sponsors.title },
+  { path: "/sponsoren/spielwiese-tintenhafen", title: "Spielwiese Tintenhafen" },
+  { path: demoRecruit, title: de.recruit.titles.judge },
 ];
 
 export const demoManager2 = { email: "manager2@example.org", password: "inkwell-demo-manager2" };

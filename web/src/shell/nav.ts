@@ -42,6 +42,7 @@ export const sections: NavSection[] = [
         items: [
           { to: "/regelwerk", label: t.rules, description: t.descriptions.rules },
           { to: "/mitmachen", label: t.join, description: t.descriptions.join },
+          { to: "/gewinnspiel", label: t.contests, description: t.descriptions.contests },
         ],
       },
     ],
@@ -56,6 +57,19 @@ export const sections: NavSection[] = [
           { to: "/decklisten", label: t.decks, description: t.descriptions.decks },
           { to: "/statistik", label: t.stats, description: t.descriptions.stats },
           { to: "/ranking", label: t.ranking, description: t.descriptions.ranking },
+        ],
+      },
+    ],
+  },
+  {
+    id: "tournaments",
+    label: t.sections.tournaments,
+    columns: [
+      {
+        items: [
+          { to: "/set-champs", label: t.setChamps, description: t.descriptions.setChamps },
+          { to: "/set-champs/ergebnisse", label: t.setChampsResults, description: t.descriptions.setChampsResults },
+          { to: "/set-champs/rangliste", label: t.setChampsRanking, description: t.descriptions.setChampsRanking },
         ],
       },
     ],
