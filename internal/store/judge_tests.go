@@ -247,8 +247,8 @@ func judgeTestByToken(ctx context.Context, q querier, token string, now time.Tim
 // CreateJudgeTest makes a link to the active questions as they are now and
 // returns the test with its token, which isn't stored.
 func (s *Store) CreateJudgeTest(ctx context.Context, name string, email *string, passPercent int, expires time.Time, by *int64, now time.Time) (JudgeTest, string, error) {
-	token, hash := auth.NewToken()
 	var t JudgeTest
+	var token string
 	err := s.writeAuth(ctx, func(tx *sql.Tx) error {
 		active, err := judgeQuestions(ctx, tx, "WHERE active")
 		if err != nil {
@@ -257,22 +257,28 @@ func (s *Store) CreateJudgeTest(ctx context.Context, name string, email *string,
 		if len(active) == 0 {
 			return ErrNoActiveQuestion
 		}
-		t = JudgeTest{Name: name, Email: email, PassPercent: passPercent, CreatedAt: stamp(now), ExpiresAt: stamp(expires)}
-		for _, q := range active {
-			t.Questions = append(t.Questions, q.JudgeQuestionSettings)
-			t.MaxScore += q.Points
-		}
-		snapshot, err := json.Marshal(t.Questions)
-		if err != nil {
-			return err
-		}
-		if err := tx.QueryRowContext(ctx, `INSERT INTO judge_tests (token_hash, name, email, questions, max_score, pass_percent, created_at, created_by, expires_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, hash, name, email, string(snapshot), t.MaxScore, passPercent, t.CreatedAt, by, t.ExpiresAt).Scan(&t.ID); err != nil {
-			return err
-		}
-		return audit(ctx, tx, by, "judge_test.create", name, map[string]any{"questions": len(t.Questions), "passPercent": passPercent, "expiresAt": t.ExpiresAt})
+		t, token, err = createJudgeTest(ctx, tx, active, name, email, passPercent, expires, by, now)
+		return err
 	})
 	return t, token, err
+}
+
+func createJudgeTest(ctx context.Context, tx *sql.Tx, active []JudgeQuestion, name string, email *string, passPercent int, expires time.Time, by *int64, now time.Time) (JudgeTest, string, error) {
+	token, hash := auth.NewToken()
+	t := JudgeTest{Name: name, Email: email, PassPercent: passPercent, CreatedAt: stamp(now), ExpiresAt: stamp(expires)}
+	for _, q := range active {
+		t.Questions = append(t.Questions, q.JudgeQuestionSettings)
+		t.MaxScore += q.Points
+	}
+	snapshot, err := json.Marshal(t.Questions)
+	if err != nil {
+		return t, "", err
+	}
+	if err := tx.QueryRowContext(ctx, `INSERT INTO judge_tests (token_hash, name, email, questions, max_score, pass_percent, created_at, created_by, expires_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, hash, name, email, string(snapshot), t.MaxScore, passPercent, t.CreatedAt, by, t.ExpiresAt).Scan(&t.ID); err != nil {
+		return t, "", err
+	}
+	return t, token, audit(ctx, tx, by, "judge_test.create", name, map[string]any{"questions": len(t.Questions), "passPercent": passPercent, "expiresAt": t.ExpiresAt})
 }
 
 func (s *Store) DeleteJudgeTest(ctx context.Context, id int64, by *int64) error {

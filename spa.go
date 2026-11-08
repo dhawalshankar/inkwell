@@ -85,6 +85,26 @@ var pageMetas = map[string]pageMeta{
 		Title:       "Datenschutz · Inkwell",
 		Description: "Wie Inkwell mit personenbezogenen Daten umgeht.",
 	},
+	"/set-champs": {
+		Title:       "Set Champs · Inkwell",
+		Description: "Die Set-Meisterschaften der Stores: kommende Termine und die Sieger des aktuellen Sets.",
+	},
+	"/set-champs/ergebnisse": {
+		Title:       "Set Champs: Ergebnisse · Inkwell",
+		Description: "Die Top 8 jeder Set-Meisterschaft, nach Set und Ort durchsuchbar.",
+	},
+	"/set-champs/rangliste": {
+		Title:       "Set Champs: Rangliste · Inkwell",
+		Description: "Wer bei den Set-Meisterschaften am weitesten kam: Punkte für jede Top-8-Platzierung, je Set und gesamt.",
+	},
+	"/gewinnspiel": {
+		Title:       "Gewinnspiele · Inkwell",
+		Description: "Laufende und vergangene Gewinnspiele der Lorcana-Teamliga.",
+	},
+	"/sponsoren": {
+		Title:       "Sponsoren · Inkwell",
+		Description: "Die Sponsoren, die die Lorcana-Teamliga möglich machen.",
+	},
 	"/decklisten": {
 		Title:       "Decklisten · Inkwell",
 		Description: "Alle gespielten Decks der Lorcana-Teamliga, nach Inks, Team, Spieltag und Division filterbar.",
