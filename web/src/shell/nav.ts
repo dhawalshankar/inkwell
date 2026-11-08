@@ -1,6 +1,7 @@
 import { de } from "../i18n/de";
 
 const t = de.nav;
+const c = de.community.menu;
 
 export type NavItem = { to: string; label: string; description: string };
 export type NavColumn = { label?: string; items: NavItem[] };
@@ -56,6 +57,20 @@ export const sections: NavSection[] = [
           { to: "/decklisten", label: t.decks, description: t.descriptions.decks },
           { to: "/statistik", label: t.stats, description: t.descriptions.stats },
           { to: "/ranking", label: t.ranking, description: t.descriptions.ranking },
+        ],
+      },
+    ],
+  },
+  {
+    id: "community",
+    label: c.section,
+    columns: [
+      {
+        items: [
+          { to: "/community", label: c.hub, description: c.descriptions.hub },
+          { to: "/community/termine", label: c.events, description: c.descriptions.events },
+          { to: "/community/statistik", label: c.stats, description: c.descriptions.stats },
+          { to: "/community/stores", label: c.stores, description: c.descriptions.stores },
         ],
       },
     ],

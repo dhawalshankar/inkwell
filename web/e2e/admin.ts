@@ -29,6 +29,21 @@ export const adminPages = [
   { path: "/admin/judge-test", title: de.admin.sections.judgeTest },
   { path: "/admin/streamer", title: de.admin.sections.streamer },
   { path: "/admin/streamer?ansicht=streams", title: de.admin.sections.streamer },
+  { path: "/admin/community", title: de.admin.sections.community },
+  { path: "/admin/community?ansicht=laeden", title: de.admin.sections.community },
+  { path: "/admin/community?ansicht=personen", title: de.admin.sections.community },
+  { path: "/admin/community?ansicht=termine", title: de.admin.sections.community },
+];
+
+// testdata/demo/013_community.sql
+export const communityPages = [
+  { path: "/community", title: de.community.title },
+  { path: "/community/termine", title: de.community.events.title },
+  { path: "/community/statistik", title: de.community.stats.title },
+  { path: "/community/stores", title: de.community.stores.title },
+  { path: "/community/stores/1", title: "Spielwiese am Dom" },
+  { path: "/community/events/3", title: "Set-Meisterschaft Herbst" },
+  { path: "/community/spieler/4", title: "Anton W." },
 ];
 
 // testdata/demo: linked to one team of the current season, "rules" ticked.

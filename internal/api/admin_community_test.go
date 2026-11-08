@@ -89,7 +89,7 @@ func TestAdminCommunityStoresAndEvents(t *testing.T) {
 			t.Errorf("%s: %d %s", tc.body, rec.Code, rec.Body)
 		}
 	}
-	rec = post(t, a, "/api/admin/community/events", fmt.Sprintf(`{"storeId":%d,"name":"Eröffnung","startsAt":"2027-01-02T15:00:00Z","category":"locals","counted":true,"capacity":16}`, added.ID), c...)
+	rec = post(t, a, "/api/admin/community/events", fmt.Sprintf(`{"storeId":%d,"name":"Eröffnung","startsAt":"2027-01-02T16:00","category":"locals","counted":true,"capacity":16}`, added.ID), c...)
 	wantStatus(t, rec, http.StatusOK, "")
 	list = decode[adminCommunityResp](t, rec.Body.Bytes())
 	var evID int64
@@ -100,6 +100,9 @@ func TestAdminCommunityStoresAndEvents(t *testing.T) {
 	}
 	if evID == 0 {
 		t.Fatal("event not listed")
+	}
+	if !strings.Contains(rec.Body.String(), `"startsAt":"2027-01-02T15:00:00Z"`) {
+		t.Fatal("a local time is German time")
 	}
 	wantStatus(t, post(t, a, fmt.Sprintf("/api/admin/community/stores/%d/delete", added.ID), `{}`, c...), http.StatusConflict, "conflict")
 	wantStatus(t, post(t, a, fmt.Sprintf("/api/admin/community/events/%d/delete", evID), `{}`, c...), http.StatusOK, "")

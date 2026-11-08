@@ -296,6 +296,9 @@ func (req communityEventRequest) settings() (store.CommunityEventSettings, error
 	}
 	start, err := time.Parse(time.RFC3339, strings.TrimSpace(*req.StartsAt))
 	if err != nil {
+		start, err = time.ParseInLocation("2006-01-02T15:04", strings.TrimSpace(*req.StartsAt), berlin)
+	}
+	if err != nil {
 		return e, BadRequest("Der Beginn ist keine gültige Zeit.").On("startsAt")
 	}
 	e.StartsAt = start.UTC().Format(time.RFC3339)

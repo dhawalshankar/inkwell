@@ -52,6 +52,15 @@ const AdminBilling = lazyRoute(() => import("./routes/admin/Billing"));
 const AdminJudges = lazyRoute(() => import("./routes/admin/Judges"));
 const AdminJudgeTest = lazyRoute(() => import("./routes/admin/JudgeTest"));
 const AdminStreamers = lazyRoute(() => import("./routes/admin/Streamers"));
+const AdminCommunity = lazyRoute(() => import("./routes/admin/Community"));
+
+const CommunityHub = lazyRoute(() => import("./routes/community/Hub"));
+const CommunityTermine = lazyRoute(() => import("./routes/community/Termine"));
+const CommunityStatistik = lazyRoute(() => import("./routes/community/Statistik"));
+const CommunityStores = lazyRoute(() => import("./routes/community/Stores"));
+const CommunityStore = lazyRoute(() => import("./routes/community/Store"));
+const CommunityEvent = lazyRoute(() => import("./routes/community/Event"));
+const CommunitySpieler = lazyRoute(() => import("./routes/community/Spieler"));
 
 const ManagerLayout = lazyRoute(() => import("./routes/manager/ManagerLayout"));
 const ManagerOverview = lazyRoute(() => import("./routes/manager/Overview"));
@@ -124,6 +133,13 @@ export default function App() {
             <Route path="/rueckblick" element={<Rueckblick />} />
             <Route path="/streamer-team" element={<StreamerTeam />} />
             <Route path="/streamer-team/:slug" element={<StreamerProfile />} />
+            <Route path="/community" element={<CommunityHub />} />
+            <Route path="/community/termine" element={<CommunityTermine />} />
+            <Route path="/community/statistik" element={<CommunityStatistik />} />
+            <Route path="/community/stores" element={<CommunityStores />} />
+            <Route path="/community/stores/:id" element={<CommunityStore />} />
+            <Route path="/community/events/:id" element={<CommunityEvent />} />
+            <Route path="/community/spieler/:id" element={<CommunitySpieler />} />
             <Route path="/login" element={<Login />} />
             <Route path="/konto" element={<Konto />} />
             <Route path="/passwort-reset" element={<PasswordReset />} />
@@ -181,6 +197,7 @@ export default function App() {
               <Route path="judges" element={<AdminJudges />} />
               <Route path="judge-test" element={<AdminJudgeTest />} />
               <Route path="streamer" element={<AdminStreamers />} />
+              <Route path="community" element={<AdminCommunity />} />
             </Route>
             {pageSlugs.map((slug) => (
               <Route key={slug} path={`/${slug}`} element={<ContentPage key={slug} slug={slug} />} />
