@@ -249,7 +249,11 @@ func (a *API) surveyAction(do func(r *http.Request, id int64) error) handlerFunc
 
 func (a *API) adminOpenSurvey(w http.ResponseWriter, r *http.Request) error {
 	return a.surveyAction(func(r *http.Request, id int64) error {
-		return a.store.OpenSurvey(r.Context(), id, &accountFrom(r).ID, a.now())
+		if err := a.store.OpenSurvey(r.Context(), id, &accountFrom(r).ID, a.now()); err != nil {
+			return err
+		}
+		a.kickNotify()
+		return nil
 	})(w, r)
 }
 

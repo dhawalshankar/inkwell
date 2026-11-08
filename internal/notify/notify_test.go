@@ -1,0 +1,323 @@
+package notify
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/http"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"inkwell/internal/store"
+)
+
+type sentMail struct{ to, subject, body string }
+
+type fakeMail struct {
+	mu   sync.Mutex
+	sent []sentMail
+	fail error
+}
+
+func (m *fakeMail) Send(_ context.Context, to, subject, body string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.fail != nil {
+		return m.fail
+	}
+	m.sent = append(m.sent, sentMail{to, subject, body})
+	return nil
+}
+
+func (m *fakeMail) take() []sentMail {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := m.sent
+	m.sent = nil
+	return out
+}
+
+func recipients(list []sentMail) []string {
+	var out []string
+	for _, m := range list {
+		out = append(out, m.to)
+	}
+	slices.Sort(out)
+	return out
+}
+
+var t0 = time.Date(2026, 11, 8, 12, 0, 0, 0, time.UTC)
+
+func exec(t *testing.T, s *store.Store, query string, args ...any) {
+	t.Helper()
+	if err := s.Write(context.Background(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(query, args...)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// league is two teams of the current season with a match on matchday 1
+// (30 November to 13 December), managed by a@ (crows) and b@ (bears); c@ is
+// invited to the bears but hasn't signed up.
+func league(t *testing.T) (*store.Store, map[string]int64) {
+	t.Helper()
+	s, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	exec(t, s, `
+		INSERT INTO seasons (id, name, is_current) VALUES (1, 'Saison 3', 1);
+		INSERT INTO teams (id, slug, name) VALUES (1, 'crows', 'Soot Crows'), (2, 'bears', 'Bramble Badgers');
+		INSERT INTO season_teams (season_id, team_id, division) VALUES (1, 1, 1), (1, 2, 1);
+		INSERT INTO matchdays (id, season_id, no, date_from, date_to) VALUES (1, 1, 1, '2026-11-30', '2026-12-13');
+		INSERT INTO matches (id, season_id, stage, matchday_id, team_a, team_b) VALUES (20, 1, 'regular', 1, 1, 2);`)
+	ctx := context.Background()
+	ids := map[string]int64{}
+	for _, m := range []struct {
+		email string
+		team  int64
+		join  bool
+	}{{"a@example.org", 1, true}, {"b@example.org", 2, true}, {"c@example.org", 2, false}} {
+		token, err := s.Invite(ctx, m.email, []string{"manager"}, nil, t0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		acc, err := s.AccountByEmail(ctx, m.email)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.join {
+			if _, _, err := s.UseToken(ctx, store.TokenInvite, token, "", "hash", t0); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ids[m.email] = acc.ID
+		exec(t, s, "INSERT INTO team_managers (team_id, account_id, added_at) VALUES (?, ?, ?)", m.team, acc.ID, t0.Format(time.RFC3339))
+	}
+	return s, ids
+}
+
+func run(t *testing.T, n *Notifier, now time.Time) string {
+	t.Helper()
+	detail, err := n.Run(context.Background(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return detail
+}
+
+func TestNotifyProposals(t *testing.T) {
+	s, ids := league(t)
+	ctx := context.Background()
+	m := &fakeMail{}
+	n := &Notifier{Store: s, Mail: m, PublicURL: "https://liga.example"}
+	if d := run(t, n, t0); !strings.HasPrefix(d, "Gestartet") {
+		t.Fatalf("first run: %s", d)
+	}
+
+	ref, err := s.ManagerMatch(ctx, 1, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	crows := ids["a@example.org"]
+	start := time.Date(2026, 12, 3, 18, 0, 0, 0, time.UTC)
+	proposal, err := s.ProposeDate(ctx, 1, ref, start, &crows, t0.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	run(t, n, t0.Add(2*time.Minute))
+	sent := m.take()
+	if got := recipients(sent); !slices.Equal(got, []string{"b@example.org"}) {
+		t.Fatalf("proposal mailed to %v", got)
+	}
+	if !strings.Contains(sent[0].body, "Soot Crows schlägt") || !strings.Contains(sent[0].body, "03.12.2026 um 19:00 Uhr") ||
+		!strings.Contains(sent[0].body, "https://liga.example/manager/termine/20?team=bears") {
+		t.Fatalf("mail:\n%s", sent[0].body)
+	}
+	if d := run(t, n, t0.Add(3*time.Minute)); len(m.take()) != 0 {
+		t.Fatalf("sent again: %s", d)
+	}
+
+	bearsRef, err := s.ManagerMatch(ctx, 2, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bears := ids["b@example.org"]
+	if err := s.AnswerProposal(ctx, 2, bearsRef, proposal, false, &bears, t0.Add(4*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	run(t, n, t0.Add(5*time.Minute))
+	sent = m.take()
+	if got := recipients(sent); !slices.Equal(got, []string{"a@example.org"}) || sent[0].subject != "Inkwell: Terminvorschlag abgelehnt" {
+		t.Fatalf("decline mailed to %v: %+v", got, sent)
+	}
+
+	// A proposal nobody answers becomes binding: both teams hear of it.
+	if _, err := s.ProposeDate(ctx, 1, ref, start.Add(time.Hour), &crows, t0.Add(6*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	run(t, n, t0.Add(7*time.Minute))
+	m.take()
+	bindAt := time.Date(2026, 11, 25, 0, 0, 0, 0, time.UTC)
+	if ids, err := s.BindDueProposalMatches(ctx, bindAt); err != nil || len(ids) != 1 {
+		t.Fatalf("bound %v, %v", ids, err)
+	}
+	exec(t, s, "INSERT INTO team_billing (season_id, team_id, status, updated_at) VALUES (1, 1, 'paid', ?1), (1, 2, 'waived', ?1)", t0.Format(time.RFC3339))
+	run(t, n, bindAt.Add(time.Minute))
+	sent = m.take()
+	if got := recipients(sent); !slices.Equal(got, []string{"a@example.org", "b@example.org"}) || sent[0].subject != "Inkwell: Termin steht fest" {
+		t.Fatalf("binding mailed to %v: %+v", got, sent)
+	}
+}
+
+func TestNotifySkipsWhatPredatesIt(t *testing.T) {
+	s, _ := league(t)
+	exec(t, s, `UPDATE matches SET has_result = 1, published = 1, score_a = 4, score_b = 2 WHERE id = 20;
+		INSERT INTO schedule_proposals (match_id, team_id, starts_at, respond_by, created_at) VALUES (20, 1, '2026-12-03T18:00:00Z', '2026-11-24T23:00:00Z', ?)`,
+		t0.Add(-time.Hour).Format(time.RFC3339))
+	d, h := testDiscord(t, status(http.StatusNoContent, ""))
+	m := &fakeMail{}
+	n := &Notifier{Store: s, Mail: m, Discord: d, PublicURL: "https://liga.example"}
+	if detail := run(t, n, t0); detail != "Gestartet, bestehende übersprungen: 3" {
+		t.Fatalf("first run: %s", detail)
+	}
+	run(t, n, t0.Add(time.Minute))
+	if h.calls.Load() != 0 || len(m.take()) != 0 {
+		t.Fatal("announced what was there before the first run")
+	}
+}
+
+func TestNotifyDiscordResults(t *testing.T) {
+	s, _ := league(t)
+	exec(t, s, `INSERT INTO teams (id, slug, name) VALUES (3, 'ducks', 'Puddle Ducks');
+		INSERT INTO season_teams (season_id, team_id, division) VALUES (1, 3, 1);
+		INSERT INTO matches (id, season_id, stage, matchday_id, team_a, team_b) VALUES (21, 1, 'regular', 1, 3, 1);`)
+	d, h := testDiscord(t, status(http.StatusNoContent, ""))
+	n := &Notifier{Store: s, Mail: &fakeMail{}, Discord: d, PublicURL: "https://liga.example"}
+	run(t, n, t0)
+	exec(t, s, "UPDATE matches SET has_result = 1, published = 1, score_a = 4, score_b = 2 WHERE id = 20")
+	if detail := run(t, n, t0.Add(time.Minute)); detail != "Gesendet: 1, übersprungen: 0, fehlgeschlagen: 0" {
+		t.Fatalf("run: %s", detail)
+	}
+	if body := h.last.Load().(string); !strings.Contains(body, `Division 1, Spieltag 1: Soot Crows **4:2** Bramble Badgers · https://liga.example/match/20`) {
+		t.Fatalf("posted %s", body)
+	}
+	exec(t, s, "UPDATE matches SET has_result = 1, published = 1, score_a = 3, score_b = 3 WHERE id = 21")
+	run(t, n, t0.Add(2*time.Minute))
+	if h.calls.Load() != 3 {
+		t.Fatalf("%d posts, want one per result and one for the complete matchday", h.calls.Load())
+	}
+	run(t, n, t0.Add(3*time.Minute))
+	if h.calls.Load() != 3 {
+		t.Fatal("posted again")
+	}
+}
+
+func TestNotifyRetriesFailedMails(t *testing.T) {
+	s, _ := league(t)
+	m := &fakeMail{}
+	n := &Notifier{Store: s, Mail: m, PublicURL: "https://liga.example"}
+	run(t, n, t0)
+	exec(t, s, `INSERT INTO surveys (id, season_id, title, opens_at, closes_at, created_at) VALUES (1, 1, 'Spieltermine', ?, NULL, ?);
+		INSERT INTO survey_responses (survey_id, team_id, answers, submitted_at) VALUES (1, 1, '{}', ?)`,
+		t0.Format(time.RFC3339), t0.Format(time.RFC3339), t0.Format(time.RFC3339))
+	m.fail = errors.New("smtp down")
+	for i := range MaxAttempts {
+		if _, err := n.Run(context.Background(), t0.Add(time.Duration(i+1)*time.Minute)); err == nil {
+			t.Fatal("a failed mail isn't reported")
+		}
+	}
+	m.fail = nil
+	run(t, n, t0.Add(10*time.Minute))
+	if len(m.take()) != 0 {
+		t.Fatal("tried more than MaxAttempts times")
+	}
+}
+
+func TestNotifySurveys(t *testing.T) {
+	s, _ := league(t)
+	m := &fakeMail{}
+	n := &Notifier{Store: s, Mail: m, PublicURL: "https://liga.example"}
+	run(t, n, t0)
+	closes := t0.Add(5 * 24 * time.Hour)
+	exec(t, s, `INSERT INTO surveys (id, season_id, title, opens_at, closes_at, created_at) VALUES (1, 1, 'Spieltermine', ?, ?, ?);
+		INSERT INTO survey_responses (survey_id, team_id, answers, submitted_at) VALUES (1, 1, '{}', ?)`,
+		t0.Add(time.Minute).Format(time.RFC3339), closes.Format(time.RFC3339), t0.Format(time.RFC3339), t0.Format(time.RFC3339))
+	run(t, n, t0.Add(2*time.Minute))
+	sent := m.take()
+	if got := recipients(sent); !slices.Equal(got, []string{"b@example.org"}) || sent[0].subject != "Inkwell: neue Umfrage" ||
+		!strings.Contains(sent[0].body, "„Spieltermine“") || !strings.Contains(sent[0].body, "/manager/umfragen?team=bears") {
+		t.Fatalf("survey mailed to %v: %+v", got, sent)
+	}
+	run(t, n, closes.Add(-3*24*time.Hour))
+	if len(m.take()) != 0 {
+		t.Fatal("reminded too early")
+	}
+	run(t, n, closes.Add(-47*time.Hour))
+	sent = m.take()
+	if got := recipients(sent); !slices.Equal(got, []string{"b@example.org"}) || sent[0].subject != "Inkwell: Umfrage endet bald" {
+		t.Fatalf("reminder mailed to %v: %+v", got, sent)
+	}
+	run(t, n, closes.Add(-time.Hour))
+	if len(m.take()) != 0 {
+		t.Fatal("reminded twice")
+	}
+}
+
+func TestNotifyFees(t *testing.T) {
+	s, _ := league(t)
+	m := &fakeMail{}
+	n := &Notifier{Store: s, Mail: m, PublicURL: "https://liga.example"}
+	run(t, n, t0)
+	exec(t, s, "INSERT INTO team_billing (season_id, team_id, status, updated_at) VALUES (1, 1, 'paid', ?)", t0.Format(time.RFC3339))
+	notice := time.Date(2026, 11, 16, 10, 0, 0, 0, time.UTC)
+	run(t, n, notice.Add(-24*time.Hour))
+	if len(m.take()) != 0 {
+		t.Fatal("fee notice too early")
+	}
+	run(t, n, notice)
+	sent := m.take()
+	if got := recipients(sent); !slices.Equal(got, []string{"b@example.org"}) || sent[0].subject != "Inkwell: Ligabeitrag" ||
+		!strings.Contains(sent[0].body, "200 € für Bramble Badgers in Saison 3") || !strings.Contains(sent[0].body, "bis zum 30.11.2026") {
+		t.Fatalf("fee notice to %v: %+v", got, sent)
+	}
+	run(t, n, notice.AddDate(0, 0, 1))
+	if len(m.take()) != 0 {
+		t.Fatal("fee notice twice")
+	}
+	run(t, n, time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC))
+	sent = m.take()
+	if got := recipients(sent); !slices.Equal(got, []string{"b@example.org"}) || sent[0].subject != "Inkwell: Erinnerung an den Ligabeitrag" {
+		t.Fatalf("fee reminder to %v: %+v", got, sent)
+	}
+	run(t, n, time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC))
+	if len(m.take()) != 0 {
+		t.Fatal("mailed on the due day")
+	}
+}
+
+func TestNotifyStreamsOfTheDay(t *testing.T) {
+	s, _ := league(t)
+	d, h := testDiscord(t, status(http.StatusNoContent, ""))
+	n := &Notifier{Store: s, Mail: &fakeMail{}, Discord: d, PublicURL: "https://liga.example"}
+	run(t, n, t0)
+	exec(t, s, `UPDATE matches SET scheduled_at = '2026-12-03T18:00:00Z' WHERE id = 20;
+		INSERT INTO streamers (id, slug, name, public, created_at) VALUES (1, 'sina', 'Sina', 1, '2026-11-01T00:00:00Z');
+		INSERT INTO streams (match_id, streamer_id, channel, claimed_at) VALUES (20, 1, 'own', '2026-11-01T00:00:00Z')`)
+	run(t, n, time.Date(2026, 12, 3, 7, 59, 0, 0, time.UTC))
+	if h.calls.Load() != 0 {
+		t.Fatal("posted before nine")
+	}
+	run(t, n, time.Date(2026, 12, 3, 8, 0, 0, 0, time.UTC))
+	run(t, n, time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC))
+	if h.calls.Load() != 1 || !strings.Contains(h.last.Load().(string), "19:00 Uhr · Soot Crows vs Bramble Badgers · mit Sina") {
+		t.Fatalf("%d posts, last %v", h.calls.Load(), h.last.Load())
+	}
+}

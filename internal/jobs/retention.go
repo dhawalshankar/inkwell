@@ -9,9 +9,9 @@ import (
 	"inkwell/internal/store"
 )
 
-// Prune deletes page view counts, contact messages and match chats past their
-// retention (store.PageViewDays, store.ContactHandledDays,
-// store.ContactKeepYears, store.ChatRetentionDays).
+// Prune deletes page view counts, contact messages, match chats and job runs
+// past their retention (store.PageViewDays, store.ContactHandledDays,
+// store.ContactKeepYears, store.ChatRetentionDays, store.JobRunDays).
 func Prune(ctx context.Context, st *store.Store, now time.Time) error {
 	views, errViews := st.PrunePageViews(ctx, now)
 	messages, errMessages := st.PruneContactMessages(ctx, now)
@@ -22,11 +22,6 @@ func Prune(ctx context.Context, st *store.Store, now time.Time) error {
 	if chat > 0 {
 		log.Printf("jobs: deleted %d chat messages of matches past their retention", chat)
 	}
-	return errors.Join(errViews, errMessages, errChat)
-}
-
-func prune(ctx context.Context, st *store.Store) {
-	if err := Prune(ctx, st, time.Now()); err != nil && ctx.Err() == nil {
-		log.Printf("jobs: prune: %v", err)
-	}
+	_, errRuns := st.PruneJobRuns(ctx, now)
+	return errors.Join(errViews, errMessages, errChat, errRuns)
 }

@@ -3,15 +3,17 @@ package jobs
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"testing"
 	"time"
 )
 
-func TestRunScheduleBindsDueProposals(t *testing.T) {
+func TestScheduleJobBindsDueProposals(t *testing.T) {
 	s := newStore(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	start := time.Now().UTC().Add(72 * time.Hour).Format(time.RFC3339)
-	due := time.Now().UTC().Add(-time.Minute).Format(time.RFC3339)
+	ctx := context.Background()
+	now := time.Date(2026, 11, 8, 12, 0, 0, 0, time.UTC)
+	start := now.Add(72 * time.Hour).Format(time.RFC3339)
+	due := now.Add(-time.Minute).Format(time.RFC3339)
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.Exec(`
 			INSERT INTO seasons (id, name, is_current) VALUES (1, 'Saison 2', 1);
@@ -24,30 +26,16 @@ func TestRunScheduleBindsDueProposals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	done := make(chan struct{})
-	go func() {
-		RunSchedule(ctx, s)
-		close(done)
-	}()
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		var at *string
-		err := s.Write(ctx, func(tx *sql.Tx) error { return tx.QueryRow("SELECT scheduled_at FROM matches WHERE id = 1").Scan(&at) })
-		if err != nil {
-			t.Fatal(err)
-		}
-		if at != nil && *at == start {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the due proposal wasn't bound")
-		}
-		time.Sleep(10 * time.Millisecond)
+	var bound []int64
+	detail, err := ScheduleJob(s, func(ids []int64) { bound = ids }).Run(ctx, now)
+	if err != nil {
+		t.Fatal(err)
 	}
-	cancel()
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("RunSchedule didn't stop")
+	var at *string
+	if err := s.Write(ctx, func(tx *sql.Tx) error { return tx.QueryRow("SELECT scheduled_at FROM matches WHERE id = 1").Scan(&at) }); err != nil {
+		t.Fatal(err)
+	}
+	if at == nil || *at != start || !slices.Equal(bound, []int64{1}) || detail != "Termine verbindlich geworden: 1" {
+		t.Fatalf("scheduled_at %v, bound %v, detail %q", at, bound, detail)
 	}
 }
