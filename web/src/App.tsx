@@ -9,6 +9,7 @@ import Konto from "./routes/Konto";
 import Login from "./routes/Login";
 import Match from "./routes/Match";
 import News from "./routes/News";
+import NewsPost from "./routes/NewsPost";
 import NotFound from "./routes/NotFound";
 import PasswordReset from "./routes/PasswordReset";
 import Player from "./routes/Player";
@@ -23,6 +24,7 @@ import Teamuebersicht from "./routes/Teamuebersicht";
 import { pageSlugs } from "./shell/nav";
 import { Shell } from "./shell/Shell";
 import { lazyRoute } from "./lib/lazyRoute";
+import { usePageViews } from "./lib/pageViews";
 import { ErrorBoundary, RouteProgress } from "./ui";
 
 // The admin area is its own chunk: visitors never load it.
@@ -34,12 +36,21 @@ const AdminSeasons = lazyRoute(() => import("./routes/admin/Seasons"));
 const AdminMatchdays = lazyRoute(() => import("./routes/admin/Matchdays"));
 const AdminTeams = lazyRoute(() => import("./routes/admin/Teams"));
 const AdminPlayers = lazyRoute(() => import("./routes/admin/Players"));
+const AdminSchedule = lazyRoute(() => import("./routes/admin/Schedule"));
+const AdminResults = lazyRoute(() => import("./routes/admin/Results"));
+const AdminPlayoffs = lazyRoute(() => import("./routes/admin/Playoffs"));
+const AdminWarnings = lazyRoute(() => import("./routes/admin/Warnings"));
+const AdminPages = lazyRoute(() => import("./routes/admin/Pages"));
+const AdminNews = lazyRoute(() => import("./routes/admin/NewsAdmin"));
+const AdminAnalytics = lazyRoute(() => import("./routes/admin/Analytics"));
+const AdminInbox = lazyRoute(() => import("./routes/admin/Inbox"));
 
 const showKit = import.meta.env.DEV || import.meta.env.VITE_KIT === "1";
 const Kit = showKit ? lazyRoute(() => import("./routes/Kit")) : null;
 
 export default function App() {
   const { pathname } = useLocation();
+  usePageViews();
   return (
     <Shell>
       <RouteProgress />
@@ -60,6 +71,7 @@ export default function App() {
             <Route path="/statistik" element={<Statistik />} />
             <Route path="/ranking" element={<Ranking />} />
             <Route path="/news" element={<News />} />
+            <Route path="/news/:slug" element={<NewsPost />} />
             <Route path="/rueckblick" element={<Rueckblick />} />
             <Route path="/login" element={<Login />} />
             <Route path="/konto" element={<Konto />} />
@@ -73,6 +85,15 @@ export default function App() {
               <Route path="teams" element={<AdminTeams />} />
               <Route path="spieler" element={<AdminPlayers />} />
               <Route path="aktivitaet" element={<AdminActivity />} />
+              <Route path="spielplan" element={<AdminSchedule />} />
+              <Route path="ergebnisse" element={<AdminResults />} />
+              <Route path="ergebnisse/:id" element={<AdminResults />} />
+              <Route path="playoffs" element={<AdminPlayoffs />} />
+              <Route path="verwarnungen" element={<AdminWarnings />} />
+              <Route path="seiten" element={<AdminPages />} />
+              <Route path="news" element={<AdminNews />} />
+              <Route path="analyse" element={<AdminAnalytics />} />
+              <Route path="postfach" element={<AdminInbox />} />
             </Route>
             {pageSlugs.map((slug) => (
               <Route key={slug} path={`/${slug}`} element={<ContentPage key={slug} slug={slug} />} />

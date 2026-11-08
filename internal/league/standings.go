@@ -9,6 +9,8 @@ type Team struct {
 	Slug    string `json:"slug"`
 	Name    string `json:"name"`
 	HasLogo bool   `json:"-"`
+	// Table points the judges took off this season.
+	Deduction int `json:"-"`
 }
 
 type MatchResult struct {
@@ -36,6 +38,9 @@ type StandingRow struct {
 	Points     int      `json:"points"`
 	Form       []Result `json:"form"`
 
+	// Already taken off Points, which the rank goes by.
+	PointDeduction int `json:"pointDeduction"`
+
 	h2hPoints, h2hDiff int
 }
 
@@ -49,7 +54,7 @@ const formLength = 5
 func ComputeStandings(teams []Team, results []MatchResult) []StandingRow {
 	rows := make(map[string]*StandingRow, len(teams))
 	for _, t := range teams {
-		rows[t.Slug] = &StandingRow{Team: t, Form: []Result{}}
+		rows[t.Slug] = &StandingRow{Team: t, Form: []Result{}, Points: -t.Deduction, PointDeduction: t.Deduction}
 	}
 	for _, m := range results {
 		a, b := rows[m.TeamA], rows[m.TeamB]

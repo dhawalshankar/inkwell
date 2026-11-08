@@ -39,6 +39,8 @@ type config struct {
 	bootstrapEmail string
 	// Where commands print their results; nil is stdout.
 	out io.Writer
+	// Counts page views; nil gives the API its own, which nothing flushes on shutdown.
+	views *api.Views
 }
 
 func (c config) stdout() io.Writer {
@@ -101,6 +103,7 @@ func main() {
 		log.Printf("MAIL_LOG=1: mails are written to this log, not sent")
 	}
 
+	cfg.views = api.NewViews(st)
 	images := cfg.images(st)
 	httpSrv := &http.Server{
 		Addr:              ":" + cfg.port,
@@ -114,6 +117,7 @@ func main() {
 		go cards.Keep(ctx, st, cards.NewSource(cfg.lorcast, cfg.userAgent()), images)
 	}
 	go jobs.Run(ctx, st, cfg.dataDir)
+	go cfg.views.Run(ctx)
 	drained := make(chan struct{})
 	go func() {
 		defer close(drained)
@@ -130,6 +134,9 @@ func main() {
 		log.Fatal(err)
 	}
 	<-drained
+	if err := cfg.views.Flush(context.Background()); err != nil {
+		log.Printf("page views: %v", err)
+	}
 }
 
 func runCommand(st *store.Store, cfg config, args []string) error {
@@ -176,6 +183,10 @@ func routes(st *store.Store, cfg config, images *cards.Images) http.Handler {
 	if cfg.mail != nil {
 		a.WithMail(cfg.mail)
 	}
+	pages := &spa{dir: cfg.webDir, publicURL: cfg.publicURL, lookup: a}
+	if cfg.views != nil {
+		a.WithViews(cfg.views, pages.knownPage)
+	}
 	if src := cfg.originalSource(); src != nil {
 		a.WithOriginalCalendar(func(ctx context.Context, season int) (*api.OriginalCalendar, error) {
 			c, err := importer.FetchCalendar(ctx, src, season)
@@ -190,7 +201,8 @@ func routes(st *store.Store, cfg config, images *cards.Images) http.Handler {
 	mux.Handle("GET /media/cards/{id}", images)
 	mux.Handle("GET /media/teams/{slug}", a)
 	mux.Handle("GET /media/players/{slug}", a)
-	mux.Handle("/", &spa{dir: cfg.webDir, publicURL: cfg.publicURL, lookup: a})
+	pages.views = a.Views()
+	mux.Handle("/", pages)
 	return secureHeaders(mux)
 }
 

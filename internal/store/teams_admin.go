@@ -123,19 +123,25 @@ func (s *Store) TeamLogo(ctx context.Context, slug string) (path string, ok bool
 	return p.String, p.Valid, err
 }
 
-func (s *Store) TeamLogos(ctx context.Context) (map[string]string, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT slug, logo_path FROM teams WHERE logo_path IS NOT NULL")
+type TeamLogo struct {
+	Path  string
+	Scale float64
+}
+
+func (s *Store) TeamLogos(ctx context.Context) (map[string]TeamLogo, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT slug, logo_path, logo_scale FROM teams WHERE logo_path IS NOT NULL")
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[string]string{}
+	out := map[string]TeamLogo{}
 	for rows.Next() {
-		var slug, path string
-		if err := rows.Scan(&slug, &path); err != nil {
+		var slug string
+		var l TeamLogo
+		if err := rows.Scan(&slug, &l.Path, &l.Scale); err != nil {
 			return nil, err
 		}
-		out[slug] = path
+		out[slug] = l
 	}
 	return out, rows.Err()
 }
@@ -314,6 +320,13 @@ func (s *Store) RemoveTeamEntry(ctx context.Context, id, seasonID int64, by *int
 		case t.Entry == nil:
 			return ErrNoEntry
 		case t.Players > 0 || t.Matches > 0:
+			return ErrEntryInUse
+		}
+		sanctioned, err := teamHasSanctions(ctx, tx, seasonID, id)
+		if err != nil {
+			return err
+		}
+		if sanctioned {
 			return ErrEntryInUse
 		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM season_teams WHERE season_id = ? AND team_id = ?", seasonID, id); err != nil {

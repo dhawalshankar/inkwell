@@ -30,6 +30,8 @@ export const league = {
       qualifier_relegation: "Relegation gegen ein Quali-Team",
     },
     tiebreak: "Bei Punktgleichheit entscheiden die Game-Differenz, dann der direkte Vergleich.",
+    deduction: (n: number) => `inkl. ${n} ${n === 1 ? "Punkt" : "Punkte"} Abzug`,
+    deductionNote: (team: string, n: number) => `${team}: inkl. ${n} ${n === 1 ? "Punkt" : "Punkte"} Abzug`,
   },
   postseason: {
     bracket: "Playoffs",

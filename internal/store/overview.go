@@ -1,6 +1,9 @@
 package store
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // The admin overview (/admin): what still needs doing, so an admin doesn't have
 // to look through every section to find it.
@@ -36,11 +39,45 @@ type Overview struct {
 	ShortRosters []ShortRoster
 	// Numbers of the season's matchdays that lack a start or end date.
 	MatchdaysWithoutDates []int
+	// Matches whose time or matchday is past without a result, not running.
+	ResultsMissing []OpenMatch
+	// Matches with a result that isn't public yet.
+	Unpublished []OpenMatch
+	// Contact messages not handled yet, oldest first (all seasons).
+	OpenMessages []OpenMessage
 }
 
-func (s *Store) Overview(ctx context.Context, seasonID int64) (Overview, error) {
-	o := Overview{[]Named{}, []Named{}, []ShortRoster{}, []int{}}
-	var err error
+type OpenMessage struct {
+	ID          int64
+	Name, Topic string
+}
+
+// OpenMatch is a match on one of the overview's lists. Matchday is 0 for a
+// knockout or relegation match, whose Stage says which it is.
+type OpenMatch struct {
+	ID           int64
+	TeamA, TeamB string
+	Matchday     int
+	Stage        string
+}
+
+func (s *Store) Overview(ctx context.Context, seasonID int64, now time.Time) (Overview, error) {
+	o := Overview{[]Named{}, []Named{}, []ShortRoster{}, []int{}, []OpenMatch{}, []OpenMatch{}, []OpenMessage{}}
+	msgs, err := s.db.QueryContext(ctx, "SELECT id, name, topic FROM contact_messages WHERE handled_at IS NULL ORDER BY created_at, id")
+	if err != nil {
+		return o, err
+	}
+	defer msgs.Close()
+	for msgs.Next() {
+		var m OpenMessage
+		if err := msgs.Scan(&m.ID, &m.Name, &m.Topic); err != nil {
+			return o, err
+		}
+		o.OpenMessages = append(o.OpenMessages, m)
+	}
+	if err := msgs.Err(); err != nil {
+		return o, err
+	}
 	if o.PhotosWithoutConsent, err = named(ctx, s.db, `
 		SELECT id, slug, name FROM players
 		WHERE image_path IS NOT NULL AND image_consent_at IS NULL
@@ -89,7 +126,48 @@ func (s *Store) Overview(ctx context.Context, seasonID int64) (Overview, error) 
 		}
 		o.MatchdaysWithoutDates = append(o.MatchdaysWithoutDates, no)
 	}
-	return o, md.Err()
+	if err := md.Err(); err != nil {
+		return o, err
+	}
+	// A matchday's last day counts as past only once it is over in Germany.
+	today := now.In(berlin).Format(time.DateOnly)
+	if o.ResultsMissing, err = openMatches(ctx, s.db, `m.season_id = ?1 AND NOT m.has_result AND NOT m.is_live AND (
+		(m.scheduled_at IS NOT NULL AND julianday(m.scheduled_at) < julianday(?2)) OR
+		(m.scheduled_at IS NULL AND md.date_to < ?3))`, seasonID, now.UTC().Format(time.RFC3339), today); err != nil {
+		return o, err
+	}
+	o.Unpublished, err = openMatches(ctx, s.db, "m.season_id = ?1 AND m.has_result AND NOT m.published", seasonID)
+	return o, err
+}
+
+var berlin = func() *time.Location {
+	loc, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		return time.UTC
+	}
+	return loc
+}()
+
+func openMatches(ctx context.Context, q querier, where string, args ...any) ([]OpenMatch, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT m.id, ta.name, tb.name, coalesce(md.no, 0), m.stage
+		FROM matches m JOIN teams ta ON ta.id = m.team_a JOIN teams tb ON tb.id = m.team_b
+		LEFT JOIN matchdays md ON md.id = m.matchday_id
+		WHERE `+where+`
+		ORDER BY coalesce(md.no, 1000), coalesce(m.scheduled_at, md.date_from), m.id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []OpenMatch{}
+	for rows.Next() {
+		var m OpenMatch
+		if err := rows.Scan(&m.ID, &m.TeamA, &m.TeamB, &m.Matchday, &m.Stage); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
 }
 
 func named(ctx context.Context, q querier, query string, args ...any) ([]Named, error) {

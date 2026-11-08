@@ -7,8 +7,7 @@ import (
 )
 
 // The admin overview (/admin): what needs doing, each entry linking to the
-// section where it gets done. Later sections add their lists (results not
-// entered, matches not published).
+// section where it gets done.
 
 type namedJSON struct {
 	ID   int64  `json:"id"`
@@ -31,6 +30,31 @@ type adminOverviewResponse struct {
 	ShortRosters          []shortRosterJSON `json:"shortRosters"`
 	MinRoster             int               `json:"minRoster"`
 	MatchdaysWithoutDates []int             `json:"matchdaysWithoutDates"`
+	ResultsMissing        []openMatchJSON   `json:"resultsMissing"`
+	Unpublished           []openMatchJSON   `json:"unpublished"`
+	OpenMessages          []openMessageJSON `json:"openMessages"`
+}
+
+type openMessageJSON struct {
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	Topic string `json:"topic"`
+}
+
+type openMatchJSON struct {
+	ID       int64  `json:"id"`
+	TeamA    string `json:"teamA"`
+	TeamB    string `json:"teamB"`
+	Matchday int    `json:"matchday"`
+	Stage    string `json:"stage"`
+}
+
+func toOpenMatches(list []store.OpenMatch) []openMatchJSON {
+	out := make([]openMatchJSON, len(list))
+	for i, m := range list {
+		out[i] = openMatchJSON{m.ID, m.TeamA, m.TeamB, m.Matchday, m.Stage}
+	}
+	return out
 }
 
 func toNamed(list []store.Named) []namedJSON {
@@ -54,7 +78,7 @@ func (a *API) adminOverview(w http.ResponseWriter, r *http.Request) error {
 	if season != nil {
 		seasonID = season.ID
 	}
-	o, err := a.store.Overview(r.Context(), seasonID)
+	o, err := a.store.Overview(r.Context(), seasonID, a.now())
 	if err != nil {
 		return err
 	}
@@ -65,6 +89,12 @@ func (a *API) adminOverview(w http.ResponseWriter, r *http.Request) error {
 		ShortRosters:          make([]shortRosterJSON, len(o.ShortRosters)),
 		MinRoster:             store.MinRoster,
 		MatchdaysWithoutDates: o.MatchdaysWithoutDates,
+		ResultsMissing:        toOpenMatches(o.ResultsMissing),
+		Unpublished:           toOpenMatches(o.Unpublished),
+		OpenMessages:          make([]openMessageJSON, len(o.OpenMessages)),
+	}
+	for i, m := range o.OpenMessages {
+		resp.OpenMessages[i] = openMessageJSON{m.ID, m.Name, m.Topic}
 	}
 	for i, t := range o.ShortRosters {
 		resp.ShortRosters[i] = shortRosterJSON{namedJSON{t.ID, t.Slug, t.Name}, t.Players}

@@ -27,13 +27,15 @@ export function useTeams(season?: number) {
   });
 }
 
-// Each team with a logo, by slug, and the logo's version for ?v=.
+// Each team with a logo, by slug: the logo's version for ?v=, and the logo
+// scale set in the admin for logos not at 1.
+export type TeamLogos = { teams: Record<string, string>; scales?: Record<string, number> };
+
 export function useTeamLogos() {
   return useQuery({
     queryKey: ["logos"],
-    queryFn: ({ signal }) => getJSON<{ teams: Record<string, string> }>("/api/public/logos", signal),
+    queryFn: ({ signal }) => getJSON<TeamLogos>("/api/public/logos", signal),
     staleTime: 5 * 60_000,
-    select: (d) => d.teams,
   });
 }
 

@@ -22,11 +22,13 @@ type bracketMatch struct {
 	Published bool    `json:"published"`
 	HasResult bool    `json:"hasResult"`
 	MatchDate *string `json:"matchDate"`
-	StreamURL *string `json:"streamUrl"`
-	IsLive    bool    `json:"isLive"`
-	ScoreA    *int    `json:"scoreA"`
-	ScoreB    *int    `json:"scoreB"`
-	Deciders  int     `json:"deciders"`
+	// RFC 3339; matchDate is the original's zoneless local time.
+	ScheduledAt *string `json:"scheduledAt"`
+	StreamURL   *string `json:"streamUrl"`
+	IsLive      bool    `json:"isLive"`
+	ScoreA      *int    `json:"scoreA"`
+	ScoreB      *int    `json:"scoreB"`
+	Deciders    int     `json:"deciders"`
 }
 
 func newBracketMatch(k store.Knockout) *bracketMatch {
@@ -35,7 +37,7 @@ func newBracketMatch(k store.Knockout) *bracketMatch {
 		TeamA: k.TeamA.Name, TeamB: k.TeamB.Name, SlugA: k.TeamA.Slug, SlugB: k.TeamB.Slug,
 		LogoA: logoSlug(k.TeamA), LogoB: logoSlug(k.TeamB),
 		Published: k.Published, HasResult: k.HasResult,
-		MatchDate: k.ScheduledAt, StreamURL: k.StreamURL, IsLive: k.IsLive,
+		MatchDate: localMatchDate(k.ScheduledAt), ScheduledAt: k.ScheduledAt, StreamURL: k.StreamURL, IsLive: k.IsLive,
 	}
 	if k.Final() {
 		m.ScoreA, m.ScoreB, m.Deciders = &k.GamesA, &k.GamesB, k.Deciders

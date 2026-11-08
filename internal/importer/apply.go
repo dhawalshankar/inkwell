@@ -23,7 +23,9 @@ var errNoChange = errors.New("import changes nothing")
 // is now an alias is merged into the canonical player. Nothing else is
 // deleted. Rows an admin has changed (edited_at), and a team's roster in a
 // season an admin has changed (season_teams.roster_edited_at), are kept as
-// they are and reported as kept; results still refer to them. An edited
+// they are and reported as kept; results still refer to them. An edited match
+// keeps its id, tables, games and decks, and a match the source numbers with
+// the id of one an admin edited or created gets another. An edited
 // player's photo still follows players.image_set_at (keepPhoto). Files are saved
 // through sink first (nil: no files), and with dry set the sink writes none. A
 // plan that changes nothing leaves data_version as it was.
@@ -49,7 +51,8 @@ func Apply(ctx context.Context, st *store.Store, plan *Plan, sink FileSink, dry 
 	}
 	err = st.Write(ctx, func(tx *sql.Tx) error {
 		w := &writer{ctx: ctx, tx: tx, plan: plan, paths: paths, diff: diff,
-			teams: map[string]int64{}, players: map[string]int64{}, matchdays: map[string]int64{}, teamKeys: map[string]string{},
+			teams: map[string]int64{}, players: map[string]int64{}, matchdays: map[string]int64{}, matches: map[string]int64{},
+			editedMatches: map[string]bool{}, teamKeys: map[string]string{},
 			kept: map[string]map[string]string{}}
 		demo, err := store.DemoSeeded(ctx, tx)
 		if err != nil {
@@ -160,8 +163,9 @@ type writer struct {
 	paths map[fileKey]string
 	diff  *Diff
 
-	teams, players, matchdays map[string]int64
-	nextFreeMatchID           int64
+	teams, players, matchdays, matches map[string]int64
+	editedMatches                      map[string]bool
+	nextFreeMatchID                    int64
 	// A plan team's source_id → the one its row keeps (see adoptTeam).
 	teamKeys map[string]string
 	// Table → the diff key of a row not written → why.
@@ -562,11 +566,22 @@ func (w *writer) writeMatches() error {
 		return boolOrder(a.ID == 0) - boolOrder(b.ID == 0)
 	})
 	for _, m := range ordered {
+		have, edited, err := w.edited("matches", m.SourceID)
+		if err != nil {
+			return err
+		}
+		if edited {
+			w.matches[m.SourceID] = have
+			w.editedMatches[m.SourceID] = true
+			w.keep("matches", m.SourceID, keptByAdmin)
+			continue
+		}
+		id := m.ID
 		if m.ID != 0 {
 			if err := w.freeMatchID(m.ID, m.SourceID); err != nil {
 				return err
 			}
-			if err := w.rekeyRelegation(m); err != nil {
+			if id, err = w.placeMatch(m, have); err != nil {
 				return err
 			}
 		}
@@ -586,7 +601,7 @@ func (w *writer) writeMatches() error {
 		if err != nil {
 			return err
 		}
-		id, err := w.upsert("matches", m.SourceID, m.ID,
+		id, err = w.upsert("matches", m.SourceID, id,
 			[]string{"season_id", "matchday_id", "stage", "team_a", "team_b", "scheduled_at", "published", "has_result",
 				"score_a", "score_b", "stream_url", "featured", "is_live"},
 			[]any{m.SeasonID, matchday, m.Stage, a, b, m.ScheduledAt, m.Published, m.HasResult,
@@ -594,11 +609,20 @@ func (w *writer) writeMatches() error {
 		if err != nil {
 			return err
 		}
+		w.matches[m.SourceID] = id
 		if err := w.exec("DELETE FROM pairings WHERE match_id = ?", id); err != nil {
 			return err
 		}
 	}
-	return nil
+	inPlan := map[string]bool{}
+	for _, m := range w.plan.Matches {
+		inPlan[m.SourceID] = true
+	}
+	return eachRow(w.ctx, w.tx, "SELECT source_id FROM matches WHERE edited_at IS NOT NULL AND source_id IS NOT NULL", func(v []string) {
+		if !inPlan[v[0]] {
+			w.keep("matches", v[0], keptByAdmin)
+		}
+	})
 }
 
 func boolOrder(b bool) int {
@@ -608,32 +632,28 @@ func boolOrder(b bool) int {
 	return 0
 }
 
-// freeMatchID moves a relegation match out of the way of a match the source
-// numbers id: relegation ids are assigned here, and the source may later
-// reach them with its own matches. It moves past every id of the plan, so a
-// relegation match moves at most once.
+// freeMatchID moves an imported match out of the way of a match the source
+// numbers id: the ids of relegation matches and of matches kept off theirs
+// (placeMatch) are assigned here, and the source may later reach them with its
+// own matches. It moves past every id of the plan, so a match moves at most
+// once. A match an admin created or edited keeps its id.
 func (w *writer) freeMatchID(id int64, sourceID string) error {
 	var holder sql.NullString
-	err := w.tx.QueryRowContext(w.ctx, "SELECT source_id FROM matches WHERE id = ?", id).Scan(&holder)
+	var edited bool
+	err := w.tx.QueryRowContext(w.ctx, "SELECT source_id, edited_at IS NOT NULL FROM matches WHERE id = ?", id).Scan(&holder, &edited)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && holder.String == sourceID {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	if !strings.HasPrefix(holder.String, "relegation:") {
+	if !holder.Valid || edited {
 		return nil
 	}
-	if w.nextFreeMatchID == 0 {
-		if err := w.tx.QueryRowContext(w.ctx, "SELECT coalesce(max(id), 0) FROM matches").Scan(&w.nextFreeMatchID); err != nil {
-			return err
-		}
-		for _, m := range w.plan.Matches {
-			w.nextFreeMatchID = max(w.nextFreeMatchID, m.ID)
-		}
+	moved, err := w.unusedMatchID()
+	if err != nil {
+		return err
 	}
-	w.nextFreeMatchID++
-	moved := w.nextFreeMatchID
 	if err := w.moveMatch(id, moved); err != nil {
 		return fmt.Errorf("move %s out of the way of %s: %w", holder.String, sourceID, err)
 	}
@@ -641,32 +661,47 @@ func (w *writer) freeMatchID(id int64, sourceID string) error {
 	return nil
 }
 
-// rekeyRelegation gives a relegation match the original's id once the source
-// has it: imported before, it got an id from the database.
-func (w *writer) rekeyRelegation(m MatchRow) error {
-	if !strings.HasPrefix(m.SourceID, "relegation:") {
-		return nil
+func (w *writer) unusedMatchID() (int64, error) {
+	if w.nextFreeMatchID == 0 {
+		if err := w.tx.QueryRowContext(w.ctx, "SELECT coalesce(max(id), 0) FROM matches").Scan(&w.nextFreeMatchID); err != nil {
+			return 0, err
+		}
+		for _, m := range w.plan.Matches {
+			w.nextFreeMatchID = max(w.nextFreeMatchID, m.ID)
+		}
 	}
-	var have int64
-	err := w.tx.QueryRowContext(w.ctx, "SELECT id FROM matches WHERE source_id = ?", m.SourceID).Scan(&have)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && have == m.ID {
-		return nil
-	}
+	w.nextFreeMatchID++
+	return w.nextFreeMatchID, nil
+}
+
+// placeMatch is the id to write m with, which is at have (0: not here yet):
+// the original's, to which m moves from another id (a relegation match the
+// source numbers now), unless a match an admin created or edited holds it.
+// Then m stays where it is or gets an unused id.
+func (w *writer) placeMatch(m MatchRow, have int64) (int64, error) {
+	var held bool
+	err := w.tx.QueryRowContext(w.ctx, "SELECT EXISTS (SELECT 1 FROM matches WHERE id = ? AND source_id IS NOT ?)", m.ID, m.SourceID).
+		Scan(&held)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	var taken bool
-	if err := w.tx.QueryRowContext(w.ctx, "SELECT EXISTS (SELECT 1 FROM matches WHERE id = ?)", m.ID).Scan(&taken); err != nil {
-		return err
+	if held {
+		id := have
+		if id == 0 {
+			if id, err = w.unusedMatchID(); err != nil {
+				return 0, err
+			}
+		}
+		w.diff.Warnings = append(w.diff.Warnings, fmt.Sprintf("%s has id %d, not the original's %d: an admin's match holds it", m.SourceID, id, m.ID))
+		return id, nil
 	}
-	if taken {
-		return fmt.Errorf("matches %s: id %d belongs to a row the import didn't write", m.SourceID, m.ID)
+	if have != 0 && have != m.ID {
+		if err := w.moveMatch(have, m.ID); err != nil {
+			return 0, fmt.Errorf("move %s to id %d: %w", m.SourceID, m.ID, err)
+		}
+		w.diff.Warnings = append(w.diff.Warnings, fmt.Sprintf("%s moved from id %d to %d, the original's", m.SourceID, have, m.ID))
 	}
-	if err := w.moveMatch(have, m.ID); err != nil {
-		return fmt.Errorf("move %s to id %d: %w", m.SourceID, m.ID, err)
-	}
-	w.diff.Warnings = append(w.diff.Warnings, fmt.Sprintf("%s moved from id %d to %d, the original's", m.SourceID, have, m.ID))
-	return nil
+	return m.ID, nil
 }
 
 // moveMatch renumbers a match with its tables, games and decks. The foreign
@@ -687,15 +722,21 @@ func (w *writer) moveMatch(from, to int64) error {
 }
 
 func (w *writer) writeDecks() error {
-	matchIDs := map[int64]int64{}
+	matchSources := map[int64]string{}
 	for _, m := range w.plan.Matches {
 		if m.ID != 0 {
-			matchIDs[m.ID] = m.ID
+			matchSources[m.ID] = m.SourceID
 		}
 	}
 	for _, d := range w.plan.Decks {
-		if _, ok := matchIDs[d.MatchID]; !ok {
+		match, ok := matchSources[d.MatchID]
+		if !ok {
 			return fmt.Errorf("deck %s: the plan has no match %d", d.SourceID, d.MatchID)
+		}
+		// The admin's tables refer to the decks the match has.
+		if w.editedMatches[match] {
+			w.keep("decks", d.SourceID, keptByAdmin+" of "+match)
+			continue
 		}
 		team, err := w.team(d.TeamSourceID)
 		if err != nil {
@@ -707,7 +748,7 @@ func (w *writer) writeDecks() error {
 		}
 		_, err = w.upsert("deck_submissions", d.SourceID, d.ID,
 			[]string{"match_id", "team_id", "slot", "player_id", "name", "inks", "list"},
-			[]any{d.MatchID, team, d.Slot, player, d.Name, d.Inks, d.List})
+			[]any{w.matches[match], team, d.Slot, player, d.Name, d.Inks, d.List})
 		if err != nil {
 			return err
 		}
@@ -717,13 +758,10 @@ func (w *writer) writeDecks() error {
 
 func (w *writer) writeTables() error {
 	for _, m := range w.plan.Matches {
-		if len(m.Tables) == 0 {
+		if len(m.Tables) == 0 || w.editedMatches[m.SourceID] {
 			continue
 		}
-		var id int64
-		if err := w.tx.QueryRowContext(w.ctx, "SELECT id FROM matches WHERE source_id = ?", m.SourceID).Scan(&id); err != nil {
-			return err
-		}
+		id := w.matches[m.SourceID]
 		for _, t := range m.Tables {
 			a, err := w.optionalPlayer(t.PlayerASourceID)
 			if err != nil {
@@ -788,6 +826,7 @@ func (w *writer) mergeAliases() error {
 			"UPDATE pairings SET player_a = ?2 WHERE player_a = ?1",
 			"UPDATE pairings SET player_b = ?2 WHERE player_b = ?1",
 			"UPDATE deck_submissions SET player_id = ?2 WHERE player_id = ?1",
+			"UPDATE warnings SET player_id = ?2 WHERE player_id = ?1",
 		} {
 			if err := w.exec(q, a, c); err != nil {
 				return fmt.Errorf("merge %s into %s: %w", m.sourceID, m.slug, err)
@@ -1009,7 +1048,14 @@ func compare(diff *Diff, plan *Plan, teamKeys map[string]string, kept map[string
 			labels = after.tables["season_teams"]
 		}
 		for key, reason := range kept[spec.name] {
-			td.Kept = append(td.Kept, RowChange{Key: key, Label: fmt.Sprintf("%s (%s)", labels[key].label, reason)})
+			if _, ok := a[key]; ok && !inPlan[key] {
+				continue
+			}
+			row, here := labels[key]
+			if !here {
+				row.label = "not here"
+			}
+			td.Kept = append(td.Kept, RowChange{Key: key, Label: fmt.Sprintf("%s (%s)", row.label, reason)})
 		}
 		isKept := func(key string, row snapRow) bool {
 			if spec.name == "rosters" {
@@ -1036,7 +1082,11 @@ func compare(diff *Diff, plan *Plan, teamKeys map[string]string, kept map[string
 				td.Unchanged++
 			}
 			if !inPlan[key] {
-				td.Stale = append(td.Stale, RowChange{Key: key, Label: row.label})
+				label := row.label
+				if reason, ok := kept[spec.name][key]; ok {
+					label += " (" + reason + ")"
+				}
+				td.Stale = append(td.Stale, RowChange{Key: key, Label: label})
 			}
 		}
 		for key, row := range b {

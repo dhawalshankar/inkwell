@@ -19,6 +19,8 @@ export type TableRow = {
   form: FormResult[];
   playoffs: boolean;
   move: Move;
+  // Already taken off points; 0 without a deduction.
+  pointDeduction: number;
 };
 
 export type SeasonOption = { id: number; name: string; current: boolean };

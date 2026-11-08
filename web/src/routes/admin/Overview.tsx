@@ -1,6 +1,6 @@
 import { ArrowRight, CircleCheck } from "lucide-react";
 import { Link } from "react-router";
-import { useAdminOverview, type AdminOverview } from "../../api/admin";
+import { useAdminOverview, type AdminOverview, type OpenMatch } from "../../api/admin";
 import { inSeason } from "../../features/admin/SeasonPicker";
 import { de } from "../../i18n/de";
 import { Badge, Card, CardBody, CardHeader, CardTitle, Query, Skeleton } from "../../ui";
@@ -51,8 +51,22 @@ function TodoCard({ title, hint, items, to, toLabel }: Todo) {
   );
 }
 
+const matchItem = (m: OpenMatch): Item => ({
+  key: m.id,
+  label: t.pairing(m.teamA, m.teamB),
+  to: `/admin/ergebnisse/${m.id}`,
+  detail: m.matchday ? t.matchday(m.matchday) : (t.stage[m.stage] ?? m.stage),
+});
+
 function Cards({ data }: { data: AdminOverview }) {
   const season = data.season;
+  const messages: Todo = {
+    title: t.messages,
+    hint: t.messagesHint,
+    items: data.openMessages.map((m) => ({ key: m.id, label: m.name, detail: de.admin.inbox.topics[m.topic] ?? m.topic })),
+    to: "/admin/postfach",
+    toLabel: t.toInbox,
+  };
   const photos: Todo = {
     title: t.photos,
     hint: t.photosHint,
@@ -72,11 +86,25 @@ function Cards({ data }: { data: AdminOverview }) {
             </Link>
           </CardBody>
         </Card>
-        <TodoGrid todos={[photos]} />
+        <TodoGrid todos={[messages, photos]} />
       </>
     );
   }
   const todos: Todo[] = [
+    {
+      title: t.results,
+      hint: t.resultsHint,
+      items: data.resultsMissing.map(matchItem),
+      to: inSeason("/admin/ergebnisse", season),
+      toLabel: t.toResults,
+    },
+    {
+      title: t.unpublished,
+      hint: t.unpublishedHint,
+      items: data.unpublished.map(matchItem),
+      to: inSeason("/admin/ergebnisse", season, { status: "unveroeffentlicht" }),
+      toLabel: t.toResults,
+    },
     {
       title: t.rosters,
       hint: t.rostersHint(data.minRoster),
@@ -103,6 +131,7 @@ function Cards({ data }: { data: AdminOverview }) {
       to: inSeason("/admin/spieltage", season),
       toLabel: t.toMatchdays,
     },
+    messages,
     photos,
   ];
   return (

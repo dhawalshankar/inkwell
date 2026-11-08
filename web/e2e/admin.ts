@@ -13,4 +13,13 @@ export const adminPages = [
   { path: "/admin/spieler", title: de.admin.sections.players },
   { path: "/admin/konten", title: de.admin.sections.accounts },
   { path: "/admin/aktivitaet", title: de.admin.sections.activity },
+  { path: "/admin/spielplan", title: de.admin.sections.schedule },
+  { path: "/admin/ergebnisse", title: de.admin.sections.results },
+  { path: "/admin/ergebnisse/105", title: de.admin.sections.results },
+  { path: "/admin/playoffs", title: de.admin.sections.playoffs },
+  { path: "/admin/verwarnungen", title: de.admin.sections.warnings },
+  { path: "/admin/seiten", title: de.admin.sections.pages },
+  { path: "/admin/news", title: de.admin.sections.newsAdmin },
+  { path: "/admin/postfach", title: de.admin.sections.inbox },
+  { path: "/admin/analyse", title: de.admin.sections.analytics },
 ];

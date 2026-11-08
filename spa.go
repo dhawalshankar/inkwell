@@ -96,6 +96,7 @@ type pageTitles interface {
 	MatchTitle(r *http.Request, id int64) (title, description string, ok bool, err error)
 	DeckTitle(r *http.Request, id int64) (title, description string, ok bool, err error)
 	TeamTitle(r *http.Request, slug string) (title, description string, ok bool, err error)
+	NewsTitle(r *http.Request, slug string) (title, description string, ok bool, err error)
 	PlayerTitle(r *http.Request, slug string) (title, description, canonical string, ok bool, err error)
 }
 
@@ -117,6 +118,12 @@ type spa struct {
 	dir       string
 	publicURL string
 	lookup    pageTitles
+	views     viewCounter
+}
+
+// viewCounter counts a page view; *api.Views implements it.
+type viewCounter interface {
+	Count(r *http.Request, path string)
 }
 
 func (s *spa) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -154,13 +161,9 @@ func (s *spa) index(w http.ResponseWriter, r *http.Request, clean string) {
 		return
 	}
 	// Unknown paths get no canonical URL, so crawlers aren't invited to index them.
-	meta, url := defaultMeta, ""
-	if clean == "/" {
-		url = s.publicURL + "/"
-	} else if m, ok := pageMetas[clean]; ok {
-		meta, url = m, s.publicURL+clean
-	} else if m, canonical, ok := s.lookupMeta(r, clean); ok {
-		meta, url = m, s.publicURL+canonical
+	meta, url, counted := defaultMeta, "", ""
+	if m, canonical, ok := s.page(r, clean); ok {
+		meta, url, counted = m, s.publicURL+canonical, canonical
 	}
 	nonce := base64.RawURLEncoding.EncodeToString(randomBytes(16))
 	var head bytes.Buffer
@@ -178,6 +181,28 @@ func (s *spa) index(w http.ResponseWriter, r *http.Request, clean string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Write(spliceHead(page, head.Bytes()))
+	// Only pages the server knows are counted: an unknown path is the SPA's
+	// not-found page.
+	if counted != "" && r.Method == http.MethodGet && s.views != nil {
+		s.views.Count(r, counted)
+	}
+}
+
+func (s *spa) page(r *http.Request, clean string) (pageMeta, string, bool) {
+	if clean == "/" {
+		return defaultMeta, clean, true
+	}
+	if m, ok := pageMetas[clean]; ok {
+		return m, clean, true
+	}
+	return s.lookupMeta(r, clean)
+}
+
+// knownPage is the canonical path of a page the server knows, for the view
+// beacon: counting only those keeps one client from filling a day's paths.
+func (s *spa) knownPage(r *http.Request, p string) (string, bool) {
+	_, canonical, ok := s.page(r, p)
+	return canonical, ok
 }
 
 // lookupMeta is the head of /match/{id}, /deck/{id}, /team/{slug} or /player/{slug} for one
@@ -205,6 +230,8 @@ func (s *spa) lookupMeta(r *http.Request, clean string) (pageMeta, string, bool)
 		title, description, ok, err = s.lookup.DeckTitle(r, id)
 	} else if rest, found := strings.CutPrefix(clean, "/team/"); found && isSlug(rest) {
 		title, description, ok, err = s.lookup.TeamTitle(r, rest)
+	} else if rest, found := strings.CutPrefix(clean, "/news/"); found && isSlug(rest) {
+		title, description, ok, err = s.lookup.NewsTitle(r, rest)
 	} else if rest, found := strings.CutPrefix(clean, "/player/"); found && isSlug(rest) {
 		var slug string
 		title, description, slug, ok, err = s.lookup.PlayerTitle(r, rest)

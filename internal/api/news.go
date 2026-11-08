@@ -219,6 +219,69 @@ func (a *API) news(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// newsPostPage is /api/public/news/{slug}: one post, once it is published and
+// its time is reached. Not ETag-cached, like the list.
+func (a *API) newsPostPage(w http.ResponseWriter, r *http.Request) error {
+	p, err := a.store.NewsPostBySlug(r.Context(), r.PathValue("slug"), time.Now())
+	if err != nil {
+		return err
+	}
+	if p == nil {
+		return NotFound("Unbekannter Beitrag")
+	}
+	resp := newsPostResponse{newsPost: newsPost{ID: p.ID, Slug: p.Slug, Title: p.Title, Body: p.Body,
+		Season: p.SeasonID, PublishedAt: p.PublishedAt.UTC().Format(time.RFC3339), Pinned: p.Pinned}}
+	if p.SeasonID != nil {
+		seasons, err := a.store.Seasons(r.Context())
+		if err != nil {
+			return err
+		}
+		for _, se := range seasons {
+			if se.ID == *p.SeasonID {
+				resp.SeasonName = &se.Name
+			}
+		}
+	}
+	w.Header().Set("Cache-Control", "no-cache")
+	writeJSON(w, resp)
+	return nil
+}
+
+type newsPostResponse struct {
+	newsPost
+	SeasonName *string `json:"seasonName"`
+}
+
+// NewsTitle is a post's page title and description for the SPA's head, or ok
+// false if there is no such published post.
+func (a *API) NewsTitle(r *http.Request, slug string) (title, description string, ok bool, err error) {
+	p, err := a.store.NewsPostBySlug(r.Context(), slug, time.Now())
+	if err != nil || p == nil {
+		return "", "", false, err
+	}
+	return p.Title, newsExcerpt(p.Body), true, nil
+}
+
+var markdownMarks = strings.NewReplacer("*", "", "_", "", "`", "")
+
+// newsExcerpt is the first paragraph of a post's Markdown as plain text, cut to a description's length.
+func newsExcerpt(body string) string {
+	for _, para := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n\n") {
+		if strings.HasPrefix(strings.TrimSpace(para), "#") {
+			continue
+		}
+		text := strings.Join(strings.Fields(markdownMarks.Replace(strings.TrimLeft(para, ">-+ \t\n"))), " ")
+		if text == "" {
+			continue
+		}
+		if r := []rune(text); len(r) > 160 {
+			text = strings.TrimSpace(string(r[:157])) + "…"
+		}
+		return text
+	}
+	return "Neuigkeiten aus der Lorcana-Teamliga."
+}
+
 type pageResponse struct {
 	Slug      string  `json:"slug"`
 	Title     string  `json:"title"`

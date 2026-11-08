@@ -17,6 +17,7 @@ export type BracketMatch = {
   published: boolean;
   hasResult: boolean;
   matchDate: string | null;
+  scheduledAt: string | null;
   streamUrl: string | null;
   isLive: boolean;
   scoreA: number | null;

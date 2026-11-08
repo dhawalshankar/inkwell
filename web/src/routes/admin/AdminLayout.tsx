@@ -7,9 +7,7 @@ import { EmptyState, Select, Skeleton } from "../../ui";
 
 const t = de.admin;
 
-// The sections in groups, as the dashboard layout has them. Spielbetrieb
-// (Spielplan, Ergebnisse, Playoffs) and Inhalte (Seiten, News) join as their
-// pages land.
+// The sections in groups, as the dashboard layout has them.
 type Section = { to: string; label: string };
 const overview: Section = { to: "/admin", label: t.sections.overview };
 const groups: { label: string; sections: Section[] }[] = [
@@ -23,10 +21,28 @@ const groups: { label: string; sections: Section[] }[] = [
     ],
   },
   {
+    label: t.sectionGroups.play,
+    sections: [
+      { to: "/admin/spielplan", label: t.sections.schedule },
+      { to: "/admin/ergebnisse", label: t.sections.results },
+      { to: "/admin/playoffs", label: t.sections.playoffs },
+      { to: "/admin/verwarnungen", label: t.sections.warnings },
+    ],
+  },
+  {
+    label: t.sectionGroups.content,
+    sections: [
+      { to: "/admin/seiten", label: t.sections.pages },
+      { to: "/admin/news", label: t.sections.newsAdmin },
+    ],
+  },
+  {
     label: t.sectionGroups.system,
     sections: [
       { to: "/admin/konten", label: t.sections.accounts },
       { to: "/admin/aktivitaet", label: t.sections.activity },
+      { to: "/admin/postfach", label: t.sections.inbox },
+      { to: "/admin/analyse", label: t.sections.analytics },
     ],
   },
 ];
@@ -97,7 +113,9 @@ export default function AdminLayout() {
   if (isPending) return <Skeleton className="h-64" />;
   if (!account) return <Navigate to={`/login?next=${encodeURIComponent(pathname)}`} replace />;
   if (!account.roles.includes("admin")) return <EmptyState title={t.forbidden} titleAs="h1" />;
-  const current = all.find((s) => s.to === pathname.replace(/\/$/, "")) ?? overview;
+  const path = pathname.replace(/\/$/, "");
+  // A section's subpages (/admin/ergebnisse/12) keep it as the current one.
+  const current = all.find((s) => s !== overview && (path === s.to || path.startsWith(s.to + "/"))) ?? overview;
   return (
     <div className="flex gap-10">
       <Sidebar />

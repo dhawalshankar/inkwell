@@ -19,13 +19,20 @@ type AdminEdits struct {
 	// players on those rosters.
 	RosterTeams   map[int64][]EditedTeam
 	RosterPlayers map[int64]map[string]bool
+	// By season: the matches an admin changed (migration 007), by source_id
+	// (empty for one an admin created), with the divisions of their teams and
+	// the slugs of the players who played in them.
+	Matches        map[int64][]string
+	MatchDivisions map[int64]map[int]bool
+	MatchPlayers   map[int64]map[string]bool
 }
 
 type EditedTeam struct{ SourceID, Slug, Name string }
 
 func (s *Store) AdminEdits(ctx context.Context) (AdminEdits, error) {
 	e := AdminEdits{Players: map[string]string{}, Settings: map[int64]bool{}, Entries: map[int64]bool{},
-		RosterTeams: map[int64][]EditedTeam{}, RosterPlayers: map[int64]map[string]bool{}}
+		RosterTeams: map[int64][]EditedTeam{}, RosterPlayers: map[int64]map[string]bool{},
+		Matches: map[int64][]string{}, MatchDivisions: map[int64]map[int]bool{}, MatchPlayers: map[int64]map[string]bool{}}
 	each := func(query string, dest []any, fn func()) error {
 		rows, err := s.db.QueryContext(ctx, query)
 		if err != nil {
@@ -75,6 +82,31 @@ func (s *Store) AdminEdits(ctx context.Context) (AdminEdits, error) {
 				e.RosterPlayers[season] = map[string]bool{}
 			}
 			e.RosterPlayers[season][slug] = true
+		})
+	}
+	if err == nil {
+		err = each("SELECT season_id, coalesce(source_id, '') FROM matches WHERE edited_at IS NOT NULL ORDER BY id",
+			[]any{&season, &source}, func() { e.Matches[season] = append(e.Matches[season], source.String) })
+	}
+	var division int
+	if err == nil {
+		err = each(`SELECT m.season_id, st.division FROM matches m
+			JOIN season_teams st ON st.season_id = m.season_id AND st.team_id IN (m.team_a, m.team_b)
+			WHERE m.edited_at IS NOT NULL`, []any{&season, &division}, func() {
+			if e.MatchDivisions[season] == nil {
+				e.MatchDivisions[season] = map[int]bool{}
+			}
+			e.MatchDivisions[season][division] = true
+		})
+	}
+	if err == nil {
+		err = each(`SELECT m.season_id, p.slug FROM matches m JOIN pairings pr ON pr.match_id = m.id
+			JOIN players p ON p.id IN (pr.player_a, pr.player_b)
+			WHERE m.edited_at IS NOT NULL`, []any{&season, &slug}, func() {
+			if e.MatchPlayers[season] == nil {
+				e.MatchPlayers[season] = map[string]bool{}
+			}
+			e.MatchPlayers[season][slug] = true
 		})
 	}
 	return e, err

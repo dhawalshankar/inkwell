@@ -29,6 +29,7 @@ function row(rank: number, team: string, extra: Partial<TableRow> = {}): TableRo
     form: ["W", "D", "L", "W"],
     playoffs: false,
     move: "",
+    pointDeduction: 0,
     ...extra,
   };
 }
@@ -158,7 +159,8 @@ test("shows a finished postseason's results", async () => {
     winner: scoreA > scoreB ? a.team : b.team,
     published: true,
     hasResult: true,
-    matchDate: "2026-01-31T18:30:00Z",
+    matchDate: "2026-01-31T19:30:00",
+    scheduledAt: "2026-01-31T18:30:00Z",
     streamUrl: null,
     isLive: false,
     scoreA,

@@ -24,11 +24,24 @@ function blobPath(seed: number) {
 // TeamCrest is the team's logo once it has one, else, or until the list of
 // logos is there or if the logo fails to load, its crest.
 export function TeamCrest({ slug, name, className }: { slug: string; name: string; className?: string }) {
-  const version = useTeamLogos().data?.[slug];
+  const logos = useTeamLogos().data;
+  const version = logos?.teams[slug];
+  const scale = logos?.scales?.[slug] ?? 1;
   const src = version ? `/media/teams/${encodeURIComponent(slug)}?v=${encodeURIComponent(version)}` : null;
   const [failed, setFailed] = useState<string | null>(null);
   if (src && failed !== src) {
-    return <img src={src} alt="" loading="lazy" onError={() => setFailed(src)} className={cn("size-7 shrink-0 object-contain", className)} />;
+    return (
+      <span className={cn("inline-flex size-7 shrink-0 items-center justify-center overflow-hidden", className)}>
+        <img
+          src={src}
+          alt=""
+          loading="lazy"
+          onError={() => setFailed(src)}
+          className="size-full object-contain"
+          style={scale === 1 ? undefined : { transform: `scale(${scale})` }}
+        />
+      </span>
+    );
   }
   return <Crest slug={slug} name={name} className={className} />;
 }
