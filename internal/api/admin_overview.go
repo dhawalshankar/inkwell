@@ -32,6 +32,13 @@ type adminOverviewResponse struct {
 	MatchdaysWithoutDates []int             `json:"matchdaysWithoutDates"`
 	ResultsMissing        []openMatchJSON   `json:"resultsMissing"`
 	Unpublished           []openMatchJSON   `json:"unpublished"`
+	OpenMessages          []openMessageJSON `json:"openMessages"`
+}
+
+type openMessageJSON struct {
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	Topic string `json:"topic"`
 }
 
 type openMatchJSON struct {
@@ -84,6 +91,10 @@ func (a *API) adminOverview(w http.ResponseWriter, r *http.Request) error {
 		MatchdaysWithoutDates: o.MatchdaysWithoutDates,
 		ResultsMissing:        toOpenMatches(o.ResultsMissing),
 		Unpublished:           toOpenMatches(o.Unpublished),
+		OpenMessages:          make([]openMessageJSON, len(o.OpenMessages)),
+	}
+	for i, m := range o.OpenMessages {
+		resp.OpenMessages[i] = openMessageJSON{m.ID, m.Name, m.Topic}
 	}
 	for i, t := range o.ShortRosters {
 		resp.ShortRosters[i] = shortRosterJSON{namedJSON{t.ID, t.Slug, t.Name}, t.Players}

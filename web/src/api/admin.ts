@@ -352,6 +352,8 @@ export type AdminOverview = {
   matchdaysWithoutDates: number[];
   resultsMissing: OpenMatch[];
   unpublished: OpenMatch[];
+  // Contact messages not handled yet (all seasons).
+  openMessages: { id: number; name: string; topic: string }[];
 };
 
 // matchday is 0 for a knockout or relegation match.

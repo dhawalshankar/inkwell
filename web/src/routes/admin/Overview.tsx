@@ -60,6 +60,13 @@ const matchItem = (m: OpenMatch): Item => ({
 
 function Cards({ data }: { data: AdminOverview }) {
   const season = data.season;
+  const messages: Todo = {
+    title: t.messages,
+    hint: t.messagesHint,
+    items: data.openMessages.map((m) => ({ key: m.id, label: m.name, detail: de.admin.inbox.topics[m.topic] ?? m.topic })),
+    to: "/admin/postfach",
+    toLabel: t.toInbox,
+  };
   const photos: Todo = {
     title: t.photos,
     hint: t.photosHint,
@@ -79,7 +86,7 @@ function Cards({ data }: { data: AdminOverview }) {
             </Link>
           </CardBody>
         </Card>
-        <TodoGrid todos={[photos]} />
+        <TodoGrid todos={[messages, photos]} />
       </>
     );
   }
@@ -124,6 +131,7 @@ function Cards({ data }: { data: AdminOverview }) {
       to: inSeason("/admin/spieltage", season),
       toLabel: t.toMatchdays,
     },
+    messages,
     photos,
   ];
   return (

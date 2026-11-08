@@ -23,6 +23,7 @@ const emptyOverview: AdminOverview = {
   matchdaysWithoutDates: [],
   resultsMissing: [],
   unpublished: [],
+  openMessages: [],
 };
 
 function fakeAdmin({ me = kim as Account | null, mail = false, overview = emptyOverview } = {}) {
@@ -110,6 +111,7 @@ test("/admin opens the overview, with what needs doing linked to its section", a
       matchdaysWithoutDates: [4, 5],
       resultsMissing: [{ id: 41, teamA: "Glimmer Gang", teamB: "Ink Crows", matchday: 3, stage: "regular" }],
       unpublished: [{ id: 50, teamA: "Ink Crows", teamB: "Glimmer Gang", matchday: 0, stage: "final" }],
+      openMessages: [{ id: 3, name: "Lena", topic: "team" }],
     },
   });
   render("/admin");
@@ -136,6 +138,10 @@ test("/admin opens the overview, with what needs doing linked to its section", a
   const unpublished = within(screen.getByRole("heading", { name: "Nicht veröffentlicht" }).closest("div.rounded-xl")! as HTMLElement);
   expect(unpublished.getByText("Finale")).toBeInTheDocument();
   expect(unpublished.getByRole("link", { name: "Zu den Ergebnissen" })).toHaveAttribute("href", "/admin/ergebnisse?status=unveroeffentlicht&saison=2");
+
+  const messages = within(screen.getByRole("heading", { name: "Offene Nachrichten" }).closest("div.rounded-xl")! as HTMLElement);
+  expect(messages.getByText("Lena")).toBeInTheDocument();
+  expect(messages.getByText("Team anmelden")).toBeInTheDocument();
 
   const photos = within(screen.getByRole("heading", { name: "Fotos ohne Einwilligung" }).closest("div.rounded-xl")! as HTMLElement);
   expect(photos.getByText("Mira Tinte")).toBeInTheDocument();
