@@ -25,7 +25,7 @@ export type BriefingTeam = {
 
 export type BriefingDeck = {
   side: BriefingSide;
-  table: number;
+  table: number | null;
   player: { slug: string; name: string } | null;
   inks: string[] | null;
   deckUrl: string | null;

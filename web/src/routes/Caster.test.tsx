@@ -104,6 +104,26 @@ test("hidden decks say so per table and seat", async () => {
   expect(screen.getByText(/Inks ab 30 Minuten vor Beginn/)).toBeInTheDocument();
 });
 
+test("decks with inks but no table yet are listed per team, not per table", async () => {
+  const unseated = (side: "a" | "b", inks: string[][]): BriefingDeck[] => inks.map((pair) => ({ side, table: null, player: null, inks: pair, deckUrl: null }));
+  fake(
+    briefing({
+      decks: [
+        ...unseated("a", [["Amber", "Steel"], ["Amethyst", "Ruby"], ["Emerald", "Sapphire"]]),
+        ...unseated("b", [["Ruby", "Steel"], ["Amber", "Emerald"], ["Sapphire", "Amethyst"]]),
+      ],
+    }),
+  );
+  renderWithProviders(<CasterBriefing matchId={127} />);
+  const a = within(await screen.findByRole("group", { name: "Decks von Glimmer Gang" }));
+  expect(a.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Bernstein · Stahl", "Amethyst · Rubin", "Smaragd · Saphir"]);
+  const b = within(screen.getByRole("group", { name: "Decks von Mondlicht Mainz" }));
+  expect(b.getAllByRole("listitem")).toHaveLength(3);
+  expect(b.getByText("Rubin · Stahl")).toBeInTheDocument();
+  expect(screen.queryByRole("group", { name: /^Tisch/ })).not.toBeInTheDocument();
+  expect(screen.queryByText("noch verborgen")).not.toBeInTheDocument();
+});
+
 test("revealed decks show the player, inks and list", async () => {
   const decks: BriefingDeck[] = [
     { side: "a", table: 1, player: { slug: "anton-wolf", name: "Anton Wolf" }, inks: ["amethyst", "ruby"], deckUrl: "/deck/861" },

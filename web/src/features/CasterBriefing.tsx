@@ -203,7 +203,7 @@ function DeckCell({ deck, team, align }: { deck?: BriefingDeck; team?: BriefingT
           <span className="max-w-full font-medium break-words">
             {deck.player ? <PlayerLink slug={deck.player.slug}>{deck.player.name}</PlayerLink> : <span className="text-muted italic">{t.noPlayer}</span>}
           </span>
-          {deck.inks ? <InkPair combo={deck.inks.map((ink) => ink.toLowerCase()).join("_")} reverse={right} /> : <span className="text-xs text-muted italic">{t.hidden}</span>}
+          {deck.inks ? <InkPair combo={inkCombo(deck.inks)} reverse={right} /> : <span className="text-xs text-muted italic">{t.hidden}</span>}
           {deck.deckUrl && (
             <Link to={deck.deckUrl} className="text-sm">
               {t.deck}
@@ -216,8 +216,29 @@ function DeckCell({ deck, team, align }: { deck?: BriefingDeck; team?: BriefingT
   );
 }
 
+const inkCombo = (inks: string[]) => inks.map((ink) => ink.toLowerCase()).join("_");
+
+function UnseatedDecks({ decks, team }: { decks: BriefingDeck[]; team?: BriefingTeam }) {
+  return (
+    <div role="group" aria-label={t.decksOf(team?.name ?? "")} className="rounded-xl border border-border bg-surface-2 p-3">
+      <p className="mb-2 text-sm font-medium break-words">{team?.name}</p>
+      {decks.length === 0 ? (
+        <p className="text-sm text-muted italic">{t.hidden}</p>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {decks.map((d, i) => (
+            <li key={i}>{d.inks ? <InkPair combo={inkCombo(d.inks)} /> : <span className="text-sm text-muted italic">{t.hidden}</span>}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function Decks({ decks, a, b }: { decks: BriefingDeck[]; a?: BriefingTeam; b?: BriefingTeam }) {
-  const tables = [...new Set(decks.map((d) => d.table))].sort((x, y) => x - y);
+  const seated = decks.filter((d): d is BriefingDeck & { table: number } => d.table !== null);
+  const unseated = decks.filter((d) => d.table === null);
+  const tables = [...new Set(seated.map((d) => d.table))].sort((x, y) => x - y);
   const revealed = decks.some((d) => d.player || d.inks);
   return (
     <Card>
@@ -233,15 +254,24 @@ function Decks({ decks, a, b }: { decks: BriefingDeck[]; a?: BriefingTeam; b?: B
                 <div role="group" aria-label={t.table(no)} className="h-full rounded-xl border border-border bg-surface-2 p-3">
                   <p className="mb-2 label-caps text-muted">{t.table(no)}</p>
                   <div className="grid grid-cols-2 gap-3">
-                    <DeckCell deck={decks.find((d) => d.table === no && d.side === "a")} team={a} align="left" />
-                    <DeckCell deck={decks.find((d) => d.table === no && d.side === "b")} team={b} align="right" />
+                    <DeckCell deck={seated.find((d) => d.table === no && d.side === "a")} team={a} align="left" />
+                    <DeckCell deck={seated.find((d) => d.table === no && d.side === "b")} team={b} align="right" />
                   </div>
                 </div>
               </li>
             ))}
           </ul>
         )}
-        {tables.length === 0 && <p className="text-sm text-muted italic">{t.hidden}</p>}
+        {tables.length === 0 && unseated.length > 0 && (
+          <>
+            <p className="text-sm text-muted">{t.unseatedHint}</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <UnseatedDecks decks={unseated.filter((d) => d.side === "a")} team={a} />
+              <UnseatedDecks decks={unseated.filter((d) => d.side === "b")} team={b} />
+            </div>
+          </>
+        )}
+        {tables.length === 0 && unseated.length === 0 && <p className="text-sm text-muted italic">{t.hidden}</p>}
       </CardBody>
     </Card>
   );
