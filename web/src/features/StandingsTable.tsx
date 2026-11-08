@@ -46,8 +46,25 @@ function Abbr({ label }: { label: readonly [string, string] }) {
 
 const wide = "hidden sm:table-cell";
 
+// DeductedPoints are points the judges have taken some off; the footnote
+// below the table names the team. Reasons stay in the admin area, as they
+// can name people.
+function DeductedPoints({ row }: { row: TableRow }) {
+  const note = t.deduction(row.pointDeduction);
+  return (
+    <span title={note}>
+      {row.points}
+      <sup aria-hidden className="ml-0.5">
+        *
+      </sup>
+      <span className="sr-only"> ({note})</span>
+    </span>
+  );
+}
+
 export function StandingsTable({ rows }: { rows: TableRow[] }) {
   const present = zoneOrder.filter((z) => rows.some((r) => zonesOf(r).includes(z)));
+  const deducted = rows.filter((r) => r.pointDeduction > 0);
   return (
     <>
       <Table>
@@ -106,7 +123,7 @@ export function StandingsTable({ rows }: { rows: TableRow[] }) {
                   {r.gameWins}:{r.gameLosses}
                 </TD>
                 <TD>{diff > 0 ? `+${diff}` : diff < 0 ? `−${-diff}` : "0"}</TD>
-                <TD className="font-semibold">{r.points}</TD>
+                <TD className="font-semibold">{r.pointDeduction > 0 ? <DeductedPoints row={r} /> : r.points}</TD>
                 <TD align="left" className={wide}>
                   <FormDots form={r.form} />
                 </TD>
@@ -120,6 +137,12 @@ export function StandingsTable({ rows }: { rows: TableRow[] }) {
           <span key={z} className="inline-flex items-center gap-1.5">
             <span aria-hidden className={cn("h-3 w-1 rounded-full", zoneColor[z])} />
             {t.zones[z]}
+          </span>
+        ))}
+        {deducted.map((r) => (
+          <span key={r.slug} className="basis-full">
+            <span aria-hidden>* </span>
+            <span>{t.deductionNote(r.team, r.pointDeduction)}</span>
           </span>
         ))}
         <span className="basis-full">{t.tiebreak}</span>

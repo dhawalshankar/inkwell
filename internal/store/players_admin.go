@@ -216,6 +216,13 @@ func (s *Store) DeletePlayer(ctx context.Context, id int64, by *int64) error {
 		if p.Seasons > 0 || p.Games > 0 || p.Decks > 0 {
 			return ErrPlayerInUse
 		}
+		warned, err := hasWarnings(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if warned {
+			return ErrPlayerInUse
+		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM player_aliases WHERE slug = ?", p.Slug); err != nil {
 			return err
 		}
@@ -244,7 +251,11 @@ func (s *Store) ErasePlayer(ctx context.Context, id int64, by *int64) (photo *st
 		if p.Erased {
 			return ErrPlayerErased
 		}
-		if p.Seasons == 0 && p.Games == 0 && p.Decks == 0 {
+		warned, err := hasWarnings(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if p.Seasons == 0 && p.Games == 0 && p.Decks == 0 && !warned {
 			return ErrPlayerUnused
 		}
 		slug := fmt.Sprintf("geloescht-%d", id)
@@ -262,6 +273,9 @@ func (s *Store) ErasePlayer(ctx context.Context, id int64, by *int64) (photo *st
 				coalesce((SELECT ', ' || s.name FROM seasons s WHERE substr(audit_log.target, -length(s.name) - 2) = ', ' || s.name
 					ORDER BY length(s.name) DESC LIMIT 1), ''), '')
 			WHERE player_id = ?1`, id, ErasedName); err != nil {
+			return err
+		}
+		if err := scrubWarnings(ctx, tx, id); err != nil {
 			return err
 		}
 		photo = p.ImagePath
