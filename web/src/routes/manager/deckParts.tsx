@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import type { DeckEditable, DeckMatchRef } from "../../api/managerDecks";
+import type { DeckEditable, DeckMatchRef, DeckProblem } from "../../api/managerDecks";
 import { de } from "../../i18n/de";
 import { Card, CardBody, CardHeader, CardTitle, type BadgeTone } from "../../ui";
 
@@ -26,3 +26,35 @@ export function stageText(m: DeckMatchRef) {
 }
 
 export const editableTone: Record<DeckEditable, BadgeTone> = { full: "success", empty_only: "warning", none: "neutral" };
+
+function problemText(p: DeckProblem) {
+  const card = p.card ?? "";
+  const n = p.count ?? 0;
+  switch (p.code) {
+    case "unknown_card":
+      return t.problems.unknown_card(card);
+    case "too_few":
+      return t.problems.too_few(n);
+    case "too_many_copies":
+      return t.problems.too_many_copies(card, n);
+    case "inks":
+      return t.problems.inks(n);
+    case "not_legal":
+      return t.problems.not_legal(card);
+    case "banned":
+      return t.problems.banned(card);
+  }
+}
+
+export function Problems({ problems }: { problems: DeckProblem[] }) {
+  if (problems.length === 0) return null;
+  return (
+    <ul className="flex list-disc flex-col gap-0.5 pl-5 text-xs text-danger">
+      {problems.map((p, i) => (
+        <li key={i} className="break-words">
+          {problemText(p)}
+        </li>
+      ))}
+    </ul>
+  );
+}

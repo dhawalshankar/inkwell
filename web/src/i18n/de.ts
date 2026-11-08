@@ -34,5 +34,8 @@ import { extras } from "./de/extras";
 import { adminExtras } from "./de/adminExtras";
 import { community } from "./de/community";
 import { adminCommunity } from "./de/adminCommunity";
+import { quali } from "./de/quali";
+import { adminQuali } from "./de/adminQuali";
+import { managerQuali } from "./de/managerQuali";
 
-export const de = { ...shell, ...extras, ...content, ...contact, ...league, ...teams, ...players, ...decks, ...stats, auth, room, judge, streamer, streams, caster, overlay, community, manager: { ...manager, ...managerDecks, ...managerSchedule, ...managerSurveys }, admin: { ...admin, ...adminTeams, ...adminSchedule, ...adminResults, ...adminPlayoffs, ...adminWarnings, ...adminContent, ...adminAnalytics, ...adminSeasonFormat, ...adminSurveys, ...adminJudges, ...adminStreamers, ...adminExtras, ...adminCommunity, ...adminJobs } };
+export const de = { ...shell, ...extras, ...content, ...contact, ...league, ...teams, ...players, ...decks, ...stats, ...quali, auth, room, judge, streamer, streams, caster, overlay, community, manager: { ...manager, ...managerDecks, ...managerSchedule, ...managerSurveys, ...managerQuali }, admin: { ...admin, ...adminTeams, ...adminSchedule, ...adminResults, ...adminPlayoffs, ...adminWarnings, ...adminContent, ...adminAnalytics, ...adminSeasonFormat, ...adminSurveys, ...adminJudges, ...adminStreamers, ...adminExtras, ...adminCommunity, ...adminQuali, ...adminJobs } };

@@ -26,6 +26,7 @@ const groups: SectionGroup[] = [
       { to: "/admin/spielplan", label: t.sections.schedule },
       { to: "/admin/ergebnisse", label: t.sections.results },
       { to: "/admin/playoffs", label: t.sections.playoffs },
+      { to: "/admin/qualifikation", label: t.sections.quali },
       { to: "/admin/verwarnungen", label: t.sections.warnings },
     ],
   },

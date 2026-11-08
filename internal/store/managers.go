@@ -49,53 +49,58 @@ func scanManager(row interface{ Scan(...any) error }) (Manager, error) {
 // used yet, gets a new invite, whose token it returns; an active account gets
 // none (""). An account already linked that lost the role gets it back.
 func (s *Store) AddManager(ctx context.Context, teamID int64, email string, by *int64, now time.Time) (Manager, string, error) {
+	var m Manager
+	var token string
+	err := s.writeAuth(ctx, func(tx *sql.Tx) error {
+		var err error
+		m, token, err = addManager(ctx, tx, teamID, email, by, now)
+		return err
+	})
+	return m, token, err
+}
+
+func addManager(ctx context.Context, tx *sql.Tx, teamID int64, email string, by *int64, now time.Time) (Manager, string, error) {
 	email = NormalizeEmail(email)
 	if !strings.Contains(email, "@") {
 		return Manager{}, "", ErrBadEmail
 	}
-	var m Manager
-	var token string
-	err := s.writeAuth(ctx, func(tx *sql.Tx) error {
-		team, err := teamAdmin(ctx, tx, teamID, 0)
-		if err != nil {
-			return err
+	team, err := teamAdmin(ctx, tx, teamID, 0)
+	if err != nil {
+		return Manager{}, "", err
+	}
+	a, err := scanAccount(ctx, tx, "email = ?", email)
+	var id int64
+	var linked bool
+	switch {
+	case errors.Is(err, ErrNoAccount):
+	case err != nil:
+		return Manager{}, "", err
+	case a.Disabled:
+		return Manager{}, "", ErrAccountDisabled
+	default:
+		id = a.ID
+		if linked, err = managesTeam(ctx, tx, id, teamID); err != nil {
+			return Manager{}, "", err
 		}
-		a, err := scanAccount(ctx, tx, "email = ?", email)
-		var id int64
-		var linked bool
-		switch {
-		case errors.Is(err, ErrNoAccount):
-		case err != nil:
-			return err
-		case a.Disabled:
-			return ErrAccountDisabled
-		default:
-			id = a.ID
-			if linked, err = managesTeam(ctx, tx, id, teamID); err != nil {
-				return err
-			}
-			if linked && a.HasRole("manager") {
-				return ErrAlreadyManager
-			}
+		if linked && a.HasRole("manager") {
+			return Manager{}, "", ErrAlreadyManager
 		}
-		if id, token, err = grantRole(ctx, tx, a, email, "manager", by, now); err != nil {
-			return err
+	}
+	id, token, err := grantRole(ctx, tx, a, email, "manager", by, now)
+	if err != nil {
+		return Manager{}, "", err
+	}
+	if !linked {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO team_managers (team_id, account_id, added_at, added_by) VALUES (?, ?, ?, ?)",
+			teamID, id, stamp(now), by); err != nil {
+			return Manager{}, "", err
 		}
-		if !linked {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO team_managers (team_id, account_id, added_at, added_by) VALUES (?, ?, ?, ?)",
-				teamID, id, stamp(now), by); err != nil {
-				return err
-			}
-		}
-		if m, err = scanManager(tx.QueryRowContext(ctx, managerQuery+" WHERE tm.team_id = ? AND tm.account_id = ?", teamID, id)); err != nil {
-			return err
-		}
-		if linked {
-			return nil
-		}
-		return audit(ctx, tx, by, "manager.add", team.Name, map[string]any{"account": id})
-	})
-	return m, token, err
+	}
+	m, err := scanManager(tx.QueryRowContext(ctx, managerQuery+" WHERE tm.team_id = ? AND tm.account_id = ?", teamID, id))
+	if err != nil || linked {
+		return m, token, err
+	}
+	return m, token, audit(ctx, tx, by, "manager.add", team.Name, map[string]any{"account": id})
 }
 
 // RemoveManager unlinks a manager from the team. An active account, or one that

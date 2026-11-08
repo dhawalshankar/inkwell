@@ -73,6 +73,13 @@ export const sections: NavSection[] = [
           { to: "/set-champs/rangliste", label: t.setChampsRanking, description: t.descriptions.setChampsRanking },
         ],
       },
+      {
+        label: t.columns.qualifier,
+        items: [
+          { to: "/qualifikation", label: t.qualifier, description: t.descriptions.qualifier },
+          { to: "/quali-turnier", label: t.qualifierLive, description: t.descriptions.qualifierLive },
+        ],
+      },
     ],
   },
   {

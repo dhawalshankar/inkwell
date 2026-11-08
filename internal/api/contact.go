@@ -103,7 +103,7 @@ func (a *API) contact(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if a.mailOn() {
-		go a.notifyAdmins(m)
+		go a.mailAdmins(ContactMailSubject, ContactMailBody(contactTopicNames[m.Topic], a.publicURL+"/admin/postfach"))
 	}
 	writeJSON(w, contactResponse{true})
 	return nil
@@ -124,21 +124,21 @@ Lesen und beantworten kannst du sie im Postfach:
 `, topic, link)
 }
 
-func (a *API) notifyAdmins(m store.ContactMessage) {
+// mailAdmins tells every active admin about something waiting for them.
+func (a *API) mailAdmins(subject, body string) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	accounts, err := a.store.Accounts(ctx)
 	if err != nil {
-		log.Printf("contact mail: %v", err)
+		log.Printf("admin mail: %v", err)
 		return
 	}
-	body := ContactMailBody(contactTopicNames[m.Topic], a.publicURL+"/admin/postfach")
 	for _, acc := range accounts {
 		if !acc.HasRole("admin") || acc.Disabled || acc.PasswordHash == "" {
 			continue
 		}
-		if err := a.mail.Send(ctx, acc.Email, ContactMailSubject, body); err != nil {
-			log.Printf("contact mail for account %d: %v", acc.ID, err)
+		if err := a.mail.Send(ctx, acc.Email, subject, body); err != nil {
+			log.Printf("admin mail for account %d: %v", acc.ID, err)
 		}
 	}
 }
