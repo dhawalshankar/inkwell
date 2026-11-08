@@ -46,8 +46,8 @@ export function Select({ label, value, onValueChange, placeholder, hideLabel, si
         <S.Trigger
           id={id}
           className={cn(
-            "inline-flex items-center justify-between gap-2 rounded-lg border border-border bg-surface text-sm",
-            size === "md" ? "h-10 min-w-40 px-3" : "h-8 min-w-26 px-2",
+            "inline-flex items-center justify-between gap-2 rounded-xl border border-border bg-surface text-sm",
+            size === "md" ? "h-11 min-w-40 px-3.5" : "h-11 min-w-26 px-2.5 md:h-8 md:px-2",
             "hover:bg-surface-2 disabled:opacity-50",
             className,
           )}

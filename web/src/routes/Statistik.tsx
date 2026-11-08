@@ -40,7 +40,7 @@ function Highlight({ data }: { data: StatsResponse }) {
       <CardBody className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-xs font-medium text-muted">{t.highlight}</p>
-          <InkPair combo={h.combo} label={h.label} alwaysLabel className="mt-1 font-display text-xl font-semibold text-text" />
+          <InkPair combo={h.combo} className="mt-1 font-display text-xl font-semibold text-text" />
           <p className="mt-1 text-xs text-muted">{t.highlightHint(data.highlightMinDecks)}</p>
         </div>
         <p className="font-display text-4xl font-semibold tabular-nums">{pct.format(h.winrate)} %</p>

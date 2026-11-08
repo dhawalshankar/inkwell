@@ -86,14 +86,14 @@ test("lists decks and filters them by inks and search", async () => {
   expect(links[2]).toHaveTextContent("60 Karten");
 
   // Every selected ink has to be in the deck.
-  await user.click(screen.getByRole("button", { name: "Nur Decks mit Amber" }));
+  await user.click(screen.getByRole("button", { name: "Nur Decks mit Bernstein" }));
   expect(deckLinks()).toHaveLength(2);
   expect(screen.getByTestId("search")).toHaveTextContent("ink=amber");
-  await user.click(screen.getByRole("button", { name: "Nur Decks mit Steel" }));
+  await user.click(screen.getByRole("button", { name: "Nur Decks mit Stahl" }));
   expect(deckLinks()).toHaveLength(1);
-  expect(screen.getByRole("button", { name: "Nur Decks mit Steel" })).toHaveAttribute("aria-pressed", "true");
-  await user.click(screen.getByRole("button", { name: "Nur Decks mit Amber" }));
-  await user.click(screen.getByRole("button", { name: "Nur Decks mit Steel" }));
+  expect(screen.getByRole("button", { name: "Nur Decks mit Stahl" })).toHaveAttribute("aria-pressed", "true");
+  await user.click(screen.getByRole("button", { name: "Nur Decks mit Bernstein" }));
+  await user.click(screen.getByRole("button", { name: "Nur Decks mit Stahl" }));
   expect(deckLinks()).toHaveLength(3);
 
   // Search covers player, nickname, team and deck name, ignoring accents.

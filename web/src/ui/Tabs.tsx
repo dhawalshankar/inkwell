@@ -5,15 +5,15 @@ import { cn } from "../lib/cn";
 export const Tabs = T.Root;
 
 export function TabsList({ className, ...props }: ComponentProps<typeof T.List>) {
-  return <T.List className={cn("inline-flex gap-1 rounded-lg bg-surface-2 p-1", className)} {...props} />;
+  return <T.List className={cn("inline-flex gap-1 rounded-full border border-border bg-bg p-1", className)} {...props} />;
 }
 
 export function TabsTrigger({ className, ...props }: ComponentProps<typeof T.Trigger>) {
   return (
     <T.Trigger
       className={cn(
-        "rounded-md px-3 py-1.5 text-sm font-medium text-muted transition duration-150",
-        "hover:text-text data-[state=active]:bg-surface data-[state=active]:text-text data-[state=active]:shadow-card",
+        "min-h-11 rounded-full px-4 py-1.5 text-sm font-semibold text-muted transition duration-150",
+        "hover:text-text data-[state=active]:bg-surface-2 data-[state=active]:text-text",
         className,
       )}
       {...props}

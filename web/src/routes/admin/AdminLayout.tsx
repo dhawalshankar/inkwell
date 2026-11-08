@@ -60,8 +60,8 @@ function SectionLink({ to, label }: { to: string; label: string }) {
       end
       className={({ isActive }) =>
         cn(
-          "block rounded-md px-3 py-1.5 text-sm font-medium no-underline transition-colors duration-150",
-          isActive ? "bg-surface-2 text-text" : "text-muted hover:text-text",
+          "block rounded-lg px-3 py-2 text-sm font-medium no-underline transition-colors duration-150",
+          isActive ? "bg-surface-2 text-text shadow-[inset_3px_0_0_var(--accent)]" : "text-muted hover:bg-surface-2 hover:text-text",
         )
       }
     >
@@ -73,11 +73,11 @@ function SectionLink({ to, label }: { to: string; label: string }) {
 // Sidebar is the section list from lg up.
 function Sidebar() {
   return (
-    <nav aria-label={t.title} className="sticky top-20 hidden w-48 shrink-0 flex-col gap-4 self-start lg:flex">
+    <nav aria-label={t.title} className="sticky top-24 hidden w-52 shrink-0 flex-col gap-5 self-start lg:flex">
       <SectionLink {...overview} />
       {groups.map((g) => (
         <div key={g.label} className="flex flex-col gap-0.5">
-          <p className="px-3 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">{g.label}</p>
+          <p className="label-caps px-3 pb-1 text-muted">{g.label}</p>
           {g.sections.map((s) => (
             <SectionLink key={s.to} {...s} />
           ))}

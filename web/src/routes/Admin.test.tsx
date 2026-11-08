@@ -118,32 +118,32 @@ test("/admin opens the overview, with what needs doing linked to its section", a
   expect(await screen.findByText("Saison: Saison 2")).toBeInTheDocument();
   expect(screen.getByRole("heading", { level: 1, name: "Übersicht" })).toBeInTheDocument();
 
-  const rosters = within(screen.getByRole("heading", { name: "Kader zu klein" }).closest("div.rounded-xl")! as HTMLElement);
+  const rosters = within(screen.getByRole("heading", { name: "Kader zu klein" }).closest("div.frame")! as HTMLElement);
   // A season that isn't the current one stays in the links.
   expect(rosters.getByRole("link", { name: "Glimmer Gang" })).toHaveAttribute("href", "/admin/spieler?team=glimmer-gang&saison=2");
   expect(rosters.getByText("3 im Kader")).toBeInTheDocument();
   expect(rosters.getByText(/Weniger als 5 Personen/)).toBeInTheDocument();
 
-  const logos = within(screen.getByRole("heading", { name: "Teams ohne Logo" }).closest("div.rounded-xl")! as HTMLElement);
+  const logos = within(screen.getByRole("heading", { name: "Teams ohne Logo" }).closest("div.frame")! as HTMLElement);
   expect(logos.getByText("Nichts offen")).toBeInTheDocument();
   expect(logos.getByRole("link", { name: "Zu den Teams" })).toHaveAttribute("href", "/admin/teams?saison=2");
 
-  const matchdays = within(screen.getByRole("heading", { name: "Spieltage ohne Termin" }).closest("div.rounded-xl")! as HTMLElement);
+  const matchdays = within(screen.getByRole("heading", { name: "Spieltage ohne Termin" }).closest("div.frame")! as HTMLElement);
   expect(matchdays.getByText("4. Spieltag")).toBeInTheDocument();
   expect(matchdays.getByText("2")).toBeInTheDocument();
 
-  const results = within(screen.getByRole("heading", { name: "Ergebnisse fehlen" }).closest("div.rounded-xl")! as HTMLElement);
+  const results = within(screen.getByRole("heading", { name: "Ergebnisse fehlen" }).closest("div.frame")! as HTMLElement);
   expect(results.getByRole("link", { name: "Glimmer Gang – Ink Crows" })).toHaveAttribute("href", "/admin/ergebnisse/41");
   expect(results.getByText("3. Spieltag")).toBeInTheDocument();
-  const unpublished = within(screen.getByRole("heading", { name: "Nicht veröffentlicht" }).closest("div.rounded-xl")! as HTMLElement);
+  const unpublished = within(screen.getByRole("heading", { name: "Nicht veröffentlicht" }).closest("div.frame")! as HTMLElement);
   expect(unpublished.getByText("Finale")).toBeInTheDocument();
   expect(unpublished.getByRole("link", { name: "Zu den Ergebnissen" })).toHaveAttribute("href", "/admin/ergebnisse?status=unveroeffentlicht&saison=2");
 
-  const messages = within(screen.getByRole("heading", { name: "Offene Nachrichten" }).closest("div.rounded-xl")! as HTMLElement);
+  const messages = within(screen.getByRole("heading", { name: "Offene Nachrichten" }).closest("div.frame")! as HTMLElement);
   expect(messages.getByText("Lena")).toBeInTheDocument();
   expect(messages.getByText("Team anmelden")).toBeInTheDocument();
 
-  const photos = within(screen.getByRole("heading", { name: "Fotos ohne Einwilligung" }).closest("div.rounded-xl")! as HTMLElement);
+  const photos = within(screen.getByRole("heading", { name: "Fotos ohne Einwilligung" }).closest("div.frame")! as HTMLElement);
   expect(photos.getByText("Mira Tinte")).toBeInTheDocument();
   expect(photos.getByRole("link", { name: "Zu den Spielern" })).toHaveAttribute("href", "/admin/spieler");
 });

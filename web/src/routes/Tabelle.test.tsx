@@ -101,7 +101,7 @@ test("renders a division's standings with zones and form", async () => {
   expect(within(crows).getByText("14:10")).toBeInTheDocument();
   expect(within(crows).getByText("+4")).toBeInTheDocument();
   expect(within(crows).getByText("Playoffs:")).toBeInTheDocument();
-  expect(within(crows).getByRole("img", { name: "Letzte Spiele: Sieg, Unentschieden, Niederlage, Sieg" })).toBeInTheDocument();
+  expect(within(crows).getByRole("img", { name: "Letzte Spiele: Sieg, Remis, Niederlage, Sieg" })).toBeInTheDocument();
   for (const zone of ["Playoffs", "Relegation", "Abstieg"]) {
     expect(within(standings).getByText(zone, { selector: "span" })).toBeInTheDocument();
   }

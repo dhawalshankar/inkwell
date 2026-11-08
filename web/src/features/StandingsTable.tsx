@@ -1,7 +1,7 @@
 import type { Move, TableRow } from "../api/table";
 import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
-import { Table, TD, TH, TR } from "../ui";
+import { Badge, Table, TD, TH, TR } from "../ui";
 import { FormDots } from "./FormDots";
 import { TeamLink } from "./NameLink";
 import { TeamCrest } from "./TeamCrest";
@@ -11,12 +11,12 @@ const t = de.table;
 type Zone = Exclude<Move, ""> | "playoffs";
 
 const zoneColor: Record<Zone, string> = {
-  playoffs: "bg-ink-sapphire",
-  up: "bg-ink-emerald",
-  relegation: "bg-ink-amber",
-  qualifier_relegation: "bg-ink-amber",
-  down: "bg-ink-ruby",
-  out: "bg-ink-ruby",
+  playoffs: "bg-accent",
+  up: "bg-win",
+  relegation: "bg-overtime",
+  qualifier_relegation: "bg-overtime",
+  down: "bg-live",
+  out: "bg-live",
 };
 
 const zoneOrder: Zone[] = ["playoffs", "up", "relegation", "qualifier_relegation", "down", "out"];
@@ -28,7 +28,7 @@ function zonesOf(row: TableRow): Zone[] {
 function ZoneStripe({ zones }: { zones: Zone[] }) {
   if (zones.length === 0) return null;
   return (
-    <span aria-hidden className="absolute inset-y-1.5 left-0 flex w-1 flex-col gap-px overflow-hidden rounded-full">
+    <span aria-hidden className="absolute inset-y-0 left-0 flex w-[3px] flex-col gap-px">
       {zones.map((z) => (
         <span key={z} className={cn("flex-1", zoneColor[z])} />
       ))}
@@ -46,17 +46,17 @@ function Abbr({ label }: { label: readonly [string, string] }) {
 
 const wide = "hidden sm:table-cell";
 
-// DeductedPoints are points the judges have taken some off; the footnote
-// below the table names the team. Reasons stay in the admin area, as they
-// can name people.
+// DeductedPoints are points the judges have taken some off; the note below
+// the table names the team. Reasons stay in the admin area, as they can name
+// people.
 function DeductedPoints({ row }: { row: TableRow }) {
   const note = t.deduction(row.pointDeduction);
   return (
-    <span title={note}>
+    <span title={note} className="inline-flex items-center gap-1.5">
       {row.points}
-      <sup aria-hidden className="ml-0.5">
-        *
-      </sup>
+      <Badge aria-hidden tone="overtime" className="px-1.5 font-sans text-[11px]">
+        {t.deductionShort(row.pointDeduction)}
+      </Badge>
       <span className="sr-only"> ({note})</span>
     </span>
   );
@@ -104,14 +104,14 @@ export function StandingsTable({ rows }: { rows: TableRow[] }) {
             const diff = r.gameWins - r.gameLosses;
             return (
               <TR key={r.slug}>
-                <TD className="relative text-muted">
+                <TD className={cn("relative font-display text-base font-semibold", r.playoffs ? "text-accent" : "text-muted")}>
                   <ZoneStripe zones={zones} />
                   {zones.length > 0 && <span className="sr-only">{zones.map((z) => t.zones[z]).join(", ")}: </span>}
                   {r.rank}
                 </TD>
                 <TD align="left" wrap>
                   <span className="flex items-center gap-2.5 font-medium">
-                    <TeamCrest slug={r.slug} name={r.team} />
+                    <TeamCrest slug={r.slug} name={r.team} className="size-8" />
                     <TeamLink slug={r.slug}>{r.team}</TeamLink>
                   </span>
                 </TD>
@@ -123,7 +123,7 @@ export function StandingsTable({ rows }: { rows: TableRow[] }) {
                   {r.gameWins}:{r.gameLosses}
                 </TD>
                 <TD>{diff > 0 ? `+${diff}` : diff < 0 ? `−${-diff}` : "0"}</TD>
-                <TD className="font-semibold">{r.pointDeduction > 0 ? <DeductedPoints row={r} /> : r.points}</TD>
+                <TD className="font-display text-base font-semibold">{r.pointDeduction > 0 ? <DeductedPoints row={r} /> : r.points}</TD>
                 <TD align="left" className={wide}>
                   <FormDots form={r.form} />
                 </TD>
@@ -135,14 +135,13 @@ export function StandingsTable({ rows }: { rows: TableRow[] }) {
       <div className="flex flex-wrap gap-x-4 gap-y-1.5 px-4 pt-3 pb-4 text-xs text-muted">
         {present.map((z) => (
           <span key={z} className="inline-flex items-center gap-1.5">
-            <span aria-hidden className={cn("h-3 w-1 rounded-full", zoneColor[z])} />
+            <span aria-hidden className={cn("h-3 w-[3px] rounded-full", zoneColor[z])} />
             {t.zones[z]}
           </span>
         ))}
         {deducted.map((r) => (
           <span key={r.slug} className="basis-full">
-            <span aria-hidden>* </span>
-            <span>{t.deductionNote(r.team, r.pointDeduction)}</span>
+            {t.deductionNote(r.team, r.pointDeduction)}
           </span>
         ))}
         <span className="basis-full">{t.tiebreak}</span>

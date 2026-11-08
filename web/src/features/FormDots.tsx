@@ -4,10 +4,10 @@ import { cn } from "../lib/cn";
 
 const t = de.table;
 
-const dot: Record<FormResult, string> = {
-  W: "bg-ink-emerald",
-  D: "bg-ink-steel",
-  L: "bg-ink-ruby",
+export const resultTone: Record<FormResult, string> = {
+  W: "bg-win-soft text-win",
+  D: "bg-draw-soft text-draw",
+  L: "bg-loss-soft text-loss",
 };
 
 export function FormDots({ form }: { form: FormResult[] }) {
@@ -16,7 +16,9 @@ export function FormDots({ form }: { form: FormResult[] }) {
   return (
     <span role="img" aria-label={label} title={label} className="inline-flex gap-1">
       {form.map((f, i) => (
-        <span key={i} className={cn("size-2.5 rounded-full", dot[f])} />
+        <span key={i} aria-hidden className={cn("inline-flex size-6 items-center justify-center rounded-md text-[11px] font-bold", resultTone[f])}>
+          {t.formShort[f]}
+        </span>
       ))}
     </span>
   );

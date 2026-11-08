@@ -89,7 +89,7 @@ test("groups the season's matches by matchday, then the playoffs", async () => {
 
   const md2 = screen.getByRole("region", { name: "Spieltag 2" });
   const live = within(md2).getByRole("link", { name: "Battle Bears gegen Ember Foxes" });
-  expect(live).toHaveTextContent("Live");
+  expect(live).toHaveTextContent("LIVE");
   expect(live).toHaveTextContent("1:2");
   expect(within(md2).getByRole("link", { name: "Ink Crows gegen Steel Hearts" })).toHaveTextContent(/Ergebnis ausstehend.*–/);
   expect(screen.getByRole("region", { name: "Playoffs" })).toHaveTextContent("Finale");

@@ -25,7 +25,7 @@ export function SearchField({ label, value, onValueChange, placeholder, classNam
           value={value}
           placeholder={placeholder}
           onChange={(e) => onValueChange(e.target.value)}
-          className="h-10 w-full rounded-lg border border-border bg-surface pr-3 pl-9 text-sm placeholder:text-muted hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
+          className="h-11 w-full rounded-xl border border-border bg-surface pr-3 pl-9 text-sm placeholder:text-muted hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
         />
       </span>
     </div>
