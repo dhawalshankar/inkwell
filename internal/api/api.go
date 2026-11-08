@@ -9,6 +9,7 @@ import (
 	"inkwell/internal/mail"
 	"inkwell/internal/secretbox"
 	"inkwell/internal/store"
+	"inkwell/internal/twitch"
 )
 
 type API struct {
@@ -31,6 +32,8 @@ type API struct {
 	hub      *roomHub
 	// Seals the judges' shipping addresses; nil: INKWELL_SECRET_KEY unset, kits off.
 	secrets *secretbox.Box
+	// The league's Twitch app; nil: TWITCH_CLIENT_ID/SECRET unset, Twitch off.
+	twitch *twitch.Client
 }
 
 // New serves /api/ and /calendar.ics; publicURL is the site's base URL for links
@@ -60,6 +63,8 @@ func New(s *store.Store, publicURL string) *API {
 	a.routeRoom()
 	a.routeJudge()
 	a.routeJudgeTest()
+	a.routeCasters()
+	a.routeTwitch()
 	a.mux.Handle("GET /api/table/{division}", a.cached(handlerFunc(a.table)))
 	a.mux.Handle("GET /api/public/postseason", a.cached(handlerFunc(a.postseason)))
 	a.mux.Handle("GET /api/public/matches", a.cached(handlerFunc(a.matches)))

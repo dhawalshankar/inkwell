@@ -21,6 +21,7 @@ import (
 	"inkwell/internal/mail"
 	"inkwell/internal/secretbox"
 	"inkwell/internal/store"
+	"inkwell/internal/twitch"
 )
 
 type config struct {
@@ -38,6 +39,8 @@ type config struct {
 	mail mail.Sender
 	// From INKWELL_SECRET_KEY; nil turns the judge kit addresses off.
 	secrets *secretbox.Box
+	// From TWITCH_CLIENT_ID/TWITCH_CLIENT_SECRET, only with secrets; nil turns Twitch off.
+	twitch *twitch.Client
 	// Invited as the first admin when the database has no accounts yet.
 	bootstrapEmail string
 	// Where commands print their results; nil is stdout.
@@ -84,6 +87,7 @@ func main() {
 	if cfg.secrets, err = secretbox.FromKey(os.Getenv("INKWELL_SECRET_KEY")); err != nil {
 		log.Fatal(err)
 	}
+	cfg.twitch = twitchFromEnv(os.Getenv, cfg.secrets)
 	if err := os.MkdirAll(cfg.dataDir, 0o755); err != nil {
 		log.Fatal(err)
 	}
@@ -110,6 +114,9 @@ func main() {
 		log.Printf("mail is off (SMTP_HOST unset): password reset mails aren't sent")
 	case mail.Log:
 		log.Printf("MAIL_LOG=1: mails are written to this log, not sent")
+	}
+	if cfg.twitch == nil {
+		log.Printf("Twitch is off (needs TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET and INKWELL_SECRET_KEY)")
 	}
 
 	cfg.views = api.NewViews(st)
@@ -180,6 +187,15 @@ func (c config) originalSource() importer.Source {
 	return importer.NewDir(c.original)
 }
 
+// twitchFromEnv needs the secret key too, which seals the channels' tokens.
+func twitchFromEnv(getenv func(string) string, secrets *secretbox.Box) *twitch.Client {
+	id, secret := getenv("TWITCH_CLIENT_ID"), getenv("TWITCH_CLIENT_SECRET")
+	if id == "" || secret == "" || secrets == nil {
+		return nil
+	}
+	return &twitch.Client{ClientID: id, ClientSecret: secret}
+}
+
 func envOr(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
@@ -196,6 +212,9 @@ func routes(st *store.Store, cfg config, images *cards.Images) http.Handler {
 	}
 	if cfg.secrets != nil {
 		a.WithSecrets(cfg.secrets)
+	}
+	if cfg.twitch != nil {
+		a.WithTwitch(cfg.twitch)
 	}
 	if cfg.server != nil {
 		cfg.server.RegisterOnShutdown(a.Close)
