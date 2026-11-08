@@ -122,6 +122,12 @@
   }
 }
 
+/* OBS browser sources show the page over the scene, so overlays paint only their panels. */
+html[data-overlay],
+html[data-overlay] body {
+  background: transparent;
+}
+
 /* A card's double edge: the border, a surface-coloured gap, then a faint gold line. */
 @utility frame {
   border: 1px solid var(--border);

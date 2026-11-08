@@ -14,6 +14,7 @@ function Pages() {
       <Link to="/tabelle?division=2">Tabelle</Link>
       <Link to="/tabelle?division=1">Division 1</Link>
       <Link to="/admin/postfach">Postfach</Link>
+      <Link to="/caster#tok">Caster</Link>
       <Link to="/">Start</Link>
     </>
   );
@@ -34,6 +35,7 @@ test("client-side navigations are counted once each, the first page not", async 
   await user.click(screen.getByText("Tabelle"));
   await user.click(screen.getByText("Division 1"));
   await user.click(screen.getByText("Postfach"));
+  await user.click(screen.getByText("Caster"));
   await user.click(screen.getByText("Start"));
   const paths = fetch.mock.calls.map((c) => {
     const [url, init] = c as unknown as [string, RequestInit];

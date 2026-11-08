@@ -28,7 +28,7 @@ const upcomingGates: Partial<Record<RoomPhase, Gate[]>> = {
   pick_counter: ["start"],
 };
 
-function duration(ms: number) {
+export function duration(ms: number) {
   const total = Math.max(0, Math.ceil(ms / 1000));
   const days = Math.floor(total / 86_400);
   const h = Math.floor((total % 86_400) / 3600);
@@ -41,7 +41,7 @@ function duration(ms: number) {
 
 // The server decides the phase; the client clock only counts down, shifted by
 // how far it is off the server's.
-function Countdown({ view }: { view: RoomView }) {
+export function useNextGate(view: RoomView) {
   const offset = useMemo(() => Date.parse(view.serverNow) - Date.now(), [view.serverNow]);
   const [now, setNow] = useState(() => Date.now() + offset);
   useEffect(() => {
@@ -51,11 +51,16 @@ function Countdown({ view }: { view: RoomView }) {
   }, [offset]);
   const gates = (upcomingGates[view.phase] ?? []).filter((g) => !view.opened || g === "start");
   const next = gates.map((g) => ({ gate: g, at: view.gates[g] ? Date.parse(view.gates[g]!) : NaN })).find((g) => g.at > now);
+  return next ? { gate: next.gate, ms: next.at - now } : null;
+}
+
+function Countdown({ view }: { view: RoomView }) {
+  const next = useNextGate(view);
   if (!next) return null;
   return (
     <p role="timer" aria-live="off" className="flex items-baseline gap-2 text-sm">
       <span className="text-muted">{t.countdown[next.gate]}</span>
-      <span className="font-display text-xl font-semibold tabular-nums">{duration(next.at - now)}</span>
+      <span className="font-display text-xl font-semibold tabular-nums">{duration(next.ms)}</span>
     </p>
   );
 }

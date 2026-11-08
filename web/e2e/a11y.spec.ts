@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { adminPages, adminState, judgePages, judgeState, managerPages, managerState, streamerPages, streamerState } from "./admin";
+import { de } from "../src/i18n/de";
+import { adminPages, adminState, demoOverlays, judgePages, judgeState, managerPages, managerState, openOverlay, streamerPages, streamerState, streamerTeamPages } from "./admin";
 import { seriousViolations } from "./axe";
 
 const variants = [
@@ -14,6 +15,7 @@ const areas = [
   { name: "manager", state: managerState, pages: managerPages },
   { name: "judge", state: judgeState, pages: judgePages },
   { name: "streamer", state: streamerState, pages: streamerPages },
+  { name: "streamer team", state: undefined, pages: streamerTeamPages },
 ];
 
 for (const area of areas) {
@@ -32,3 +34,16 @@ for (const area of areas) {
     });
   }
 }
+
+// The overlays' text sits on solid panels, so contrast counts as anywhere else.
+test.describe("axe, overlays, 1920", () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+  for (const { path } of demoOverlays) {
+    test(path, async ({ page }) => {
+      await openOverlay(page, path);
+      await expect(page.getByText(de.overlay.invalid)).toHaveCount(0);
+      const serious = await seriousViolations(page);
+      expect(serious, serious.join("\n\n")).toEqual([]);
+    });
+  }
+});
