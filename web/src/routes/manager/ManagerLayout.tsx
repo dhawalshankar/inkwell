@@ -18,6 +18,20 @@ const groups: SectionGroup[] = [
       { to: "/manager/kader", label: t.sections.roster },
     ],
   },
+  {
+    label: t.sectionGroups.play,
+    sections: [
+      { to: "/manager/decks", label: t.sections.decks },
+      { to: "/manager/termine", label: t.sections.schedule },
+    ],
+  },
+  {
+    label: t.sectionGroups.org,
+    sections: [
+      { to: "/manager/umfragen", label: t.sections.surveys },
+      { to: "/manager/beitrag", label: t.sections.billing },
+    ],
+  },
 ];
 
 // ManagerLayout frames /manager/*: a team's managers, and admins for every team.

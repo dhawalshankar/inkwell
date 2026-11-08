@@ -30,7 +30,6 @@ func (a *API) routeAdminPlayers(admin func(handlerFunc) http.Handler) {
 	a.mux.Handle("GET /api/admin/players/{id}/photo", admin(a.adminPhoto))
 	a.mux.Handle("POST /api/admin/players/{id}/photo", admin(a.upload(a.adminUploadPhoto)))
 	a.mux.Handle("POST /api/admin/players/{id}/photo/delete", admin(a.mutation(a.adminDeletePhoto)))
-	a.mux.Handle("POST /api/admin/players/{id}/consent", admin(a.mutation(a.adminConsent)))
 	a.mux.Handle("POST /api/admin/players/{id}/seasons/{season}", admin(a.mutation(a.adminSetRoster)))
 	a.mux.Handle("POST /api/admin/players/{id}/seasons/{season}/delete", admin(a.mutation(a.adminRemoveRoster)))
 	a.mux.Handle("POST /api/admin/seasons/{id}/rosters/copy", admin(a.mutation(a.adminCopyRosters)))
@@ -399,26 +398,6 @@ func (a *API) adminDeletePhoto(w http.ResponseWriter, r *http.Request) error {
 	// Removed on request, like an erased player's photo; see adminErasePlayer.
 	if old != nil {
 		a.removeUnusedPhoto(r.Context(), *old)
-	}
-	return a.writeAdminPlayer(w, r, id, 0)
-}
-
-func (a *API) adminConsent(w http.ResponseWriter, r *http.Request) error {
-	id, err := pathPlayer(r)
-	if err != nil {
-		return err
-	}
-	var req struct {
-		Consent *bool `json:"consent"`
-	}
-	if err := decodeBody(r, &req); err != nil {
-		return err
-	}
-	if req.Consent == nil {
-		return BadRequest("Es fehlt die Angabe zur Zustimmung.")
-	}
-	if err := a.store.SetPhotoConsent(r.Context(), id, *req.Consent, &accountFrom(r).ID); err != nil {
-		return playerError(err)
 	}
 	return a.writeAdminPlayer(w, r, id, 0)
 }

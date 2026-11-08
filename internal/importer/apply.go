@@ -462,8 +462,7 @@ func (w *writer) writePlayers() error {
 				return err
 			}
 			if !keep {
-				// Consent was given for the photo it had, so it ends with it.
-				cols, vals = append(cols, "image_path", "image_consent_at"), append(vals, path, nil)
+				cols, vals = append(cols, "image_path"), append(vals, path)
 			}
 		}
 		if edited && len(cols) == 0 {

@@ -19,6 +19,10 @@ func (a *API) routeManager() {
 	a.mux.Handle("POST /api/manager/team/{slug}/logo", manager(a.upload(a.managerUploadLogo)))
 	a.mux.Handle("POST /api/manager/team/{slug}/logo/delete", manager(a.mutation(a.managerDeleteLogo)))
 	a.mux.Handle("POST /api/manager/team/{slug}/onboarding/{step}", manager(a.mutation(a.managerOnboarding)))
+	a.routeManagerRoster(manager)
+	a.routeManagerDecks(manager)
+	a.routeManagerSchedule(manager)
+	a.routeManagerSurveys(manager)
 }
 
 var errTeamNotFound = NotFound("Team nicht gefunden.")

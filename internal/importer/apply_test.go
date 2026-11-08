@@ -247,9 +247,6 @@ func TestApplyIntoEmptyStore(t *testing.T) {
 	if got := db.query(t, "SELECT r.role, p.slug FROM rosters r JOIN players p ON p.id = r.player_id WHERE r.role = 'captain'"); got != "captain|kit" {
 		t.Errorf("captains = %s", got)
 	}
-	if got := db.query(t, "SELECT count(*) FROM players WHERE image_consent_at IS NOT NULL"); got != "0" {
-		t.Errorf("%s players with consent", got)
-	}
 }
 
 func TestApplyTwiceChangesNothing(t *testing.T) {
@@ -557,27 +554,24 @@ func TestApplyLeavesAPhotoAnAdminChanged(t *testing.T) {
 		}
 		return id
 	}
-	// Nova's photo is removed on request; Kit agrees to theirs.
+	// Nova's photo is removed on request.
 	if _, err := db.st.SetPlayerPhoto(ctx, id("nova"), nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.st.SetPhotoConsent(ctx, id("kit"), true, nil); err != nil {
-		t.Fatal(err)
-	}
-	// The same files again change nothing: Nova's photo stays away, Kit's consent stays.
+	// The same files again change nothing: Nova's photo stays away.
 	if _, err := Apply(ctx, db.st, plan, sink, false); err != nil {
 		t.Fatal(err)
 	}
-	const q = "SELECT slug, image_path, image_consent_at IS NOT NULL FROM players WHERE slug IN ('kit', 'nova') ORDER BY slug"
-	if got := db.query(t, q); got != "kit|private/players/kit.png|1 nova|NULL|0" {
+	const q = "SELECT slug, image_path FROM players WHERE slug IN ('kit', 'nova') ORDER BY slug"
+	if got := db.query(t, q); got != "kit|private/players/kit.png nova|NULL" {
 		t.Fatalf("after the same import: %s", got)
 	}
-	// A new photo for Kit replaces the one Kit agreed to, so the consent ends.
+	// A new photo for Kit replaces the old one.
 	sink["/kit.png"] = SavedFile{Path: "private/players/kit2.png", New: true}
 	if _, err := Apply(ctx, db.st, plan, sink, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := db.query(t, q); got != "kit|private/players/kit2.png|0 nova|NULL|0" {
+	if got := db.query(t, q); got != "kit|private/players/kit2.png nova|NULL" {
 		t.Fatalf("after a new photo: %s", got)
 	}
 }

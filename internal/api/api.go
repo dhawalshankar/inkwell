@@ -61,6 +61,7 @@ func New(s *store.Store, publicURL string) *API {
 	a.mux.Handle("GET /api/players/index", a.cached(handlerFunc(a.players)))
 	a.mux.Handle("GET /api/player/{slug}", a.cached(handlerFunc(a.player)))
 	a.mux.Handle("GET /api/public/decks", a.cached(handlerFunc(a.decks)))
+	a.mux.Handle("GET /api/public/deck/{id}/pdf", a.cached(handlerFunc(a.deckPDF)))
 	a.mux.Handle("GET /api/public/deck/{id}", a.cached(handlerFunc(a.deck)))
 	a.mux.Handle("GET /api/public/decklists-status", handlerFunc(a.decklistsStatus))
 	a.mux.Handle("GET /api/public/elo", a.cached(handlerFunc(a.eloRanking)))

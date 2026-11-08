@@ -3,8 +3,8 @@ const names = (list: string[]) => (list.length < 2 ? list.join("") : `${list.sli
 export const manager = {
   title: "Teambereich",
   toManager: "Zum Teambereich",
-  sections: { overview: "Übersicht", profile: "Profil", roster: "Kader" },
-  sectionGroups: { team: "Team" },
+  sections: { overview: "Übersicht", profile: "Profil", roster: "Kader", decks: "Decks", schedule: "Termine", surveys: "Umfragen", billing: "Beitrag" },
+  sectionGroups: { team: "Team", play: "Spielbetrieb", org: "Organisation" },
   forbidden: "Der Teambereich ist für Teammanager.",
   noTeams: "Noch kein Team verknüpft",
   noTeamsHint: "Dein Konto ist noch keinem Team zugeordnet. Das übernimmt die Ligaleitung; sprich sie an, falls es fehlt.",

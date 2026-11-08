@@ -12,9 +12,14 @@ import { content } from "./de/content";
 import { decks } from "./de/decks";
 import { league } from "./de/league";
 import { manager } from "./de/manager";
+import { managerDecks } from "./de/managerDecks";
+import { managerSchedule } from "./de/managerSchedule";
+import { managerSurveys } from "./de/managerSurveys";
+import { adminSeasonFormat } from "./de/adminSeasonFormat";
+import { adminSurveys } from "./de/adminSurveys";
 import { players } from "./de/players";
 import { shell } from "./de/shell";
 import { stats } from "./de/stats";
 import { teams } from "./de/teams";
 
-export const de = { ...shell, ...content, ...contact, ...league, ...teams, ...players, ...decks, ...stats, auth, manager, admin: { ...admin, ...adminTeams, ...adminSchedule, ...adminResults, ...adminPlayoffs, ...adminWarnings, ...adminContent, ...adminAnalytics } };
+export const de = { ...shell, ...content, ...contact, ...league, ...teams, ...players, ...decks, ...stats, auth, manager: { ...manager, ...managerDecks, ...managerSchedule, ...managerSurveys }, admin: { ...admin, ...adminTeams, ...adminSchedule, ...adminResults, ...adminPlayoffs, ...adminWarnings, ...adminContent, ...adminAnalytics, ...adminSeasonFormat, ...adminSurveys } };

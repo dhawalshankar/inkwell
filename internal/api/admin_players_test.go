@@ -174,9 +174,6 @@ func TestAdminPlayerPhoto(t *testing.T) {
 	a, s, dir, c := teamSeason(t)
 	exec(t, s, `INSERT INTO players (id, slug, name) VALUES (1, 'kim', 'Kim'), (2, 'lou', 'Lou')`)
 	wantStatus(t, get(t, a, "/api/admin/players/1/photo", c...), http.StatusNotFound, "not_found")
-	// Consent needs a photo.
-	wantStatus(t, post(t, a, "/api/admin/players/1/consent", `{"consent":true}`, c...), http.StatusConflict, "conflict")
-	wantStatus(t, post(t, a, "/api/admin/players/1/consent", `{}`, c...), http.StatusBadRequest, "bad_request")
 	wantStatus(t, postImage(t, a, "/api/admin/players/1/photo", "image/png", []byte("nope"), c...), http.StatusBadRequest, "bad_request")
 	wantStatus(t, postImage(t, a, "/api/admin/players/9/photo", "image/png", pngBytes(t, 8, 8), c...), http.StatusNotFound, "not_found")
 
@@ -184,7 +181,7 @@ func TestAdminPlayerPhoto(t *testing.T) {
 	rec := postImage(t, a, "/api/admin/players/1/photo", "image/png", photo, c...)
 	wantStatus(t, rec, http.StatusOK, "")
 	p := decode[adminPlayerJSON](t, rec.Body.Bytes())
-	if p.Photo == nil || p.ConsentAt != nil {
+	if p.Photo == nil {
 		t.Fatalf("uploaded = %+v", p)
 	}
 	if e := lastAudit(t, a, c); e.Action != "player.photo" || *e.Target != "Kim" {
@@ -195,25 +192,13 @@ func TestAdminPlayerPhoto(t *testing.T) {
 	if len(files) != 1 || filepath.Base(files[0]) != *p.Photo {
 		t.Fatalf("files = %v", files)
 	}
-	// Only the admin sees it, and nothing caches it; the public pages show none.
+	// Only the admin sees the private file, and nothing caches it.
 	rec = get(t, a, "/api/admin/players/1/photo", c...)
 	wantStatus(t, rec, http.StatusOK, "")
 	if rec.Header().Get("Content-Type") != "image/png" || rec.Header().Get("Cache-Control") != "private, no-store" {
 		t.Fatalf("served %s", rec.Header())
 	}
-	if got := getJSON[map[string]any](t, a, "/api/player/kim")["player"].(map[string]any); got["imageUrl"] != nil {
-		t.Fatalf("public imageUrl = %v", got["imageUrl"])
-	}
-
-	rec = post(t, a, "/api/admin/players/1/consent", `{"consent":true}`, c...)
-	wantStatus(t, rec, http.StatusOK, "")
-	if got := decode[adminPlayerJSON](t, rec.Body.Bytes()); got.ConsentAt == nil {
-		t.Fatalf("consent = %+v", got)
-	}
-	if e := lastAudit(t, a, c); e.Action != "player.consent" {
-		t.Fatalf("audit = %s", e.Action)
-	}
-	// With consent, the public pages show it, and caches ask again every time.
+	// The public pages show it, and caches ask again every time.
 	want := "/media/players/kim?v=" + strings.TrimSuffix(*p.Photo, filepath.Ext(*p.Photo))
 	if got := getJSON[map[string]any](t, a, "/api/player/kim")["player"].(map[string]any)["imageUrl"]; got != want {
 		t.Fatalf("public imageUrl = %v, want %s", got, want)
@@ -223,16 +208,9 @@ func TestAdminPlayerPhoto(t *testing.T) {
 	if rec.Header().Get("Cache-Control") != "public, no-cache" || rec.Header().Get("ETag") == "" {
 		t.Fatalf("served %s", rec.Header())
 	}
-	wantStatus(t, get(t, a, "/media/players/lou"), http.StatusNotFound, "")
-	// A new photo ends the consent; Lou keeps the old file.
+	wantStatus(t, get(t, a, "/media/players/lou"), http.StatusOK, "")
 	rec = postImage(t, a, "/api/admin/players/1/photo", "image/png", pngBytes(t, 16, 16), c...)
-	if got := decode[adminPlayerJSON](t, rec.Body.Bytes()); got.ConsentAt != nil {
-		t.Fatalf("consent kept for the new photo: %+v", got)
-	}
-	wantStatus(t, get(t, a, "/media/players/kim"), http.StatusNotFound, "")
-	if e := lastAudit(t, a, c); string(e.Detail) != `{"consentEnded":true}` {
-		t.Fatalf("audit = %s %s", e.Action, e.Detail)
-	}
+	wantStatus(t, rec, http.StatusOK, "")
 	if _, err := os.Stat(files[0]); err != nil {
 		t.Fatalf("Lou's photo is gone: %v", err)
 	}
@@ -253,13 +231,9 @@ func TestAdminPlayerPhoto(t *testing.T) {
 		t.Fatalf("audit = %s", e.Action)
 	}
 
-	// A path outside the photo directory isn't served, and neither is a
-	// photo from the public media paths.
+	// A path outside the photo directory isn't served.
 	exec(t, s, `UPDATE players SET image_path = 'uploads/teams/x.png' WHERE id = 2`)
 	wantStatus(t, get(t, a, "/api/admin/players/2/photo", c...), http.StatusNotFound, "not_found")
-	if rec := get(t, a, "/media/players/kim"); rec.Code == http.StatusOK && strings.HasPrefix(rec.Header().Get("Content-Type"), "image/") {
-		t.Fatalf("photo served publicly")
-	}
 }
 
 func TestAdminErasePlayer(t *testing.T) {

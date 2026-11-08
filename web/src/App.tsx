@@ -45,11 +45,19 @@ const AdminPages = lazyRoute(() => import("./routes/admin/Pages"));
 const AdminNews = lazyRoute(() => import("./routes/admin/NewsAdmin"));
 const AdminAnalytics = lazyRoute(() => import("./routes/admin/Analytics"));
 const AdminInbox = lazyRoute(() => import("./routes/admin/Inbox"));
+const AdminSurveys = lazyRoute(() => import("./routes/admin/Surveys"));
+const AdminBilling = lazyRoute(() => import("./routes/admin/Billing"));
 
 const ManagerLayout = lazyRoute(() => import("./routes/manager/ManagerLayout"));
 const ManagerOverview = lazyRoute(() => import("./routes/manager/Overview"));
 const ManagerProfile = lazyRoute(() => import("./routes/manager/Profile"));
 const ManagerRoster = lazyRoute(() => import("./routes/manager/Roster"));
+const ManagerDecks = lazyRoute(() => import("./routes/manager/Decks"));
+const ManagerDeckMatch = lazyRoute(() => import("./routes/manager/DeckMatch"));
+const ManagerSchedule = lazyRoute(() => import("./routes/manager/Schedule"));
+const ManagerScheduleMatch = lazyRoute(() => import("./routes/manager/ScheduleMatch"));
+const ManagerSurveys = lazyRoute(() => import("./routes/manager/Surveys"));
+const ManagerBilling = lazyRoute(() => import("./routes/manager/Billing"));
 
 const showKit = import.meta.env.DEV || import.meta.env.VITE_KIT === "1";
 const Kit = showKit ? lazyRoute(() => import("./routes/Kit")) : null;
@@ -88,6 +96,12 @@ export default function App() {
               <Route index element={<ManagerOverview />} />
               <Route path="profil" element={<ManagerProfile />} />
               <Route path="kader" element={<ManagerRoster />} />
+              <Route path="decks" element={<ManagerDecks />} />
+              <Route path="decks/:id" element={<ManagerDeckMatch />} />
+              <Route path="termine" element={<ManagerSchedule />} />
+              <Route path="termine/:id" element={<ManagerScheduleMatch />} />
+              <Route path="umfragen" element={<ManagerSurveys />} />
+              <Route path="beitrag" element={<ManagerBilling />} />
             </Route>
             <Route path="/admin" element={<AdminLayout />}>
               <Route index element={<AdminOverview />} />
@@ -106,6 +120,8 @@ export default function App() {
               <Route path="news" element={<AdminNews />} />
               <Route path="analyse" element={<AdminAnalytics />} />
               <Route path="postfach" element={<AdminInbox />} />
+              <Route path="umfragen" element={<AdminSurveys />} />
+              <Route path="beitraege" element={<AdminBilling />} />
             </Route>
             {pageSlugs.map((slug) => (
               <Route key={slug} path={`/${slug}`} element={<ContentPage key={slug} slug={slug} />} />

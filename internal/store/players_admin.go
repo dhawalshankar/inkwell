@@ -67,7 +67,7 @@ var (
 )
 
 const playerAdminQuery = `
-	SELECT p.id, p.slug, p.name, p.nickname, p.discord, p.image_path, p.image_consent_at, p.source_id IS NOT NULL, p.erased_at IS NOT NULL,
+	SELECT p.id, p.slug, p.name, p.nickname, p.discord, p.image_path, NULL, p.source_id IS NOT NULL, p.erased_at IS NOT NULL,
 	       coalesce((SELECT group_concat(alias, ' ') FROM (SELECT alias FROM player_aliases WHERE slug = p.slug ORDER BY alias)), ''),
 	       (SELECT count(*) FROM rosters WHERE player_id = p.id),
 	       (SELECT count(*) FROM pairings WHERE p.id IN (player_a, player_b)),
@@ -260,7 +260,7 @@ func (s *Store) ErasePlayer(ctx context.Context, id int64, by *int64) (photo *st
 		}
 		slug := fmt.Sprintf("geloescht-%d", id)
 		if _, err := tx.ExecContext(ctx, `UPDATE players SET slug = ?, name = ?, nickname = NULL, discord = NULL, role = NULL,
-			image_path = NULL, image_consent_at = NULL, image_set_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),
+			image_path = NULL, image_set_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),
 			erased_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`, slug, ErasedName, id); err != nil {
 			return err
 		}
@@ -286,8 +286,7 @@ func (s *Store) ErasePlayer(ctx context.Context, id int64, by *int64) (photo *st
 
 // SetPlayerPhoto sets (path non-nil) or removes a player's photo and returns
 // the one they had; the caller removes a removed photo's file at once if no
-// other player uses it. Consent was given for the old photo, so it ends with
-// it. The importer leaves the photo alone from now on.
+// other player uses it. The importer leaves the photo alone from now on.
 func (s *Store) SetPlayerPhoto(ctx context.Context, id int64, path *string, by *int64) (old *string, err error) {
 	err = s.Write(ctx, func(tx *sql.Tx) error {
 		p, err := playerAdmin(ctx, tx, id, 0)
@@ -301,7 +300,7 @@ func (s *Store) SetPlayerPhoto(ctx context.Context, id int64, path *string, by *
 		if (old == nil && path == nil) || (old != nil && path != nil && *old == *path) {
 			return nil
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE players SET image_path = ?, image_consent_at = NULL,
+		if _, err := tx.ExecContext(ctx, `UPDATE players SET image_path = ?,
 			image_set_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`, path, id); err != nil {
 			return err
 		}
@@ -309,38 +308,9 @@ func (s *Store) SetPlayerPhoto(ctx context.Context, id int64, path *string, by *
 		if path == nil {
 			action = "player.photo_delete"
 		}
-		var detail map[string]any
-		if p.ConsentAt != nil {
-			detail = map[string]any{"consentEnded": true}
-		}
-		return auditPlayerEntry(ctx, tx, by, &id, action, p.Name, detail)
-	})
-	return old, err
-}
-
-// SetPhotoConsent records that the player agreed to their photo being shown,
-// or that they withdrew it. Consent needs a photo.
-func (s *Store) SetPhotoConsent(ctx context.Context, id int64, consent bool, by *int64) error {
-	return s.Write(ctx, func(tx *sql.Tx) error {
-		p, err := playerAdmin(ctx, tx, id, 0)
-		if err != nil {
-			return err
-		}
-		if (p.ConsentAt != nil) == consent {
-			return nil
-		}
-		if consent && p.ImagePath == nil {
-			return ErrNoPhoto
-		}
-		action, at := "player.consent_withdraw", "NULL"
-		if consent {
-			action, at = "player.consent", "strftime('%Y-%m-%dT%H:%M:%SZ', 'now')"
-		}
-		if _, err := tx.ExecContext(ctx, "UPDATE players SET image_consent_at = "+at+" WHERE id = ?", id); err != nil {
-			return err
-		}
 		return auditPlayerEntry(ctx, tx, by, &id, action, p.Name, nil)
 	})
+	return old, err
 }
 
 // PlayerPhoto is the photo file of a player, relative to the data directory;

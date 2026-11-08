@@ -78,12 +78,6 @@ func (s *Store) Overview(ctx context.Context, seasonID int64, now time.Time) (Ov
 	if err := msgs.Err(); err != nil {
 		return o, err
 	}
-	if o.PhotosWithoutConsent, err = named(ctx, s.db, `
-		SELECT id, slug, name FROM players
-		WHERE image_path IS NOT NULL AND image_consent_at IS NULL
-		ORDER BY lower(name), id`); err != nil {
-		return o, err
-	}
 	if seasonID == 0 {
 		return o, nil
 	}

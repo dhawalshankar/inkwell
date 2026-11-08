@@ -128,7 +128,7 @@ type Player struct {
 }
 
 // shownPhoto is the photo a public page may show of players row pl.
-const shownPhoto = "iif(pl.image_consent_at IS NULL, NULL, pl.image_path)"
+const shownPhoto = "pl.image_path"
 
 type Game struct {
 	No       int
