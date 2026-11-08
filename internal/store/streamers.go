@@ -77,7 +77,6 @@ func (s *Store) StreamerByAccount(ctx context.Context, accountID int64) (Streame
 	return streamerWhere(ctx, s.db, "account_id = ?", accountID)
 }
 
-// StreamerByOverlay is the streamer whose overlay secret this is.
 func (s *Store) StreamerByOverlay(ctx context.Context, secret string) (Streamer, error) {
 	return streamerWhere(ctx, s.db, "overlay_hash = ?", auth.HashToken(secret))
 }
@@ -100,13 +99,13 @@ func freeStreamerSlug(ctx context.Context, tx *sql.Tx, name string) (string, err
 	}
 }
 
-func insertStreamer(ctx context.Context, tx *sql.Tx, name string, accountID *int64, by *int64, now time.Time) (int64, error) {
+func insertStreamer(ctx context.Context, tx *sql.Tx, name string, accountID *int64, public bool, by *int64, now time.Time) (int64, error) {
 	slug, err := freeStreamerSlug(ctx, tx, name)
 	if err != nil {
 		return 0, err
 	}
-	res, err := tx.ExecContext(ctx, "INSERT INTO streamers (account_id, slug, name, created_at) VALUES (?, ?, ?, ?)",
-		accountID, slug, name, stamp(now))
+	res, err := tx.ExecContext(ctx, "INSERT INTO streamers (account_id, slug, name, public, created_at) VALUES (?, ?, ?, ?, ?)",
+		accountID, slug, name, public, stamp(now))
 	if err != nil {
 		return 0, err
 	}
@@ -136,7 +135,8 @@ func (s *Store) EnsureStreamer(ctx context.Context, acc *Account, now time.Time)
 		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM streamers WHERE account_id = ?)", acc.ID).Scan(&exists); err != nil || exists {
 			return err
 		}
-		_, err := insertStreamer(ctx, tx, name, &acc.ID, &acc.ID, now)
+		// Hidden until the streamer has filled in their profile and shows it.
+		_, err := insertStreamer(ctx, tx, name, &acc.ID, false, &acc.ID, now)
 		return err
 	})
 	if err != nil {
@@ -212,7 +212,6 @@ func (s *Store) StreamerPhoto(ctx context.Context, slug string) (path string, ok
 	return *p, true, nil
 }
 
-// StreamerOnboarding is when each manual step was ticked.
 func (s *Store) StreamerOnboarding(ctx context.Context, id int64) (map[string]string, error) {
 	rows, err := s.db.QueryContext(ctx, "SELECT step, done_at FROM streamer_onboarding WHERE streamer_id = ?", id)
 	if err != nil {
@@ -230,7 +229,6 @@ func (s *Store) StreamerOnboarding(ctx context.Context, id int64) (map[string]st
 	return out, rows.Err()
 }
 
-// StreamerStepDone is whether a computed step is done for the profile.
 func StreamerStepDone(st Streamer, step string) bool {
 	switch step {
 	case "profile":
@@ -271,7 +269,6 @@ func (s *Store) SetStreamerStep(ctx context.Context, id int64, step string, done
 	})
 }
 
-// RotateOverlaySecret gives the streamer a new overlay secret, which ends the old one.
 func (s *Store) RotateOverlaySecret(ctx context.Context, id int64) (string, error) {
 	token, hash := auth.NewToken()
 	err := s.writeAuth(ctx, func(tx *sql.Tx) error {
@@ -345,7 +342,6 @@ func currentSeasonID(ctx context.Context, q querier) (int64, string, error) {
 	return id, name, err
 }
 
-// SetStreamerPayout records what the league paid the streamer for the current season.
 func (s *Store) SetStreamerPayout(ctx context.Context, id int64, cents int, note *string, by *int64, now time.Time) error {
 	return s.writeAuth(ctx, func(tx *sql.Tx) error {
 		st, err := streamerWhere(ctx, tx, "id = ?", id)
@@ -399,7 +395,6 @@ func (s *Store) StreamRate(ctx context.Context) (int, error) {
 	return cents, err
 }
 
-// SetStreamRate sets what the current season pays per stream.
 func (s *Store) SetStreamRate(ctx context.Context, cents int, by *int64) error {
 	return s.writeAuth(ctx, func(tx *sql.Tx) error {
 		var id int64
@@ -475,7 +470,7 @@ func (s *Store) CreateStreamer(ctx context.Context, name, email string, by *int6
 	var token string
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		var err error
-		if id, err = insertStreamer(ctx, tx, name, nil, by, now); err != nil || email == "" {
+		if id, err = insertStreamer(ctx, tx, name, nil, true, by, now); err != nil || email == "" {
 			return err
 		}
 		st, err := streamerWhere(ctx, tx, "id = ?", id)

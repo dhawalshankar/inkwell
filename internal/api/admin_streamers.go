@@ -340,7 +340,6 @@ func (a *API) adminDeleteStreamerPayout(w http.ResponseWriter, r *http.Request) 
 	return a.adminStreamers(w, r)
 }
 
-// streamerAccount is the account of the path's streamer, for its kit.
 func (a *API) streamerAccount(r *http.Request) (int64, error) {
 	id, err := pathStreamer(r)
 	if err != nil {

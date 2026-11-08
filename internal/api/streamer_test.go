@@ -166,7 +166,7 @@ func TestStreamerMe(t *testing.T) {
 
 	_, fresh := loggedIn(t, s, "neu.streamt@example.org", "streamer")
 	p = decode[streamerProfileResp](t, get(t, a, "/api/streamer/me", cookieOf(fresh)...).Body.Bytes())
-	if p.ID == 0 || p.Name != "Name neu.streamt@example.org" || p.Slug != "name-neu-streamt-example-org" || p.Overlay.HasSecret {
+	if p.ID == 0 || p.Name != "Name neu.streamt@example.org" || p.Slug != "name-neu-streamt-example-org" || p.Overlay.HasSecret || p.Public {
 		t.Fatalf("created profile = %+v", p)
 	}
 	if again := decode[streamerProfileResp](t, get(t, a, "/api/streamer/me", cookieOf(fresh)...).Body.Bytes()); again.ID != p.ID {
@@ -523,5 +523,27 @@ func TestOverlayRunningMatch(t *testing.T) {
 	o := decode[overlayResp](t, post(t, a, "/api/overlay", `{"secret":"inkwell-demo-overlay"}`).Body.Bytes())
 	if o.Streamer.Name != "Funkenfee" || o.Match == nil || o.Match.ID != 123 {
 		t.Fatalf("running match = %+v", o)
+	}
+}
+
+func TestStreamerChannelFixedFromTheDeckCheck(t *testing.T) {
+	a, _, streamer, admin, _, now := streamerAPI(t)
+	*now = time.Date(2026, 11, 17, 17, 29, 0, 0, time.UTC)
+	wantStatus(t, post(t, a, "/api/streamer/matches/127/update", `{"channel":"ltd2","coStreamer":"Demo-Co"}`, streamer...), http.StatusOK, "")
+	*now = time.Date(2026, 11, 17, 17, 30, 0, 0, time.UTC)
+	rec := post(t, a, "/api/streamer/matches/127/update", `{"channel":"ltd1","coStreamer":"Demo-Co"}`, streamer...)
+	wantStatus(t, rec, http.StatusConflict, "conflict")
+	if !strings.Contains(rec.Body.String(), `"field":"channel"`) {
+		t.Fatal(rec.Body)
+	}
+	rec = post(t, a, "/api/streamer/matches/127/update", `{"channel":"ltd2","coStreamer":"Neu"}`, streamer...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if m, _ := decode[streamMatchesResp](t, rec.Body.Bytes()).find(127); m == nil || *m.CoStreamer != "Neu" || *m.Channel != "ltd2" {
+		t.Fatalf("co-streamer change = %+v", m)
+	}
+	rec = post(t, a, "/api/streamer/matches/127/update?streamer=demo-streamer", `{"channel":"ltd1","coStreamer":"Neu"}`, admin...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if m, _ := decode[streamMatchesResp](t, rec.Body.Bytes()).find(127); m == nil || *m.Channel != "ltd1" {
+		t.Fatalf("admin's channel change = %+v", m)
 	}
 }

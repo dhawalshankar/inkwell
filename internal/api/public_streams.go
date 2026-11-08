@@ -42,7 +42,6 @@ type publicStreamJSON struct {
 	TeamB        teamRefJSON  `json:"teamB"`
 }
 
-// berlinDate is an RFC 3339 time's calendar day in Berlin.
 func berlinDate(at *string) *string {
 	if at == nil {
 		return nil

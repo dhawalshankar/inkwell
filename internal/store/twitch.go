@@ -38,7 +38,6 @@ func scanTwitch(row interface{ Scan(...any) error }) (TwitchChannel, error) {
 	return c, err
 }
 
-// ConnectedTwitch are the connected channels by name.
 func (s *Store) ConnectedTwitch(ctx context.Context) (map[string]TwitchChannel, error) {
 	rows, err := s.db.QueryContext(ctx, "SELECT "+twitchColumns+" FROM twitch_channels")
 	if err != nil {
@@ -94,8 +93,10 @@ func (s *Store) UseTwitchState(ctx context.Context, state string, accountID int6
 	return channel, err
 }
 
+// ConnectTwitch and DisconnectTwitch bump data_version: the public streams
+// link a league channel by its login.
 func (s *Store) ConnectTwitch(ctx context.Context, c TwitchChannel, by *int64, now time.Time) error {
-	return s.writeAuth(ctx, func(tx *sql.Tx) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO twitch_channels (channel, broadcaster_id, login, tokens, expires_at, connected_at, connected_by)
 			VALUES (?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (channel) DO UPDATE SET broadcaster_id = excluded.broadcaster_id, login = excluded.login,
@@ -120,7 +121,7 @@ func (s *Store) SaveTwitchTokens(ctx context.Context, channel, broadcasterID str
 }
 
 func (s *Store) DisconnectTwitch(ctx context.Context, channel string, by *int64) error {
-	return s.writeAuth(ctx, func(tx *sql.Tx) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
 		var login string
 		err := tx.QueryRowContext(ctx, "DELETE FROM twitch_channels WHERE channel = ? RETURNING login", channel).Scan(&login)
 		if errors.Is(err, sql.ErrNoRows) {

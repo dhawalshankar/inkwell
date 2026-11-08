@@ -116,7 +116,6 @@ func (a *API) streamerMatches(w http.ResponseWriter, r *http.Request) error {
 	return a.writeStreamMatches(w, r, st)
 }
 
-// streamerMatch is the profile and the path's match.
 func (a *API) streamerMatch(r *http.Request) (store.Streamer, int64, error) {
 	st, err := a.currentStreamer(r)
 	if err != nil {
@@ -198,7 +197,7 @@ func (a *API) streamerUpdateStream(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	if err := a.store.UpdateStream(r.Context(), st.ID, id, channel, co, &accountFrom(r).ID); err != nil {
+	if err := a.store.UpdateStream(r.Context(), st.ID, id, channel, co, accountFrom(r).HasRole("admin"), &accountFrom(r).ID, a.now()); err != nil {
 		return streamerError(err)
 	}
 	return a.writeStreamMatches(w, r, st)

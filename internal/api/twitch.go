@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"inkwell/internal/draft"
 	"inkwell/internal/store"
 	"inkwell/internal/twitch"
 )
@@ -45,7 +46,14 @@ func (a *API) WithTwitch(c *twitch.Client) *API {
 
 func (a *API) twitchEnabled() bool { return a.twitch != nil && a.secrets != nil }
 
-var errTwitchOff = Conflict("Twitch ist nicht verbunden.")
+var (
+	errTwitchOff    = Conflict("Twitch ist nicht verbunden.")
+	errTwitchWindow = Conflict("Den Twitch-Kanal der Liga steuerst du nur von einer Stunde vor bis sechs Stunden nach Beginn des Matches.")
+)
+
+// A streamer may act on a league channel only around their match, so
+// streaming a match doesn't hand them the channel for good.
+const twitchAfter = 6 * time.Hour
 
 const (
 	maxTwitchTitle = 140
@@ -258,6 +266,22 @@ func (a *API) twitchMatch(r *http.Request) (int64, string, error) {
 	}
 	if !a.twitchEnabled() || stream == nil || stream.Channel == nil || !slices.Contains(store.LeagueChannels, *stream.Channel) {
 		return 0, "", errTwitchOff
+	}
+	if !accountFrom(r).HasRole("admin") {
+		m, err := a.store.Match(r.Context(), id)
+		if err != nil {
+			return 0, "", err
+		}
+		if m == nil || m.ScheduledAt == nil {
+			return 0, "", errTwitchWindow
+		}
+		start, err := time.Parse(time.RFC3339, *m.ScheduledAt)
+		if err != nil {
+			return 0, "", err
+		}
+		if now := a.now(); now.Before(start.Add(-draft.ListsBefore)) || !now.Before(start.Add(twitchAfter)) {
+			return 0, "", errTwitchWindow
+		}
 	}
 	return id, *stream.Channel, nil
 }

@@ -47,7 +47,6 @@ func (s *Store) DeleteKit(ctx context.Context, accountID int64) error {
 	})
 }
 
-// kitTarget is the email of the account with role, as the audit names it.
 func kitTarget(ctx context.Context, q querier, accountID int64, role string) (string, error) {
 	var email string
 	err := q.QueryRowContext(ctx, `SELECT a.email FROM accounts a JOIN account_roles r ON r.account_id = a.id AND r.role = ?
