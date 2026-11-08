@@ -1,5 +1,351 @@
 package api
 
-import "net/http"
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
 
-func (a *API) routeAdminPlayoffs(admin func(handlerFunc) http.Handler) {}
+	"inkwell/internal/league"
+	"inkwell/internal/store"
+)
+
+// The admin's playoffs page (/admin/playoffs): semis from the table, final and
+// third place from the semis, and the relegation matches from the season's
+// plan. Results are entered on /admin/ergebnisse.
+
+func (a *API) routeAdminPlayoffs(admin func(handlerFunc) http.Handler) {
+	a.mux.Handle("GET /api/admin/playoffs", admin(a.adminPlayoffs))
+	a.mux.Handle("POST /api/admin/playoffs/seed", admin(a.mutation(a.adminSeedPlayoffs)))
+	a.mux.Handle("POST /api/admin/playoffs/advance", admin(a.mutation(a.adminAdvancePlayoffs)))
+	a.mux.Handle("POST /api/admin/playoffs/relegation", admin(a.mutation(a.adminCreateRelegation)))
+	a.mux.Handle("POST /api/admin/playoffs/{id}", admin(a.mutation(a.adminScheduleKnockout)))
+	a.mux.Handle("POST /api/admin/playoffs/{id}/delete", admin(a.mutation(a.adminDeleteKnockout)))
+}
+
+type playoffTeamJSON struct {
+	Slug string `json:"slug"`
+	Name string `json:"name"`
+}
+
+func playoffTeam(t league.Team) playoffTeamJSON { return playoffTeamJSON{t.Slug, t.Name} }
+
+type playoffSeedJSON struct {
+	Rank   int    `json:"rank"`
+	Slug   string `json:"slug"`
+	Name   string `json:"name"`
+	Points int    `json:"points"`
+}
+
+func playoffSeed(r *league.StandingRow) *playoffSeedJSON {
+	if r == nil {
+		return nil
+	}
+	return &playoffSeedJSON{r.Rank, r.Team.Slug, r.Team.Name, r.Points}
+}
+
+type adminKnockoutJSON struct {
+	ID    int64           `json:"id"`
+	Stage string          `json:"stage"`
+	TeamA playoffTeamJSON `json:"teamA"`
+	TeamB playoffTeamJSON `json:"teamB"`
+	// UTC, and the same moment in German time for the form ("2026-01-31T19:30").
+	ScheduledAt *string `json:"scheduledAt"`
+	LocalDate   *string `json:"localDate"`
+	IsLive      bool    `json:"isLive"`
+	HasResult   bool    `json:"hasResult"`
+	Published   bool    `json:"published"`
+	ScoreA      *int    `json:"scoreA"`
+	ScoreB      *int    `json:"scoreB"`
+	Winner      *string `json:"winner"`
+	Deciders    int     `json:"deciders"`
+	Games       int     `json:"games"`
+	Imported    bool    `json:"imported"`
+	// Why it can't be deleted: "result" (games, decks or a result) or "next"
+	// (a semi with the final or third after it); null if it can.
+	Blocked *string `json:"blocked"`
+}
+
+func toAdminKnockout(k store.KnockoutAdmin, blocked string) *adminKnockoutJSON {
+	m := &adminKnockoutJSON{
+		ID: k.ID, Stage: k.Stage, TeamA: playoffTeam(k.TeamA), TeamB: playoffTeam(k.TeamB),
+		ScheduledAt: k.ScheduledAt, LocalDate: localMatchDate(k.ScheduledAt),
+		IsLive: k.IsLive, HasResult: k.HasResult, Published: k.Published,
+		Deciders: k.Deciders, Games: k.Games, Imported: k.Imported,
+	}
+	if k.HasResult {
+		m.ScoreA, m.ScoreB = &k.GamesA, &k.GamesB
+	}
+	if w := k.Winner(); w != "" {
+		m.Winner = &w
+	}
+	if blocked != "" {
+		m.Blocked = &blocked
+	}
+	return m
+}
+
+type adminPlayoffDivisionJSON struct {
+	Division    int                `json:"division"`
+	Complete    bool               `json:"complete"`
+	OpenMatches int                `json:"openMatches"`
+	Seeds       []playoffSeedJSON  `json:"seeds"`
+	Semi1       *adminKnockoutJSON `json:"semi1"`
+	Semi2       *adminKnockoutJSON `json:"semi2"`
+	Final       *adminKnockoutJSON `json:"final"`
+	Third       *adminKnockoutJSON `json:"third"`
+	CanSeed     bool               `json:"canSeed"`
+	CanAdvance  bool               `json:"canAdvance"`
+}
+
+type adminRelegationDiv1JSON struct {
+	Upper     *playoffSeedJSON   `json:"upper"`
+	Lower     *playoffSeedJSON   `json:"lower"`
+	Match     *adminKnockoutJSON `json:"match"`
+	CanCreate bool               `json:"canCreate"`
+}
+
+type adminRelegationQualifierJSON struct {
+	// Division 2's spot, and the teams entered as qualifier teams (one plays).
+	Team       *playoffSeedJSON   `json:"team"`
+	Qualifiers []playoffTeamJSON  `json:"qualifiers"`
+	Match      *adminKnockoutJSON `json:"match"`
+	CanCreate  bool               `json:"canCreate"`
+}
+
+type adminRelegationJSON struct {
+	// Division 1 and 2 both exist.
+	Available   bool                         `json:"available"`
+	Complete    bool                         `json:"complete"`
+	OpenMatches int                          `json:"openMatches"`
+	DirectMoves int                          `json:"directMoves"`
+	Div1        adminRelegationDiv1JSON      `json:"div1"`
+	Qualifier   adminRelegationQualifierJSON `json:"qualifier"`
+}
+
+type adminPlayoffsResponse struct {
+	Season     *store.Season              `json:"season"`
+	Seasons    []store.Season             `json:"seasons"`
+	Divisions  []adminPlayoffDivisionJSON `json:"divisions"`
+	Relegation adminRelegationJSON        `json:"relegation"`
+}
+
+func toAdminPlayoffs(ps store.PostseasonAdmin) ([]adminPlayoffDivisionJSON, adminRelegationJSON) {
+	divs := []adminPlayoffDivisionJSON{}
+	for _, d := range ps.Divisions {
+		out := adminPlayoffDivisionJSON{Division: d.Division, Complete: d.Complete(), OpenMatches: d.Open, Seeds: []playoffSeedJSON{}}
+		for i := range d.Seeds {
+			out.Seeds = append(out.Seeds, *playoffSeed(&d.Seeds[i]))
+		}
+		match := func(stage string) *adminKnockoutJSON {
+			k, ok := d.Matches[stage]
+			if !ok {
+				return nil
+			}
+			return toAdminKnockout(k, d.Blocked[stage])
+		}
+		out.Semi1, out.Semi2, out.Final, out.Third = match("semi1"), match("semi2"), match("final"), match("third")
+		out.CanSeed = len(d.Seeds) == league.PlayoffTeams && (out.Semi1 == nil || out.Semi2 == nil)
+		out.CanAdvance = out.Semi1 != nil && out.Semi2 != nil && out.Semi1.Winner != nil && out.Semi2.Winner != nil &&
+			(out.Final == nil || out.Third == nil)
+		divs = append(divs, out)
+	}
+	r := ps.Relegation
+	rel := adminRelegationJSON{Available: r.Available, Complete: r.Complete(), OpenMatches: r.Open, DirectMoves: r.Plan.DirectMoves}
+	rel.Div1 = adminRelegationDiv1JSON{Upper: playoffSeed(r.Plan.RelegationUpper), Lower: playoffSeed(r.Plan.RelegationLower)}
+	rel.Qualifier = adminRelegationQualifierJSON{Team: playoffSeed(r.Plan.QualifierRelegation), Qualifiers: []playoffTeamJSON{}}
+	for _, t := range r.Qualifiers {
+		rel.Qualifier.Qualifiers = append(rel.Qualifier.Qualifiers, playoffTeam(t))
+	}
+	if r.Div1 != nil {
+		rel.Div1.Match = toAdminKnockout(*r.Div1, r.Blocked[r.Div1.Stage])
+	}
+	if r.Qualifier != nil {
+		rel.Qualifier.Match = toAdminKnockout(*r.Qualifier, r.Blocked[r.Qualifier.Stage])
+	}
+	rel.Div1.CanCreate = r.Available && rel.Div1.Match == nil && rel.Div1.Upper != nil && rel.Div1.Lower != nil
+	rel.Qualifier.CanCreate = r.Available && rel.Qualifier.Match == nil && rel.Qualifier.Team != nil && len(r.Qualifiers) == 1
+	return divs, rel
+}
+
+func (a *API) writeAdminPlayoffs(w http.ResponseWriter, r *http.Request, season *store.Season, seasons []store.Season) error {
+	resp := adminPlayoffsResponse{Season: season, Seasons: seasons, Divisions: []adminPlayoffDivisionJSON{}}
+	resp.Relegation.Qualifier.Qualifiers = []playoffTeamJSON{}
+	if season != nil {
+		ps, err := a.store.PostseasonAdmin(r.Context(), *season)
+		if err != nil {
+			return err
+		}
+		resp.Divisions, resp.Relegation = toAdminPlayoffs(ps)
+	}
+	writeJSON(w, resp)
+	return nil
+}
+
+func (a *API) adminPlayoffs(w http.ResponseWriter, r *http.Request) error {
+	seasons, err := a.store.Seasons(r.Context())
+	if err != nil {
+		return err
+	}
+	season, err := adminSeason(r, seasons)
+	if err != nil {
+		return err
+	}
+	return a.writeAdminPlayoffs(w, r, season, seasons)
+}
+
+func playoffsError(err error) error {
+	switch {
+	case errors.Is(err, store.ErrNoPlayoffs):
+		return BadRequest("Diese Division spielt in dieser Saison keine Playoffs.")
+	case errors.Is(err, store.ErrTooFewTeams):
+		return Conflict("Dafür hat die Tabelle zu wenige Teams.")
+	case errors.Is(err, store.ErrStagesTaken):
+		return Conflict("Diese Spiele gibt es schon. Lösche sie, um sie neu zu setzen.")
+	case errors.Is(err, store.ErrSemisOpen):
+		return Conflict("Erst wenn beide Halbfinals ein Ergebnis haben, stehen Finale und Spiel um Platz 3 fest.")
+	case errors.Is(err, store.ErrSemiLevel):
+		return Conflict("Ein Halbfinale steht unentschieden. Trag den Entscheidungstisch ein, bis es einen Sieger gibt.")
+	case errors.Is(err, store.ErrNoRelegation):
+		return Conflict("In dieser Saison gibt es keine Relegation zwischen Division 1 und 2.")
+	case errors.Is(err, store.ErrNoQualifier):
+		return Conflict("Es ist noch kein Quali-Team eingetragen. Trag es unter Teams in dieser Saison ein.")
+	case errors.Is(err, store.ErrManyQualifiers):
+		return Conflict("In dieser Saison sind mehrere Quali-Teams eingetragen. Es darf nur eins sein.")
+	case errors.Is(err, store.ErrNoKnockout):
+		return NotFound("Kein solches Playoff- oder Relegationsspiel.")
+	case errors.Is(err, store.ErrKnockoutPlayed):
+		return Conflict("Dieses Spiel hat schon Spiele, Decks oder ein Ergebnis. Es bleibt.")
+	case errors.Is(err, store.ErrKnockoutHasNextOne):
+		return Conflict("Nach diesem Halbfinale sind Finale oder Spiel um Platz 3 schon angesetzt. Lösche erst die.")
+	}
+	return err
+}
+
+// postseasonSeason is the season a write is for, with every season for the
+// response.
+func (a *API) postseasonSeason(r *http.Request, id int64) (*store.Season, []store.Season, error) {
+	seasons, err := a.store.Seasons(r.Context())
+	if err != nil {
+		return nil, nil, err
+	}
+	for i := range seasons {
+		if seasons[i].ID == id {
+			return &seasons[i], seasons, nil
+		}
+	}
+	return nil, nil, NotFound("Keine solche Saison.")
+}
+
+type playoffsRequest struct {
+	Season   int64 `json:"season"`
+	Division int   `json:"division"`
+}
+
+type playoffsStep func(s *store.Store, ctx context.Context, se store.Season, division int, by *int64) error
+
+func (a *API) playoffsStep(w http.ResponseWriter, r *http.Request, step playoffsStep) error {
+	var req playoffsRequest
+	if err := decodeBody(r, &req); err != nil {
+		return err
+	}
+	season, seasons, err := a.postseasonSeason(r, req.Season)
+	if err != nil {
+		return err
+	}
+	if err := step(a.store, r.Context(), *season, req.Division, &accountFrom(r).ID); err != nil {
+		return playoffsError(err)
+	}
+	return a.writeAdminPlayoffs(w, r, season, seasons)
+}
+
+func (a *API) adminSeedPlayoffs(w http.ResponseWriter, r *http.Request) error {
+	return a.playoffsStep(w, r, (*store.Store).SeedPlayoffs)
+}
+
+func (a *API) adminAdvancePlayoffs(w http.ResponseWriter, r *http.Request) error {
+	return a.playoffsStep(w, r, (*store.Store).AdvancePlayoffs)
+}
+
+func (a *API) adminCreateRelegation(w http.ResponseWriter, r *http.Request) error {
+	var req struct {
+		Season int64  `json:"season"`
+		Kind   string `json:"kind"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		return err
+	}
+	if req.Kind != store.RelegationDiv1 && req.Kind != store.RelegationQualifier {
+		return BadRequest("Unbekannte Relegation.")
+	}
+	season, seasons, err := a.postseasonSeason(r, req.Season)
+	if err != nil {
+		return err
+	}
+	if err := a.store.CreateRelegation(r.Context(), *season, req.Kind, &accountFrom(r).ID); err != nil {
+		return playoffsError(err)
+	}
+	return a.writeAdminPlayoffs(w, r, season, seasons)
+}
+
+func pathKnockout(r *http.Request) (int64, error) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		return 0, NotFound("Kein solches Playoff- oder Relegationsspiel.")
+	}
+	return id, nil
+}
+
+// parseKnockoutDate reads a German local date and time ("2026-01-31T19:30") as
+// the UTC moment the database keeps; empty is no date.
+func parseKnockoutDate(v *string) (*string, error) {
+	if v == nil || strings.TrimSpace(*v) == "" {
+		return nil, nil
+	}
+	t, err := time.ParseInLocation("2006-01-02T15:04", strings.TrimSpace(*v), berlin)
+	if err != nil {
+		return nil, BadRequest("Bitte gib Datum und Uhrzeit an.").On("scheduledAt")
+	}
+	s := t.UTC().Format(time.RFC3339)
+	return &s, nil
+}
+
+func (a *API) adminScheduleKnockout(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathKnockout(r)
+	if err != nil {
+		return err
+	}
+	var req struct {
+		ScheduledAt *string `json:"scheduledAt"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		return err
+	}
+	at, err := parseKnockoutDate(req.ScheduledAt)
+	if err != nil {
+		return err
+	}
+	if err := a.store.ScheduleKnockout(r.Context(), id, at, &accountFrom(r).ID); err != nil {
+		return playoffsError(err)
+	}
+	k, blocked, err := a.store.KnockoutAdmin(r.Context(), id)
+	if err != nil {
+		return playoffsError(err)
+	}
+	writeJSON(w, toAdminKnockout(k, blocked))
+	return nil
+}
+
+func (a *API) adminDeleteKnockout(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathKnockout(r)
+	if err != nil {
+		return err
+	}
+	if err := a.store.DeleteKnockout(r.Context(), id, &accountFrom(r).ID); err != nil {
+		return playoffsError(err)
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
