@@ -305,12 +305,14 @@ func (s *Store) SetStreamLore(ctx context.Context, streamerID, matchID int64, l 
 
 // ActiveStream is the match the streamer's overlays show: the one they made
 // active, else their running match, else their next dated one without a
-// result; 0 for none.
-func (s *Store) ActiveStream(ctx context.Context, st Streamer) (int64, error) {
+// result (one more than 6 hours past its start only when nothing is ahead,
+// so a match whose result never came in doesn't hold the overlay); 0 for none.
+func (s *Store) ActiveStream(ctx context.Context, st Streamer, now time.Time) (int64, error) {
 	var id int64
 	err := s.db.QueryRowContext(ctx, `SELECT m.id FROM streams x JOIN matches m ON m.id = x.match_id
 		WHERE x.streamer_id = ?1 AND (m.id = ?2 OR m.is_live OR m.scheduled_at IS NOT NULL AND NOT m.has_result)
-		ORDER BY m.id = ?2 DESC, m.is_live DESC, m.scheduled_at, m.id LIMIT 1`, st.ID, st.ActiveMatchID).Scan(&id)
+		ORDER BY m.id = ?2 DESC, m.is_live DESC, m.scheduled_at < ?3, m.scheduled_at, m.id LIMIT 1`,
+		st.ID, st.ActiveMatchID, stamp(now.Add(-6*time.Hour))).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}

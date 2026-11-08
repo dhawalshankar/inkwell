@@ -56,7 +56,7 @@ func (a *API) overlay(w http.ResponseWriter, r *http.Request) error {
 	}
 	out := overlayJSON{Lore: []loreJSON{}}
 	out.Streamer.Name = st.Name
-	id, err := a.store.ActiveStream(r.Context(), st)
+	id, err := a.store.ActiveStream(r.Context(), st, a.now())
 	if err != nil || id == 0 {
 		writeJSON(w, out)
 		return err

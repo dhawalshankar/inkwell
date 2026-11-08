@@ -100,7 +100,7 @@ func (a *API) writeStreamMatches(w http.ResponseWriter, r *http.Request, st stor
 	if err != nil {
 		return err
 	}
-	active, err := a.store.ActiveStream(r.Context(), st)
+	active, err := a.store.ActiveStream(r.Context(), st, a.now())
 	if err != nil {
 		return err
 	}
