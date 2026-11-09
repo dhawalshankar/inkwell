@@ -1,6 +1,6 @@
 # Inkwell: plan to full feature parity with the original Teamliga site
 
-Written 2026-11-03 and compacted 2026-11-08, once Phases 0–2.5 were done; all phases through 6 are built (PR for Phase 6, 2026-11-08), Go-live is what remains. This is a living document: update it as phases land or decisions change. The detailed history of the finished steps is in git (`git log -- docs/PLAN.md`, PRs #1–#35).
+Written 2026-11-03 and compacted 2026-11-08, once Phases 0–2.5 were done; all phases through 6 are on staging (PRs #42, #45, #46), and Go-live is what remains: its preparation steps and checklist are under "Go-live" below (2026-11-09). This is a living document: update it as phases land or decisions change. The detailed history of the finished steps is in git (`git log -- docs/PLAN.md`, PRs #1–#35).
 
 ## Context
 
@@ -132,7 +132,7 @@ Go + SQLite + React: one static binary and one SQLite file on the shared arm64 V
 - **Type and motion:** *Fraunces* for headings and scores, *Plus Jakarta Sans* for UI text, `tabular-nums` for numbers. Utilities `frame`, `frame-strong`, `hero-glow`, `glimmer`, `label-caps`. Motion is 150–250 ms and off under `prefers-reduced-motion`.
 - **Shell:** grouped mega-menus from `web/src/shell/nav.ts` (new areas become one entry each), the ⌘K palette, the live banner, the "Mein Team" shortcut, the phone tab bar with a "Mehr" sheet, a skip link.
 - **Built:** TeamCrest, PlayerAvatar (the photo when there is one), InkPair (gems), MatchCard, StandingsTable (zone bars, S/R/N form, deduction badge), Bracket, EmptyState, Skeleton.
-- **Not built yet (no data):** the matchday count on Tabelle, playoff chances, player of the matchday, the match step indicator (Phase 4), roster stats and the position chart.
+- **Not built yet (no data):** the matchday count on Tabelle, playoff chances, player of the matchday, roster stats and the position chart. (The match step indicator is built: `features/draft/StepIndicator.tsx`.)
 - **Phones:** 16 px gutter and no horizontal page scroll at 375 px. Tables drop columns (`max-sm:hidden`) rather than turning into cards.
 - **Dashboards** share the admin layout: grouped sidebar from `lg` up, a section picker below it, `max-w-7xl`. The header's account menu links to every role dashboard the account has.
 
@@ -166,6 +166,7 @@ The schema is `001_schema.sql`, squashed on 2026-11-05 before any real data exis
 - `018_extras.sql`: `set_champs_events`, `set_champs_top8`, `set_champs_points`, `contests`, `contest_entries`, `sponsors` (and a `sponsoren` page row for the intro), `recruit_links`, `recruit_applications`.
 - `019_jobs.sql`: `job_runs`, `notifications_sent` (unique key per notification).
 - `020_foreign_keys.sql`: rebuilds `matches`, `games` and `pages` so `matches.judge_id`, `games.recorded_by` and `pages.updated_by` reference `accounts(id) ON DELETE SET NULL` (bad references nulled first). A later migration that adds an index or trigger on these tables must come after 020.
+- `021_integrations.sql`: `settings` (key `mail`/`discord`/`twitch`, JSON value, sealed secrets), `streamer_twitch` (a streamer's own channel and sealed tokens), `twitch_oauth_states` rebuilt with channel `own` and `streamer_id`.
 
 ## API surface
 
@@ -179,9 +180,9 @@ The schema is `001_schema.sql`, squashed on 2026-11-05 before any real data exis
 | | Built |
 |---|---|
 | Original's shape | `/api/public/streams`, `/api/public/streamers[/:slug]`, `/api/table/:division`, `/api/public/postseason`, `/api/public/matches`, `/api/public/match/:id`, `/api/teams`, `/api/public/team/:slug`, `/api/players/index`, `/api/player/:slug`, `/api/public/decks`, `/api/public/deck/:id`, `/api/public/decklists-status`, `/api/public/elo`, `/api/public/stats`, `/api/public/news` |
-| Ours | `POST /api/judge-test` and `/api/judge-test/submit`, `POST /api/caster`, `POST /api/overlay` (tokens and secrets in the body), `/api/public/page/:slug`, `/api/public/recap`, `/api/public/news/:slug`, `/api/public/logos`, `POST /api/public/contact`, `POST /api/public/view`, `/calendar.ics[?team=]`, `/media/{cards,teams,players,streamers}/…` |
+| Ours | `POST /api/judge-test` and `/api/judge-test/submit`, `POST /api/caster`, `POST /api/overlay` (tokens and secrets in the body), `/api/public/page/:slug`, `/api/public/site` (which optional areas and pages have content), `/api/public/recap`, `/api/public/news/:slug`, `/api/public/logos`, `POST /api/public/contact`, `POST /api/public/view`, `/calendar.ics[?team=]`, `/media/{cards,teams,players,streamers}/…` |
 | Draft room | `/api/room/:id` (the caller's View, public), `/events` (SSE), `open`, `decks/:deck/{approve,reject}`, `decks/:deck[/pdf]`, `override`, `roll`, `pick`, `games`, `games/void`, `tables/:no/end`, `finish`, `reset`, `chat`, `warnings`; `POST /api/admin/reconstruct-drafts` |
-| Authenticated | `/api/auth/*`, `/api/admin/*`, `/api/manager/*` (team, roster, decks, schedule, chat, surveys, billing). `/api/judge/*` (matches, claim/release, slots, warnings, kit), `/api/streamer/*` (profile, onboarding, matches, claim/release/update/activate/stats, lore, slots, compensation, kit, overlay secret, briefing, caster links, Twitch actions), `/api/admin/twitch/*`, `GET /api/twitch/callback`. `/api/admin/quali*`, `/api/manager/quali*` (check-in, roster, decks, reports), `/api/admin/{community,set-champs,contests,sponsors,recruit,jobs}`. Their paths mirror the original's where they exist; their shapes are ours. |
+| Authenticated | `/api/auth/*`, `/api/admin/*`, `/api/manager/*` (team, roster, decks, schedule, chat, surveys, billing). `/api/judge/*` (matches, claim/release, slots, warnings, kit), `/api/streamer/*` (profile, onboarding, matches, claim/release/update/activate/stats, lore, slots, compensation, kit, overlay secret, briefing, caster links, Twitch actions), `/api/admin/twitch/*`, `/api/admin/integrations/*` (mail, Discord, Twitch app; test, reset), `/api/streamer/twitch/{connect,disconnect}` (own channel), `GET /api/twitch/callback`. `/api/admin/quali*`, `/api/manager/quali*` (check-in, roster, decks, reports), `/api/admin/{community,set-champs,contests,sponsors,recruit,jobs}`. Their paths mirror the original's where they exist; their shapes are ours. |
 
 **What's public:**
 - Nothing of a result (score, games, lineup, inks) shows before `matches.published`. A live match is published while it runs.
@@ -298,16 +299,21 @@ These are the facts future steps build on. How each step was built is in git his
   - Page views store no cookies, ids, addresses or user agents, and never token paths. The beacon counts only known pages, at most 500 paths a day, pruned after 400 days.
   - Contact messages are kept 180 days after handling, two years at most. Admins get a notice mail without the sender's data.
   - The audit log names a warning's player by id.
+- **Go-live preparation (2026-11-09, PR after #46):**
+  - **Optional content is hidden until it exists.** `store.SiteContent` / `/api/public/site` says which areas have content: sponsors (active), contests (published and started), Set Champs (events), community (stores or events), streamer team (public profiles), qualifier (a public tournament), and which content pages have a text. The mega menu, the phone "Mehr" sheet, ⌘K, the footer and the sitemap link only those; a menu or footer column left empty goes. The routes stay reachable by URL. Mitmachen always shows (contact form). Rules, imprint and privacy texts are written later by admins in `/admin/seiten`.
+  - **Integrations in the admin** (`/admin/integrationen`, System; `internal/settings`): SMTP server, Discord webhooks per purpose (default, results and matchdays, news, streams) and the Twitch app. Stored values win over the env file, which stays the fallback (and the only way on a server without `INKWELL_SECRET_KEY` for anything with a secret). Secrets are sealed (AAD `settings:<key>`), write-only, never audited; changes are audited as `settings.save`/`settings.reset`. Test buttons send a mail to the admin and a message per webhook. The mail sender and webhooks are read per send, so no restart is needed.
+  - **Streamers use their own Twitch.** A streamer connects their channel on `/streamer/profil` (OAuth, same scopes); streams on channel `own` then get the title, commercial and raid buttons, without the league channels' time window. League channels ltd1/ltd2 stay optional (`/admin/streamer`); the automatic title job only touches them.
 - **Known gaps:**
   - The 10-person roster cap counts roster entries only; managers are accounts and not counted yet.
   - The 4-copy rule knows no card-text exceptions; an admin saves such a deck with `force`.
   - Inks shown to the opponent stay visible if the match is moved later.
   - A corrected result isn't announced again; `notifications_sent` isn't pruned; events from a period with Discord off are never posted. Backups aren't copied off the VM.
   - No overview to-do for pending qualifier registrations. Approving creates fresh player rows for the roster (public `/player/` pages), so a returning team gets duplicates. Player rows added to a tournament roster stay after removal.
-  - No per-slug page titles for `/sponsoren/:slug` and `/gewinnspiel/:slug`; Sponsoren is only in the footer, not the phone "Mehr" sheet or ⌘K.
+  - No per-slug page titles for `/sponsoren/:slug` and `/gewinnspiel/:slug`.
+  - League Twitch channels are the fixed slots ltd1/ltd2 (`streams.channel`, compensation counts them); a league with other or more channels needs a table of channels instead.
   - The community rating, the qualifier's format and the Set Champs points are assumptions (see open question 6).
   - Vitest at full parallelism times out on long admin tests on a loaded machine; `--maxWorkers=4` passes.
-  - The demo seed has fixed dates: its pending proposal for match 132 binds on its own after 24.11.2026, and the scheduling e2e then needs a new seed date.
+  - The demo seed has fixed dates: its pending proposal for match 132 binds on its own after 24.11.2026, and the scheduling e2e then needs a new seed date. **Due before 24.11.2026.**
   - Public `/match/:id` shows no PDF link yet (the API has `pdfUrl`); `/deck/:id` has one.
   - Screenshots aren't compared against baselines.
   - The analytics page doesn't group its top pages by area.
@@ -346,7 +352,7 @@ Built: `internal/draft` (pure state machine and per-viewer projection), `interna
 2. Either manager or the judge reports a game; the first report counts. Only judge or admin correct (report again) or void (a table's last game only, not once a later decider is open). Judge or admin finish.
 3. `open` lets judge or admin start early; while open, decks follow the empty-only rule. Once the seeding began (a roll winner), a rejected deck can't be resubmitted.
 4. Override needs three decks per team; a missing deck is a forfeit via /admin/ergebnisse.
-5. Decider on the play: the roll winner at even tables (4, 6, …), the loser at odd ones (5, 7, …); a drawn decider opens the next. **To confirm with Sebastian.**
+5. Decider on the play: the roll winner at even tables (4, 6, …), the loser at odd ones (5, 7, …); a drawn decider opens the next. Kept as the default (2026-11-09); it lives in `internal/draft`.
 6. `table_end` after one game only if game 1 went to overtime; correcting it to no overtime reopens the table.
 7. Room chat is the match's scheduling chat (`match_chat`): managers, judge and admins; spectators can't read it.
 8. Judge warnings use `CreateWarning` with the match, no deduction, not shown to spectators.
@@ -375,11 +381,38 @@ Built: `internal/draft` (pure state machine and per-viewer projection), `interna
 5. ✅ `/gewinnspiel[/:slug]` (contests, entry, random winner draw with an audit entry, shipping form for winners, addresses purged after shipping), `/sponsoren[/:slug]`, `/r/:token` recruit links.
 
 ### Go-live
-Make production public (the app handles its own auth) while staging stays behind SSO: the label is shared by both stacks, so it becomes `auth.sso-enabled=${SSO:-false}`, with `SSO: "true"` in the staging stack's `environment` in `.doco-cd.yml`. Optionally move to a custom domain via `full-domain`. Final import run: add the approved aliases first, check the dry run's diff and verification report, then import. Then real admin work starts on production. Freeze the original's data. Redirect announcements to the new URL.
+Decided by Sebastian on 2026-11-09: sponsors and raffles (and the other extras) are optional and don't show until they have content; the rulebook and the legal texts come later from admins; admins set up the SMTP provider; Discord and Twitch are configured in the app, streamers use their own Twitch accounts. For everything else, take a sane default that is easy to change later (see open questions).
+
+**Preparation (code):**
+1. ✅ Optional areas and empty pages hidden until they have content.
+2. ✅ `/admin/integrationen`: SMTP, Discord webhooks per purpose, Twitch app, with env fallback.
+3. ✅ Streamers connect their own Twitch channel.
+4. Admin overview to-dos for go-live: Impressum or Datenschutz empty, no mail server, no backup in the last 26 hours, a failed job. Cheap, and it makes the checklist below visible in the app.
+5. Small known gaps worth closing first: the demo seed date (before 24.11.2026), the PDF link on `/match/:id`, per-slug titles for `/sponsoren/:slug` and `/gewinnspiel/:slug`, an overview to-do for pending qualifier registrations.
+6. Gzip for the SPA's assets and JSON in the Go server (or confirm that Pangolin compresses), since the main bundle is ~475 kB uncompressed.
+
+**Promotion and switch (Sebastian merges, in this order):**
+1. PR `main` → `staging` (Renovate's pins), then CI green on staging.
+2. Test migrations 011–021 on a copy of production data (README, Staging), then check that it renders.
+3. The `staging` → `main` promotion: production gets Phases 3–6. Production stays behind SSO.
+4. Production secrets in `/opt/doco-cd/secrets/inkwell.env`: at least `INKWELL_SECRET_KEY` (`openssl rand -hex 32`, kept safe: a lost key makes stored passwords, tokens and addresses unreadable) and `ADMIN_BOOTSTRAP_EMAIL`. SMTP, Discord and Twitch then go in through `/admin/integrationen`.
+5. Final import: add the 23 approved aliases (`inkwell alias add`), run `import --dry-run`, check the diff and the verification report, then import.
+6. Make production public: one PR changes the label to `auth.sso-enabled=${SSO:-false}` and sets `SSO: "true"` in the staging stack's `environment` in `.doco-cd.yml`. Merging it is the go-live moment. Optionally a custom domain via `full-domain` and `PUBLIC_URL`.
+
+**League and operations (not code; Sebastian and the league):**
+- **Cutover in a running season.** Saison 3 is running, and the importer only sees public data. Not carried over: accounts and e-mail addresses of managers, judges and streamers; pending date proposals; decks already handed in for upcoming matches; judge and streamer assignments; fee status. So: pick a cutover between two matchdays; get the managers' e-mails from the league; invite every team's managers (`/admin/teams`), the judges and the streamers, and link imported streamer profiles to their accounts; re-enter open dates and fee status; freeze the original from the cutover on.
+- **Legal texts before going public:** an Impressum (§5 DDG) and a Datenschutzerklärung in `/admin/seiten`, written for what Inkwell actually does: SMTP provider, Discord, Twitch, OpenStreetMap tiles after a click, the proxied Lorcast images, cookieless page counts, public player photos, the retention periods listed under "Privacy in what's built". Settle who is the controller (the league or Sebastian as host) and whether a data-processing agreement is needed between them.
+- **Mail DNS:** SPF, DKIM and DMARC for the domain in the sender address, or invites and reset links land in spam. Use the test mail in `/admin/integrationen`.
+- **Backups off the VM** (the nightly `VACUUM INTO` stays on the VM), and one test restore.
+- **Monitoring:** an uptime check on `/healthz` that alerts someone; failed jobs show only in `/admin/jobs` (step 4 above puts them on the overview).
+- **Runbook:** migrations only go forward, so a rollback is a restore of the last backup (README, Background jobs); write down who does it and how a failed import is handled.
+- **Old URLs:** if the league hands over `luminariteamliga.de`, point it at Inkwell; most paths are kept, and the original's token paths (`/passwort-reset/:token`, `/roster/:token`, `/r/:token`, `/caster/:token`, `/judge-test/:token`) need a notice page or 404.
+- **Guides** for managers, judges and streamers (a page in `/admin/seiten` or the league's Discord), since everyone switches tools mid-season.
+- Then: real admin work starts on production, the original's data is frozen, announcements point to the new URL.
 
 ## Ops and secrets
 
-`/opt/doco-cd/secrets/inkwell.env` for production and `/opt/doco-cd/secrets/inkwell-staging.env` for staging (Sebastian adds them; referenced as `env_file: /opt/doco-cd/secrets/${INSTANCE:-inkwell}.env` in the PR that first needs them). Staging gets its own values, never production's: its own `INKWELL_SECRET_KEY`, and no SMTP, Discord or Twitch credentials that reach real people or channels unless a step needs testing against them:
+`/opt/doco-cd/secrets/inkwell.env` for production and `/opt/doco-cd/secrets/inkwell-staging.env` for staging (Sebastian adds them; referenced as `env_file: /opt/doco-cd/secrets/${INSTANCE:-inkwell}.env` in the PR that first needs them). Staging gets its own values, never production's: its own `INKWELL_SECRET_KEY`, and no SMTP, Discord or Twitch credentials that reach real people or channels unless a step needs testing against them. SMTP, Discord and the Twitch app can instead be set up by an admin in `/admin/integrationen`, which wins over the env file; on staging that also turns `MAIL_LOG` off, so only do it there with a test mailbox:
 - `INKWELL_SECRET_KEY` (kit addresses, Twitch tokens; 64 hex chars, e.g. `openssl rand -hex 32`)
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`
 - `DISCORD_WEBHOOK_URL`
@@ -395,31 +428,31 @@ Backups (nightly, `BACKUP_DIR`, default `DATA_DIR/backups`) in `/opt/apps/inkwel
 
 ## Testing and verification
 
-- **Go:** unit tests per package (standings, rules, ELO with hand-computed fixtures, deck parser, importer), and `httptest` API tests against `testdata/demo/` (`newTestAPI`, `loggedIn` helpers in `internal/api`). Still to write with their phases: Swiss pairings and tiebreakers, deck validation, room state machine transitions.
+- **Go:** unit tests per package (standings, rules, ELO with hand-computed fixtures, deck parser and validation, Swiss pairings and tiebreakers, the room state machine and its views, importer), and `httptest` API tests against `testdata/demo/` (`newTestAPI`, `loggedIn` helpers in `internal/api`).
 - **Importer:** recorded **synthetic** JSON fixtures in `testdata/import/` (no real player data; generator `testdata/import/gen_fixture.py`). The live run's verification report must show standings and ELO identical to the original's.
 - **Frontend:** Vitest + Testing Library per page with a stubbed API (`web/src/test/`), e.g. `AdminMatchdays.test.tsx`.
-- **e2e** (`web/e2e/`, `npm run e2e`, CI's `e2e` job): `go run .` with `SEED=demo` on a fresh data dir. It covers login, the admin team/logo/roster flow, a result that reaches the table, focus return by keyboard, axe on every admin page at 375/1280 in light and dark, and the screenshot set in `web/test-results/screenshots/`. Still to add: browse table → match → deck; two browser contexts in the draft room see each other's actions over SSE.
+- **e2e** (`web/e2e/`, `npm run e2e`, CI's `e2e` job): `go run .` with `SEED=demo` on a fresh data dir. It covers login, the admin team/logo/roster flow, a result that reaches the table, focus return by keyboard, axe on every admin page at 375/1280 in light and dark, and the screenshot set in `web/test-results/screenshots/`. The draft room runs in four browser contexts at once over SSE (`draft-room.spec.ts`). Still to add: browse table → match → deck.
 - **Locally:** Node isn't installed. Run the web checks in `node:24-alpine` (`cp -r /src /w && npm ci && npm run lint && npm test && npm run build`), and e2e in `mcr.microsoft.com/playwright:v1.56.0-noble` with `--network host` and the Go 1.27.3 toolchain zip from the host's module cache.
 - **Visual check per UI PR:** look at the changed pages in the e2e screenshots.
 - **After each merge into `staging`:** check the webhook delivery in Gitea, `https://inkwell-staging.siebert.ai/healthz`, and the changed pages on staging. After each promotion, do the same on production; for a step with a migration, also check that the existing data still renders.
 
 ## Open questions for Sebastian
 
-The numbers stay as they were, since code and earlier notes refer to them.
+The numbers stay as they were, since code and earlier notes refer to them. On 2026-11-09 Sebastian answered 4 and 5 and asked for sane, easily changed defaults for the rest: the current assumptions stay as they are and are listed with where to change them.
 
 2. ✅ **Draft room rules** (decided 2026-11-08). §3.2 (5)–(7) covers the seeding (start deck, then counter and remaining deck, each picked hidden and revealed together; table 1 = start A v counter B, 2 = counter A v start B, 3 = remaining v remaining) and §3.2 (1)–(2) the deck check. Sebastian decided:
    - "Spiel" in §3.2 (5) means table: the d20 winner is on the play in game 1 at tables 1 and 3, the loser at table 2; game 2 swaps.
    - The roll happens on the site: each manager clicks to roll their own d20, the server rolls and logs both results in `room_events`; a tie rolls again.
    - Deck check: the judge approves or rejects each deck with a reason; a rejected slot can be resubmitted until the start (flagged late, 4.3.1), and seeding waits until all six are approved or the judge overrides.
    - Blind mode has no purpose: both teams see all ink pairs from the start of preparation (30 minutes before). `matches.blind_mode` stays for import compatibility but changes nothing.
-3. **Remaining league details.**
+3. **Remaining league details** (defaults kept, 2026-11-09):
    - "Matchdifferenz" is read as game difference (§3.2 (11)); confirm with the league.
    - Head to head isn't re-applied to a subgroup still level after a mini table of 3+ teams; games won decide.
    - Who plays Div 2's relegation spot from the qualifier side?
    - Do relegation matches get deciders, and with one game or two?
-4. Does the league want its name on Inkwell, or does Inkwell stay its own brand? Who supplies the rulebook, imprint and privacy texts?
-5. Which SMTP provider, and which Discord and Twitch accounts to connect?
-6. **Phase 6 assumptions to confirm:**
+4. ✅ Admins (the league) write the rulebook, imprint and privacy texts later in `/admin/seiten`; until then those pages are hidden. Inkwell stays its own brand by default; the name lives in `de.site` (`web/src/i18n/de/shell.ts`), the templated meta in `spa.go` and the mail texts, so a rename is a text change.
+5. ✅ An admin sets up the SMTP provider in `/admin/integrationen`; Discord webhooks (per purpose) and the Twitch app are set up there too; streamers connect their own Twitch accounts. League channels are optional.
+6. **Phase 6 assumptions** (defaults kept, 2026-11-09; Set Champs points are already editable in `/admin/set-champs`, the rest are constants in `internal/swiss`, `internal/community` and `internal/notify`):
    - Qualifier: team v team with 3 tables best of 2, win 3 / draw 1, a bye as 6:0 outside the percentages, tiebreaks MP → OMW → GW → OGW → seed; unchecked teams dropped at round 1; registration contact data purged at the finish.
    - Contests are raffles, not the original's art contests with voting.
    - Recruit links are admin-made application links for judges and streamers.
