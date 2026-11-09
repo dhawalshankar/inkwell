@@ -8,7 +8,8 @@ import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
 import { fold } from "../lib/fold";
 import { Dialog, DialogContent, DialogTrigger } from "../ui";
-import { pageSlugs, sectionItems, sections } from "./nav";
+import { sectionItems, type InfoLink, type NavSection } from "./nav";
+import { useNav } from "./useNav";
 
 const t = de.search;
 const perGroup = 6;
@@ -24,14 +25,14 @@ const actions: { role: Role; label: string; to: string }[] = [
   { role: "admin", label: t.actions.accounts, to: "/admin/konten" },
 ];
 
-const pages: Entry[] = [
-  ...sections.flatMap((s) =>
-    s.to ? [{ id: s.to, label: s.label, to: s.to }] : sectionItems(s).map((i) => ({ id: i.to, label: i.label, hint: i.description, to: i.to })),
-  ),
-  ...pageSlugs
-    .filter((slug) => !sections.some((s) => sectionItems(s).some((i) => i.to === `/${slug}`)))
-    .map((slug) => ({ id: `/${slug}`, label: de.pages.titles[slug], to: `/${slug}` })),
-];
+function pageEntries(sections: NavSection[], info: InfoLink[]): Entry[] {
+  return [
+    ...sections.flatMap((s) =>
+      s.to ? [{ id: s.to, label: s.label, to: s.to }] : sectionItems(s).map((i) => ({ id: i.to, label: i.label, hint: i.description, to: i.to })),
+    ),
+    ...info.map((l) => ({ id: l.to, label: l.label, to: l.to })),
+  ];
+}
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
@@ -46,6 +47,8 @@ function Results({ onPick }: { onPick: (to: string) => void }) {
   const { account } = useMe();
   const teams = useTeams();
   const players = usePlayers();
+  const nav = useNav();
+  const pages = useMemo(() => pageEntries(nav.sections, nav.info), [nav]);
 
   const groups = useMemo<Group[]>(() => {
     const onlyActions = query.startsWith(">");
@@ -77,7 +80,7 @@ function Results({ onPick }: { onPick: (to: string) => void }) {
           { id: "actions", label: t.groups.actions, entries: mine },
         ];
     return all.map((g) => ({ ...g, entries: g.entries.filter(hit).slice(0, perGroup) })).filter((g) => g.entries.length > 0);
-  }, [query, account, teams.data, players.data]);
+  }, [query, account, teams.data, players.data, pages]);
 
   const flat = groups.flatMap((g) => g.entries);
   const current = flat.length ? Math.min(active, flat.length - 1) : -1;

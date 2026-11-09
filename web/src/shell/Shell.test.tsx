@@ -129,6 +129,36 @@ test("the header groups the pages into sections", async () => {
   expect(within(nav).getByRole("link", { name: /^Tabelle/ })).toHaveTextContent(/Tabelle.+/);
 });
 
+test("optional areas and empty pages stay out of the menus and the footer until they have content", async () => {
+  stubAPI({ "/api/public/site": { pages: [], areas: {} } });
+  const user = userEvent.setup();
+  renderApp();
+  const nav = screen.getByRole("navigation", { name: "Hauptnavigation" });
+  expect(within(nav).queryByRole("button", { name: "Community" })).not.toBeInTheDocument();
+  expect(within(nav).queryByRole("button", { name: "Turniere" })).not.toBeInTheDocument();
+  await user.click(within(nav).getByRole("button", { name: "Liga" }));
+  expect(await within(nav).findByRole("link", { name: /^Mitmachen/ })).toBeInTheDocument();
+  expect(within(nav).queryByRole("link", { name: /^Regelwerk/ })).not.toBeInTheDocument();
+  expect(within(nav).queryByRole("link", { name: /^Gewinnspiel/ })).not.toBeInTheDocument();
+  const footer = screen.getByRole("navigation", { name: "Infoseiten" });
+  expect(within(footer).queryByRole("link", { name: "Sponsoren" })).not.toBeInTheDocument();
+  expect(within(footer).queryByRole("link", { name: "Impressum" })).not.toBeInTheDocument();
+});
+
+test("an area with content gets its links", async () => {
+  stubAPI({ "/api/public/site": { pages: ["regelwerk", "impressum"], areas: { sponsors: true, contests: true, setChamps: true } } });
+  const user = userEvent.setup();
+  renderApp();
+  const footer = screen.getByRole("navigation", { name: "Infoseiten" });
+  expect(await within(footer).findByRole("link", { name: "Sponsoren" })).toHaveAttribute("href", "/sponsoren");
+  expect(within(footer).getByRole("link", { name: "Impressum" })).toHaveAttribute("href", "/impressum");
+  const nav = screen.getByRole("navigation", { name: "Hauptnavigation" });
+  await user.click(within(nav).getByRole("button", { name: "Liga" }));
+  expect(await within(nav).findByRole("link", { name: /^Regelwerk/ })).toHaveAttribute("href", "/regelwerk");
+  expect(within(nav).getByRole("link", { name: /^Gewinnspiel/ })).toHaveAttribute("href", "/gewinnspiel");
+  expect(within(nav).getByRole("button", { name: "Turniere" })).toBeInTheDocument();
+});
+
 test("a detail page marks its section as current", () => {
   stubAPI({});
   renderApp("/team/x");

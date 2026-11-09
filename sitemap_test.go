@@ -121,3 +121,23 @@ func TestSitemap(t *testing.T) {
 		t.Errorf("%d players", players)
 	}
 }
+
+func TestSitemapLeavesOutEmptyAreas(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	cfg := config{dataDir: t.TempDir(), webDir: t.TempDir(), publicURL: "https://liga.example"}
+	writeFile(t, filepath.Join(cfg.webDir, "index.html"), testIndex)
+	body := get(t, routes(st, cfg, cfg.images(st)), "/sitemap.xml").Body.String()
+	for _, hidden := range []string{"/sponsoren", "/gewinnspiel", "/set-champs", "/community", "/streamer-team", "/qualifikation",
+		"/quali-turnier", "/regelwerk"} {
+		if strings.Contains(body, "https://liga.example"+hidden+"<") || strings.Contains(body, "https://liga.example"+hidden+"/") {
+			t.Errorf("an empty site lists %s", hidden)
+		}
+	}
+	if !strings.Contains(body, "https://liga.example/tabelle<") {
+		t.Errorf("the league pages are missing:\n%s", body)
+	}
+}

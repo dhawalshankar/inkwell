@@ -95,6 +95,7 @@ func New(s *store.Store, publicURL string) *API {
 	a.mux.Handle("GET /api/public/news/{slug}", handlerFunc(a.newsPostPage))
 	a.mux.Handle("GET /api/public/page/{slug}", a.cached(handlerFunc(a.page)))
 	a.mux.Handle("GET /api/public/recap", a.cached(handlerFunc(a.recap)))
+	a.mux.Handle("GET /api/public/site", handlerFunc(a.site))
 	a.mux.Handle("POST /api/public/view", a.mutation(a.view))
 	a.mux.Handle("POST /api/public/contact", a.mutationUpTo(contactBodyLimit, a.contact))
 	a.mux.Handle("GET /calendar.ics", a.cached(handlerFunc(a.calendar)))
