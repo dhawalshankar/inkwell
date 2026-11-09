@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -139,6 +140,33 @@ func TestCommunityRankingsAreCached(t *testing.T) {
 	a.now = func() time.Time { return time.Now().Add(72 * time.Hour) }
 	if rec := get(t, a, "/api/public/community/rankings", "If-None-Match", etag); rec.Code != http.StatusOK {
 		t.Fatalf("a new day must change the tag (the active cutoff moves): %d", rec.Code)
+	}
+}
+
+func TestCommunityViewIsKeptPerDataVersion(t *testing.T) {
+	a, s := seeded(t)
+	r := httptest.NewRequest(http.MethodGet, "/api/public/community/rankings", nil)
+	first, err := a.communityView(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := a.communityView(r); again != first {
+		t.Fatal("a second request read the tables again")
+	}
+	if rp, again := first.ranking("all", 0), first.ranking("", 0); len(rp.list) == 0 || &rp.list[0] != &again.list[0] {
+		t.Fatal(`"all" and "" are one ranking, replayed once`)
+	}
+	exec(t, s, "UPDATE community_players SET name = 'Mira' WHERE id = 1")
+	after, err := a.communityView(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after == first || after.players[1].Name != "Mira" {
+		t.Fatalf("after a write: same view %v, name %q", after == first, after.players[1].Name)
+	}
+	body := get(t, a, "/api/public/community/rankings?minEvents=1").Body.String()
+	if !strings.Contains(body, `"name":"Mira"`) {
+		t.Errorf("rankings after the rename = %s", body)
 	}
 }
 

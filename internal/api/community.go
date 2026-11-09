@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"inkwell/internal/community"
@@ -37,6 +38,8 @@ func (a *API) berlinDay() string { return a.now().In(berlin).Format(time.DateOnl
 // activeMonths is how long after their last counted event a player counts as active.
 const activeMonths = 6
 
+// communityView is every community table at one data version, indexed. It
+// is shared between requests (communityCache), so handlers only read it.
 type communityView struct {
 	data    store.CommunityData
 	stores  map[int64]*store.CommunityStore
@@ -46,9 +49,42 @@ type communityView struct {
 	seasons []store.CommunitySeason
 	// The store a player has the most results at; the latest one breaks ties.
 	home map[int64]int64
+
+	mu       sync.Mutex
+	rankings map[rankingKey]replay
 }
 
+// communityCache keeps the community view of the latest data version, so a
+// community page reads the tables and replays the ratings once per change,
+// not once per request.
+type communityCache struct {
+	mu      sync.Mutex
+	version int64
+	view    *communityView
+}
+
+// communityView is the view of the current data. The version is read before
+// the tables, so a view is never older than the version it is kept under.
 func (a *API) communityView(r *http.Request) (*communityView, error) {
+	version, err := a.store.DataVersion(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	c := &a.community
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.view != nil && c.version == version {
+		return c.view, nil
+	}
+	v, err := a.loadCommunityView(r)
+	if err != nil {
+		return nil, err
+	}
+	c.version, c.view = version, v
+	return v, nil
+}
+
+func (a *API) loadCommunityView(r *http.Request) (*communityView, error) {
 	d, err := a.store.Community(r.Context())
 	if err != nil {
 		return nil, err
@@ -58,7 +94,8 @@ func (a *API) communityView(r *http.Request) (*communityView, error) {
 		return nil, err
 	}
 	v := &communityView{data: d, seasons: seasons, stores: map[int64]*store.CommunityStore{}, players: map[int64]*store.CommunityPlayer{},
-		events: map[int64]*store.CommunityEvent{}, results: map[int64][]store.CommunityResult{}, home: map[int64]int64{}}
+		events: map[int64]*store.CommunityEvent{}, results: map[int64][]store.CommunityResult{}, home: map[int64]int64{},
+		rankings: map[rankingKey]replay{}}
 	for i := range d.Stores {
 		v.stores[d.Stores[i].ID] = &d.Stores[i]
 	}
@@ -164,6 +201,35 @@ type replay struct {
 	// Ranked players (not erased, one counted event or more), best first.
 	list []standing
 	rank map[int64]int
+}
+
+// rankingKey picks the events a ranking replays: a category ("" for all)
+// and a set (0 for every season).
+type rankingKey struct {
+	category string
+	set      int
+}
+
+// ranking is the replay of the events of category and set, computed once
+// per view. Its maps and list are shared, so callers only read them.
+func (v *communityView) ranking(category string, set int) replay {
+	if category == "all" {
+		category = ""
+	}
+	key := rankingKey{category, set}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if rp, ok := v.rankings[key]; ok {
+		return rp
+	}
+	filter := inCategory(category)
+	if set > 0 {
+		season, _ := v.seasonWindow(set)
+		filter = both(filter, season)
+	}
+	rp := v.replay(filter)
+	v.rankings[key] = rp
+	return rp
 }
 
 func (v *communityView) replay(filter eventFilter) replay {
@@ -354,7 +420,7 @@ func (a *API) communityRankings(w http.ResponseWriter, r *http.Request) error {
 	}
 	now := a.now().In(berlin)
 	today := now.Format(time.DateOnly)
-	_, season, err := v.seasonParam(r, today)
+	setNo, _, err := v.seasonParam(r, today)
 	if err != nil {
 		return err
 	}
@@ -370,7 +436,7 @@ func (a *API) communityRankings(w http.ResponseWriter, r *http.Request) error {
 	active := q.Get("active") == "1"
 	search := strings.ToLower(strings.TrimSpace(q.Get("q")))
 
-	rp := v.replay(both(inCategory(category), season))
+	rp := v.ranking(category, setNo)
 	rows := []communityRankJSON{}
 	rank := 0
 	for _, s := range rp.list {
@@ -406,7 +472,7 @@ func (a *API) communityRankings(w http.ResponseWriter, r *http.Request) error {
 		CurrentSeasonName *string                 `json:"currentSeasonName"`
 		Rankings          []communityRankJSON     `json:"rankings"`
 		Total             int                     `json:"total"`
-	}{v.enabled(), v.summary(v.replay(nil)), seasons, communityCategories(), cutoff, current, rows, total})
+	}{v.enabled(), v.summary(v.ranking("", 0)), seasons, communityCategories(), cutoff, current, rows, total})
 	return nil
 }
 
@@ -512,7 +578,7 @@ func (a *API) communityEvents(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	rp := v.replay(nil)
+	rp := v.ranking("", 0)
 	events := make([]communityEventItemJSON, len(v.data.Events))
 	for i := range v.data.Events {
 		events[i] = v.eventItem(&v.data.Events[i], rp)
@@ -616,7 +682,7 @@ func (a *API) communityStore(w http.ResponseWriter, r *http.Request) error {
 	if !ok {
 		return NotFound(msgNoStore)
 	}
-	rp := v.replay(nil)
+	rp := v.ranking("", 0)
 	events := []communityEventItemJSON{}
 	here := map[int64]int{}
 	for i := len(v.data.Events) - 1; i >= 0; i-- {
@@ -671,7 +737,7 @@ func (a *API) communityEvent(w http.ResponseWriter, r *http.Request) error {
 	if !ok {
 		return NotFound(msgNoEvent)
 	}
-	rp := v.replay(nil)
+	rp := v.ranking("", 0)
 	standings := []communityStandingJSON{}
 	for _, res := range v.results[id] {
 		s := communityStandingJSON{PlayerID: res.PlayerID, Name: v.playerName(res.PlayerID), Place: res.Place, Wins: res.Wins, Losses: res.Losses,
@@ -770,8 +836,8 @@ type communityPartJSON struct {
 	Tier      tierJSON `json:"tier"`
 }
 
-func (v *communityView) part(id int64, filter eventFilter) (communityPartJSON, bool) {
-	rp := v.replay(filter)
+func (v *communityView) part(id int64, category string, set int) (communityPartJSON, bool) {
+	rp := v.ranking(category, set)
 	i := slices.IndexFunc(rp.list, func(s standing) bool { return s.id == id })
 	if i < 0 {
 		return communityPartJSON{}, false
@@ -846,7 +912,7 @@ func (a *API) communityPlayer(w http.ResponseWriter, r *http.Request) error {
 	if setNo > 0 {
 		selected = &setNo
 	}
-	rp := v.replay(season)
+	rp := v.ranking("", setNo)
 	events := v.playerEvents(id, season)
 
 	rating := communityRatingJSON{Elo: community.Start, PeakElo: community.Start, TotalRanked: len(rp.list), Tier: tierOf(community.Start)}
@@ -971,15 +1037,14 @@ func (a *API) communityPlayer(w http.ResponseWriter, r *http.Request) error {
 
 	categories := []communityPartJSON{}
 	for _, c := range community.Categories {
-		if part, ok := v.part(id, both(inCategory(c.Key), season)); ok {
+		if part, ok := v.part(id, c.Key, setNo); ok {
 			part.Key, part.Label = c.Key, c.Label
 			categories = append(categories, part)
 		}
 	}
 	seasons := []communityPartJSON{}
 	for i := len(v.seasons) - 1; i >= 0; i-- {
-		f, _ := v.seasonWindow(v.seasons[i].SetNumber)
-		if part, ok := v.part(id, f); ok {
+		if part, ok := v.part(id, "", v.seasons[i].SetNumber); ok {
 			part.SetNumber, part.Name = v.seasons[i].SetNumber, v.seasons[i].Name
 			seasons = append(seasons, part)
 		}
@@ -1035,7 +1100,7 @@ func (a *API) communityStats(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	rp := v.replay(nil)
+	rp := v.ranking("", 0)
 	sum := v.summary(rp)
 	now := a.now()
 

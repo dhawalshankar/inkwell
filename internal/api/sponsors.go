@@ -140,7 +140,7 @@ type sponsorRequest struct {
 }
 
 func (req sponsorRequest) settings() (store.SponsorSettings, error) {
-	sp := store.SponsorSettings{Slug: strings.TrimSpace(req.Slug), Name: strings.Join(strings.Fields(req.Name), " "), Tier: req.Tier,
+	sp := store.SponsorSettings{Slug: strings.TrimSpace(req.Slug), Name: oneLine(req.Name), Tier: req.Tier,
 		Description: strings.TrimSpace(req.Description), URL: optionalText(req.URL), Active: req.Active}
 	var err error
 	switch {

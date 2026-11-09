@@ -270,7 +270,7 @@ func newsExcerpt(body string) string {
 		if strings.HasPrefix(strings.TrimSpace(para), "#") {
 			continue
 		}
-		text := strings.Join(strings.Fields(markdownMarks.Replace(strings.TrimLeft(para, ">-+ \t\n"))), " ")
+		text := oneLine(markdownMarks.Replace(strings.TrimLeft(para, ">-+ \t\n")))
 		if text == "" {
 			continue
 		}

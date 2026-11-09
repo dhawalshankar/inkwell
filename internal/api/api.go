@@ -37,6 +37,8 @@ type API struct {
 	twitch *twitch.Client
 	// Runs the background jobs; nil in tests that don't need them.
 	jobs *jobs.Scheduler
+	// The community view of the latest data version (communityView).
+	community communityCache
 }
 
 // New serves /api/ and /calendar.ics; publicURL is the site's base URL for links

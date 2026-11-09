@@ -152,7 +152,7 @@ func (a *API) enterContest(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	name := strings.Join(strings.Fields(req.Name), " ")
+	name := oneLine(req.Name)
 	email := store.NormalizeEmail(req.Email)
 	answer := strings.TrimSpace(req.Answer)
 	switch {
@@ -160,7 +160,7 @@ func (a *API) enterContest(w http.ResponseWriter, r *http.Request) error {
 		return BadRequest("Bitte gib deinen Namen ein.").On("name")
 	case utf8.RuneCountInString(name) > maxContestName:
 		return BadRequest(fmt.Sprintf("Der Name darf höchstens %d Zeichen lang sein.", maxContestName)).On("name")
-	case !strings.Contains(email, "@") || len(email) > maxContactEmail || strings.ContainsAny(email, " \t\r\n"):
+	case !validEmail(email):
 		return BadRequest("Bitte gib eine E-Mail-Adresse ein, unter der wir dich im Gewinnfall erreichen.").On("email")
 	case c.Question != nil && answer == "":
 		return BadRequest("Bitte beantworte die Frage.").On("answer")
@@ -324,7 +324,7 @@ type contestRequest struct {
 var reservedContestSlugs = map[string]bool{"versand": true}
 
 func (req contestRequest) settings() (store.ContestSettings, error) {
-	c := store.ContestSettings{Slug: strings.TrimSpace(req.Slug), Title: strings.Join(strings.Fields(req.Title), " "),
+	c := store.ContestSettings{Slug: strings.TrimSpace(req.Slug), Title: oneLine(req.Title),
 		Description: strings.TrimSpace(req.Description), Winners: req.Winners, Published: req.Published}
 	var ok bool
 	var err error

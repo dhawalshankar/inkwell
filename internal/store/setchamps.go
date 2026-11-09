@@ -383,9 +383,9 @@ type SetChampsRankRow struct {
 // the event published one, else by name (events publish "First L.").
 func SetChampsPlayerKey(p SetChampsPlacement) string {
 	if p.Gamertag != nil && strings.TrimSpace(*p.Gamertag) != "" {
-		return "tag:" + strings.ToLower(strings.Join(strings.Fields(*p.Gamertag), " "))
+		return "tag:" + strings.ToLower(oneLine(*p.Gamertag))
 	}
-	return "name:" + strings.ToLower(strings.Join(strings.Fields(p.PlayerName), " "))
+	return "name:" + strings.ToLower(oneLine(p.PlayerName))
 }
 
 // RankSetChamps adds up each player's points over the events (newest first,

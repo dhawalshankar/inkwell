@@ -232,7 +232,7 @@ func (s *Store) ContestEntries(ctx context.Context, contestID int64) ([]ContestE
 
 // AnswerMatches compares answers ignoring case and runs of spaces.
 func AnswerMatches(answer, correct string) bool {
-	norm := func(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
+	norm := func(s string) string { return strings.ToLower(oneLine(s)) }
 	return norm(answer) == norm(correct)
 }
 

@@ -218,7 +218,7 @@ func (a *API) adminSetChamps(w http.ResponseWriter, r *http.Request) error {
 func trimmedText(p *string, field, label string, limit int) (*string, error) {
 	v := optionalText(p)
 	if v != nil {
-		joined := strings.Join(strings.Fields(*v), " ")
+		joined := oneLine(*v)
 		v = &joined
 	}
 	if tooLong(v, limit) {
@@ -236,7 +236,7 @@ func checkCount(p *int, field, label string) error {
 
 // settings checks an event as entered or pasted.
 func (e setChampsEventJSON) settings() (store.SetChampsEventSettings, error) {
-	out := store.SetChampsEventSettings{SetNumber: e.SetNumber, Name: strings.Join(strings.Fields(e.Name), " "),
+	out := store.SetChampsEventSettings{SetNumber: e.SetNumber, Name: oneLine(e.Name),
 		Country: strings.ToUpper(strings.TrimSpace(e.Country)), EventDate: strings.TrimSpace(e.EventDate),
 		PlayerCount: e.PlayerCount, TopCutSize: e.TopCutSize}
 	if out.Country == "" {
@@ -278,7 +278,7 @@ func (e setChampsEventJSON) settings() (store.SetChampsEventSettings, error) {
 	}
 	places := map[int]bool{}
 	for _, p := range e.Top8 {
-		pl := store.SetChampsPlacement{Place: p.Place, PlayerName: strings.Join(strings.Fields(p.PlayerName), " "), Wins: p.Wins, Losses: p.Losses, Draws: p.Draws}
+		pl := store.SetChampsPlacement{Place: p.Place, PlayerName: oneLine(p.PlayerName), Wins: p.Wins, Losses: p.Losses, Draws: p.Draws}
 		switch {
 		case p.Place < 1 || p.Place > 8:
 			return out, BadRequest("Ein Platz muss zwischen 1 und 8 liegen.").On("top8")

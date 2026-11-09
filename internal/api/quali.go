@@ -387,8 +387,6 @@ type qualiRegisterRequest struct {
 	Website string `json:"website"`
 }
 
-func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
-
 func (req qualiRegisterRequest) registration() (store.QualiRegistration, error) {
 	reg := store.QualiRegistration{TeamName: oneLine(req.TeamName)}
 	email, name, discord := store.NormalizeEmail(req.Email), oneLine(req.ManagerName), strings.TrimSpace(req.DiscordUsername)
@@ -399,7 +397,7 @@ func (req qualiRegisterRequest) registration() (store.QualiRegistration, error) 
 		return reg, BadRequest(fmt.Sprintf("Der Teamname darf höchstens %d Zeichen lang sein.", maxQualiTeamName)).On("teamName")
 	}
 	switch {
-	case !strings.Contains(email, "@") || len(email) > maxContactEmail || strings.ContainsAny(email, " \t\r\n"):
+	case !validEmail(email):
 		return reg, BadRequest("Bitte gib eine E-Mail-Adresse ein. An sie geht die Einladung als Manager.").On("email")
 	case name == "":
 		return reg, BadRequest("Bitte gib den Namen der Person ein, die das Team führt.").On("managerName")

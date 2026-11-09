@@ -462,7 +462,7 @@ func (a *API) useLink(kind string) handlerFunc {
 		if err := decodeBody(r, &req); err != nil {
 			return err
 		}
-		name := strings.Join(strings.Fields(req.Name), " ")
+		name := oneLine(req.Name)
 		if kind == store.TokenInvite {
 			if name == "" {
 				return BadRequest("Bitte gib deinen Namen ein.")

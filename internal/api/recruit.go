@@ -79,7 +79,7 @@ type applyRequest struct {
 }
 
 func (req applyRequest) settings(kind string) (store.RecruitApplicationSettings, error) {
-	app := store.RecruitApplicationSettings{Name: strings.Join(strings.Fields(req.Name), " "), Email: store.NormalizeEmail(req.Email),
+	app := store.RecruitApplicationSettings{Name: oneLine(req.Name), Email: store.NormalizeEmail(req.Email),
 		Discord: strings.TrimSpace(req.Discord)}
 	if kind == "streamer" {
 		app.StreamURL = nonEmpty(strings.TrimSpace(req.StreamURL))
@@ -90,7 +90,7 @@ func (req applyRequest) settings(kind string) (store.RecruitApplicationSettings,
 		return app, BadRequest("Bitte gib deinen Namen ein.").On("name")
 	case utf8.RuneCountInString(app.Name) > maxRecruitName:
 		return app, BadRequest(fmt.Sprintf("Der Name darf höchstens %d Zeichen lang sein.", maxRecruitName)).On("name")
-	case !strings.Contains(app.Email, "@") || len(app.Email) > maxContactEmail || strings.ContainsAny(app.Email, " \t\r\n"):
+	case !validEmail(app.Email):
 		return app, BadRequest("Bitte gib eine E-Mail-Adresse ein; an sie geht die Einladung.").On("email")
 	case app.Discord == "" || len(app.Discord) > maxRecruitDiscord || !discordName.MatchString(app.Discord):
 		return app, BadRequest("Bitte gib deinen Discord-Namen an, ohne @.").On("discordUsername")
@@ -219,7 +219,7 @@ func (a *API) adminCreateRecruitLink(w http.ResponseWriter, r *http.Request) err
 	if err := decodeBody(r, &req); err != nil {
 		return err
 	}
-	label := strings.Join(strings.Fields(req.Label), " ")
+	label := oneLine(req.Label)
 	switch {
 	case !slices.Contains(store.RecruitKinds, req.Kind):
 		return BadRequest("Bitte wähl, wen der Link sucht.").On("kind")

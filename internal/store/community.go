@@ -186,9 +186,7 @@ func (s *Store) CommunitySeasons(ctx context.Context) ([]CommunitySeason, error)
 }
 
 // CommunityNameKey is the name results are matched by: case and spacing ignored.
-func CommunityNameKey(name string) string {
-	return strings.ToLower(strings.Join(strings.Fields(name), " "))
-}
+func CommunityNameKey(name string) string { return strings.ToLower(oneLine(name)) }
 
 // IsErasedName says whether a result line names an erased player, as the
 // admin's results editor shows them.
@@ -407,7 +405,7 @@ func (s *Store) SetCommunityResults(ctx context.Context, eventID int64, results 
 				return err
 			}
 			if seen[id] {
-				return fmt.Errorf("%w: %s", ErrDuplicateResult, strings.Join(strings.Fields(r.Name), " "))
+				return fmt.Errorf("%w: %s", ErrDuplicateResult, oneLine(r.Name))
 			}
 			seen[id] = true
 			if _, err := tx.ExecContext(ctx, `INSERT INTO community_results (event_id, player_id, place, wins, losses, draws, points)
@@ -422,7 +420,7 @@ func (s *Store) SetCommunityResults(ctx context.Context, eventID int64, results 
 }
 
 func communityPlayerFor(ctx context.Context, tx *sql.Tx, name string) (int64, error) {
-	name = strings.Join(strings.Fields(name), " ")
+	name = oneLine(name)
 	key := CommunityNameKey(name)
 	var id int64
 	err := tx.QueryRowContext(ctx, "SELECT id FROM community_players WHERE name_key = ?", key).Scan(&id)
@@ -478,7 +476,7 @@ func (s *Store) UpdateCommunityPlayer(ctx context.Context, id int64, name string
 			}
 			player = &pid
 		}
-		name = strings.Join(strings.Fields(name), " ")
+		name = oneLine(name)
 		if name != oldName {
 			var taken bool
 			if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM community_players WHERE name_key = ? AND id <> ?)",

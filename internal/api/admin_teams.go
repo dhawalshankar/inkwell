@@ -174,6 +174,9 @@ func optionalText(p *string) *string {
 
 func tooLong(p *string, n int) bool { return p != nil && utf8.RuneCountInString(*p) > n }
 
+// oneLine trims s and collapses its runs of whitespace, line breaks too, to single spaces.
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
 func (req teamRequest) settings() (store.TeamSettings, error) {
 	if req.Slug == nil || req.Name == nil || req.LogoScale == nil || req.Active == nil || req.SortOrder == nil {
 		return store.TeamSettings{}, BadRequest("Es fehlen Angaben zum Team.")
