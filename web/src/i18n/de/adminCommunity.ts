@@ -78,7 +78,7 @@ export const adminCommunity = {
       remove: (name: string) => `${name} entfernen`,
       save: "Ergebnisse speichern",
       saved: "Ergebnisse gespeichert",
-      replaceHint: "Speichern ersetzt alle bisherigen Ergebnisse dieses Events.",
+      replaceHint: "Speichern ersetzt alle bisherigen Ergebnisse dieses Events. Die Ergebnisse gelöschter Personen bleiben.",
       clear: "Alle entfernen",
     },
     parse: {

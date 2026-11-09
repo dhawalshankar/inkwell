@@ -380,6 +380,8 @@ type adminResultJSON struct {
 	Losses int    `json:"losses"`
 	Draws  int    `json:"draws"`
 	Points *int   `json:"points"`
+	// An erased player's result, which saving the results keeps as it is.
+	Erased bool `json:"erased"`
 }
 
 func (a *API) writeAdminCommunityEvent(w http.ResponseWriter, r *http.Request, id int64) error {
@@ -387,9 +389,9 @@ func (a *API) writeAdminCommunityEvent(w http.ResponseWriter, r *http.Request, i
 	if err != nil {
 		return err
 	}
-	names := map[int64]string{}
+	names, erased := map[int64]string{}, map[int64]bool{}
 	for _, p := range d.Players {
-		names[p.ID] = p.Name
+		names[p.ID], erased[p.ID] = p.Name, p.Erased
 	}
 	results := map[int64]int{}
 	for _, res := range d.Results {
@@ -402,7 +404,7 @@ func (a *API) writeAdminCommunityEvent(w http.ResponseWriter, r *http.Request, i
 		out := []adminResultJSON{}
 		for _, res := range d.Results {
 			if res.EventID == id {
-				out = append(out, adminResultJSON{names[res.PlayerID], res.Place, res.Wins, res.Losses, res.Draws, res.Points})
+				out = append(out, adminResultJSON{names[res.PlayerID], res.Place, res.Wins, res.Losses, res.Draws, res.Points, erased[res.PlayerID]})
 			}
 		}
 		writeJSON(w, struct {
@@ -443,12 +445,16 @@ func (a *API) adminCommunityResults(w http.ResponseWriter, r *http.Request) erro
 	if len(req.Results) > maxResults {
 		return BadRequest("Höchstens " + strconv.Itoa(maxResults) + " Ergebnisse je Event.").On("results")
 	}
-	entries := make([]store.ResultEntry, len(req.Results))
+	entries := make([]store.ResultEntry, 0, len(req.Results))
 	keys := map[string]bool{}
 	for i, res := range req.Results {
 		field := "results." + strconv.Itoa(i) + "."
 		line := "Zeile " + strconv.Itoa(i+1) + ": "
 		name := optionalText(res.Name)
+		if name != nil && store.IsErasedName(*name) {
+			// An erased player's line: their result stays as it is.
+			continue
+		}
 		switch {
 		case name == nil:
 			return BadRequest(line + "Es fehlt der Name.").On(field + "name")
@@ -476,7 +482,7 @@ func (a *API) adminCommunityResults(w http.ResponseWriter, r *http.Request) erro
 				*n.to = *n.v
 			}
 		}
-		entries[i] = e
+		entries = append(entries, e)
 	}
 	if err := a.store.SetCommunityResults(r.Context(), id, entries, &accountFrom(r).ID); err != nil {
 		if errors.Is(err, store.ErrDuplicateResult) {

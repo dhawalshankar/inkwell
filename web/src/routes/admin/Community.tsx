@@ -341,11 +341,13 @@ function ResultsEditor({ event, initial, onDone }: { event: AdminEvent; initial:
   const [text, setText] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
   const pasteId = useId();
+  // Erased players' results stay through every save, so pasting or clearing keeps them.
+  const kept = initial.filter((row) => row.erased);
   const read = () => {
     const parsed = parseResults(text);
     setErrors(parsed.errors);
     if (parsed.rows.length > 0) {
-      setRows(parsed.rows);
+      setRows([...kept, ...parsed.rows].sort((a, b) => a.place - b.place));
       if (parsed.errors.length === 0) setText("");
     }
   };
@@ -369,7 +371,7 @@ function ResultsEditor({ event, initial, onDone }: { event: AdminEvent; initial:
         </ul>
       )}
       <div className="flex flex-wrap justify-between gap-2">
-        <Button variant="secondary" size="sm" disabled={rows.length === 0} onClick={() => setRows([])}>
+        <Button variant="secondary" size="sm" disabled={rows.length === kept.length} onClick={() => setRows(kept)}>
           {r.clear}
         </Button>
         <Button variant="secondary" size="sm" disabled={!text.trim()} onClick={read}>
@@ -397,14 +399,17 @@ function ResultsEditor({ event, initial, onDone }: { event: AdminEvent; initial:
               <TR key={`${row.name}-${i}`}>
                 <TD>{row.place}</TD>
                 <TD align="left" wrap>
-                  {row.name}
+                  <span className={row.erased ? "text-muted" : undefined}>{row.name}</span>
+                  {row.erased && <Badge className="ml-2">{t.players.erased}</Badge>}
                 </TD>
                 <TD>{de.community.record(row.wins, row.losses, row.draws)}</TD>
                 <TD>{row.points ?? 3 * row.wins + row.draws}</TD>
                 <TD>
-                  <Button variant="ghost" size="icon" aria-label={r.remove(row.name)} onClick={() => setRows((list) => list.filter((_, j) => j !== i))}>
-                    <X />
-                  </Button>
+                  {!row.erased && (
+                    <Button variant="ghost" size="icon" aria-label={r.remove(row.name)} onClick={() => setRows((list) => list.filter((_, j) => j !== i))}>
+                      <X />
+                    </Button>
+                  )}
                 </TD>
               </TR>
             ))}
@@ -415,7 +420,7 @@ function ResultsEditor({ event, initial, onDone }: { event: AdminEvent; initial:
       <FormError>{err?.message}</FormError>
       <div className="flex justify-end gap-2">
         <DialogCancel>{common.cancel}</DialogCancel>
-        <Button disabled={save.isPending} onClick={() => save.mutate({ id: event.id, results: rows }, { onSuccess: done(toast, r.saved, onDone) })}>
+        <Button disabled={save.isPending} onClick={() => save.mutate({ id: event.id, results: rows.filter((row) => !row.erased) }, { onSuccess: done(toast, r.saved, onDone) })}>
           {r.save}
         </Button>
       </div>

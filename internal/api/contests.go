@@ -318,6 +318,11 @@ type contestRequest struct {
 	Published     bool    `json:"published"`
 }
 
+// reservedContestSlugs are the pages below /gewinnspiel/ that a contest
+// would hide behind: the SPA routes /gewinnspiel/versand to the winners'
+// shipping form before /gewinnspiel/:slug.
+var reservedContestSlugs = map[string]bool{"versand": true}
+
 func (req contestRequest) settings() (store.ContestSettings, error) {
 	c := store.ContestSettings{Slug: strings.TrimSpace(req.Slug), Title: strings.Join(strings.Fields(req.Title), " "),
 		Description: strings.TrimSpace(req.Description), Winners: req.Winners, Published: req.Published}
@@ -326,6 +331,8 @@ func (req contestRequest) settings() (store.ContestSettings, error) {
 	switch {
 	case len(c.Slug) > maxTeamSlug || !teamSlug.MatchString(c.Slug):
 		return c, BadRequest("Die Adresse besteht aus Kleinbuchstaben, Ziffern und einzelnen Bindestrichen (höchstens " + strconv.Itoa(maxTeamSlug) + " Zeichen).").On("slug")
+	case reservedContestSlugs[c.Slug]:
+		return c, BadRequest("Diese Adresse ist für eine andere Seite reserviert.").On("slug")
 	case c.Title == "":
 		return c, BadRequest("Bitte gib dem Gewinnspiel einen Titel.").On("title")
 	case utf8.RuneCountInString(c.Title) > maxContestTitle:

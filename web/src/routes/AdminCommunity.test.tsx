@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import App from "../App";
-import type { AdminCommunity, AdminEvent, CalendarEntry } from "../api/adminCommunity";
+import type { AdminCommunity, AdminEvent, CalendarEntry, ResultRow } from "../api/adminCommunity";
 import { renderWithProviders } from "../test/render";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -24,7 +24,9 @@ const event = (over: Partial<AdminEvent> = {}): AdminEvent => ({
   ...over,
 });
 
-function fakeCommunity() {
+const mira: ResultRow = { name: "Mira K.", place: 1, wins: 3, losses: 0, draws: 0, points: null };
+
+function fakeCommunity(results: ResultRow[] = [mira]) {
   const calls: Call[] = [];
   const data: AdminCommunity = {
     stores: [
@@ -52,7 +54,7 @@ function fakeCommunity() {
         case "GET /api/admin/community":
           return json(data);
         case "GET /api/admin/community/events/1":
-          return json({ event: data.events[0], results: [{ name: "Mira K.", place: 1, wins: 3, losses: 0, draws: 0, points: null }] });
+          return json({ event: data.events[0], results });
         case "POST /api/admin/community/events/1/results":
           return json({ event: { ...data.events[0], results: body.results.length }, results: body.results });
         case "POST /api/admin/community/stores": {
@@ -108,6 +110,34 @@ test("pasted results replace an event's list and are saved", async () => {
     results: [
       { name: "Lumen", place: 1, wins: 3, losses: 0, draws: 0, points: null },
       { name: "Mira K.", place: 2, wins: 2, losses: 1, draws: 0, points: null },
+    ],
+  });
+});
+
+test("an erased player's result stays through paste, clear and save", async () => {
+  const erased: ResultRow = { name: "Gelöschte Person", place: 2, wins: 2, losses: 1, draws: 0, points: null, erased: true };
+  const calls = fakeCommunity([mira, erased]);
+  const user = userEvent.setup();
+  render("/admin/community");
+  await user.click(await screen.findByRole("button", { name: "Aktionen für Donnerstagsrunde" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Ergebnisse eintragen" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Ergebnisse: Donnerstagsrunde" }));
+  expect(await dialog.findByText("Gelöschte Person")).toBeInTheDocument();
+  expect(dialog.queryByRole("button", { name: "Gelöschte Person entfernen" })).not.toBeInTheDocument();
+  await user.click(dialog.getByRole("button", { name: "Alle entfernen" }));
+  expect(dialog.queryByText("Mira K.")).not.toBeInTheDocument();
+  expect(dialog.getByText("Gelöschte Person")).toBeInTheDocument();
+  await user.click(dialog.getByLabelText("Ergebnisse einfügen"));
+  await user.paste("Platz;Name;Siege;Niederlagen\n1;Lumen;3;0\n3;Mira K.;1;2");
+  await user.click(dialog.getByRole("button", { name: "Übernehmen" }));
+  expect(dialog.getByText("3 Platzierungen")).toBeInTheDocument();
+  expect(dialog.getByText("Gelöschte Person")).toBeInTheDocument();
+  await user.click(dialog.getByRole("button", { name: "Ergebnisse speichern" }));
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(calls.find((c) => c.method === "POST")?.body).toEqual({
+    results: [
+      { name: "Lumen", place: 1, wins: 3, losses: 0, draws: 0, points: null },
+      { name: "Mira K.", place: 3, wins: 1, losses: 2, draws: 0, points: null },
     ],
   });
 });

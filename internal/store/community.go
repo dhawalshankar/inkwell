@@ -190,6 +190,10 @@ func CommunityNameKey(name string) string {
 	return strings.ToLower(strings.Join(strings.Fields(name), " "))
 }
 
+// IsErasedName says whether a result line names an erased player, as the
+// admin's results editor shows them.
+func IsErasedName(name string) bool { return CommunityNameKey(name) == CommunityNameKey(ErasedName) }
+
 func communityStoreTarget(ctx context.Context, tx *sql.Tx, id int64) (string, error) {
 	var name, city string
 	err := tx.QueryRowContext(ctx, "SELECT name, city FROM stores WHERE id = ?", id).Scan(&name, &city)
@@ -373,7 +377,9 @@ type ResultEntry struct {
 	Points *int
 }
 
-// SetCommunityResults replaces an event's results. The audit entry has only
+// SetCommunityResults replaces an event's results. The results of erased
+// players stay as they are, so the others' ratings don't change; an entry
+// named ErasedName stands for them and is skipped. The audit entry has only
 // their number: the names are personal data.
 func (s *Store) SetCommunityResults(ctx context.Context, eventID int64, results []ResultEntry, by *int64) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
@@ -381,15 +387,21 @@ func (s *Store) SetCommunityResults(ctx context.Context, eventID int64, results 
 		if err != nil {
 			return err
 		}
-		var before int
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM community_results WHERE event_id = ?", eventID).Scan(&before); err != nil {
+		var before, kept int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*), count(*) FILTER (WHERE p.erased_at IS NOT NULL)
+			FROM community_results r JOIN community_players p ON p.id = r.player_id WHERE r.event_id = ?`, eventID).Scan(&before, &kept); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM community_results WHERE event_id = ?", eventID); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM community_results WHERE event_id = ?
+			AND player_id NOT IN (SELECT id FROM community_players WHERE erased_at IS NOT NULL)`, eventID); err != nil {
 			return err
 		}
+		added := 0
 		seen := map[int64]bool{}
 		for _, r := range results {
+			if IsErasedName(r.Name) {
+				continue
+			}
 			id, err := communityPlayerFor(ctx, tx, r.Name)
 			if err != nil {
 				return err
@@ -402,9 +414,10 @@ func (s *Store) SetCommunityResults(ctx context.Context, eventID int64, results 
 				VALUES (?, ?, ?, ?, ?, ?, ?)`, eventID, id, r.Place, r.Wins, r.Losses, r.Draws, r.Points); err != nil {
 				return err
 			}
+			added++
 		}
 		return audit(ctx, tx, by, "community.results", communityEventTarget(ev.Name, ev.StartsAt),
-			map[string]any{"from": before, "to": len(results)})
+			map[string]any{"from": before, "to": kept + added})
 	})
 }
 

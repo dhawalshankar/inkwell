@@ -37,7 +37,8 @@ export type AdminCommunity = {
   categories: CommunityCategory[];
 };
 
-export type ResultRow = { name: string; place: number; wins: number; losses: number; draws: number; points: number | null };
+// erased: an erased player's result, which saving keeps as it is.
+export type ResultRow = { name: string; place: number; wins: number; losses: number; draws: number; points: number | null; erased?: boolean };
 
 export type AdminEventDetail = { event: AdminEvent; results: ResultRow[] };
 

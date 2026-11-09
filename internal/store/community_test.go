@@ -120,6 +120,22 @@ func TestCommunityPlayerLinkAndErase(t *testing.T) {
 	if d, _ = s.Community(ctx); len(d.Players) != 9 || d.Players[8].Name != "Pixelfuchs" {
 		t.Fatalf("the name is free again: %+v", d.Players)
 	}
+
+	// Event 5 has both erased players. Saving it again, with their lines sent
+	// back as the editor shows them, keeps their results and makes nobody new.
+	if err := s.SetCommunityResults(ctx, 5, []ResultEntry{{Name: "Ole B.", Place: 1}, {Name: ErasedName, Place: 2},
+		{Name: " gelöschte  person ", Place: 5}}, by); err != nil {
+		t.Fatal(err)
+	}
+	if got := countRows(t, s, "SELECT count(*) FROM community_results WHERE event_id = 5 AND player_id IN (1, 3)"); got != 2 {
+		t.Fatalf("erased players' results after a new save = %d, want both kept", got)
+	}
+	if got := countRows(t, s, "SELECT count(*) FROM community_results WHERE event_id = 5"); got != 3 {
+		t.Fatalf("results of event 5 = %d, want Ole B. and the two kept", got)
+	}
+	if got := countRows(t, s, "SELECT count(*) FROM community_players WHERE erased_at IS NULL AND name_key = 'gelöschte person'"); got != 0 {
+		t.Fatalf("players named like the erased = %d, want none", got)
+	}
 }
 
 func TestCommunityStoresAndEvents(t *testing.T) {

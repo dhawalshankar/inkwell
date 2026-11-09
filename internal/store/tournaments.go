@@ -909,11 +909,13 @@ func (s *Store) FinishTournament(ctx context.Context, id int64, by *int64, now t
 }
 
 // ActiveParticipation is the team's place in a tournament that hasn't
-// finished, if it has one.
+// finished, if it has one: a running tournament before one still in setup,
+// so a team entered in the next one can still report in the current one.
 func (s *Store) ActiveParticipation(ctx context.Context, teamID int64) (*TournamentState, *TParticipant, error) {
 	var pid int64
 	err := s.db.QueryRowContext(ctx, `SELECT p.id FROM participants p JOIN tournaments t ON t.id = p.tournament_id
-		WHERE p.team_id = ? AND t.status <> 'complete' ORDER BY t.id DESC LIMIT 1`, teamID).Scan(&pid)
+		WHERE p.team_id = ? AND t.status <> 'complete'
+		ORDER BY t.status = 'running' DESC, t.id DESC LIMIT 1`, teamID).Scan(&pid)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil, nil
 	}

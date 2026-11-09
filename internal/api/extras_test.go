@@ -222,6 +222,16 @@ func createContest(t *testing.T, a *API, admin []string) int64 {
 	}](t, rec.Body.Bytes()).ID
 }
 
+func TestContestSlugOfAnotherPage(t *testing.T) {
+	a, _, admin := extrasAPI(t)
+	rec := post(t, a, "/api/admin/contests", `{"slug":"versand","title":"Versand","description":"","winners":1,
+		"startsAt":"2026-11-01T00:00:00Z","endsAt":"2026-11-20T00:00:00Z","published":true}`, admin...)
+	wantStatus(t, rec, http.StatusBadRequest, "bad_request")
+	if !strings.Contains(rec.Body.String(), `"field":"slug"`) {
+		t.Errorf("body = %s, want the error on the slug", rec.Body)
+	}
+}
+
 func enter(t *testing.T, a *API, body, ip string) *httptest.ResponseRecorder {
 	t.Helper()
 	return post(t, a, "/api/public/contest/winter/enter", body, "X-Forwarded-For", ip)

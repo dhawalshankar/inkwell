@@ -189,9 +189,10 @@ func pendingRegistration(ctx context.Context, tx *sql.Tx, id int64) (QualiRegist
 }
 
 // ApproveRegistration enters the registered team in the tournament: teamID
-// names the league team it is; nil takes the team with the registered name,
-// or creates one. Its players become the participant's roster, and the
-// contact becomes the team's manager, with an invite if needed.
+// names the league team it is; nil creates a new, inactive team with the
+// registered name, which fails if a team has that name already. Its players
+// become the participant's roster, and the contact becomes the team's
+// manager, with an invite if needed.
 func (s *Store) ApproveRegistration(ctx context.Context, id int64, teamID *int64, by *int64, now time.Time) (Approval, error) {
 	var out Approval
 	err := s.Write(ctx, func(tx *sql.Tx) error {
@@ -272,9 +273,11 @@ func createQualiTeam(ctx context.Context, tx *sql.Tx, name string, by *int64) (i
 		}
 		break
 	}
-	t := TeamSettings{Slug: slug, Name: name, LogoScale: 1, Active: true}
+	// Not active: the team plays the qualifier, not the league, so league-wide
+	// surveys and the admins' team list leave it out until it joins a season.
+	t := TeamSettings{Slug: slug, Name: name, LogoScale: 1}
 	var id int64
-	if err := tx.QueryRowContext(ctx, "INSERT INTO teams (slug, name, logo_scale, active) VALUES (?, ?, 1, 1) RETURNING id",
+	if err := tx.QueryRowContext(ctx, "INSERT INTO teams (slug, name, logo_scale, active) VALUES (?, ?, 1, 0) RETURNING id",
 		slug, name).Scan(&id); err != nil {
 		return 0, err
 	}
@@ -395,8 +398,12 @@ func (s *Store) AddTournamentPlayer(ctx context.Context, participantID int64, p 
 
 func (s *Store) UpdateTournamentPlayer(ctx context.Context, participantID, playerID int64, p RegistrationPlayer, by *int64) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
-		if _, _, err := writableParticipant(ctx, tx, participantID); err != nil {
+		st, _, err := writableParticipant(ctx, tx, participantID)
+		if err != nil {
 			return err
+		}
+		if st.CurrentRound > 0 {
+			return ErrTournamentStarted
 		}
 		if err := inTRoster(ctx, tx, participantID, playerID); err != nil {
 			return err

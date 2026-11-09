@@ -227,8 +227,11 @@ func (s *Store) ManagedTeams(ctx context.Context, accountID int64) ([]ManagedTea
 	return s.managedTeams(ctx, "t.id IN (SELECT team_id FROM team_managers WHERE account_id = ?)", accountID)
 }
 
-func (s *Store) ActiveTeams(ctx context.Context) ([]ManagedTeam, error) {
-	return s.managedTeams(ctx, "t.active")
+// ManageableTeams are the teams an admin can open in /manager: the active
+// ones and those playing a tournament that hasn't finished.
+func (s *Store) ManageableTeams(ctx context.Context) ([]ManagedTeam, error) {
+	return s.managedTeams(ctx, `t.active OR t.id IN (SELECT p.team_id FROM participants p
+		JOIN tournaments tn ON tn.id = p.tournament_id WHERE tn.status <> 'complete')`)
 }
 
 func managesTeam(ctx context.Context, q querier, accountID, teamID int64) (bool, error) {

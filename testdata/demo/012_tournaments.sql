@@ -25,8 +25,8 @@ INSERT OR IGNORE INTO account_roles (account_id, role)
 SELECT id, 'manager' FROM accounts WHERE email IN ('quali@example.org', 'quali2@example.org');
 
 INSERT INTO teams (slug, name, short, active, founded) VALUES
-    ('wolkenschmiede-wuerzburg', 'Wolkenschmiede Würzburg', 'WSW', 1, '2026'),
-    ('federkiel-freiburg', 'Federkiel Freiburg', 'FKF', 1, '2026');
+    ('wolkenschmiede-wuerzburg', 'Wolkenschmiede Würzburg', 'WSW', 0, '2026'),
+    ('federkiel-freiburg', 'Federkiel Freiburg', 'FKF', 0, '2026');
 
 INSERT OR IGNORE INTO team_managers (team_id, account_id, added_at, added_by)
 SELECT t.id, a.id, '2026-11-08T15:00:00Z', (SELECT id FROM accounts WHERE email = 'admin@example.org')

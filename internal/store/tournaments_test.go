@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -81,6 +82,16 @@ func TestRegistrationApproveDecline(t *testing.T) {
 	}
 	if ok, err := s.ManagesTeam(ctx, ap.Manager.AccountID, ap.Team.ID); err != nil || !ok {
 		t.Errorf("contact manages the team: %v, %v", ok, err)
+	}
+	// A qualifier team isn't a league team: league-wide surveys leave it out,
+	// but admins still find it in /manager while it plays.
+	var active bool
+	if err := s.db.QueryRowContext(ctx, "SELECT active FROM teams WHERE id = ?", ap.Team.ID).Scan(&active); err != nil || active {
+		t.Errorf("created team active = %v, %v, want inactive", active, err)
+	}
+	manageable, err := s.ManageableTeams(ctx)
+	if err != nil || !slices.ContainsFunc(manageable, func(m ManagedTeam) bool { return m.ID == ap.Team.ID }) {
+		t.Errorf("ManageableTeams = %+v, %v, want the qualifier team in it", manageable, err)
 	}
 	roster, err := s.TournamentRoster(ctx, ap.ParticipantID)
 	if err != nil || len(roster) != 5 || roster[1].Name != "Jakob Feder" || *roster[1].Nickname != "Jojo" {
@@ -300,8 +311,14 @@ func TestTournamentDecksAndRoster(t *testing.T) {
 	if _, err := s.AddTournamentPlayer(ctx, wolken, RegistrationPlayer{Name: "Zu viel"}, &admin.ID, tq); !errors.Is(err, ErrTRosterFull) {
 		t.Errorf("ninth player: %v", err)
 	}
+	if err := s.UpdateTournamentPlayer(ctx, wolken, roster[1].ID, RegistrationPlayer{Name: "Umbenannt"}, &admin.ID); err != nil {
+		t.Errorf("renaming before the start: %v", err)
+	}
 	if err := s.StartRound(ctx, st.ID, &admin.ID, tq); err != nil {
 		t.Fatal(err)
+	}
+	if err := s.UpdateTournamentPlayer(ctx, wolken, roster[1].ID, RegistrationPlayer{Name: "Zu spät"}, &admin.ID); !errors.Is(err, ErrTournamentStarted) {
+		t.Errorf("renaming after the start: %v, want ErrTournamentStarted", err)
 	}
 	if err := s.DeleteTournamentDeck(ctx, wolken, 1, false, &admin.ID); !errors.Is(err, ErrDecksClosed) {
 		t.Errorf("manager deletes a deck after the start: %v", err)
@@ -312,6 +329,29 @@ func TestTournamentDecksAndRoster(t *testing.T) {
 	decks, err := s.TournamentDecks(ctx, st.ID)
 	if err != nil || len(decks) != 5 {
 		t.Fatalf("decks = %d, %v", len(decks), err)
+	}
+}
+
+func TestActiveParticipationPrefersTheRunningTournament(t *testing.T) {
+	s := seeded(t)
+	ctx := context.Background()
+	admin, _ := signUp(t, s, "chef@example.org", "admin")
+	st := demoTournament(t, s)
+	if err := s.StartRound(ctx, st.ID, &admin.ID, tq); err != nil {
+		t.Fatal(err)
+	}
+	next, err := s.CreateTournament(ctx, TournamentSettings{Name: "Nächste Quali", RoundsTotal: 3, RoundMinutes: 60}, &admin.ID, tq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	team := st.Participants[0].Team.ID
+	if _, err := s.db.ExecContext(ctx, "INSERT INTO participants (tournament_id, team_id, seed, created_at) VALUES (?, ?, 1, ?)",
+		next, team, stamp(tq)); err != nil {
+		t.Fatal(err)
+	}
+	got, p, err := s.ActiveParticipation(ctx, team)
+	if err != nil || got == nil || got.ID != st.ID || p == nil || p.ID != st.Participants[0].ID {
+		t.Fatalf("ActiveParticipation = %+v, %+v, %v, want the running tournament %d", got, p, err, st.ID)
 	}
 }
 
