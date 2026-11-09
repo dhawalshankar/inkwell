@@ -1,6 +1,7 @@
 import { de } from "../i18n/de";
 
 const t = de.nav;
+const c = de.community.menu;
 
 export type NavItem = { to: string; label: string; description: string };
 export type NavColumn = { label?: string; items: NavItem[] };
@@ -42,6 +43,7 @@ export const sections: NavSection[] = [
         items: [
           { to: "/regelwerk", label: t.rules, description: t.descriptions.rules },
           { to: "/mitmachen", label: t.join, description: t.descriptions.join },
+          { to: "/gewinnspiel", label: t.contests, description: t.descriptions.contests },
         ],
       },
     ],
@@ -56,6 +58,40 @@ export const sections: NavSection[] = [
           { to: "/decklisten", label: t.decks, description: t.descriptions.decks },
           { to: "/statistik", label: t.stats, description: t.descriptions.stats },
           { to: "/ranking", label: t.ranking, description: t.descriptions.ranking },
+        ],
+      },
+    ],
+  },
+  {
+    id: "tournaments",
+    label: t.sections.tournaments,
+    columns: [
+      {
+        items: [
+          { to: "/set-champs", label: t.setChamps, description: t.descriptions.setChamps },
+          { to: "/set-champs/ergebnisse", label: t.setChampsResults, description: t.descriptions.setChampsResults },
+          { to: "/set-champs/rangliste", label: t.setChampsRanking, description: t.descriptions.setChampsRanking },
+        ],
+      },
+      {
+        label: t.columns.qualifier,
+        items: [
+          { to: "/qualifikation", label: t.qualifier, description: t.descriptions.qualifier },
+          { to: "/quali-turnier", label: t.qualifierLive, description: t.descriptions.qualifierLive },
+        ],
+      },
+    ],
+  },
+  {
+    id: "community",
+    label: c.section,
+    columns: [
+      {
+        items: [
+          { to: "/community", label: c.hub, description: c.descriptions.hub },
+          { to: "/community/termine", label: c.events, description: c.descriptions.events },
+          { to: "/community/statistik", label: c.stats, description: c.descriptions.stats },
+          { to: "/community/stores", label: c.stores, description: c.descriptions.stores },
         ],
       },
     ],

@@ -334,6 +334,9 @@ func (a *API) roomMutation(build func(r *http.Request, rm draft.Room) (draft.Com
 			return roomError(err)
 		}
 		a.hub.Notify(rm.Match.ID)
+		if rm.Match.HasResult {
+			a.kickNotify()
+		}
 		return a.writeRoom(w, rm, actor.Viewer)
 	})
 }

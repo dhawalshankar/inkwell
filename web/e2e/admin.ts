@@ -23,12 +23,34 @@ export const adminPages = [
   { path: "/admin/news", title: de.admin.sections.newsAdmin },
   { path: "/admin/postfach", title: de.admin.sections.inbox },
   { path: "/admin/analyse", title: de.admin.sections.analytics },
+  { path: "/admin/jobs", title: de.admin.sections.jobs },
   { path: "/admin/umfragen", title: de.admin.sections.surveys },
   { path: "/admin/beitraege", title: de.admin.sections.billing },
   { path: "/admin/judges", title: de.admin.sections.judges },
   { path: "/admin/judge-test", title: de.admin.sections.judgeTest },
   { path: "/admin/streamer", title: de.admin.sections.streamer },
   { path: "/admin/streamer?ansicht=streams", title: de.admin.sections.streamer },
+  { path: "/admin/set-champs", title: de.admin.sections.setChamps },
+  { path: "/admin/gewinnspiele", title: de.admin.sections.contests },
+  { path: "/admin/gewinnspiele?id=2", title: de.admin.sections.contests },
+  { path: "/admin/sponsoren", title: de.admin.sections.sponsors },
+  { path: "/admin/rekrutierung", title: de.admin.sections.recruit },
+  { path: "/admin/community", title: de.admin.sections.community },
+  { path: "/admin/community?ansicht=laeden", title: de.admin.sections.community },
+  { path: "/admin/community?ansicht=personen", title: de.admin.sections.community },
+  { path: "/admin/community?ansicht=termine", title: de.admin.sections.community },
+  { path: "/admin/qualifikation", title: de.admin.sections.quali },
+];
+
+// testdata/demo/013_community.sql
+export const communityPages = [
+  { path: "/community", title: de.community.title },
+  { path: "/community/termine", title: de.community.events.title },
+  { path: "/community/statistik", title: de.community.stats.title },
+  { path: "/community/stores", title: de.community.stores.title },
+  { path: "/community/stores/1", title: "Spielwiese am Dom" },
+  { path: "/community/events/3", title: "Set-Meisterschaft Herbst" },
+  { path: "/community/spieler/4", title: "Anton W." },
 ];
 
 // testdata/demo: linked to one team of the current season, "rules" ticked.
@@ -89,6 +111,20 @@ export const streamerTeamPages = [
   { path: demoCaster, title: de.caster.title },
 ];
 
+// testdata/demo/014_extras.sql: the open contest and the recruit link for judges.
+export const demoRecruit = "/r#inkwell-demo-recruit";
+
+export const extrasPages = [
+  { path: "/set-champs", title: de.setChamps.title },
+  { path: "/set-champs/ergebnisse", title: de.setChamps.resultsTitle },
+  { path: "/set-champs/rangliste", title: de.setChamps.rankingTitle },
+  { path: "/gewinnspiel", title: de.contests.title },
+  { path: "/gewinnspiel/winterlos", title: "Winterlos" },
+  { path: "/sponsoren", title: de.sponsors.title },
+  { path: "/sponsoren/spielwiese-tintenhafen", title: "Spielwiese Tintenhafen" },
+  { path: demoRecruit, title: de.recruit.titles.judge },
+];
+
 export const demoManager2 = { email: "manager2@example.org", password: "inkwell-demo-manager2" };
 
 export const manager2State = "e2e/.auth/manager2.json";
@@ -107,4 +143,13 @@ export const streamerPages = [
   { path: "/streamer/verguetung", title: de.streamer.sections.compensation },
   { path: "/streamer/versand", title: de.streamer.sections.kit },
   { path: "/streamer/briefing/127", title: de.streamer.sections.overview },
+];
+
+// testdata/demo/012_tournaments.sql: the qualifier and one of its teams.
+export const qualiPages = [
+  { path: "/qualifikation", title: de.quali.info.title },
+  { path: "/qualifikation/anmelden", title: de.quali.register.title },
+  { path: "/quali-turnier", title: "Qualifikation Saison 3" },
+  { path: "/quali-turnier/decklisten", title: de.quali.decks.title },
+  { path: "/quali-turnier/team/Wolkenschmiede%20W%C3%BCrzburg", title: "Wolkenschmiede Würzburg" },
 ];

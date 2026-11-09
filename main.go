@@ -19,6 +19,7 @@ import (
 	"inkwell/internal/importer"
 	"inkwell/internal/jobs"
 	"inkwell/internal/mail"
+	"inkwell/internal/notify"
 	"inkwell/internal/secretbox"
 	"inkwell/internal/store"
 	"inkwell/internal/twitch"
@@ -50,6 +51,12 @@ type config struct {
 	// The server routes runs in, which ends the draft rooms' event streams
 	// when it shuts down; nil in tests.
 	server *http.Server
+	// Where the nightly backups go (BACKUP_DIR, default DATA_DIR/backups).
+	backupDir string
+	// From DISCORD_WEBHOOK_URL; nil turns the Discord posts off.
+	discord *notify.Discord
+	// The background jobs; nil in tests.
+	jobs *jobs.Scheduler
 }
 
 func (c config) stdout() io.Writer {
@@ -78,7 +85,9 @@ func main() {
 		cardSync:  os.Getenv("CARD_SYNC") != "off",
 
 		bootstrapEmail: os.Getenv("ADMIN_BOOTSTRAP_EMAIL"),
+		discord:        notify.NewDiscord(os.Getenv("DISCORD_WEBHOOK_URL")),
 	}
+	cfg.backupDir = envOr("BACKUP_DIR", filepath.Join(cfg.dataDir, "backups"))
 	mailer, err := mail.FromEnv(os.Getenv)
 	if err != nil {
 		log.Fatal(err)
@@ -118,9 +127,13 @@ func main() {
 	if cfg.twitch == nil {
 		log.Printf("Twitch is off (needs TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET and INKWELL_SECRET_KEY)")
 	}
+	if cfg.discord == nil {
+		log.Printf("Discord is off (DISCORD_WEBHOOK_URL unset)")
+	}
 
 	cfg.views = api.NewViews(st)
 	images := cfg.images(st)
+	cfg.jobs = backgroundJobs(st, cfg, images)
 	httpSrv := &http.Server{
 		Addr:              ":" + cfg.port,
 		ReadHeaderTimeout: 10 * time.Second,
@@ -130,11 +143,7 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if cfg.cardSync {
-		go cards.Keep(ctx, st, cards.NewSource(cfg.lorcast, cfg.userAgent()), images)
-	}
-	go jobs.Run(ctx, st, cfg.dataDir)
-	go jobs.RunSchedule(ctx, st)
+	go cfg.jobs.Run(ctx)
 	go cfg.views.Run(ctx)
 	drained := make(chan struct{})
 	go func() {
@@ -219,6 +228,9 @@ func routes(st *store.Store, cfg config, images *cards.Images) http.Handler {
 	if cfg.server != nil {
 		cfg.server.RegisterOnShutdown(a.Close)
 	}
+	if cfg.jobs != nil {
+		apiJobs(cfg.jobs, st, a)
+	}
 	pages := &spa{dir: cfg.webDir, publicURL: cfg.publicURL, lookup: a}
 	if cfg.views != nil {
 		a.WithViews(cfg.views, pages.knownPage)
@@ -232,26 +244,33 @@ func routes(st *store.Store, cfg config, images *cards.Images) http.Handler {
 			return &api.OriginalCalendar{Season: c.Season, Seasons: c.Seasons, Matchdays: c.Matchdays}, nil
 		})
 	}
+	search := &seo{publicURL: cfg.publicURL, sources: sitemapSources(st)}
+	mux.HandleFunc("GET /robots.txt", search.robots)
+	mux.HandleFunc("GET /sitemap.xml", search.sitemap)
 	mux.Handle("/api/", a)
 	mux.Handle("GET /calendar.ics", a)
 	mux.Handle("GET /media/cards/{id}", images)
 	mux.Handle("GET /media/teams/{slug}", a)
 	mux.Handle("GET /media/players/{slug}", a)
+	mux.Handle("GET /media/streamers/{slug}", a)
+	mux.Handle("GET /media/sponsors/{slug}", a)
 	pages.views = a.Views()
 	mux.Handle("/", pages)
 	return secureHeaders(mux)
 }
 
-// Only 'self': third-party content (card images, map tiles) must be proxied
-// through our origin rather than allowed here. The style nonce is for the
-// <style> elements Radix injects at runtime (scroll lock); see spa.go.
+// Only 'self': third-party content (card images) must be proxied through our
+// origin rather than allowed here. The one exception is the OpenStreetMap
+// tiles of /community/stores, as images only, which the map requests only
+// after the visitor asks for it. The style nonce is for the <style> elements
+// Radix injects at runtime (scroll lock); see spa.go.
 func contentSecurityPolicy(styleNonce string) string {
 	style := "style-src 'self'"
 	if styleNonce != "" {
 		style += " 'nonce-" + styleNonce + "'"
 	}
 	return "default-src 'self'; script-src 'self'; " + style + "; " +
-		"img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; " +
+		"img-src 'self' data: blob: https://tile.openstreetmap.org; font-src 'self'; connect-src 'self'; object-src 'none'; " +
 		"base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
 }
 

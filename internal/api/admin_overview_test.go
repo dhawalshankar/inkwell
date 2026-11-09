@@ -15,7 +15,7 @@ func TestAdminOverview(t *testing.T) {
 	// No season yet: only the photo list can have entries.
 	rec := get(t, a, "/api/admin/overview", c...)
 	wantStatus(t, rec, http.StatusOK, "")
-	if got := rec.Body.String(); got != `{"season":null,"teamsWithoutLogo":[],"shortRosters":[],"minRoster":5,"matchdaysWithoutDates":[],"resultsMissing":[],"unpublished":[],"openMessages":[]}`+"\n" {
+	if got := rec.Body.String(); got != `{"season":null,"teamsWithoutLogo":[],"shortRosters":[],"minRoster":5,"matchdaysWithoutDates":[],"resultsMissing":[],"unpublished":[],"openMessages":[],"unpaidFees":[],"feeDueOn":null}`+"\n" {
 		t.Fatalf("empty overview = %s", got)
 	}
 
@@ -33,7 +33,8 @@ func TestAdminOverview(t *testing.T) {
 			(5, 1, 1, 2, 1, '2026-09-02T18:00:00Z', 0, 1, 1);
 		INSERT INTO contact_messages (id, created_at, topic, name, email, message, handled_at) VALUES
 			(1, '2026-09-02T10:00:00Z', 'team', 'Lena', 'lena@example.org', 'Wir möchten mitspielen.', NULL),
-			(2, '2026-09-01T10:00:00Z', 'press', 'Max', 'max@example.org', 'Eine Frage zur Liga.', '2026-09-03T10:00:00Z')`)
+			(2, '2026-09-01T10:00:00Z', 'press', 'Max', 'max@example.org', 'Eine Frage zur Liga.', '2026-09-03T10:00:00Z');
+		INSERT INTO team_billing (season_id, team_id, status, updated_at) VALUES (1, 1, 'paid', '2026-08-20T10:00:00Z')`)
 	a.now = func() time.Time { return time.Date(2026, 9, 10, 12, 0, 0, 0, time.UTC) }
 
 	got := decode[adminOverviewResponse](t, get(t, a, "/api/admin/overview", c...).Body.Bytes())
@@ -45,6 +46,8 @@ func TestAdminOverview(t *testing.T) {
 		ResultsMissing:        []openMatchJSON{{1, "Alpha", "Beta", 1, "regular"}},
 		Unpublished:           []openMatchJSON{{2, "Beta", "Alpha", 1, "regular"}},
 		OpenMessages:          []openMessageJSON{{1, "Lena", "team"}},
+		UnpaidFees:            []unpaidFeeJSON{{namedJSON{2, "b", "Beta"}, "open", true}},
+		FeeDueOn:              new("2026-09-01"),
 	}
 	if got.Season == nil || got.Season.ID != 1 {
 		t.Fatalf("season = %+v, want the current one", got.Season)

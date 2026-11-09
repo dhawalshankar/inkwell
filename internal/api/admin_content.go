@@ -244,6 +244,7 @@ func (a *API) adminCreateNews(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return newsError(err)
 	}
+	a.kickNotify()
 	return a.writeAdminNews(w, r, id)
 }
 
@@ -271,6 +272,7 @@ func (a *API) adminUpdateNews(w http.ResponseWriter, r *http.Request) error {
 	if err := a.store.UpdateNews(r.Context(), id, n, &accountFrom(r).ID); err != nil {
 		return newsError(err)
 	}
+	a.kickNotify()
 	return a.writeAdminNews(w, r, id)
 }
 

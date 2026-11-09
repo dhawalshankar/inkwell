@@ -1,6 +1,7 @@
 import { Navigate, useLocation, useSearchParams } from "react-router";
 import { useMe } from "../../api/auth";
 import { useManagerTeams, type ManagerTeamRef } from "../../api/manager";
+import { useManagerQuali } from "../../api/managerQuali";
 import { DashboardLayout, type Section, type SectionGroup } from "../../features/DashboardLayout";
 import { de } from "../../i18n/de";
 import { useTitle } from "../../lib/useTitle";
@@ -10,6 +11,7 @@ import type { ManagerContext } from "./context";
 const t = de.manager;
 
 const overview: Section = { to: "/manager", label: t.sections.overview };
+const quali: Section = { to: "/manager/quali", label: t.quali.section };
 const groups: SectionGroup[] = [
   {
     label: t.sectionGroups.team,
@@ -64,6 +66,8 @@ function TeamDashboard({ teams }: { teams: ManagerTeamRef[] }) {
   const team = teams.find((x) => x.slug === asked) ?? teams[0];
   const search = asked === team.slug ? `?team=${encodeURIComponent(team.slug)}` : "";
   const context: ManagerContext = { slug: team.slug, search };
+  const inQuali = !!useManagerQuali(team.slug).data?.tournament;
+  const sections = inQuali ? groups.map((g) => (g.label === t.sectionGroups.play ? { ...g, sections: [...g.sections, quali] } : g)) : groups;
   const picker = teams.length > 1 && (
     <Select
       label={t.teamPicker}
@@ -73,5 +77,5 @@ function TeamDashboard({ teams }: { teams: ManagerTeamRef[] }) {
       options={teams.map((x) => ({ value: x.slug, label: x.name }))}
     />
   );
-  return <DashboardLayout title={t.title} overview={overview} groups={groups} search={search} tools={picker} context={context} />;
+  return <DashboardLayout title={t.title} overview={overview} groups={sections} search={search} tools={picker} context={context} />;
 }

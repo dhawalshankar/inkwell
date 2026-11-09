@@ -183,3 +183,20 @@ func TestAdminInbox(t *testing.T) {
 		}
 	}
 }
+
+func TestValidEmailAndOneLine(t *testing.T) {
+	for email, want := range map[string]bool{
+		"kim@example.org":                         true,
+		"kim.example.org":                         false,
+		"kim @example.org":                        false,
+		"kim@example.org\r\nBcc: x@example.org":   false,
+		strings.Repeat("a", 250) + "@example.org": false,
+	} {
+		if got := validEmail(email); got != want {
+			t.Errorf("validEmail(%q) = %v, want %v", email, got, want)
+		}
+	}
+	if got := oneLine("  Kim \n\t Mai  "); got != "Kim Mai" {
+		t.Errorf("oneLine = %q", got)
+	}
+}

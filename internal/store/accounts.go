@@ -54,6 +54,9 @@ func (a *Account) HasRole(role string) bool { return slices.Contains(a.Roles, ro
 // NormalizeEmail is how emails are stored and looked up.
 func NormalizeEmail(email string) string { return strings.ToLower(strings.TrimSpace(email)) }
 
+// oneLine trims s and collapses its runs of whitespace, line breaks too, to single spaces.
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
 func stamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05Z") }
 
 // writeAuth is Write without the data_version bump: accounts, sessions and

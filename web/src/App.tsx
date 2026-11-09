@@ -46,12 +46,27 @@ const AdminWarnings = lazyRoute(() => import("./routes/admin/Warnings"));
 const AdminPages = lazyRoute(() => import("./routes/admin/Pages"));
 const AdminNews = lazyRoute(() => import("./routes/admin/NewsAdmin"));
 const AdminAnalytics = lazyRoute(() => import("./routes/admin/Analytics"));
+const AdminJobs = lazyRoute(() => import("./routes/admin/Jobs"));
 const AdminInbox = lazyRoute(() => import("./routes/admin/Inbox"));
 const AdminSurveys = lazyRoute(() => import("./routes/admin/Surveys"));
 const AdminBilling = lazyRoute(() => import("./routes/admin/Billing"));
 const AdminJudges = lazyRoute(() => import("./routes/admin/Judges"));
 const AdminJudgeTest = lazyRoute(() => import("./routes/admin/JudgeTest"));
 const AdminStreamers = lazyRoute(() => import("./routes/admin/Streamers"));
+const AdminSetChamps = lazyRoute(() => import("./routes/admin/SetChamps"));
+const AdminContests = lazyRoute(() => import("./routes/admin/Contests"));
+const AdminSponsors = lazyRoute(() => import("./routes/admin/Sponsors"));
+const AdminRecruit = lazyRoute(() => import("./routes/admin/Recruit"));
+const AdminCommunity = lazyRoute(() => import("./routes/admin/Community"));
+
+const CommunityHub = lazyRoute(() => import("./routes/community/Hub"));
+const CommunityTermine = lazyRoute(() => import("./routes/community/Termine"));
+const CommunityStatistik = lazyRoute(() => import("./routes/community/Statistik"));
+const CommunityStores = lazyRoute(() => import("./routes/community/Stores"));
+const CommunityStore = lazyRoute(() => import("./routes/community/Store"));
+const CommunityEvent = lazyRoute(() => import("./routes/community/Event"));
+const CommunitySpieler = lazyRoute(() => import("./routes/community/Spieler"));
+const AdminQuali = lazyRoute(() => import("./routes/admin/Qualifikation"));
 
 const ManagerLayout = lazyRoute(() => import("./routes/manager/ManagerLayout"));
 const ManagerOverview = lazyRoute(() => import("./routes/manager/Overview"));
@@ -63,6 +78,13 @@ const ManagerSchedule = lazyRoute(() => import("./routes/manager/Schedule"));
 const ManagerScheduleMatch = lazyRoute(() => import("./routes/manager/ScheduleMatch"));
 const ManagerSurveys = lazyRoute(() => import("./routes/manager/Surveys"));
 const ManagerBilling = lazyRoute(() => import("./routes/manager/Billing"));
+const ManagerQuali = lazyRoute(() => import("./routes/manager/Quali"));
+
+const Qualifikation = lazyRoute(() => import("./routes/Qualifikation"));
+const QualiAnmelden = lazyRoute(() => import("./routes/QualiAnmelden"));
+const QualiTurnier = lazyRoute(() => import("./routes/QualiTurnier"));
+const QualiDecklisten = lazyRoute(() => import("./routes/QualiDecklisten"));
+const QualiTeam = lazyRoute(() => import("./routes/QualiTeam"));
 
 const JudgeLayout = lazyRoute(() => import("./routes/judge/JudgeLayout"));
 const JudgeOverview = lazyRoute(() => import("./routes/judge/Overview"));
@@ -73,6 +95,16 @@ const JudgeKit = lazyRoute(() => import("./routes/judge/Kit"));
 const JudgeTest = lazyRoute(() => import("./routes/JudgeTest"));
 const Caster = lazyRoute(() => import("./routes/Caster"));
 const Overlay = lazyRoute(() => import("./routes/overlay/Overlay"));
+
+const SetChampsOverview = lazyRoute(() => import("./routes/setchamps/Overview"));
+const SetChampsResults = lazyRoute(() => import("./routes/setchamps/Results"));
+const SetChampsRanking = lazyRoute(() => import("./routes/setchamps/Ranking"));
+const Contests = lazyRoute(() => import("./routes/contests/Contests"));
+const Contest = lazyRoute(() => import("./routes/contests/Contest"));
+const ContestShipping = lazyRoute(() => import("./routes/contests/Shipping"));
+const Sponsors = lazyRoute(() => import("./routes/sponsors/Sponsors"));
+const Sponsor = lazyRoute(() => import("./routes/sponsors/Sponsor"));
+const Recruit = lazyRoute(() => import("./routes/Recruit"));
 
 const StreamerLayout = lazyRoute(() => import("./routes/streamer/StreamerLayout"));
 const StreamerOverview = lazyRoute(() => import("./routes/streamer/Overview"));
@@ -124,6 +156,27 @@ export default function App() {
             <Route path="/rueckblick" element={<Rueckblick />} />
             <Route path="/streamer-team" element={<StreamerTeam />} />
             <Route path="/streamer-team/:slug" element={<StreamerProfile />} />
+            <Route path="/set-champs" element={<SetChampsOverview />} />
+            <Route path="/set-champs/ergebnisse" element={<SetChampsResults />} />
+            <Route path="/set-champs/rangliste" element={<SetChampsRanking />} />
+            <Route path="/gewinnspiel" element={<Contests />} />
+            <Route path="/gewinnspiel/versand" element={<ContestShipping />} />
+            <Route path="/gewinnspiel/:slug" element={<Contest />} />
+            <Route path="/sponsoren" element={<Sponsors />} />
+            <Route path="/sponsoren/:slug" element={<Sponsor />} />
+            <Route path="/r" element={<Recruit />} />
+            <Route path="/community" element={<CommunityHub />} />
+            <Route path="/community/termine" element={<CommunityTermine />} />
+            <Route path="/community/statistik" element={<CommunityStatistik />} />
+            <Route path="/community/stores" element={<CommunityStores />} />
+            <Route path="/community/stores/:id" element={<CommunityStore />} />
+            <Route path="/community/events/:id" element={<CommunityEvent />} />
+            <Route path="/community/spieler/:id" element={<CommunitySpieler />} />
+            <Route path="/qualifikation" element={<Qualifikation />} />
+            <Route path="/qualifikation/anmelden" element={<QualiAnmelden />} />
+            <Route path="/quali-turnier" element={<QualiTurnier />} />
+            <Route path="/quali-turnier/decklisten" element={<QualiDecklisten />} />
+            <Route path="/quali-turnier/team/:name" element={<QualiTeam />} />
             <Route path="/login" element={<Login />} />
             <Route path="/konto" element={<Konto />} />
             <Route path="/passwort-reset" element={<PasswordReset />} />
@@ -139,6 +192,7 @@ export default function App() {
               <Route path="termine/:id" element={<ManagerScheduleMatch />} />
               <Route path="umfragen" element={<ManagerSurveys />} />
               <Route path="beitrag" element={<ManagerBilling />} />
+              <Route path="quali" element={<ManagerQuali />} />
             </Route>
             <Route path="/judge" element={<JudgeLayout />}>
               <Route index element={<JudgeOverview />} />
@@ -175,12 +229,19 @@ export default function App() {
               <Route path="seiten" element={<AdminPages />} />
               <Route path="news" element={<AdminNews />} />
               <Route path="analyse" element={<AdminAnalytics />} />
+              <Route path="jobs" element={<AdminJobs />} />
               <Route path="postfach" element={<AdminInbox />} />
               <Route path="umfragen" element={<AdminSurveys />} />
               <Route path="beitraege" element={<AdminBilling />} />
               <Route path="judges" element={<AdminJudges />} />
               <Route path="judge-test" element={<AdminJudgeTest />} />
               <Route path="streamer" element={<AdminStreamers />} />
+              <Route path="set-champs" element={<AdminSetChamps />} />
+              <Route path="gewinnspiele" element={<AdminContests />} />
+              <Route path="sponsoren" element={<AdminSponsors />} />
+              <Route path="rekrutierung" element={<AdminRecruit />} />
+              <Route path="community" element={<AdminCommunity />} />
+              <Route path="qualifikation" element={<AdminQuali />} />
             </Route>
             {pageSlugs.map((slug) => (
               <Route key={slug} path={`/${slug}`} element={<ContentPage key={slug} slug={slug} />} />

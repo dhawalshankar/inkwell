@@ -373,6 +373,9 @@ export type AdminOverview = {
   unpublished: OpenMatch[];
   // Contact messages not handled yet (all seasons).
   openMessages: { id: number; name: string; topic: string }[];
+  // Teams whose fee is still open or invoiced, and when it is due (the first matchday).
+  unpaidFees: (Named & { status: "open" | "invoiced"; overdue: boolean })[];
+  feeDueOn: string | null;
 };
 
 // matchday is 0 for a knockout or relegation match.

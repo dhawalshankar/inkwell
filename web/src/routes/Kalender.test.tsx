@@ -139,3 +139,25 @@ test("tells no season apart from no matches", async () => {
   renderWithProviders(<Kalender />);
   expect(await screen.findByText("Noch keine Matches angesetzt.")).toBeInTheDocument();
 });
+
+test("lists the other entries that haven't ended, linking inside the site", async () => {
+  stubAPI({
+    "/api/public/matches?season=current": response(),
+    "/api/public/calendar-events": {
+      generatedAt: 0,
+      events: [
+        { date: "2026-09-07", endDate: "2026-09-20", type: "matchday", season: 2, spieltag: 1, title: "Spieltag 1", id: null, location: null, url: null },
+        { date: "2020-01-01", endDate: null, type: "external", season: null, spieltag: null, title: "Längst vorbei", id: 1, location: null, url: null },
+        { date: "2099-03-06", endDate: "2099-03-07", type: "community", season: null, spieltag: null, title: "Frühjahrs-Challenge", id: 2, location: "Drachenhort, Leipzig", url: "/community/events/10" },
+      ],
+    },
+  });
+  renderWithProviders(<Kalender />, { route: "/kalender" });
+  const entries = within(await screen.findByRole("region", { name: "Weitere Termine" }));
+  const item = entries.getByText("Frühjahrs-Challenge").closest("li")!;
+  expect(item).toHaveTextContent("Drachenhort, Leipzig");
+  expect(item).toHaveTextContent("Community");
+  expect(within(item).getByRole("link", { name: "Mehr dazu" })).toHaveAttribute("href", "/community/events/10");
+  expect(entries.queryByText("Längst vorbei")).not.toBeInTheDocument();
+  expect(entries.queryByText("Spieltag 1")).not.toBeInTheDocument();
+});

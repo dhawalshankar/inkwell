@@ -352,6 +352,7 @@ func (a *API) adminSaveResult(w http.ResponseWriter, r *http.Request) error {
 		return resultError(err)
 	}
 	a.hub.Notify(id)
+	a.kickNotify()
 	return a.writeAdminResult(w, r, id)
 }
 
@@ -370,6 +371,7 @@ func (a *API) adminPublishResult(w http.ResponseWriter, r *http.Request) error {
 		return resultError(err)
 	}
 	a.hub.Notify(id)
+	a.kickNotify()
 	return a.writeAdminResult(w, r, id)
 }
 

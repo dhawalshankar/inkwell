@@ -201,39 +201,23 @@ func Sync(ctx context.Context, st *store.Store, src Source) (Result, error) {
 	return Result{Sets: len(saveSets), Cards: len(saveCards), ChangedImages: changed}, nil
 }
 
-// Keep syncs once the last sync is a day old, checking hourly, until ctx ends.
-// A failed sync is logged and retried at the next check.
-func Keep(ctx context.Context, st *store.Store, src Source, images *Images) {
-	check := func() {
-		last, err := st.CardsSyncedAt(ctx)
-		if err != nil {
-			log.Printf("cards: %v", err)
-			return
-		}
-		if time.Since(last) < 24*time.Hour {
-			return
-		}
-		res, err := Sync(ctx, st, src)
-		if err != nil {
-			if ctx.Err() == nil {
-				log.Printf("cards: sync failed, retrying in an hour: %v", err)
-			}
-			return
-		}
-		if images != nil {
-			images.Forget(res.ChangedImages)
-		}
-		log.Printf("cards: synced %d cards in %d sets", res.Cards, res.Sets)
+// SyncIfStale syncs once the last sync is a day old; the jobs scheduler calls
+// it hourly, so a failed sync is retried an hour later. synced is false when
+// the catalogue was fresh enough.
+func SyncIfStale(ctx context.Context, st *store.Store, src Source, images *Images) (res Result, synced bool, err error) {
+	last, err := st.CardsSyncedAt(ctx)
+	if err != nil {
+		return res, false, err
 	}
-	check()
-	tick := time.NewTicker(time.Hour)
-	defer tick.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-			check()
-		}
+	if time.Since(last) < 24*time.Hour {
+		return res, false, nil
 	}
+	if res, err = Sync(ctx, st, src); err != nil {
+		return res, false, err
+	}
+	if images != nil {
+		images.Forget(res.ChangedImages)
+	}
+	log.Printf("cards: synced %d cards in %d sets", res.Cards, res.Sets)
+	return res, true, nil
 }

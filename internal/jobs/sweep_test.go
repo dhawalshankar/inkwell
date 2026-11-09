@@ -115,17 +115,17 @@ func TestSweepFilesLeavesSymlinkedDirs(t *testing.T) {
 	}
 }
 
-func TestNextNight(t *testing.T) {
+func TestLastNight(t *testing.T) {
 	loc := time.FixedZone("x", 3600)
 	for _, c := range []struct{ now, want string }{
-		{"2026-11-06T01:00:00", "2026-11-06T03:00:00"},
-		{"2026-11-06T03:00:00", "2026-11-07T03:00:00"},
-		{"2026-11-06T22:30:00", "2026-11-07T03:00:00"},
+		{"2026-11-06T01:00:00", "2026-11-05T03:00:00"},
+		{"2026-11-06T03:00:00", "2026-11-06T03:00:00"},
+		{"2026-11-06T22:30:00", "2026-11-06T03:00:00"},
 	} {
 		now, _ := time.ParseInLocation("2006-01-02T15:04:05", c.now, loc)
 		want, _ := time.ParseInLocation("2006-01-02T15:04:05", c.want, loc)
-		if got := nextNight(now); !got.Equal(want) {
-			t.Errorf("nextNight(%s) = %s, want %s", c.now, got, want)
+		if got := lastNight(now); !got.Equal(want) {
+			t.Errorf("lastNight(%s) = %s, want %s", c.now, got, want)
 		}
 	}
 }

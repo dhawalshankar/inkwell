@@ -320,22 +320,29 @@ func (s *Store) WithdrawProposal(ctx context.Context, teamID int64, m MatchRef, 
 // others are superseded. Due proposals of a match that was played, or whose
 // date has passed, are superseded too. It returns how many matches got a date.
 func (s *Store) BindDueProposals(ctx context.Context, now time.Time) (int, error) {
+	ids, err := s.bindDue(ctx, 0, now)
+	return len(ids), err
+}
+
+// BindDueProposalMatches is BindDueProposals returning the matches that got a date.
+func (s *Store) BindDueProposalMatches(ctx context.Context, now time.Time) ([]int64, error) {
 	return s.bindDue(ctx, 0, now)
 }
 
 // BindDueProposalsFor is BindDueProposals for one match.
 func (s *Store) BindDueProposalsFor(ctx context.Context, matchID int64, now time.Time) (int, error) {
-	return s.bindDue(ctx, matchID, now)
+	ids, err := s.bindDue(ctx, matchID, now)
+	return len(ids), err
 }
 
 const dueProposals = `SELECT DISTINCT match_id FROM schedule_proposals WHERE status = 'pending' AND respond_by <= ?1 AND (?2 = 0 OR match_id = ?2)`
 
-func (s *Store) bindDue(ctx context.Context, matchID int64, now time.Time) (int, error) {
+func (s *Store) bindDue(ctx context.Context, matchID int64, now time.Time) ([]int64, error) {
 	var due bool
 	if err := s.db.QueryRowContext(ctx, "SELECT EXISTS ("+dueProposals+")", stamp(now), matchID).Scan(&due); err != nil || !due {
-		return 0, err
+		return nil, err
 	}
-	bound := 0
+	var bound []int64
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, dueProposals, stamp(now), matchID)
 		if err != nil {
@@ -360,12 +367,15 @@ func (s *Store) bindDue(ctx context.Context, matchID int64, now time.Time) (int,
 				return err
 			}
 			if ok {
-				bound++
+				bound = append(bound, id)
 			}
 		}
 		return nil
 	})
-	return bound, err
+	if err != nil {
+		return nil, err
+	}
+	return bound, nil
 }
 
 // bindMatch judges the match's pending proposals by its current matchday,

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"inkwell/internal/jobs"
 	"inkwell/internal/mail"
 	"inkwell/internal/secretbox"
 	"inkwell/internal/store"
@@ -34,6 +35,10 @@ type API struct {
 	secrets *secretbox.Box
 	// The league's Twitch app; nil: TWITCH_CLIENT_ID/SECRET unset, Twitch off.
 	twitch *twitch.Client
+	// Runs the background jobs; nil in tests that don't need them.
+	jobs *jobs.Scheduler
+	// The community view of the latest data version (communityView).
+	community communityCache
 }
 
 // New serves /api/ and /calendar.ics; publicURL is the site's base URL for links
@@ -66,6 +71,12 @@ func New(s *store.Store, publicURL string) *API {
 	a.routeStreamer()
 	a.routeCasters()
 	a.routeTwitch()
+	a.routeSetChamps()
+	a.routeContests()
+	a.routeSponsors()
+	a.routeRecruit()
+	a.routeCommunity()
+	a.routeQuali()
 	a.mux.Handle("GET /api/table/{division}", a.cached(handlerFunc(a.table)))
 	a.mux.Handle("GET /api/public/postseason", a.cached(handlerFunc(a.postseason)))
 	a.mux.Handle("GET /api/public/matches", a.cached(handlerFunc(a.matches)))

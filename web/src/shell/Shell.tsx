@@ -184,6 +184,11 @@ function Footer({ width }: { width: string }) {
           <FooterColumn title={f.columns.about}>
             <PageLink slug="ueber-uns" />
             <PageLink slug="partner" />
+            <li>
+              <NavLink to="/sponsoren" className={footerLink}>
+                {de.sponsors.title}
+              </NavLink>
+            </li>
             <PageLink slug="mediakit" />
           </FooterColumn>
           <FooterColumn title={f.columns.legal}>

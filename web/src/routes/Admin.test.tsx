@@ -23,6 +23,8 @@ const emptyOverview: AdminOverview = {
   resultsMissing: [],
   unpublished: [],
   openMessages: [],
+  unpaidFees: [],
+  feeDueOn: null,
 };
 
 function fakeAdmin({ me = kim as Account | null, mail = false, overview = emptyOverview } = {}) {
@@ -110,6 +112,11 @@ test("/admin opens the overview, with what needs doing linked to its section", a
       resultsMissing: [{ id: 41, teamA: "Glimmer Gang", teamB: "Ink Crows", matchday: 3, stage: "regular" }],
       unpublished: [{ id: 50, teamA: "Ink Crows", teamB: "Glimmer Gang", matchday: 0, stage: "final" }],
       openMessages: [{ id: 3, name: "Lena", topic: "team" }],
+      unpaidFees: [
+        { id: 7, slug: "glimmer-gang", name: "Glimmer Gang", status: "open", overdue: true },
+        { id: 8, slug: "ink-crows", name: "Ink Crows", status: "invoiced", overdue: false },
+      ],
+      feeDueOn: "2026-11-30",
     },
   });
   render("/admin");
@@ -140,6 +147,12 @@ test("/admin opens the overview, with what needs doing linked to its section", a
   const messages = within(screen.getByRole("heading", { name: "Offene Nachrichten" }).closest("div.frame")! as HTMLElement);
   expect(messages.getByText("Lena")).toBeInTheDocument();
   expect(messages.getByText("Team anmelden")).toBeInTheDocument();
+
+  const fees = within(screen.getByRole("heading", { name: "Beiträge offen" }).closest("div.frame")! as HTMLElement);
+  expect(fees.getByText(/am 30\. November 2026/)).toBeInTheDocument();
+  expect(fees.getByText("Glimmer Gang").nextElementSibling).toHaveTextContent("Überfällig");
+  expect(fees.getByText("Ink Crows").nextElementSibling).toHaveTextContent("In Rechnung gestellt");
+  expect(fees.getByRole("link", { name: "Zu den Beiträgen" })).toHaveAttribute("href", "/admin/beitraege?saison=2");
 });
 
 test("without a season the overview asks for one first", async () => {

@@ -1,6 +1,6 @@
 import { expect, test, type Browser } from "@playwright/test";
 import { de } from "../src/i18n/de";
-import { adminPages, adminState, demoCaster, demoJudgeTest, demoOverlays, judgePages, judgeState, managerPages, managerState, openOverlay, streamerPages, streamerState } from "./admin";
+import { adminPages, adminState, communityPages, demoCaster, demoJudgeTest, demoOverlays, judgePages, judgeState, managerPages, managerState, openOverlay, qualiPages, streamerPages, streamerState } from "./admin";
 
 // Kept as files for a look by eye (CI lists them in its log); nothing compares them.
 const dir = "test-results/screenshots";
@@ -26,11 +26,13 @@ const publicPages = [
   { name: "streamer-team", path: "/streamer-team", title: de.streams.team.title },
   { name: "streamer-team-demo-streamer", path: "/streamer-team/demo-streamer", title: "Demo-Streamer" },
   { name: "caster", path: demoCaster, title: de.caster.title },
+  ...communityPages.map(({ path, title }) => ({ name: path.slice(1).replace(/[^\w-]+/g, "-"), path, title })),
 ];
 
 const named = (pages: { path: string; title: string }[]) => pages.map(({ path, title }) => ({ name: path.slice(1).replace(/[^\w-]+/g, "-"), path, title }));
 const admin = named(adminPages);
 const manager = named(managerPages);
+const quali = named(qualiPages);
 const judge = named(judgePages);
 const streamer = named(streamerPages);
 
@@ -57,7 +59,7 @@ async function shoot(browser: Browser, pages: { name: string; path: string; titl
 
 test("public pages", async ({ browser }) => {
   test.setTimeout(180_000);
-  await shoot(browser, publicPages);
+  await shoot(browser, [...publicPages, ...quali]);
 });
 
 test("admin pages", async ({ browser }) => {

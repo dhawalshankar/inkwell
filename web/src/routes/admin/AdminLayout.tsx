@@ -26,8 +26,13 @@ const groups: SectionGroup[] = [
       { to: "/admin/spielplan", label: t.sections.schedule },
       { to: "/admin/ergebnisse", label: t.sections.results },
       { to: "/admin/playoffs", label: t.sections.playoffs },
+      { to: "/admin/qualifikation", label: t.sections.quali },
       { to: "/admin/verwarnungen", label: t.sections.warnings },
     ],
+  },
+  {
+    label: t.sectionGroups.tournaments,
+    sections: [{ to: "/admin/set-champs", label: t.sections.setChamps }],
   },
   {
     label: t.sectionGroups.staff,
@@ -35,6 +40,7 @@ const groups: SectionGroup[] = [
       { to: "/admin/judges", label: t.sections.judges },
       { to: "/admin/judge-test", label: t.sections.judgeTest },
       { to: "/admin/streamer", label: t.sections.streamer },
+      { to: "/admin/rekrutierung", label: t.sections.recruit },
     ],
   },
   {
@@ -42,6 +48,9 @@ const groups: SectionGroup[] = [
     sections: [
       { to: "/admin/seiten", label: t.sections.pages },
       { to: "/admin/news", label: t.sections.newsAdmin },
+      { to: "/admin/gewinnspiele", label: t.sections.contests },
+      { to: "/admin/sponsoren", label: t.sections.sponsors },
+      { to: "/admin/community", label: t.sections.community },
     ],
   },
   {
@@ -51,6 +60,7 @@ const groups: SectionGroup[] = [
       { to: "/admin/aktivitaet", label: t.sections.activity },
       { to: "/admin/postfach", label: t.sections.inbox },
       { to: "/admin/analyse", label: t.sections.analytics },
+      { to: "/admin/jobs", label: t.sections.jobs },
     ],
   },
 ];

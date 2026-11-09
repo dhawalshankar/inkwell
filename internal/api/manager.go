@@ -23,6 +23,7 @@ func (a *API) routeManager() {
 	a.routeManagerDecks(manager)
 	a.routeManagerSchedule(manager)
 	a.routeManagerSurveys(manager)
+	a.routeManagerQuali(manager)
 }
 
 var errTeamNotFound = NotFound("Team nicht gefunden.")
@@ -62,7 +63,7 @@ func (a *API) managerTeams(w http.ResponseWriter, r *http.Request) error {
 	var teams []store.ManagedTeam
 	var err error
 	if acc.HasRole("admin") {
-		teams, err = a.store.ActiveTeams(r.Context())
+		teams, err = a.store.ManageableTeams(r.Context())
 	} else {
 		teams, err = a.store.ManagedTeams(r.Context(), acc.ID)
 	}

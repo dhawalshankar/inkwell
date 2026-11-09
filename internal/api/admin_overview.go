@@ -32,6 +32,16 @@ type adminOverviewResponse struct {
 	ResultsMissing        []openMatchJSON   `json:"resultsMissing"`
 	Unpublished           []openMatchJSON   `json:"unpublished"`
 	OpenMessages          []openMessageJSON `json:"openMessages"`
+	// Teams whose fee for the season is open or invoiced, and when it is due
+	// (the first matchday; null without dated matchdays).
+	UnpaidFees []unpaidFeeJSON `json:"unpaidFees"`
+	FeeDueOn   *string         `json:"feeDueOn"`
+}
+
+type unpaidFeeJSON struct {
+	namedJSON
+	Status  string `json:"status"`
+	Overdue bool   `json:"overdue"`
 }
 
 type openMessageJSON struct {
@@ -90,6 +100,19 @@ func (a *API) adminOverview(w http.ResponseWriter, r *http.Request) error {
 		ResultsMissing:        toOpenMatches(o.ResultsMissing),
 		Unpublished:           toOpenMatches(o.Unpublished),
 		OpenMessages:          make([]openMessageJSON, len(o.OpenMessages)),
+		UnpaidFees:            []unpaidFeeJSON{},
+	}
+	if season != nil {
+		due, billing, err := a.store.SeasonBilling(r.Context(), season.ID, a.now())
+		if err != nil {
+			return err
+		}
+		resp.FeeDueOn = due
+		for _, b := range billing {
+			if b.Status == "open" || b.Status == "invoiced" {
+				resp.UnpaidFees = append(resp.UnpaidFees, unpaidFeeJSON{namedJSON{b.Team.ID, b.Team.Slug, b.Team.Name}, b.Status, b.Overdue})
+			}
+		}
 	}
 	for i, m := range o.OpenMessages {
 		resp.OpenMessages[i] = openMessageJSON{m.ID, m.Name, m.Topic}

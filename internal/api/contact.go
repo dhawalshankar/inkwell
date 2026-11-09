@@ -52,12 +52,12 @@ type contactRequest struct {
 func (req contactRequest) message() (store.ContactMessage, error) {
 	m := store.ContactMessage{
 		Topic:   req.Topic,
-		Name:    strings.Join(strings.Fields(req.Name), " "),
+		Name:    oneLine(req.Name),
 		Email:   store.NormalizeEmail(req.Email),
 		Message: strings.TrimSpace(req.Message),
 	}
 	if m.Topic == "team" {
-		m.Team = strings.Join(strings.Fields(req.Team), " ")
+		m.Team = oneLine(req.Team)
 	}
 	switch n := utf8.RuneCountInString(m.Message); {
 	case !slices.Contains(store.ContactTopics, m.Topic):
@@ -66,7 +66,7 @@ func (req contactRequest) message() (store.ContactMessage, error) {
 		return m, BadRequest("Bitte gib deinen Namen ein.").On("name")
 	case utf8.RuneCountInString(m.Name) > maxContactName:
 		return m, BadRequest(fmt.Sprintf("Der Name darf höchstens %d Zeichen lang sein.", maxContactName)).On("name")
-	case !strings.Contains(m.Email, "@") || len(m.Email) > maxContactEmail || strings.ContainsAny(m.Email, " \t\r\n"):
+	case !validEmail(m.Email):
 		return m, BadRequest("Bitte gib eine E-Mail-Adresse ein, unter der wir dir antworten können.").On("email")
 	case utf8.RuneCountInString(m.Team) > maxContactTeam:
 		return m, BadRequest(fmt.Sprintf("Der Teamname darf höchstens %d Zeichen lang sein.", maxContactTeam)).On("team")
@@ -80,6 +80,12 @@ func (req contactRequest) message() (store.ContactMessage, error) {
 
 type contactResponse struct {
 	OK bool `json:"ok"`
+}
+
+// validEmail is the check of an address a public form gives us: it has an
+// @, fits the column and has no whitespace. The mail itself is the real test.
+func validEmail(email string) bool {
+	return strings.Contains(email, "@") && len(email) <= maxContactEmail && !strings.ContainsAny(email, " \t\r\n")
 }
 
 func (a *API) contact(w http.ResponseWriter, r *http.Request) error {
@@ -103,7 +109,7 @@ func (a *API) contact(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if a.mailOn() {
-		go a.notifyAdmins(m)
+		go a.mailAdmins(ContactMailSubject, ContactMailBody(contactTopicNames[m.Topic], a.publicURL+"/admin/postfach"))
 	}
 	writeJSON(w, contactResponse{true})
 	return nil
@@ -124,21 +130,21 @@ Lesen und beantworten kannst du sie im Postfach:
 `, topic, link)
 }
 
-func (a *API) notifyAdmins(m store.ContactMessage) {
+// mailAdmins tells every active admin about something waiting for them.
+func (a *API) mailAdmins(subject, body string) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	accounts, err := a.store.Accounts(ctx)
 	if err != nil {
-		log.Printf("contact mail: %v", err)
+		log.Printf("admin mail: %v", err)
 		return
 	}
-	body := ContactMailBody(contactTopicNames[m.Topic], a.publicURL+"/admin/postfach")
 	for _, acc := range accounts {
 		if !acc.HasRole("admin") || acc.Disabled || acc.PasswordHash == "" {
 			continue
 		}
-		if err := a.mail.Send(ctx, acc.Email, ContactMailSubject, body); err != nil {
-			log.Printf("contact mail for account %d: %v", acc.ID, err)
+		if err := a.mail.Send(ctx, acc.Email, subject, body); err != nil {
+			log.Printf("admin mail for account %d: %v", acc.ID, err)
 		}
 	}
 }

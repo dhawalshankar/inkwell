@@ -19,6 +19,8 @@ services:
     # the judges' shipping addresses and the Twitch tokens; unset, judge kits
     # and Twitch are off. TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET (a Twitch
     # app with redirect URL PUBLIC_URL/api/twitch/callback) turn Twitch on.
+    # DISCORD_WEBHOOK_URL turns the Discord posts on; BACKUP_DIR moves the
+    # nightly backups (default DATA_DIR/backups, README, Background jobs).
     env_file:
       - path: /opt/doco-cd/secrets/${INSTANCE:-inkwell}.env
         required: false

@@ -191,9 +191,11 @@ func (a *API) managerSchedule(w http.ResponseWriter, r *http.Request) error {
 
 func (a *API) writeSchedule(w http.ResponseWriter, r *http.Request, teamID int64) error {
 	ctx, now := r.Context(), a.now()
-	if _, err := a.store.BindDueProposals(ctx, now); err != nil {
+	ids, err := a.store.BindDueProposalMatches(ctx, now)
+	if err != nil {
 		return err
 	}
+	a.ScheduleBound(ids)
 	out := datesListJSON{
 		CalendarURL: strings.TrimSuffix(a.publicURL, "/") + "/calendar.ics?team=" + url.QueryEscape(r.PathValue("slug")),
 		Matches:     []datesListMatchJSON{},
@@ -234,7 +236,7 @@ func (a *API) writeMatchSchedule(w http.ResponseWriter, r *http.Request, teamID 
 	if n, err := a.store.BindDueProposalsFor(ctx, m.ID, now); err != nil {
 		return err
 	} else if n > 0 {
-		a.hub.Notify(m.ID)
+		a.ScheduleBound([]int64{m.ID})
 		if m, err = a.store.ManagerMatch(ctx, teamID, m.ID); err != nil {
 			return datesError(err)
 		}
@@ -290,6 +292,7 @@ func (a *API) managerPropose(w http.ResponseWriter, r *http.Request) error {
 	if _, err := a.store.ProposeDate(r.Context(), teamID, m, start, &accountFrom(r).ID, a.now()); err != nil {
 		return datesError(err)
 	}
+	a.kickNotify()
 	return a.writeMatchSchedule(w, r, teamID, m)
 }
 
@@ -315,6 +318,7 @@ func (a *API) managerAnswer(accept bool) handlerFunc {
 			return datesError(err)
 		}
 		a.hub.Notify(m.ID)
+		a.kickNotify()
 		if m, err = a.store.ManagerMatch(r.Context(), teamID, m.ID); err != nil {
 			return datesError(err)
 		}

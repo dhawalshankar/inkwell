@@ -71,39 +71,3 @@ func SweepFiles(ctx context.Context, st *store.Store, dataDir string, grace time
 	}
 	return removed, nil
 }
-
-func sweep(ctx context.Context, st *store.Store, dataDir string) {
-	removed, err := SweepFiles(ctx, st, dataDir, FileGrace, time.Now())
-	for _, rel := range removed {
-		log.Printf("jobs: removed %s, which nothing uses", rel)
-	}
-	if err != nil && ctx.Err() == nil {
-		log.Printf("jobs: file sweep: %v", err)
-	}
-}
-
-// nightHour is when the nightly jobs run, in the server's time zone.
-const nightHour = 3
-
-func nextNight(now time.Time) time.Time {
-	next := time.Date(now.Year(), now.Month(), now.Day(), nightHour, 0, 0, 0, now.Location())
-	if !next.After(now) {
-		next = next.AddDate(0, 0, 1)
-	}
-	return next
-}
-
-// Run runs the nightly jobs once at start and then every night until ctx ends.
-func Run(ctx context.Context, st *store.Store, dataDir string) {
-	for {
-		sweep(ctx, st, dataDir)
-		prune(ctx, st)
-		timer := time.NewTimer(time.Until(nextNight(time.Now())))
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return
-		case <-timer.C:
-		}
-	}
-}
