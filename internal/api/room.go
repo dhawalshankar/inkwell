@@ -357,7 +357,7 @@ func (a *API) roomReset(w http.ResponseWriter, r *http.Request) error {
 		return roomError(draft.ErrForbidden)
 	}
 	if err := a.store.ResetResult(r.Context(), rm.Match.ID, &acc.ID); err != nil {
-		return err
+		return resultError(err)
 	}
 	a.hub.Notify(rm.Match.ID)
 	if rm, err = a.store.Room(r.Context(), rm.Match.ID); err != nil {

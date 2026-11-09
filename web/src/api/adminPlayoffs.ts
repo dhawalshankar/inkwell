@@ -50,8 +50,34 @@ export type AdminRelegation = {
   openMatches: number;
   directMoves: number;
   div1: { upper: PlayoffSeed | null; lower: PlayoffSeed | null; match: AdminKnockout | null; canCreate: boolean };
-  qualifier: { team: PlayoffSeed | null; qualifiers: PlayoffTeam[]; match: AdminKnockout | null; canCreate: boolean };
+  qualifier: {
+    team: PlayoffSeed | null;
+    qualifiers: PlayoffTeam[];
+    match: AdminKnockout | null;
+    canCreate: boolean;
+    // The season's finished qualifier tournament's winner, while no qualifier team is entered.
+    winner: { team: PlayoffTeam; tournament: string } | null;
+  };
+  // Where the teams play next season; null without Division 1 and 2.
+  outcome: SeasonOutcome | null;
 };
+
+export type OutcomeOpen = "table" | "div1" | "qualifier" | "mismatch";
+
+// from is this season's division, 0 for the qualifier team.
+export type OutcomeTeam = PlayoffTeam & { from: number };
+
+export type SeasonOutcome = {
+  // What is still missing; the lists are filled once it is empty.
+  open: OutcomeOpen[];
+  div1: OutcomeTeam[];
+  div2: OutcomeTeam[];
+  out: OutcomeTeam[];
+  // No qualifier team was entered, so Division 2's qualifier spot stays.
+  noQualifier: boolean;
+};
+
+export type OutcomeApplied = { entered: number; moved: number; kept: number; conflicts: string[] };
 
 export type AdminPlayoffs = {
   season: { id: number; name: string; current: boolean } | null;
@@ -83,6 +109,12 @@ export const useAdvancePlayoffs = () =>
 
 export const useCreateRelegation = () =>
   usePlayoffsMutation((v: { season: number; kind: RelegationKind }) => postJSON<AdminPlayoffs>("/api/admin/playoffs/relegation", v));
+
+export const useEnterQualifier = () =>
+  usePlayoffsMutation((v: { season: number }) => postJSON<AdminPlayoffs>("/api/admin/playoffs/qualifier", v));
+
+export const useApplyOutcome = () =>
+  usePlayoffsMutation((v: { season: number; to: number }) => postJSON<OutcomeApplied>("/api/admin/playoffs/outcome", v));
 
 export const useScheduleKnockout = () =>
   usePlayoffsMutation((v: { id: number; scheduledAt: string | null }) =>

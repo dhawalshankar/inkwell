@@ -21,6 +21,8 @@ func (a *API) routeAdminPlayoffs(admin func(handlerFunc) http.Handler) {
 	a.mux.Handle("POST /api/admin/playoffs/seed", admin(a.mutation(a.adminSeedPlayoffs)))
 	a.mux.Handle("POST /api/admin/playoffs/advance", admin(a.mutation(a.adminAdvancePlayoffs)))
 	a.mux.Handle("POST /api/admin/playoffs/relegation", admin(a.mutation(a.adminCreateRelegation)))
+	a.mux.Handle("POST /api/admin/playoffs/qualifier", admin(a.mutation(a.adminEnterQualifier)))
+	a.mux.Handle("POST /api/admin/playoffs/outcome", admin(a.mutation(a.adminApplyOutcome)))
 	a.mux.Handle("POST /api/admin/playoffs/{id}", admin(a.mutation(a.adminScheduleKnockout)))
 	a.mux.Handle("POST /api/admin/playoffs/{id}/delete", admin(a.mutation(a.adminDeleteKnockout)))
 }
@@ -115,6 +117,46 @@ type adminRelegationQualifierJSON struct {
 	Qualifiers []playoffTeamJSON  `json:"qualifiers"`
 	Match      *adminKnockoutJSON `json:"match"`
 	CanCreate  bool               `json:"canCreate"`
+	// The winner of the season's finished qualifier tournament, while no
+	// qualifier team is entered: one click enters it.
+	Winner *qualifierWinnerJSON `json:"winner"`
+}
+
+type qualifierWinnerJSON struct {
+	Team       playoffTeamJSON `json:"team"`
+	Tournament string          `json:"tournament"`
+}
+
+type outcomeTeamJSON struct {
+	Slug string `json:"slug"`
+	Name string `json:"name"`
+	// This season's division; 0 for the qualifier team.
+	From int `json:"from"`
+}
+
+// Where the teams play next season, once open is empty.
+type adminOutcomeJSON struct {
+	// What is still missing: "table", "div1", "qualifier", "mismatch".
+	Open        []string          `json:"open"`
+	Div1        []outcomeTeamJSON `json:"div1"`
+	Div2        []outcomeTeamJSON `json:"div2"`
+	Out         []outcomeTeamJSON `json:"out"`
+	NoQualifier bool              `json:"noQualifier"`
+}
+
+func toOutcome(o store.SeasonOutcome) *adminOutcomeJSON {
+	list := func(teams []store.OutcomeTeam) []outcomeTeamJSON {
+		out := make([]outcomeTeamJSON, len(teams))
+		for i, t := range teams {
+			out[i] = outcomeTeamJSON{t.Team.Slug, t.Team.Name, t.From}
+		}
+		return out
+	}
+	open := o.Open
+	if open == nil {
+		open = []string{}
+	}
+	return &adminOutcomeJSON{Open: open, Div1: list(o.Div1), Div2: list(o.Div2), Out: list(o.Out), NoQualifier: o.NoQualifier}
 }
 
 type adminRelegationJSON struct {
@@ -125,6 +167,8 @@ type adminRelegationJSON struct {
 	DirectMoves int                          `json:"directMoves"`
 	Div1        adminRelegationDiv1JSON      `json:"div1"`
 	Qualifier   adminRelegationQualifierJSON `json:"qualifier"`
+	// Null without Division 1 and 2.
+	Outcome *adminOutcomeJSON `json:"outcome"`
 }
 
 type adminPlayoffsResponse struct {
@@ -187,6 +231,22 @@ func (a *API) writeAdminPlayoffs(w http.ResponseWriter, r *http.Request, season 
 			return err
 		}
 		resp.Divisions, resp.Relegation = toAdminPlayoffs(ps)
+		if resp.Relegation.Available {
+			o, err := a.store.SeasonOutcome(r.Context(), *season)
+			if err != nil {
+				return err
+			}
+			resp.Relegation.Outcome = toOutcome(o)
+		}
+		if len(ps.Relegation.Qualifiers) == 0 {
+			w, err := a.store.QualifierWinner(r.Context(), season.ID)
+			if err != nil {
+				return err
+			}
+			if w != nil {
+				resp.Relegation.Qualifier.Winner = &qualifierWinnerJSON{playoffTeam(w.Team), w.Tournament}
+			}
+		}
 	}
 	writeJSON(w, resp)
 	return nil
@@ -226,6 +286,18 @@ func playoffsError(err error) error {
 		return NotFound("Kein solches Playoff- oder Relegationsspiel.")
 	case errors.Is(err, store.ErrKnockoutPlayed):
 		return Conflict("Dieses Spiel hat schon Spiele, Decks oder ein Ergebnis. Es bleibt.")
+	case errors.Is(err, store.ErrQualifierEntered):
+		return Conflict("Für diese Saison ist schon ein Quali-Team eingetragen.")
+	case errors.Is(err, store.ErrNoQualifierWinner):
+		return Conflict("Für diese Saison gibt es kein beendetes Quali-Turnier.")
+	case errors.Is(err, store.ErrQualifierInLeague):
+		return Conflict("Der Sieger des Quali-Turniers spielt in dieser Saison schon in der Liga.")
+	case errors.Is(err, store.ErrOutcomeOpen):
+		return Conflict("Auf- und Abstieg stehen noch nicht fest: Tabelle und Relegation brauchen alle ihr veröffentlichtes Ergebnis.")
+	case errors.Is(err, store.ErrOutcomeSeason):
+		return BadRequest("Wähle die Saison, in der die Teams als Nächstes spielen.").On("to")
+	case errors.Is(err, store.ErrNoSeason):
+		return NotFound("Keine solche Saison.").On("to")
 	case errors.Is(err, store.ErrKnockoutHasNextOne):
 		return Conflict("Nach diesem Halbfinale sind Finale oder Spiel um Platz 3 schon angesetzt. Lösche erst die.")
 	}
@@ -338,6 +410,7 @@ func (a *API) adminScheduleKnockout(w http.ResponseWriter, r *http.Request) erro
 	if err := a.store.ScheduleKnockout(r.Context(), id, at, &accountFrom(r).ID); err != nil {
 		return playoffsError(err)
 	}
+	a.hub.Notify(id)
 	k, blocked, err := a.store.KnockoutAdmin(r.Context(), id)
 	if err != nil {
 		return playoffsError(err)
@@ -354,6 +427,55 @@ func (a *API) adminDeleteKnockout(w http.ResponseWriter, r *http.Request) error 
 	if err := a.store.DeleteKnockout(r.Context(), id, &accountFrom(r).ID); err != nil {
 		return playoffsError(err)
 	}
+	a.hub.Notify(id)
 	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (a *API) adminEnterQualifier(w http.ResponseWriter, r *http.Request) error {
+	var req struct {
+		Season int64 `json:"season"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		return err
+	}
+	season, seasons, err := a.postseasonSeason(r, req.Season)
+	if err != nil {
+		return err
+	}
+	if err := a.store.EnterQualifierWinner(r.Context(), *season, &accountFrom(r).ID); err != nil {
+		return playoffsError(err)
+	}
+	return a.writeAdminPlayoffs(w, r, season, seasons)
+}
+
+type outcomeAppliedJSON struct {
+	Entered   int      `json:"entered"`
+	Moved     int      `json:"moved"`
+	Kept      int      `json:"kept"`
+	Conflicts []string `json:"conflicts"`
+}
+
+// adminApplyOutcome enters the season's outcome in the season "to".
+func (a *API) adminApplyOutcome(w http.ResponseWriter, r *http.Request) error {
+	var req struct {
+		Season int64 `json:"season"`
+		To     int64 `json:"to"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		return err
+	}
+	season, _, err := a.postseasonSeason(r, req.Season)
+	if err != nil {
+		return err
+	}
+	applied, err := a.store.ApplyOutcome(r.Context(), *season, req.To, &accountFrom(r).ID)
+	if err != nil {
+		return playoffsError(err)
+	}
+	if applied.Conflicts == nil {
+		applied.Conflicts = []string{}
+	}
+	writeJSON(w, outcomeAppliedJSON(applied))
 	return nil
 }

@@ -521,3 +521,92 @@ func TestRoomAwardWritesAnAwardedGame(t *testing.T) {
 		t.Errorf("match: %s", got)
 	}
 }
+
+func TestEditorLeavesTheRoomsGamesToTheRoom(t *testing.T) {
+	s, r := roomLeague(t, "regular")
+	ctx := context.Background()
+	roomSeated(t, s, r)
+	roomDo(t, s, r.a, roomStart, roomGame(1, 1, "a"))
+	before := roomRows(t, s)
+	m, err := s.ResultMatch(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.RoomSeated {
+		t.Fatal("seated match isn't RoomSeated")
+	}
+	res := Result{Tables: m.Tables}
+	res.Tables[0].Games[0].Winner = "b"
+	if err := s.SaveResult(ctx, 1, res, &r.admin.Account); !errors.Is(err, ErrRoomHoldsGames) {
+		t.Fatalf("incomplete edit of a seated room: %v, want ErrRoomHoldsGames", err)
+	}
+	if got := roomRows(t, s); got != before {
+		t.Errorf("the refused edit changed rows:\n%s\nwas:\n%s", got, before)
+	}
+
+	// Stopped, the room still holds the games: going live again replays them.
+	if err := s.SetResultLive(ctx, 1, false, &r.admin.Account); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveResult(ctx, 1, res, &r.admin.Account); !errors.Is(err, ErrRoomHoldsGames) {
+		t.Errorf("incomplete edit of a stopped room: %v, want ErrRoomHoldsGames", err)
+	}
+
+	// A complete result ends the match; the room has nothing left to report.
+	res.Complete = true
+	if err := s.SaveResult(ctx, 1, res, &r.admin.Account); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RoomCommand(ctx, 1, roomGame(2, 1, "b"), r.b, roomStart); !errors.Is(err, draft.ErrPhase) {
+		t.Errorf("report after the editor ended the match: %v, want ErrPhase", err)
+	}
+	if got := rows(t, s, "SELECT winner FROM games WHERE match_id = 1 AND table_no = 1 AND game_no = 1"); got != "b" {
+		t.Errorf("table 1 game 1 = %s, want the editor's b", got)
+	}
+
+	// After a reset the editor is free again.
+	if err := s.ResetResult(ctx, 1, &r.admin.Account); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveResult(ctx, 1, Result{Tables: res.Tables}, &r.admin.Account); err != nil {
+		t.Errorf("incomplete edit after a reset: %v", err)
+	}
+}
+
+func TestRoomKeepsAnAdminsUnpublish(t *testing.T) {
+	s, r := roomLeague(t, "regular")
+	ctx := context.Background()
+	roomSeated(t, s, r)
+	if got := rows(t, s, "SELECT published, is_live FROM matches WHERE id = 1"); got != "1 1" {
+		t.Fatalf("seated: %s, want published and live", got)
+	}
+	if err := s.SetResultPublished(ctx, 1, false, &r.admin.Account); err != nil {
+		t.Fatal(err)
+	}
+	roomDo(t, s, r.a, roomStart, roomGame(1, 1, "a"), roomGame(1, 2, "b"), roomGame(2, 1, "a"), roomGame(2, 2, "a"))
+	if got := rows(t, s, "SELECT published, is_live FROM matches WHERE id = 1"); got != "0 1" {
+		t.Errorf("after reports: %s, want still unpublished and live", got)
+	}
+	roomDo(t, s, r.b, roomStart, draft.Command{Type: draft.ActGame, Table: 3, Game: 1, Winner: "draw", Overtime: true},
+		draft.Command{Type: draft.ActTableEnd, Table: 3})
+	roomDo(t, s, r.judge, roomStart, draft.Command{Type: draft.ActFinish})
+	if got := rows(t, s, "SELECT published, is_live, has_result FROM matches WHERE id = 1"); got != "0 0 1" {
+		t.Errorf("after finish: %s, want a result waiting to be published", got)
+	}
+}
+
+func TestRoomMatchBackOnIsPublishedAgain(t *testing.T) {
+	s, r := roomLeague(t, "regular")
+	ctx := context.Background()
+	roomSeated(t, s, r)
+	if err := s.SetResultLive(ctx, 1, false, &r.admin.Account); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetResultLive(ctx, 1, true, &r.admin.Account); err != nil {
+		t.Fatal(err)
+	}
+	if got := rows(t, s, "SELECT published, is_live FROM matches WHERE id = 1"); got != "1 1" {
+		t.Errorf("back on: %s, want published and live", got)
+	}
+	roomDo(t, s, r.a, roomStart, roomGame(1, 1, "a"))
+}

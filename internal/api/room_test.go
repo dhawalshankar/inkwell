@@ -574,3 +574,47 @@ func TestRoomStoppedByAnAdmin(t *testing.T) {
 	}
 	wantStatus(t, post(t, f.a, "/api/room/1/finish", `{"award":"a"}`, f.judge...), http.StatusConflict, "conflict")
 }
+
+func TestRoomStreamsFollowKnockoutDates(t *testing.T) {
+	f := roomAPI(t, "final")
+	at(f.a, roomKickoff.Add(-50*time.Minute))
+	srv := httptest.NewServer(f.a)
+	defer srv.Close()
+	defer f.a.Close()
+	_, spec := stream(t, srv, nil)
+	next(t, spec)
+	wantStatus(t, post(t, f.a, "/api/admin/playoffs/1", `{"scheduledAt":"2026-11-17T19:30"}`, f.admin...), http.StatusOK, "")
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case e := <-spec:
+			if v := decode[draft.View](t, []byte(e.data)); v.Gates.Start != nil && *v.Gates.Start == "2026-11-17T18:30:00Z" {
+				return
+			}
+		case <-deadline:
+			t.Fatal("the stream didn't get the knockout's new date")
+		}
+	}
+}
+
+func TestEditorRefusesTheSeatedRoomsGames(t *testing.T) {
+	f := roomAPI(t, "regular")
+	f.toPlaying(t)
+	roomPost(t, f, f.ma, "/games", `{"table":1,"game":1,"winner":"a"}`)
+	rec := get(t, f.a, "/api/admin/results/1", f.admin...)
+	if !strings.Contains(rec.Body.String(), `"roomSeated":true`) {
+		t.Fatalf("editor doesn't say the room holds the games: %s", rec.Body)
+	}
+	var m struct {
+		Tables []json.RawMessage `json:"tables"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &m); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"tables":[` + string(m.Tables[0]) + `],"complete":false}`
+	rec = post(t, f.a, "/api/admin/results/1", body, f.admin...)
+	wantStatus(t, rec, http.StatusConflict, "conflict")
+	if !strings.Contains(rec.Body.String(), "Draft-Raum") {
+		t.Errorf("message %s", rec.Body)
+	}
+}
