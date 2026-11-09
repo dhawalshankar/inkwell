@@ -111,6 +111,14 @@ func (s *Store) LastJobRuns(ctx context.Context) (map[string]JobRun, error) {
 	return out, rows.Err()
 }
 
+// LastJobSuccess is when the job last started a run that succeeded, nil if
+// none did (within the runs kept).
+func (s *Store) LastJobSuccess(ctx context.Context, job string) (*string, error) {
+	var at *string
+	err := s.db.QueryRowContext(ctx, "SELECT max(started_at) FROM job_runs WHERE job = ? AND status = 'ok'", job).Scan(&at)
+	return at, err
+}
+
 // JobRuns is the job's latest runs, newest first.
 func (s *Store) JobRuns(ctx context.Context, job string, limit int) ([]JobRun, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+jobRunColumns+` FROM job_runs r WHERE r.job = ? ORDER BY r.id DESC LIMIT ?`, job, limit)

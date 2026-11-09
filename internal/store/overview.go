@@ -43,6 +43,14 @@ type Overview struct {
 	Unpublished []OpenMatch
 	// Contact messages not handled yet, oldest first (all seasons).
 	OpenMessages []OpenMessage
+	// Qualifier registrations waiting for a decision, oldest first.
+	PendingRegistrations []PendingRegistration
+}
+
+type PendingRegistration struct {
+	ID         int64
+	TeamName   string
+	Tournament string
 }
 
 type OpenMessage struct {
@@ -60,7 +68,7 @@ type OpenMatch struct {
 }
 
 func (s *Store) Overview(ctx context.Context, seasonID int64, now time.Time) (Overview, error) {
-	o := Overview{[]Named{}, []ShortRoster{}, []int{}, []OpenMatch{}, []OpenMatch{}, []OpenMessage{}}
+	o := Overview{[]Named{}, []ShortRoster{}, []int{}, []OpenMatch{}, []OpenMatch{}, []OpenMessage{}, []PendingRegistration{}}
 	msgs, err := s.db.QueryContext(ctx, "SELECT id, name, topic FROM contact_messages WHERE handled_at IS NULL ORDER BY created_at, id")
 	if err != nil {
 		return o, err
@@ -74,6 +82,22 @@ func (s *Store) Overview(ctx context.Context, seasonID int64, now time.Time) (Ov
 		o.OpenMessages = append(o.OpenMessages, m)
 	}
 	if err := msgs.Err(); err != nil {
+		return o, err
+	}
+	regs, err := s.db.QueryContext(ctx, `SELECT r.id, r.team_name, t.name FROM quali_registrations r JOIN tournaments t ON t.id = r.tournament_id
+		WHERE r.status = 'pending' ORDER BY r.created_at, r.id`)
+	if err != nil {
+		return o, err
+	}
+	defer regs.Close()
+	for regs.Next() {
+		var r PendingRegistration
+		if err := regs.Scan(&r.ID, &r.TeamName, &r.Tournament); err != nil {
+			return o, err
+		}
+		o.PendingRegistrations = append(o.PendingRegistrations, r)
+	}
+	if err := regs.Err(); err != nil {
 		return o, err
 	}
 	if seasonID == 0 {
