@@ -50,6 +50,11 @@ export const adminResults = {
       "Alle Tische, Games und das offizielle Ergebnis werden gelöscht. Das Match ist danach weder live noch veröffentlicht und verschwindet von den öffentlichen Seiten, bis du es neu einträgst. Abgegebene Decks bleiben.",
     resetButton: "Zurücksetzen",
     resetDone: "Ergebnis zurückgesetzt",
+    roomSeated:
+      "Die Spiele dieses Matches laufen im Draft-Raum. Korrigiere sie dort; hier kannst du das Match nur mit einem vollständigen Ergebnis abschließen oder zurücksetzen.",
+    followed:
+      "Finale und Spiel um Platz 3 sind schon aus diesem Halbfinale angesetzt, deshalb bleibt der Sieger. Um ihn zu ändern, lösch die beiden Spiele zuerst unter Playoffs.",
+    followedResetHint: "Erst Finale und Spiel um Platz 3 löschen.",
     imported: "Von der alten Seite übernommen. Sobald du hier speicherst, lässt ein weiterer Import dieses Spiel so, wie du es hinterlassen hast.",
 
     score: "Stand",

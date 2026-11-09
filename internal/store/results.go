@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"inkwell/internal/league"
 )
 
 // Result entry (/admin/ergebnisse): a match's tables and games, saved as a
@@ -89,6 +91,13 @@ type ResultMatch struct {
 	ScoreA      *int
 	ScoreB      *int
 	Tables      []ResultTable
+	// The draft room seated the tables (since its last reset), so its events
+	// hold the games: the editor may only end the match with a complete
+	// result, or reset it.
+	RoomSeated bool
+	// A semi whose division already has its final or third place match,
+	// which were made from its winner.
+	Followed bool
 }
 
 // Knockout is a match that needs a winner and may have deciders.
@@ -121,6 +130,13 @@ var (
 	ErrLiveWithResult       = errors.New("a match with a result can't be live")
 	// A published match that isn't live keeps a complete result.
 	ErrPublishedIncomplete = errors.New("a published result must stay complete")
+	// The draft room's events hold the games (ResultMatch.RoomSeated): an
+	// incomplete result from the editor would be overwritten by the room's
+	// next report.
+	ErrRoomHoldsGames = errors.New("the draft room holds this match's games")
+	// The semi's final and third place match exist (ResultMatch.Followed), so
+	// its winner can't change.
+	ErrSemiFollowed = errors.New("the final and third place match follow this semi")
 )
 
 // The rules a result can break, named by ResultError.Rule.
@@ -409,7 +425,44 @@ func resultMatch(ctx context.Context, q querier, id int64) (*ResultMatch, error)
 	if m.Tables, err = resultTables(ctx, q, id); err != nil {
 		return nil, err
 	}
+	if m.RoomSeated, err = roomSeatedTables(ctx, q, id); err != nil {
+		return nil, err
+	}
+	if m.Stage == "semi1" || m.Stage == "semi2" {
+		err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM matches f
+			JOIN season_teams st ON st.season_id = f.season_id AND st.team_id = f.team_a
+			WHERE f.season_id = ? AND f.stage IN ('final', 'third') AND st.division = ?)`, m.SeasonID, m.Division).Scan(&m.Followed)
+		if err != nil {
+			return nil, err
+		}
+	}
 	return m, nil
+}
+
+// winner is the knockout winner a result names: "a", "b", or "" while it is
+// incomplete or level.
+func (r Result) winner() string {
+	if !r.Complete {
+		return ""
+	}
+	return league.KnockoutWinner(r.Score())
+}
+
+// checkEdit says whether the editor may replace m's result with r (nil for
+// a reset): the draft room keeps its games, and a semi with a final after it
+// keeps its winner.
+func (m *ResultMatch) checkEdit(r *Result) error {
+	if m.RoomSeated && (r != nil && !r.Complete) {
+		return ErrRoomHoldsGames
+	}
+	next := ""
+	if r != nil {
+		next = r.winner()
+	}
+	if m.Followed && next != m.result().winner() {
+		return ErrSemiFollowed
+	}
+	return nil
 }
 
 // resultPlayers is the team's roster in the season, captain first, then
@@ -524,11 +577,19 @@ const markEdited = "edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')"
 
 // SaveResult replaces a match's tables and games with r, which must pass
 // Check. A complete result ends the match being live. A game saved again
-// unchanged keeps who recorded it and when.
+// unchanged keeps who recorded it and when. Once the draft room seated the
+// tables, only a complete result may replace its games (ErrRoomHoldsGames),
+// and a semi with a final after it keeps its winner (ErrSemiFollowed).
 func (s *Store) SaveResult(ctx context.Context, id int64, r Result, by *int64) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		m, err := resultMatch(ctx, tx, id)
 		if err != nil {
+			return err
+		}
+		if e := m.Check(r); e != nil {
+			return e
+		}
+		if err := m.checkEdit(&r); err != nil {
 			return err
 		}
 		if err := saveResult(ctx, tx, m, r, by); err != nil {
@@ -656,7 +717,8 @@ func (s *Store) SetResultPublished(ctx context.Context, id int64, published bool
 }
 
 // SetResultLive marks a match without a result as running, or not. A match
-// published while live and stopped without a result is unpublished with it.
+// published while live and stopped without a result is unpublished with it,
+// and a match the draft room seated is published again when it goes back on.
 func (s *Store) SetResultLive(ctx context.Context, id int64, live bool, by *int64) error {
 	detail := map[string]any{"live": live}
 	return s.resultChange(ctx, id, by, detail, func(m *ResultMatch) (string, string, error) {
@@ -665,6 +727,10 @@ func (s *Store) SetResultLive(ctx context.Context, id int64, live bool, by *int6
 			return "", "", nil
 		case live && m.HasResult:
 			return "", "", ErrLiveWithResult
+		case live && m.RoomSeated:
+			// Back on after a stop: the room's tables are public again, as
+			// they were before the stop took them off.
+			return "match.live", "is_live = 1, published = 1", nil
 		case live:
 			return "match.live", "is_live = 1", nil
 		case m.Published && !m.HasResult:
@@ -677,11 +743,15 @@ func (s *Store) SetResultLive(ctx context.Context, id int64, live bool, by *int6
 
 // ResetResult takes a match back to scheduled: no tables or games, no
 // result or official score, neither live nor published. Its decks stay, but
-// lose the judge's check: the draft room starts over (a reset event).
+// lose the judge's check: the draft room starts over (a reset event). A semi
+// with a final after it can't be reset (ErrSemiFollowed).
 func (s *Store) ResetResult(ctx context.Context, id int64, by *int64) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		m, err := resultMatch(ctx, tx, id)
 		if err != nil {
+			return err
+		}
+		if err := m.checkEdit(nil); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM pairings WHERE match_id = ?", id); err != nil {

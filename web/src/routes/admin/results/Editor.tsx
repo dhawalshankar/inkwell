@@ -137,13 +137,20 @@ function Header({ m, onReset }: { m: AdminResult; onReset: () => void }) {
                 </DropdownMenuItem>
               )}
               <DropdownMenuSeparator />
-              <DropdownMenuItem className="text-danger" onSelect={() => dialog.open("reset")}>
+              <DropdownMenuItem
+                className="text-danger"
+                disabled={m.followed}
+                hint={m.followed ? t.followedResetHint : undefined}
+                onSelect={() => dialog.open("reset")}
+              >
                 {t.reset}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </div>
+      {m.roomSeated && !m.hasResult && <p className="rounded-lg border border-warning bg-surface-2 p-3 text-sm">{t.roomSeated}</p>}
+      {m.followed && <p className="rounded-lg border border-warning bg-surface-2 p-3 text-sm">{t.followed}</p>}
       <FormError>{err?.message}</FormError>
       <DialogSwitch
         dialog={dialog}

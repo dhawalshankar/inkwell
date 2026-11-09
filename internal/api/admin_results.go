@@ -219,6 +219,11 @@ type adminResultResponse struct {
 	ScoreB *int                        `json:"scoreB"`
 	Tables []resultTableJSON           `json:"tables"`
 	Decks  map[string][]resultDeckJSON `json:"decks"`
+	// The draft room seated the tables: its games can only be ended with a
+	// complete result here, or reset.
+	RoomSeated bool `json:"roomSeated"`
+	// A semi the final and third place match were made from: its winner stays.
+	Followed bool `json:"followed"`
 }
 
 type resultSeason struct {
@@ -244,6 +249,7 @@ func toAdminResult(m *store.ResultMatch) adminResultResponse {
 		Matchday: m.Matchday, Division: m.Division, ScheduledAt: m.ScheduledAt,
 		Published: m.Published, HasResult: m.HasResult, IsLive: m.IsLive, Imported: m.Imported, ScoreA: m.ScoreA, ScoreB: m.ScoreB,
 		Tables: make([]resultTableJSON, len(m.Tables)), Decks: map[string][]resultDeckJSON{},
+		RoomSeated: m.RoomSeated, Followed: m.Followed,
 	}
 	out.TeamA, out.Decks["a"] = toResultSide(m.A)
 	out.TeamB, out.Decks["b"] = toResultSide(m.B)
@@ -290,6 +296,10 @@ func resultError(err error) error {
 		return Conflict("Veröffentlichen geht erst mit einem Ergebnis oder während das Match live läuft.")
 	case errors.Is(err, store.ErrLiveWithResult):
 		return Conflict("Das Match hat schon ein Ergebnis und kann nicht mehr live sein.")
+	case errors.Is(err, store.ErrRoomHoldsGames):
+		return Conflict("Die Spiele dieses Matches laufen im Draft-Raum. Korrigiere sie dort, schließ das Match hier mit einem vollständigen Ergebnis ab oder setz es zurück.").On("complete")
+	case errors.Is(err, store.ErrSemiFollowed):
+		return Conflict("Finale und Spiel um Platz 3 sind schon aus diesem Halbfinale angesetzt. Lösch sie unter Playoffs, bevor du den Sieger änderst.")
 	}
 	return err
 }

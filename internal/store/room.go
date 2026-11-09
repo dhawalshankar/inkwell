@@ -144,6 +144,15 @@ func roomSeeded(ctx context.Context, q querier, matchID int64) (bool, error) {
 	return seeded, err
 }
 
+// roomSeatedTables: the room seated the tables since its last reset, so its
+// events hold the match's games.
+func roomSeatedTables(ctx context.Context, q querier, matchID int64) (bool, error) {
+	var seated bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM room_events WHERE match_id = ?1 AND type = 'seated'
+		AND seq > coalesce((SELECT max(seq) FROM room_events WHERE match_id = ?1 AND type = 'reset'), 0))`, matchID).Scan(&seated)
+	return seated, err
+}
+
 var tableEvents = map[string]bool{draft.EvSeated: true, draft.EvGame: true, draft.EvGameVoid: true, draft.EvTableEnd: true,
 	draft.EvDeciderSeated: true, draft.EvFinish: true}
 
@@ -179,11 +188,12 @@ func (s *Store) RoomCommand(ctx context.Context, matchID int64, cmd draft.Comman
 		if err != nil {
 			return err
 		}
-		results := false
+		results, seated := false, false
 		for _, e := range evs {
 			results = results || tableEvents[e.Type]
+			seated = seated || e.Type == draft.EvSeated
 		}
-		if err := materialize(ctx, tx, r, next, results); err != nil {
+		if err := materialize(ctx, tx, r, next, results, seated); err != nil {
 			return err
 		}
 		if cmd.Type != draft.ActWarn {
@@ -238,8 +248,11 @@ func auditRoom(ctx context.Context, tx *sql.Tx, by *int64, matchID int64, e draf
 }
 
 // materialize writes what st says into the room's deck reviews and, with
-// results, its tables, games and live flags.
-func materialize(ctx context.Context, tx *sql.Tx, r draft.Room, st draft.State, results bool) error {
+// results, its tables, games and live flag. publish also publishes the
+// match: when the room seats it, and when ReconstructDrafts rebuilds it.
+// Other reports leave published alone, so an admin who took a live match
+// off the public pages keeps it off, and its result waits for publishing.
+func materialize(ctx context.Context, tx *sql.Tx, r draft.Room, st draft.State, results, publish bool) error {
 	for _, d := range r.Decks {
 		rev := st.Review(d.ID)
 		var err error
@@ -279,11 +292,14 @@ func materialize(ctx context.Context, tx *sql.Tx, r draft.Room, st draft.State, 
 	if err := saveResult(ctx, tx, m, res, nil); err != nil {
 		return err
 	}
-	set := "published = 1, is_live = 1"
-	if complete {
-		set = "published = 1"
+	if !complete {
+		if _, err := tx.ExecContext(ctx, "UPDATE matches SET is_live = 1 WHERE id = ?", r.Match.ID); err != nil {
+			return err
+		}
 	}
-	_, err = tx.ExecContext(ctx, "UPDATE matches SET "+set+" WHERE id = ?", r.Match.ID)
+	if publish {
+		_, err = tx.ExecContext(ctx, "UPDATE matches SET published = 1 WHERE id = ?", r.Match.ID)
+	}
 	return err
 }
 
@@ -350,7 +366,7 @@ func (s *Store) ReconstructDrafts(ctx context.Context, matchID *int64, by *int64
 			if err != nil {
 				return err
 			}
-			if err := materialize(ctx, tx, r, st, true); err != nil {
+			if err := materialize(ctx, tx, r, st, true, true); err != nil {
 				return err
 			}
 			target, err := matchTarget(ctx, tx, c.id)

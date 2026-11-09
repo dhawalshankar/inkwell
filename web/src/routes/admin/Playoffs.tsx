@@ -3,7 +3,9 @@ import { Link } from "react-router";
 import {
   useAdminPlayoffs,
   useAdvancePlayoffs,
+  useApplyOutcome,
   useCreateRelegation,
+  useEnterQualifier,
   useDeleteKnockout,
   useScheduleKnockout,
   useSeedPlayoffs,
@@ -13,6 +15,8 @@ import {
   type PlayoffDivision,
   type PlayoffSeed,
   type RelegationKind,
+  type OutcomeTeam,
+  type SeasonOutcome,
 } from "../../api/adminPlayoffs";
 import { fieldError, formError } from "../../api/client";
 import { DangerItem, RowMenu } from "../../features/admin/AdminTable";
@@ -38,6 +42,7 @@ import {
   Field,
   FormError,
   Query,
+  Select,
   Skeleton,
   useToast,
 } from "../../ui";
@@ -47,7 +52,7 @@ const common = de.admin;
 
 type Season = NonNullable<AdminPlayoffs["season"]>;
 
-type Dialogs = { seed: PlayoffDivision; schedule: AdminKnockout; delete: AdminKnockout };
+type Dialogs = { seed: PlayoffDivision; schedule: AdminKnockout; delete: AdminKnockout; apply: Season };
 
 const pairing = (k: AdminKnockout) => t.vs(k.teamA.name, k.teamB.name);
 
@@ -70,6 +75,7 @@ export default function Playoffs() {
             seed: (d) => <SeedDialog season={season.id} division={d} onDone={dialog.close} />,
             schedule: (k) => <ScheduleDialog match={k} onDone={dialog.close} />,
             delete: (k) => <DeleteDialog match={k} onDone={dialog.close} />,
+            apply: (to) => <ApplyDialog season={season} to={to} onDone={dialog.close} />,
           }}
         />
       )}
@@ -86,6 +92,7 @@ function SeasonPlayoffs({ data, season, dialog }: { data: AdminPlayoffs; season:
         <DivisionCard key={d.division} season={season} division={d} dialog={dialog} />
       ))}
       <RelegationCard season={season} relegation={data.relegation} dialog={dialog} />
+      {data.relegation.outcome && <OutcomeCard season={season} seasons={data.seasons} outcome={data.relegation.outcome} dialog={dialog} />}
     </>
   );
 }
@@ -198,6 +205,7 @@ const place = (division: number, s: PlayoffSeed | null) => (s ? t.place(division
 
 function RelegationCard({ season, relegation: r, dialog }: { season: Season; relegation: AdminRelegation; dialog: DialogControl<Dialogs> }) {
   const create = useCreateRelegation();
+  const enter = useEnterQualifier();
   const toast = useToast();
   const make = (kind: RelegationKind) =>
     create.mutate({ season: season.id, kind }, { onSuccess: () => toast({ title: t.relegationCreated, tone: "success" }) });
@@ -214,7 +222,7 @@ function RelegationCard({ season, relegation: r, dialog }: { season: Season; rel
           <>
             <p className="text-sm text-muted">{t.relegationModel(r.directMoves)}</p>
             {!r.complete && <Provisional>{r.openMatches > 0 ? t.relegationProvisional(r.openMatches) : t.noMatches}</Provisional>}
-            <FormError>{create.error?.message}</FormError>
+            <FormError>{(create.error ?? enter.error)?.message}</FormError>
             <div className="grid gap-4 md:grid-cols-2">
               <RelegationSlot
                 title={t.div1Title}
@@ -242,8 +250,21 @@ function RelegationCard({ season, relegation: r, dialog }: { season: Season; rel
                     {q.qualifiers.length === 1 && <li>{t.qualifierTeam(q.qualifiers[0].name)}</li>}
                     {q.qualifiers.length > 1 && <li className="text-warning">{t.manyQualifiers(q.qualifiers.map((x) => x.name).join(", "))}</li>}
                     {q.qualifiers.length === 0 && (
-                      <li className="flex flex-col gap-0.5">
+                      <li className="flex flex-col items-start gap-1">
                         <span>{t.noQualifier}</span>
+                        {q.winner && (
+                          <>
+                            <span>{t.qualifierWinner(q.winner.team.name, q.winner.tournament)}</span>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={enter.isPending}
+                              onClick={() => enter.mutate({ season: season.id }, { onSuccess: () => toast({ title: t.qualifierEntered, tone: "success" }) })}
+                            >
+                              {t.enterQualifier}
+                            </Button>
+                          </>
+                        )}
                         <Link to={inSeason("/admin/teams", season)} className="text-link">
                           {t.toTeams}
                         </Link>
@@ -262,6 +283,118 @@ function RelegationCard({ season, relegation: r, dialog }: { season: Season; rel
         )}
       </CardBody>
     </Card>
+  );
+}
+
+function OutcomeCard({
+  season,
+  seasons,
+  outcome: o,
+  dialog,
+}: {
+  season: Season;
+  seasons: Season[];
+  outcome: SeasonOutcome;
+  dialog: DialogControl<Dialogs>;
+}) {
+  // Seasons come newest first, so the ones after this season are before it.
+  const later = seasons.slice(0, Math.max(0, seasons.findIndex((s) => s.id === season.id)));
+  const [to, setTo] = useState(later.at(-1)?.id ?? 0);
+  const target = later.find((s) => s.id === to);
+  const decided = o.open.length === 0;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t.outcomeTitle}</CardTitle>
+      </CardHeader>
+      <CardBody className="flex flex-col gap-4">
+        <p className="text-sm text-muted">{t.outcomeIntro}</p>
+        {!decided ? (
+          <ul className="flex flex-col gap-1">
+            {o.open.map((why) => (
+              <li key={why}>
+                <Provisional>{t.outcomeOpen[why]}</Provisional>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <>
+            {o.noQualifier && <p className="text-sm">{t.outcomeNoQualifier}</p>}
+            <div className="grid gap-4 md:grid-cols-3">
+              <OutcomeList title={t.outcomeDivision(1, o.div1.length)} teams={o.div1} to={1} />
+              <OutcomeList title={t.outcomeDivision(2, o.div2.length)} teams={o.div2} to={2} />
+              <OutcomeList title={t.outcomeOut(o.out.length)} teams={o.out} to={0} />
+            </div>
+            {later.length === 0 ? (
+              <p className="flex flex-wrap gap-x-2 text-sm">
+                <span>{t.outcomeNoTarget}</span>
+                <Link to="/admin/saisons" className="text-link">
+                  {t.toSeasons}
+                </Link>
+              </p>
+            ) : (
+              <div className="flex flex-wrap items-end gap-2">
+                <Select
+                  label={t.outcomeTarget}
+                  value={String(to)}
+                  onValueChange={(v) => setTo(Number(v))}
+                  options={later.map((s) => ({ value: String(s.id), label: s.name }))}
+                />
+                <Button disabled={!target} onClick={() => target && dialog.open("apply", target)}>
+                  {t.applyOutcome}
+                </Button>
+              </div>
+            )}
+          </>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
+function OutcomeList({ title, teams, to }: { title: string; teams: OutcomeTeam[]; to: number }) {
+  return (
+    <section className="flex flex-col gap-2 rounded-lg border border-border p-3">
+      <h3 className="text-sm font-medium">{title}</h3>
+      <ul className="flex flex-col gap-0.5 text-sm">
+        {teams.map((x) => (
+          <li key={x.slug} className="flex flex-wrap justify-between gap-x-2">
+            <span>{x.name}</span>
+            {x.from !== to && <span className="text-muted">{t.outcomeFrom(x.from)}</span>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function ApplyDialog({ season, to, onDone }: { season: Season; to: Season; onDone: () => void }) {
+  const apply = useApplyOutcome();
+  const toast = useToast();
+  return (
+    <ConfirmDialog
+      title={t.applyConfirm(to.name)}
+      description={t.applyHint}
+      action={t.applyOutcome}
+      tone="primary"
+      pending={apply.isPending}
+      error={apply.error?.message}
+      onConfirm={() =>
+        apply.mutate(
+          { season: season.id, to: to.id },
+          {
+            onSuccess: (r) => {
+              toast({
+                title: t.applied(r),
+                description: r.conflicts.length > 0 ? t.appliedConflicts(r.conflicts.join(", ")) : undefined,
+                tone: r.conflicts.length > 0 ? "neutral" : "success",
+              });
+              onDone();
+            },
+          },
+        )
+      }
+    />
   );
 }
 

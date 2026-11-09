@@ -72,6 +72,10 @@ export type AdminResult = {
   scoreB: number | null;
   tables: ResultTable[];
   decks: { a: ResultDeck[]; b: ResultDeck[] };
+  // The draft room seated the tables: only a complete result or a reset here.
+  roomSeated: boolean;
+  // A semi the final and third place match were made from: its winner stays.
+  followed: boolean;
 };
 
 export type ResultInput = { tables: ResultTable[]; scoreA: number | null; scoreB: number | null; complete: boolean };

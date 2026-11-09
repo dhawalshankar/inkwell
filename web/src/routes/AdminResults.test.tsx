@@ -69,6 +69,8 @@ const match = (m: Partial<AdminResult> = {}): AdminResult => ({
   scoreB: null,
   tables: [],
   decks: { a: [{ id: 1, slot: 1, playerId: 1, player: "Ada", name: null, inks: "amber_steel" }], b: [] },
+  roomSeated: false,
+  followed: false,
   ...m,
 });
 
@@ -215,6 +217,16 @@ test("ending live without a result says the match is no longer published", async
   await user.click(await screen.findByRole("menuitem", { name: /^Live beenden/ }));
   await vi.waitFor(() => expect(calls.some((c) => c.url === "/api/admin/results/1/live")).toBe(true));
   expect(await screen.findByText("Live beendet. Ohne Ergebnis ist das Match nicht mehr veröffentlicht.")).toBeInTheDocument();
+});
+
+test("a match the draft room holds, and a semi a final follows, say what the editor can still do", async () => {
+  fakeResults({ initial: { isLive: true, published: true, roomSeated: true, followed: true, stage: "semi1", knockout: true } });
+  const user = userEvent.setup();
+  render("/admin/ergebnisse/1");
+  expect(await screen.findByText(/laufen im Draft-Raum/)).toBeInTheDocument();
+  expect(screen.getByText(/deshalb bleibt der Sieger/)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Weitere Aktionen" }));
+  expect(await screen.findByRole("menuitem", { name: /^Ergebnis zurücksetzen/ })).toHaveAttribute("aria-disabled", "true");
 });
 
 test("the running score and deciders follow the server's rules", () => {
