@@ -6,7 +6,7 @@ import type { PublicContest } from "../api/contests";
 import type { SetChampsEvent, SetChampsEvents, SetChampsRanking } from "../api/setChamps";
 import type { Sponsor } from "../api/sponsors";
 import { renderWithProviders } from "../test/render";
-import { stubAPI } from "../test/stubAPI";
+import { fullSite, stubAPI } from "../test/stubAPI";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -246,9 +246,9 @@ test("/r without a valid token says so", async () => {
 });
 
 test("the nav has Turniere with the Set Champs pages, and the footer links Sponsoren", async () => {
-  stubAPI({ "/api/set-champs/events": events, "/api/set-champs/ranking": ranking(null) });
+  stubAPI({ "/api/set-champs/events": events, "/api/set-champs/ranking": ranking(null), "/api/public/site": fullSite });
   render("/set-champs");
   expect(await screen.findByRole("heading", { level: 1, name: "Set Champs" })).toBeInTheDocument();
-  expect(screen.getAllByRole("link", { name: "Sponsoren" })[0]).toHaveAttribute("href", "/sponsoren");
+  expect((await screen.findAllByRole("link", { name: "Sponsoren" }))[0]).toHaveAttribute("href", "/sponsoren");
   expect(screen.getAllByText("Turniere").length).toBeGreaterThan(0);
 });

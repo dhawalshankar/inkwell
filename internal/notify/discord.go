@@ -15,7 +15,16 @@ import (
 	"time"
 )
 
-// Discord posts to a channel webhook (DISCORD_WEBHOOK_URL).
+// Webhooks picks the Discord webhook for a purpose ("results", "news",
+// "streams"); nil skips the post. A *Discord is one webhook for all of them.
+type Webhooks interface {
+	Webhook(ctx context.Context, purpose string) *Discord
+}
+
+// Webhook is d itself, whatever the purpose; a nil d stays nil.
+func (d *Discord) Webhook(context.Context, string) *Discord { return d }
+
+// Discord posts to a channel webhook.
 type Discord struct {
 	URL    string
 	Client *http.Client

@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import App from "../App";
 import type { PublicStream, PublicStreamer, StreamerProfile } from "../api/streams";
 import { renderWithProviders } from "../test/render";
-import { stubAPI } from "../test/stubAPI";
+import { fullSite, stubAPI } from "../test/stubAPI";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -111,7 +111,7 @@ test("the streamer team lists public streamers with photo or monogram, links and
 });
 
 test("the nav's league menu links the streamer team", async () => {
-  stubAPI({});
+  stubAPI({ "/api/public/site": fullSite });
   const user = userEvent.setup();
   renderWithProviders(<App />);
   const nav = screen.getByRole("navigation", { name: "Hauptnavigation" });

@@ -18,6 +18,9 @@ const notifyEvery = 2 * time.Minute
 // the ones that do (see apiJobs).
 func backgroundJobs(st *store.Store, cfg config, images *cards.Images) *jobs.Scheduler {
 	notifier := &notify.Notifier{Store: st, Mail: cfg.mail, Discord: cfg.discord, PublicURL: cfg.publicURL}
+	if cfg.settings != nil {
+		notifier.Discord = cfg.settings
+	}
 	s := jobs.NewScheduler(st,
 		jobs.SweepJob(st, cfg.dataDir),
 		jobs.PruneJob(st),

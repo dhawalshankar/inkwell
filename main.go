@@ -21,6 +21,7 @@ import (
 	"inkwell/internal/mail"
 	"inkwell/internal/notify"
 	"inkwell/internal/secretbox"
+	"inkwell/internal/settings"
 	"inkwell/internal/store"
 	"inkwell/internal/twitch"
 )
@@ -55,6 +56,9 @@ type config struct {
 	backupDir string
 	// From DISCORD_WEBHOOK_URL; nil turns the Discord posts off.
 	discord *notify.Discord
+	// The integrations stored in /admin/integrationen over the env file's
+	// mail, discord and twitch; nil in tests that don't need them.
+	settings *settings.Settings
 	// The background jobs; nil in tests.
 	jobs *jobs.Scheduler
 }
@@ -105,6 +109,7 @@ func main() {
 		log.Fatal(err)
 	}
 	defer st.Close()
+	cfg.settings = &settings.Settings{Store: st, Secrets: cfg.secrets, EnvMail: cfg.mail, EnvDiscord: os.Getenv("DISCORD_WEBHOOK_URL")}
 
 	if len(os.Args) > 1 {
 		if err := runCommand(st, cfg, os.Args[1:]); err != nil {
@@ -120,16 +125,15 @@ func main() {
 	}
 	switch cfg.mail.(type) {
 	case mail.Off:
-		log.Printf("mail is off (SMTP_HOST unset): password reset mails aren't sent")
+		log.Printf("mail from the env file is off (SMTP_HOST unset); an admin can set up a server in /admin/integrationen")
 	case mail.Log:
-		log.Printf("MAIL_LOG=1: mails are written to this log, not sent")
+		log.Printf("MAIL_LOG=1: mails are written to this log, not sent, unless an admin sets up a server in /admin/integrationen")
 	}
-	if cfg.twitch == nil {
-		log.Printf("Twitch is off (needs TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET and INKWELL_SECRET_KEY)")
+	if cfg.secrets == nil {
+		log.Printf("INKWELL_SECRET_KEY unset: Twitch, judge kits and stored passwords and webhooks are off")
 	}
-	if cfg.discord == nil {
-		log.Printf("Discord is off (DISCORD_WEBHOOK_URL unset)")
-	}
+	// From here on, mails and Discord posts follow /admin/integrationen.
+	cfg.mail = settings.Mailer{Settings: cfg.settings}
 
 	cfg.views = api.NewViews(st)
 	images := cfg.images(st)
@@ -218,6 +222,9 @@ func routes(st *store.Store, cfg config, images *cards.Images) http.Handler {
 	a := api.New(st, cfg.publicURL).WithDataDir(cfg.dataDir)
 	if cfg.mail != nil {
 		a.WithMail(cfg.mail)
+	}
+	if cfg.settings != nil {
+		a.WithSettings(cfg.settings)
 	}
 	if cfg.secrets != nil {
 		a.WithSecrets(cfg.secrets)

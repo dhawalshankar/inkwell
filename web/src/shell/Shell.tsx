@@ -166,10 +166,26 @@ function FooterColumn({ title, children, empty }: { title: string; children: Rea
   );
 }
 
+// The legal column: imprint and privacy once they have a text, and the login
+// link, so it is left out for a logged-in visitor while both pages are empty.
+function FooterLegal() {
+  const { pageShown } = useNav();
+  const { account } = useMe();
+  const pages = (["impressum", "datenschutz"] as const).filter((slug) => pageShown(slug));
+  return (
+    <FooterColumn title={de.footer.columns.legal} empty={pages.length === 0 && !!account}>
+      {pages.map((slug) => (
+        <PageLink key={slug} slug={slug} />
+      ))}
+      <FooterLogin />
+    </FooterColumn>
+  );
+}
+
 function Footer({ width }: { width: string }) {
   const f = de.footer;
   const nav = useNav();
-  const aboutEmpty = !nav.site?.areas.sponsors && !(["ueber-uns", "partner", "mediakit"] as const).some(nav.pageShown);
+  const aboutEmpty = !nav.site?.areas?.sponsors && !(["ueber-uns", "partner", "mediakit"] as const).some(nav.pageShown);
   return (
     <footer className="border-t border-border">
       <div className={cn(container, width, "grid gap-8 py-10 text-sm text-muted md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]")}>
@@ -191,7 +207,7 @@ function Footer({ width }: { width: string }) {
           <FooterColumn title={f.columns.about} empty={aboutEmpty}>
             <PageLink slug="ueber-uns" />
             <PageLink slug="partner" />
-            {nav.site?.areas.sponsors && (
+            {nav.site?.areas?.sponsors && (
               <li>
                 <NavLink to="/sponsoren" className={footerLink}>
                   {de.sponsors.title}
@@ -200,11 +216,7 @@ function Footer({ width }: { width: string }) {
             )}
             <PageLink slug="mediakit" />
           </FooterColumn>
-          <FooterColumn title={f.columns.legal}>
-            <PageLink slug="impressum" />
-            <PageLink slug="datenschutz" />
-            <FooterLogin />
-          </FooterColumn>
+          <FooterLegal />
         </nav>
       </div>
     </footer>

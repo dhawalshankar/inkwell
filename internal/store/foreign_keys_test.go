@@ -87,7 +87,8 @@ func TestForeignKeyMigration(t *testing.T) {
 	schemaQuery := "SELECT type || ' ' || name FROM sqlite_master WHERE type IN ('index', 'trigger') ORDER BY 1"
 	schemaBefore := names(t, db, schemaQuery)
 
-	if err := s.migrate(); err != nil {
+	// Only 020 itself: later migrations add tables of their own.
+	if err := s.migrateFirst(at + 1); err != nil {
 		t.Fatal(err)
 	}
 

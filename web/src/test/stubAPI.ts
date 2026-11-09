@@ -10,3 +10,10 @@ export function stubAPI(routes: Record<string, unknown>) {
   vi.stubGlobal("fetch", fetch);
   return fetch;
 }
+
+// fullSite is /api/public/site with every optional area and page filled,
+// for tests that look at the whole navigation.
+export const fullSite = {
+  pages: ["regelwerk", "mitmachen", "ueber-uns", "partner", "mediakit", "impressum", "datenschutz", "sponsoren"],
+  areas: { sponsors: true, contests: true, setChamps: true, community: true, streamerTeam: true, qualifier: true },
+};

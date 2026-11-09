@@ -108,7 +108,7 @@ func (a *API) contact(w http.ResponseWriter, r *http.Request) error {
 	if _, err := a.store.AddContactMessage(r.Context(), m, now); err != nil {
 		return err
 	}
-	if a.mailOn() {
+	if a.mailOn(r.Context()) {
 		go a.mailAdmins(ContactMailSubject, ContactMailBody(contactTopicNames[m.Topic], a.publicURL+"/admin/postfach"))
 	}
 	writeJSON(w, contactResponse{true})

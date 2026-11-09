@@ -293,7 +293,7 @@ func (a *API) writeAdminContests(w http.ResponseWriter, r *http.Request, id int6
 		return err
 	}
 	now := a.now()
-	out := adminContestsResponse{ID: id, Contests: make([]adminContestJSON, len(list)), ShippingEnabled: a.secrets != nil, Mail: a.mailOn()}
+	out := adminContestsResponse{ID: id, Contests: make([]adminContestJSON, len(list)), ShippingEnabled: a.secrets != nil, Mail: a.mailOn(r.Context())}
 	for i, c := range list {
 		out.Contests[i] = toAdminContest(c, now)
 	}
@@ -467,7 +467,7 @@ func (a *API) writeEntries(w http.ResponseWriter, r *http.Request, id int64) err
 	if err != nil {
 		return err
 	}
-	out := adminEntriesResponse{Contest: toAdminContest(c, a.now()), Entries: make([]adminEntryJSON, len(list)), ShippingEnabled: a.secrets != nil, Mail: a.mailOn()}
+	out := adminEntriesResponse{Contest: toAdminContest(c, a.now()), Entries: make([]adminEntryJSON, len(list)), ShippingEnabled: a.secrets != nil, Mail: a.mailOn(r.Context())}
 	for i, e := range list {
 		out.Entries[i] = adminEntryJSON{e.ID, e.Name, e.Email, e.Answer, e.CreatedAt, e.Valid(c), e.DisqualifiedAt != nil, e.WonAt != nil,
 			e.WonAt, e.NotifiedAt, e.HasAddress, e.AddressAt, e.ShippedAt}
@@ -520,7 +520,7 @@ type winnerLinkJSON struct {
 }
 
 func (a *API) sendMail(ctx context.Context, to, subject, body string) bool {
-	if !a.mailOn() {
+	if !a.mailOn(ctx) {
 		return false
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)

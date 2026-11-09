@@ -1,5 +1,5 @@
 import { Copy, Download, Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
   useAdminStreamers,
@@ -27,6 +27,7 @@ import {
   type TwitchChannel,
 } from "../../api/adminStreamers";
 import { fieldError, formError } from "../../api/client";
+import { useTwitchResult } from "../../lib/useTwitchResult";
 import type { Address } from "../../api/judge";
 import { useStreamerMe, type Channel, type StreamerProfile } from "../../api/streamer";
 import { AdminTable, DangerItem, RowMenu } from "../../features/admin/AdminTable";
@@ -98,7 +99,7 @@ type View = "profiles" | "streams";
 export default function Streamers() {
   const [params, setParams] = useSearchParams();
   const view: View = params.get("ansicht") === "streams" ? "streams" : "profiles";
-  useTwitchResult();
+  useTwitchResult(tw);
   const setView = (v: string) => {
     const next = new URLSearchParams(params);
     if (v === "streams") next.set("ansicht", v);
@@ -126,22 +127,6 @@ export default function Streamers() {
       </Tabs>
     </div>
   );
-}
-
-// Twitch's OAuth callback lands here with ?twitch=ok|error; it's said once and dropped.
-function useTwitchResult() {
-  const [params, setParams] = useSearchParams();
-  const toast = useToast();
-  const shown = useRef(false);
-  const result = params.get("twitch");
-  useEffect(() => {
-    if (!result || shown.current) return;
-    shown.current = true;
-    toast(result === "ok" ? { title: tw.ok, tone: "success" } : { title: tw.error, tone: "danger" });
-    const next = new URLSearchParams(params);
-    next.delete("twitch");
-    setParams(next, { replace: true });
-  }, [result, params, setParams, toast]);
 }
 
 function Profiles() {

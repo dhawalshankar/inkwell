@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import App from "../App";
 import type { Pairing, Standing, Tournament, TournamentCurrent, TournamentDecks, TournamentTeam } from "../api/quali";
 import { renderWithProviders } from "../test/render";
-import { stubAPI } from "../test/stubAPI";
+import { fullSite, stubAPI } from "../test/stubAPI";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -264,8 +264,8 @@ test("/quali-turnier/decklisten shows inks before the finish and full lists afte
 });
 
 test("the main navigation has a Turniere section with the qualifier pages", async () => {
-  stubAPI({ "/api/public/tournament-current": setup });
+  stubAPI({ "/api/public/tournament-current": setup, "/api/public/site": fullSite });
   render("/qualifikation");
   await screen.findByRole("heading", { name: "Qualifikation Saison 3" });
-  expect(screen.getAllByText("Turniere").length).toBeGreaterThan(0);
+  expect((await screen.findAllByText("Turniere")).length).toBeGreaterThan(0);
 });

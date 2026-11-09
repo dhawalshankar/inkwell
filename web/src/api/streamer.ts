@@ -22,6 +22,9 @@ export type StreamerProfile = StreamerLinks & {
   public: boolean;
   onboarding: OnboardingStep[];
   overlay: { hasSecret: boolean };
+  // The streamer's own Twitch channel for the stream buttons; enabled while
+  // the league has a Twitch app.
+  twitchConnection: { enabled: boolean; login: string | null; connectedAt: string | null };
 };
 
 export type ProfileSettings = StreamerLinks & { name: string; bio: string; discord: string; public: boolean };
@@ -101,6 +104,11 @@ function useProfileMutation<V>(sel: string, fn: (vars: V, q: string) => Promise<
     },
   });
 }
+
+// The connect is a redirect to Twitch and back to /streamer/profil.
+export const streamerTwitchConnectURL = (sel: string) => `/api/streamer/twitch/connect${query(sel)}`;
+
+export const useDisconnectStreamerTwitch = (sel: string) => useProfileMutation(sel, (_: void, q) => postJSON<StreamerProfile>(`/api/streamer/twitch/disconnect${q}`, {}));
 
 export const useSaveStreamerProfile = (sel: string) => useProfileMutation(sel, (v: ProfileSettings, q) => postJSON<StreamerProfile>(`/api/streamer/profile${q}`, v));
 

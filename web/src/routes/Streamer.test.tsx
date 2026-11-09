@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useLocation } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
@@ -57,6 +57,7 @@ const profile = (): StreamerProfile => ({
     { step: "call", done: false, manual: true, doneAt: null },
   ],
   overlay: { hasSecret: false },
+  twitchConnection: { enabled: true, login: null, connectedAt: null },
 });
 
 type State = { me: StreamerProfile; matches: StreamMatches; lore: LoreTable[]; links: CasterLink[]; compensation: Compensation };
@@ -136,6 +137,10 @@ function fake({ roles = ["streamer"] as Role[], state = initial() } = {}) {
       if (url === "/api/streamer/matches/127/caster-links") {
         s.links = [{ id: 1, label: sent.label ?? "", createdAt: "2026-11-08T10:00:00Z", expiresAt: "2026-12-05T18:30:00Z" }];
         return json({ link: s.links[0], url: "https://liga.example/caster#tok123" });
+      }
+      if (url === "/api/streamer/twitch/disconnect") {
+        s.me = { ...s.me, twitchConnection: { ...s.me.twitchConnection, login: null, connectedAt: null } };
+        return json(s.me);
       }
       if (url === "/api/streamer/matches/127/twitch/title") return json({ title: sent.title ?? "Lorcana Teamliga · Spieltag 7 · Glimmer Gang vs Mondlicht Mainz" });
       return err(404, "Gibt es nicht");
@@ -325,6 +330,33 @@ test("the briefing page makes a caster link shown once, and sets the Twitch titl
     ["/api/streamer/matches/127/caster-links", { label: "Alex" }],
     ["/api/streamer/matches/127/twitch/title", {}],
   ]);
+});
+
+test("the profile connects the streamer's own Twitch channel and confirms the callback once", async () => {
+  const state = initial();
+  state.me = { ...state.me, twitchConnection: { enabled: true, login: "samstreamt", connectedAt: "2026-11-08T10:00:00Z" } };
+  const calls = fake({ state });
+  const user = userEvent.setup();
+  render("/streamer/profil?twitch=ok");
+  expect(await screen.findByText("Twitch-Kanal verbunden.")).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(/^\/streamer\/profil$/));
+  const card = screen;
+  expect(card.getByText(/Verbunden als samstreamt seit/)).toBeInTheDocument();
+  expect(card.getByRole("link", { name: "Neu verbinden" })).toHaveAttribute("href", "/api/streamer/twitch/connect");
+  await user.click(card.getByRole("button", { name: "Trennen" }));
+  await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Trennen" }));
+  expect(await screen.findByText("Twitch-Kanal getrennt.")).toBeInTheDocument();
+  expect(posts(calls).map((c) => c.url)).toContain("/api/streamer/twitch/disconnect");
+  expect(await screen.findByRole("link", { name: "Mit Twitch verbinden" })).toBeInTheDocument();
+});
+
+test("without a Twitch app the profile says the league hasn't set it up", async () => {
+  const state = initial();
+  state.me = { ...state.me, twitchConnection: { enabled: false, login: null, connectedAt: null } };
+  fake({ state });
+  render("/streamer/profil");
+  expect(await screen.findByText("Die Liga hat Twitch noch nicht eingerichtet.")).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Mit Twitch verbinden" })).not.toBeInTheDocument();
 });
 
 test("without a connected channel the briefing has no Twitch actions", async () => {

@@ -126,10 +126,10 @@ export type SiteContent = { pages: string[]; areas: Partial<Record<Area, boolean
 // Pages that carry more than their text: Mitmachen has the contact form.
 const alwaysShown: readonly PageSlug[] = ["mitmachen"];
 
-export const pageShown = (slug: PageSlug, site?: SiteContent) => alwaysShown.includes(slug) || !!site?.pages.includes(slug);
+export const pageShown = (slug: PageSlug, site?: SiteContent) => alwaysShown.includes(slug) || !!site?.pages?.includes(slug);
 
 export function itemShown(i: NavItem, site?: SiteContent) {
-  if (i.area) return !!site?.areas[i.area];
+  if (i.area) return !!site?.areas?.[i.area];
   if (i.page) return pageShown(i.page, site);
   return true;
 }
@@ -151,6 +151,6 @@ export type InfoLink = { to: string; label: string };
 export function infoLinks(site: SiteContent | undefined, titles: Record<PageSlug, string>, sponsors: string): InfoLink[] {
   const inMenus = new Set(sections.flatMap((s) => sectionItems(s).map((i) => i.to)));
   const out = pageSlugs.filter((slug) => !inMenus.has(`/${slug}`) && pageShown(slug, site)).map((slug) => ({ to: `/${slug}`, label: titles[slug] }));
-  if (site?.areas.sponsors) out.push({ to: "/sponsoren", label: sponsors });
+  if (site?.areas?.sponsors) out.push({ to: "/sponsoren", label: sponsors });
   return out;
 }

@@ -47,6 +47,7 @@ const AdminPages = lazyRoute(() => import("./routes/admin/Pages"));
 const AdminNews = lazyRoute(() => import("./routes/admin/NewsAdmin"));
 const AdminAnalytics = lazyRoute(() => import("./routes/admin/Analytics"));
 const AdminJobs = lazyRoute(() => import("./routes/admin/Jobs"));
+const AdminIntegrations = lazyRoute(() => import("./routes/admin/Integrations"));
 const AdminInbox = lazyRoute(() => import("./routes/admin/Inbox"));
 const AdminSurveys = lazyRoute(() => import("./routes/admin/Surveys"));
 const AdminBilling = lazyRoute(() => import("./routes/admin/Billing"));
@@ -230,6 +231,7 @@ export default function App() {
               <Route path="news" element={<AdminNews />} />
               <Route path="analyse" element={<AdminAnalytics />} />
               <Route path="jobs" element={<AdminJobs />} />
+              <Route path="integrationen" element={<AdminIntegrations />} />
               <Route path="postfach" element={<AdminInbox />} />
               <Route path="umfragen" element={<AdminSurveys />} />
               <Route path="beitraege" element={<AdminBilling />} />

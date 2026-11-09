@@ -27,8 +27,8 @@ type Notifier struct {
 	Store *store.Store
 	// mail.Off (or nil) skips the mails.
 	Mail mail.Sender
-	// Nil skips the Discord posts.
-	Discord   *Discord
+	// Picks the webhook per purpose; nil (or a nil webhook) skips the post.
+	Discord   Webhooks
 	PublicURL string
 }
 
@@ -59,7 +59,9 @@ type message struct {
 	channel string
 	// Messages of a group that are due together go out as one post, their
 	// bodies as lines under the group's heading.
-	group   string
+	group string
+	// Which Discord webhook gets it: results, news or streams.
+	purpose string
 	to      string
 	subject string
 	body    string
@@ -178,12 +180,13 @@ func pending(keys []string, states map[string]store.NotificationState) []string 
 	return out
 }
 
-func (n *Notifier) mailOn() bool {
-	if n.Mail == nil {
-		return false
+func (n *Notifier) mailOn(ctx context.Context) bool { return mail.On(ctx, n.Mail) }
+
+func (n *Notifier) webhook(ctx context.Context, purpose string) *Discord {
+	if n.Discord == nil {
+		return nil
 	}
-	_, off := n.Mail.(mail.Off)
-	return !off
+	return n.Discord.Webhook(ctx, purpose)
 }
 
 func (n *Notifier) send(ctx context.Context, m message) (string, error) {
@@ -192,15 +195,16 @@ func (n *Notifier) send(ctx context.Context, m message) (string, error) {
 	var err error
 	switch m.channel {
 	case channelMail:
-		if !n.mailOn() {
+		if !n.mailOn(ctx) {
 			return store.NotificationSkipped, nil
 		}
 		err = n.Mail.Send(ctx, m.to, m.subject, m.body)
 	case channelDiscord:
-		if n.Discord == nil {
+		hook := n.webhook(ctx, m.purpose)
+		if hook == nil {
 			return store.NotificationSkipped, nil
 		}
-		err = n.Discord.Post(ctx, m.body)
+		err = hook.Post(ctx, m.body)
 	}
 	if err != nil {
 		return store.NotificationError, err
@@ -430,7 +434,7 @@ func (n *Notifier) league(ctx context.Context, now, since time.Time) ([]message,
 		if p.PublishedAt.Before(since) {
 			continue
 		}
-		out = append(out, message{keys: []string{"discord.news:" + strconv.FormatInt(p.ID, 10)}, channel: channelDiscord,
+		out = append(out, message{keys: []string{"discord.news:" + strconv.FormatInt(p.ID, 10)}, channel: channelDiscord, purpose: "news",
 			body: fmt.Sprintf("**Neu in den News:** %s\n%s", p.Title, n.link("/news/"+p.Slug, ""))})
 	}
 	season, ok, err := n.Store.CurrentSeason(ctx)
@@ -473,13 +477,13 @@ func (n *Notifier) league(ctx context.Context, now, since time.Time) ([]message,
 		if !m.Final() || !recent {
 			continue
 		}
-		out = append(out, message{keys: []string{"discord.result:" + strconv.FormatInt(m.ID, 10)}, channel: channelDiscord, group: "results",
+		out = append(out, message{keys: []string{"discord.result:" + strconv.FormatInt(m.ID, 10)}, channel: channelDiscord, group: "results", purpose: "results",
 			body: fmt.Sprintf("%s: %s **%d:%d** %s · %s", matchName(m), m.TeamA.Name, m.GamesA, m.GamesB, m.TeamB.Name,
 				n.link("/match/"+strconv.FormatInt(m.ID, 10), ""))})
 	}
 	for _, id := range slices.Sorted(maps.Keys(byMatchday)) {
 		if md := byMatchday[id]; md.final == md.all && md.recent {
-			out = append(out, message{keys: []string{"discord.recap:" + strconv.FormatInt(id, 10)}, channel: channelDiscord,
+			out = append(out, message{keys: []string{"discord.recap:" + strconv.FormatInt(id, 10)}, channel: channelDiscord, purpose: "results",
 				body: fmt.Sprintf("**Spieltag %d ist komplett.** Alle Ergebnisse und der Rückblick: %s", numbers[id], n.link("/news", ""))})
 		}
 	}
@@ -521,6 +525,6 @@ func (n *Notifier) streamsToday(ctx context.Context, seasonID int64, now time.Ti
 	if len(lines) == 0 {
 		return nil
 	}
-	return &message{keys: []string{"discord.streams:" + today}, channel: channelDiscord,
+	return &message{keys: []string{"discord.streams:" + today}, channel: channelDiscord, purpose: "streams",
 		body: "**Heute im Stream**\n" + strings.Join(lines, "\n")}
 }
