@@ -157,10 +157,12 @@ test("a draft room from the deck check to the recap, in four browsers at once", 
 
   for (let round = 1; ; round++) {
     expect(round, "twenty ties in a row").toBeLessThan(20);
+    // Wait for the roll itself, not for the button to go: a tie keeps it on
+    // screen for the next round, so the second roller's button never hides.
     for (const page of [a, b]) {
-      const roll = page.getByRole("button", { name: t.roll.roll });
-      await roll.click();
-      await expect(roll).toBeHidden();
+      const rolled = page.waitForResponse((r) => r.request().method() === "POST" && /^\/api\/room\/\d+\/roll$/.test(new URL(r.url()).pathname));
+      await page.getByRole("button", { name: t.roll.roll }).click();
+      expect((await rolled).ok(), "the roll went through").toBe(true);
     }
     const won = a.getByText(/gewinnt den Wurf/);
     await expect(won.or(a.getByRole("button", { name: t.roll.roll }))).toBeVisible();
