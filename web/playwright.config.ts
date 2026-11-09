@@ -1,6 +1,15 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// The project has no Node typings; this file runs in Node all the same.
+declare const process: { env: Record<string, string | undefined> };
+
 const port = 4180;
+
+// The fixture league (testdata/demo) is dated around November 2026. The e2e
+// server's clock (clock_e2e.go) and the tests (e2e/clock.ts) run this far off
+// the real one, so the league's dates never age. Computed once; the workers
+// inherit it.
+process.env.E2E_CLOCK_OFFSET_MS ??= String(Date.parse("2026-11-09T11:00:00Z") - Date.now());
 const baseURL = `http://localhost:${port}`;
 
 export default defineConfig({
@@ -15,7 +24,8 @@ export default defineConfig({
   webServer: {
     // A fresh data directory per run, so SEED=demo starts from the fixture league.
     // testdata/demo is read relative to the working directory, the repository root.
-    command: 'data=$(mktemp -d) && cd .. && DATA_DIR="$data" exec go run .',
+    // The e2e build, with the clock above.
+    command: 'data=$(mktemp -d) && cd .. && DATA_DIR="$data" exec go run -tags e2e .',
     url: `${baseURL}/healthz`,
     // Without a module cache the first build of modernc.org/sqlite takes minutes.
     timeout: 300_000,
@@ -32,6 +42,7 @@ export default defineConfig({
       LORCAST_URL: "testdata/lorcast",
       ORIGINAL_URL: "off",
       CGO_ENABLED: "0",
+      E2E_CLOCK_OFFSET_MS: process.env.E2E_CLOCK_OFFSET_MS,
     },
   },
 });

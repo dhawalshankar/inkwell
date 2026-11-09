@@ -113,6 +113,8 @@ export type MatchDeck = {
   cardCount: number;
   deckId: number;
   playerSlug: string;
+  // The public PDF of the list.
+  pdfUrl?: string;
 };
 
 export type MatchTeam = { name: string; slug: string; logoSlug: string | null };

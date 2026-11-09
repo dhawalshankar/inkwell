@@ -79,7 +79,7 @@ function detail(extra: Partial<MatchDetail> = {}): MatchDetail {
     streamUrl: "https://twitch.example/x",
     isLive: false,
     decks: {
-      a: [{ slotIndex: 1, playerName: "Anna Alt", deckName: null, inks: ["Amber", "Steel"], cardCount: 60, deckId: 3, playerSlug: "anna-alt" }],
+      a: [{ slotIndex: 1, playerName: "Anna Alt", deckName: null, inks: ["Amber", "Steel"], cardCount: 60, deckId: 3, playerSlug: "anna-alt", pdfUrl: "/api/public/deck/3/pdf" }],
       b: [],
     },
     generatedAt: 0,
@@ -149,7 +149,8 @@ test("recaps a finished match table by table", async () => {
   expect(decider[0]).toHaveAccessibleName("Game 1: gewonnen von Bo Berg, Anna Alt beginnt");
   expect(screen.getByRole("region", { name: "Tische" })).toHaveTextContent(/Ink Crows.*Battle Bears/);
   const decks = screen.getByRole("region", { name: "Decks von Ink Crows" });
-  expect(within(decks).getByRole("link", { name: /Anna Alt/ })).toHaveAttribute("href", "/deck/3");
+  expect(within(decks).getByRole("link", { name: /^Anna Alt.*Karten/ })).toHaveAttribute("href", "/deck/3");
+  expect(within(decks).getByRole("link", { name: "Anna Alt als PDF" })).toHaveAttribute("href", "/api/public/deck/3/pdf");
   expect(decks).toHaveTextContent("60 Karten");
 });
 

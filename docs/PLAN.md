@@ -308,13 +308,11 @@ These are the facts future steps build on. How each step was built is in git his
   - The 4-copy rule knows no card-text exceptions; an admin saves such a deck with `force`.
   - Inks shown to the opponent stay visible if the match is moved later.
   - A corrected result isn't announced again; `notifications_sent` isn't pruned; events from a period with Discord off are never posted. Backups aren't copied off the VM.
-  - No overview to-do for pending qualifier registrations. Approving creates fresh player rows for the roster (public `/player/` pages), so a returning team gets duplicates. Player rows added to a tournament roster stay after removal.
-  - No per-slug page titles for `/sponsoren/:slug` and `/gewinnspiel/:slug`.
+  - Approving a qualifier registration creates fresh player rows for the roster (public `/player/` pages), so a returning team gets duplicates. Player rows added to a tournament roster stay after removal.
   - League Twitch channels are the fixed slots ltd1/ltd2 (`streams.channel`, compensation counts them); a league with other or more channels needs a table of channels instead.
   - The community rating, the qualifier's format and the Set Champs points are assumptions (see open question 6).
   - Vitest at full parallelism times out on long admin tests on a loaded machine; `--maxWorkers=4` passes.
-  - The demo seed has fixed dates: its pending proposal for match 132 binds on its own after 24.11.2026, and the scheduling e2e then needs a new seed date. **Due before 24.11.2026.**
-  - Public `/match/:id` shows no PDF link yet (the API has `pdfUrl`); `/deck/:id` has one.
+  - The demo seed has fixed dates around November 2026. The e2e build keeps them current with its own clock, but staging's demo league ages: its pending proposal for match 132 binds on 24.11.2026, and later the demo's matchdays all lie in the past.
   - Screenshots aren't compared against baselines.
   - The analytics page doesn't group its top pages by area.
   - An import of a re-aliased erased player recreates the duplicate, so erase such players after the final import.
@@ -387,9 +385,9 @@ Decided by Sebastian on 2026-11-09: sponsors and raffles (and the other extras) 
 1. ✅ Optional areas and empty pages hidden until they have content.
 2. ✅ `/admin/integrationen`: SMTP, Discord webhooks per purpose, Twitch app, with env fallback.
 3. ✅ Streamers connect their own Twitch channel.
-4. Admin overview to-dos for go-live: Impressum or Datenschutz empty, no mail server, no backup in the last 26 hours, a failed job. Cheap, and it makes the checklist below visible in the app.
-5. Small known gaps worth closing first: the demo seed date (before 24.11.2026), the PDF link on `/match/:id`, per-slug titles for `/sponsoren/:slug` and `/gewinnspiel/:slug`, an overview to-do for pending qualifier registrations.
-6. Gzip for the SPA's assets and JSON in the Go server (or confirm that Pangolin compresses), since the main bundle is ~475 kB uncompressed.
+4. ✅ Admin overview: a "Betrieb" card (Impressum or Datenschutz without a text, no mail server, no successful backup in 26 hours, jobs whose latest run failed) and a card for pending qualifier registrations.
+5. ✅ Small gaps closed: the e2e build's clock (the demo's fixed dates no longer age; see Testing), the PDF link per deck on `/match/:id`, per-slug titles for `/sponsoren/:slug` and `/gewinnspiel/:slug`.
+6. ✅ Gzip in the Go server (`gzip.go`) for text responses: scripts, styles, HTML, JSON, XML, the calendar; not images, fonts, PDFs, ranges, bodies under 1 KB or the draft room's event streams.
 
 **Promotion and switch (Sebastian merges, in this order):**
 1. PR `main` → `staging` (Renovate's pins), then CI green on staging.
@@ -431,8 +429,8 @@ Backups (nightly, `BACKUP_DIR`, default `DATA_DIR/backups`) in `/opt/apps/inkwel
 - **Go:** unit tests per package (standings, rules, ELO with hand-computed fixtures, deck parser and validation, Swiss pairings and tiebreakers, the room state machine and its views, importer), and `httptest` API tests against `testdata/demo/` (`newTestAPI`, `loggedIn` helpers in `internal/api`).
 - **Importer:** recorded **synthetic** JSON fixtures in `testdata/import/` (no real player data; generator `testdata/import/gen_fixture.py`). The live run's verification report must show standings and ELO identical to the original's.
 - **Frontend:** Vitest + Testing Library per page with a stubbed API (`web/src/test/`), e.g. `AdminMatchdays.test.tsx`.
-- **e2e** (`web/e2e/`, `npm run e2e`, CI's `e2e` job): `go run .` with `SEED=demo` on a fresh data dir. It covers login, the admin team/logo/roster flow, a result that reaches the table, focus return by keyboard, axe on every admin page at 375/1280 in light and dark, and the screenshot set in `web/test-results/screenshots/`. The draft room runs in four browser contexts at once over SSE (`draft-room.spec.ts`). Still to add: browse table → match → deck.
-- **Locally:** Node isn't installed. Run the web checks in `node:24-alpine` (`cp -r /src /w && npm ci && npm run lint && npm test && npm run build`), and e2e in `mcr.microsoft.com/playwright:v1.56.0-noble` with `--network host` and the Go 1.27.3 toolchain zip from the host's module cache.
+- **e2e** (`web/e2e/`, `npm run e2e`, CI's `e2e` job): `go run -tags e2e .` with `SEED=demo` on a fresh data dir. The `e2e` build tag adds a clock (`clock_e2e.go`) that runs `E2E_CLOCK_OFFSET_MS` off the real one; `playwright.config.ts` computes the offset so the server reads 2026-11-09 11:00 UTC when the run starts, and specs that compute times use `e2e/clock.ts`'s `now()`. Production builds never contain the clock. It covers login, the admin team/logo/roster flow, a result that reaches the table, focus return by keyboard, axe on every admin page at 375/1280 in light and dark, and the screenshot set in `web/test-results/screenshots/`. The draft room runs in four browser contexts at once over SSE (`draft-room.spec.ts`). Still to add: browse table → match → deck.
+- **Locally:** run the web checks under Node 24 (`npm run lint && npm test && npm run build`), and e2e with `npx playwright install chromium` for the pinned Playwright version, then `npx playwright test` (it starts the Go server itself).
 - **Visual check per UI PR:** look at the changed pages in the e2e screenshots.
 - **After each merge into `staging`:** check the webhook delivery in Gitea, `https://inkwell-staging.siebert.ai/healthz`, and the changed pages on staging. After each promotion, do the same on production; for a step with a migration, also check that the existing data still renders.
 

@@ -2,12 +2,13 @@ import { expect, test, type Page } from "@playwright/test";
 import { de } from "../src/i18n/de";
 import { localInBerlin } from "../src/lib/format";
 import { adminState } from "./admin";
+import { now } from "./clock";
 
 const t = de.admin.contestsAdmin;
 const f = de.contests.form;
 
 const hour = 60 * 60 * 1000;
-const at = (offset: number) => localInBerlin(new Date(Date.now() + offset).toISOString());
+const at = (offset: number) => localInBerlin(new Date(now() + offset).toISOString());
 
 async function rowAction(page: Page, row: string, action: string) {
   await page.getByRole("button", { name: de.admin.actionsFor(row) }).click();

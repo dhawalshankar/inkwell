@@ -61,6 +61,8 @@ type config struct {
 	settings *settings.Settings
 	// The background jobs; nil in tests.
 	jobs *jobs.Scheduler
+	// The server's time; nil is time.Now (clock.go).
+	now func() time.Time
 }
 
 func (c config) stdout() io.Writer {
@@ -89,6 +91,7 @@ func main() {
 		cardSync:  os.Getenv("CARD_SYNC") != "off",
 
 		bootstrapEmail: os.Getenv("ADMIN_BOOTSTRAP_EMAIL"),
+		now:            clock(),
 		discord:        notify.NewDiscord(os.Getenv("DISCORD_WEBHOOK_URL")),
 	}
 	cfg.backupDir = envOr("BACKUP_DIR", filepath.Join(cfg.dataDir, "backups"))
@@ -220,6 +223,9 @@ func routes(st *store.Store, cfg config, images *cards.Images) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 	a := api.New(st, cfg.publicURL).WithDataDir(cfg.dataDir)
+	if cfg.now != nil {
+		a.WithClock(cfg.now)
+	}
 	if cfg.mail != nil {
 		a.WithMail(cfg.mail)
 	}
@@ -263,7 +269,7 @@ func routes(st *store.Store, cfg config, images *cards.Images) http.Handler {
 	mux.Handle("GET /media/sponsors/{slug}", a)
 	pages.views = a.Views()
 	mux.Handle("/", pages)
-	return secureHeaders(mux)
+	return secureHeaders(compress(mux))
 }
 
 // Only 'self': third-party content (card images) must be proxied through our

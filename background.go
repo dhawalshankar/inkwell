@@ -28,6 +28,9 @@ func backgroundJobs(st *store.Store, cfg config, images *cards.Images) *jobs.Sch
 		jobs.CleanupJob(st),
 		jobs.Job{Name: api.NotifyJob, Every: notifyEvery, Run: notifier.Run},
 	)
+	if cfg.now != nil {
+		s.Now = cfg.now
+	}
 	if cfg.cardSync {
 		src := cards.NewSource(cfg.lorcast, cfg.userAgent())
 		s.Add(jobs.Job{Name: "cards", Every: time.Hour, Run: func(ctx context.Context, _ time.Time) (string, error) {

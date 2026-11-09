@@ -39,3 +39,21 @@ func TestCommunityPages(t *testing.T) {
 		t.Error("a second URL for a player page")
 	}
 }
+
+func TestSponsorAndContestTitles(t *testing.T) {
+	h := seededHandler(t)
+	for path, want := range map[string]string{
+		"/sponsoren/spielwiese-tintenhafen": "<title>Spielwiese Tintenhafen · Inkwell</title>",
+		"/sponsoren/gibt-es-nicht":          "<title>Inkwell · Lorcana Teamliga</title>",
+		"/gewinnspiel/winterlos":            `<meta name="description" content="Zum Jahresende verlosen wir zwei Spielmatten im Liga-Design unter allen, die die Frage richtig beantworten." />`,
+		"/gewinnspiel/versand":              "<title>",
+	} {
+		rec := get(t, h, path)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("GET %s = %d, lacks %q", path, rec.Code, want)
+		}
+	}
+	if body := get(t, h, "/gewinnspiel/winterlos").Body.String(); !strings.Contains(body, "<title>Winterlos · Inkwell</title>") {
+		t.Errorf("contest title missing:\n%s", body)
+	}
+}

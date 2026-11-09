@@ -110,6 +110,12 @@ func New(s *store.Store, publicURL string) *API {
 	return a
 }
 
+// WithClock replaces time.Now for the API (the e2e build's fixed clock).
+func (a *API) WithClock(now func() time.Time) *API {
+	a.now = now
+	return a
+}
+
 // WithSettings turns on /admin/integrationen; the mail sender and Discord
 // webhooks the server uses read the same settings.
 func (a *API) WithSettings(s *settings.Settings) *API {

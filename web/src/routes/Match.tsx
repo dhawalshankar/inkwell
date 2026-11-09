@@ -1,4 +1,4 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, FileDown } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { ApiError } from "../api/client";
 import { useMatch, type MatchDeck, type MatchDetail, type MatchTable, type Side, type TableGame, type TableSide } from "../api/matches";
@@ -226,10 +226,10 @@ function DeckList({ team, decks }: { team: string; decks: MatchDeck[] }) {
       <h3 className="mb-2 text-lg">{team}</h3>
       <ul className="space-y-2">
         {decks.map((d) => (
-          <li key={d.deckId}>
+          <li key={d.deckId} className="flex items-stretch gap-2">
             <Link
               to={`/deck/${d.deckId}`}
-              className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-border bg-surface-2 px-3 py-2 text-sm [--gem-gap:var(--surface-2)] text-text no-underline transition-colors duration-150 hover:border-accent"
+              className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-3 rounded-xl border border-border bg-surface-2 px-3 py-2 text-sm [--gem-gap:var(--surface-2)] text-text no-underline transition-colors duration-150 hover:border-accent"
             >
               <span className="min-w-0">
                 <span className="block truncate font-medium">{d.deckName ?? d.playerName}</span>
@@ -240,6 +240,17 @@ function DeckList({ team, decks }: { team: string; decks: MatchDeck[] }) {
               </span>
               <InkPair combo={d.inks.map((i) => i.toLowerCase()).join("_")} compact />
             </Link>
+            {d.pdfUrl && (
+              <a
+                href={d.pdfUrl}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={t.deckPdf(d.deckName ?? d.playerName ?? "")}
+                className="flex min-h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border bg-surface-2 text-muted transition-colors duration-150 hover:border-accent hover:text-text"
+              >
+                <FileDown className="size-4" aria-hidden />
+              </a>
+            )}
           </li>
         ))}
       </ul>
