@@ -185,7 +185,7 @@ func (a *API) recruitList(r *http.Request) (adminRecruitResponse, error) {
 		return adminRecruitResponse{}, err
 	}
 	now := a.now()
-	out := adminRecruitResponse{Links: make([]recruitLinkJSON, len(links)), Applications: make([]applicationJSON, len(apps)), Mail: a.mailOn()}
+	out := adminRecruitResponse{Links: make([]recruitLinkJSON, len(links)), Applications: make([]applicationJSON, len(apps)), Mail: a.mailOn(r.Context())}
 	for i, l := range links {
 		out.Links[i] = recruitLinkJSON{l.ID, l.Kind, l.Label, l.MaxUses, l.Uses, l.CreatedAt, l.ExpiresAt, l.RevokedAt, l.Usable(now)}
 	}

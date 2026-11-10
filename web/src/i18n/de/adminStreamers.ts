@@ -87,8 +87,8 @@ export const adminStreamers = {
   },
   twitch: {
     title: "Twitch",
-    intro: "Verbinde die beiden Liga-Kanäle, damit Streamer Titel, Werbung und Raids aus ihrem Bereich steuern können.",
-    off: "Twitch ist aus. Dafür braucht der Server TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET und INKWELL_SECRET_KEY.",
+    intro: "Optional: Verbinde Liga-Kanäle, wenn die Liga eigene hat. Streamer verbinden ihren eigenen Kanal in ihrem Profil.",
+    off: "Twitch ist aus: Tragt unter Integrationen eine Twitch-App ein.",
     channel: { ltd1: "Liga-Kanal 1", ltd2: "Liga-Kanal 2" },
     connectedAs: (login: string, when: string) => `Verbunden als ${login} seit ${when}`,
     notConnected: "Nicht verbunden",

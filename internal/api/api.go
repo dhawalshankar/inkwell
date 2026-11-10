@@ -9,6 +9,7 @@ import (
 	"inkwell/internal/jobs"
 	"inkwell/internal/mail"
 	"inkwell/internal/secretbox"
+	"inkwell/internal/settings"
 	"inkwell/internal/store"
 	"inkwell/internal/twitch"
 )
@@ -33,8 +34,12 @@ type API struct {
 	hub      *roomHub
 	// Seals the judges' and streamers' shipping addresses; nil: INKWELL_SECRET_KEY unset, kits off.
 	secrets *secretbox.Box
-	// The league's Twitch app; nil: TWITCH_CLIENT_ID/SECRET unset, Twitch off.
+	// The env file's Twitch app (TWITCH_CLIENT_ID/SECRET), or nil; one stored
+	// in the settings takes its place (twitchClient).
 	twitch *twitch.Client
+	// The integrations an admin sets up (/admin/integrationen); nil: only
+	// the env file's values, nothing to edit.
+	settings *settings.Settings
 	// Runs the background jobs; nil in tests that don't need them.
 	jobs *jobs.Scheduler
 	// The community view of the latest data version (communityView).
@@ -95,12 +100,26 @@ func New(s *store.Store, publicURL string) *API {
 	a.mux.Handle("GET /api/public/news/{slug}", handlerFunc(a.newsPostPage))
 	a.mux.Handle("GET /api/public/page/{slug}", a.cached(handlerFunc(a.page)))
 	a.mux.Handle("GET /api/public/recap", a.cached(handlerFunc(a.recap)))
+	a.mux.Handle("GET /api/public/site", handlerFunc(a.site))
 	a.mux.Handle("POST /api/public/view", a.mutation(a.view))
 	a.mux.Handle("POST /api/public/contact", a.mutationUpTo(contactBodyLimit, a.contact))
 	a.mux.Handle("GET /calendar.ics", a.cached(handlerFunc(a.calendar)))
 	a.mux.Handle("GET /api/", handlerFunc(func(w http.ResponseWriter, r *http.Request) error {
 		return NotFound("Unbekannter API-Pfad")
 	}))
+	return a
+}
+
+// WithClock replaces time.Now for the API (the e2e build's fixed clock).
+func (a *API) WithClock(now func() time.Time) *API {
+	a.now = now
+	return a
+}
+
+// WithSettings turns on /admin/integrationen; the mail sender and Discord
+// webhooks the server uses read the same settings.
+func (a *API) WithSettings(s *settings.Settings) *API {
+	a.settings = s
 	return a
 }
 

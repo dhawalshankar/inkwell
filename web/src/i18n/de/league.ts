@@ -120,6 +120,7 @@ export const league = {
     awardedResult: "Das Ergebnis wurde am grünen Tisch gewertet.",
     decks: "Decks",
     deckOf: (team: string) => `Decks von ${team}`,
+    deckPdf: (deck: string) => `${deck} als PDF`,
     preview: "Die Aufstellung und die Inks erscheinen, sobald das Match läuft.",
     pending: "Das Ergebnis ist eingetragen und wird nach der Prüfung veröffentlicht.",
     watch: "Live ansehen",

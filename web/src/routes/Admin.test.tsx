@@ -25,6 +25,8 @@ const emptyOverview: AdminOverview = {
   openMessages: [],
   unpaidFees: [],
   feeDueOn: null,
+  pendingRegistrations: [],
+  system: [],
 };
 
 function fakeAdmin({ me = kim as Account | null, mail = false, overview = emptyOverview } = {}) {
@@ -117,6 +119,8 @@ test("/admin opens the overview, with what needs doing linked to its section", a
         { id: 8, slug: "ink-crows", name: "Ink Crows", status: "invoiced", overdue: false },
       ],
       feeDueOn: "2026-11-30",
+      pendingRegistrations: [{ id: 4, teamName: "Neue Tinte", tournament: "Quali Saison 3" }],
+      system: [{ kind: "imprint" }, { kind: "backup", at: "2026-11-08T02:00:00Z" }, { kind: "job", job: "notify", at: "2026-11-09T10:00:00Z" }],
     },
   });
   render("/admin");
@@ -153,6 +157,14 @@ test("/admin opens the overview, with what needs doing linked to its section", a
   expect(fees.getByText("Glimmer Gang").nextElementSibling).toHaveTextContent("Überfällig");
   expect(fees.getByText("Ink Crows").nextElementSibling).toHaveTextContent("In Rechnung gestellt");
   expect(fees.getByRole("link", { name: "Zu den Beiträgen" })).toHaveAttribute("href", "/admin/beitraege?saison=2");
+
+  const system = within(screen.getByRole("heading", { name: "Betrieb" }).closest("div.frame")! as HTMLElement);
+  expect(system.getByRole("link", { name: "Impressum hat noch keinen Text" })).toHaveAttribute("href", "/admin/seiten");
+  expect(system.getByRole("link", { name: "Keine Datensicherung seit 08.11.2026, 03:00" })).toHaveAttribute("href", "/admin/jobs");
+  expect(system.getByRole("link", { name: "Fehlgeschlagen: Benachrichtigungen" })).toHaveAttribute("href", "/admin/jobs");
+  const quali = within(screen.getByRole("heading", { name: "Quali-Anmeldungen" }).closest("div.frame")! as HTMLElement);
+  expect(quali.getByText("Neue Tinte")).toBeInTheDocument();
+  expect(quali.getByRole("link", { name: "Zur Qualifikation" })).toHaveAttribute("href", "/admin/qualifikation");
 });
 
 test("without a season the overview asks for one first", async () => {
@@ -162,6 +174,8 @@ test("without a season the overview asks for one first", async () => {
   expect(screen.getByRole("link", { name: "Zu den Saisons" })).toHaveAttribute("href", "/admin/saisons");
   expect(screen.queryByRole("heading", { name: "Kader zu klein" })).not.toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Offene Nachrichten" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Betrieb" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Quali-Anmeldungen" })).not.toBeInTheDocument();
 });
 
 test("the sections come in groups, and the picker goes to another one", async () => {

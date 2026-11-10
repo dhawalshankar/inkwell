@@ -244,7 +244,7 @@ test("a draft room from the deck check to the recap, in four browsers at once", 
       [teamB, players("b")],
     ] as const) {
       const decks = page.getByRole("region", { name: de.match.deckOf(team) });
-      await expect(decks.getByRole("link")).toHaveCount(3);
+      await expect(decks.getByRole("listitem")).toHaveCount(3);
       for (const name of names) await expect(decks.getByText(name).first()).toBeVisible();
     }
   }

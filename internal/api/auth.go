@@ -14,7 +14,6 @@ import (
 	"unicode/utf8"
 
 	"inkwell/internal/auth"
-	"inkwell/internal/mail"
 	"inkwell/internal/store"
 )
 
@@ -359,7 +358,7 @@ func (a *API) resetRequest(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if _, off := a.mail.(mail.Off); off {
+	if !a.mailOn(r.Context()) {
 		log.Printf("password reset requested for account %d, but mail is off (SMTP_HOST unset); `account reset` prints a link", acc.ID)
 		return done()
 	}

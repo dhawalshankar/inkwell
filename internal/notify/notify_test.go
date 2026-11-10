@@ -328,3 +328,27 @@ func TestNotifyStreamsOfTheDay(t *testing.T) {
 		t.Fatalf("%d posts, last %v", h.calls.Load(), h.last.Load())
 	}
 }
+
+// purposeHooks sends each purpose to its own webhook, and skips streams.
+type purposeHooks map[string]*Discord
+
+func (p purposeHooks) Webhook(_ context.Context, purpose string) *Discord { return p[purpose] }
+
+func TestNotifyPicksTheWebhookPerPurpose(t *testing.T) {
+	s, _ := league(t)
+	results, rh := testDiscord(t, status(http.StatusNoContent, ""))
+	n := &Notifier{Store: s, Mail: &fakeMail{}, Discord: purposeHooks{"results": results}, PublicURL: "https://liga.example"}
+	run(t, n, t0)
+	exec(t, s, `UPDATE matches SET scheduled_at = '2026-12-03T18:00:00Z' WHERE id = 20;
+		INSERT INTO streamers (id, slug, name, public, created_at) VALUES (1, 'sina', 'Sina', 1, '2026-11-01T00:00:00Z');
+		INSERT INTO streams (match_id, streamer_id, channel, claimed_at) VALUES (20, 1, 'own', '2026-11-01T00:00:00Z')`)
+	if detail := run(t, n, time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)); detail != "Gesendet: 0, übersprungen: 1, fehlgeschlagen: 0" {
+		t.Fatalf("run: %s, want the streams post skipped", detail)
+	}
+	exec(t, s, "UPDATE matches SET has_result = 1, published = 1, score_a = 4, score_b = 2 WHERE id = 20")
+	run(t, n, time.Date(2026, 12, 3, 21, 0, 0, 0, time.UTC))
+	// The result and the complete matchday both go to the results hook.
+	if rh.calls.Load() != 2 {
+		t.Fatalf("%d results posts, last %v", rh.calls.Load(), rh.last.Load())
+	}
+}

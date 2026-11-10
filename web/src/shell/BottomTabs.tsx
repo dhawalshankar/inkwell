@@ -6,7 +6,8 @@ import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
 import { useMyTeam } from "../lib/myTeam";
 import { Sheet, SheetContent, SheetTrigger } from "../ui";
-import { pageSlugs, sectionItems, sections } from "./nav";
+import { sectionItems } from "./nav";
+import { useNav } from "./useNav";
 import { ThemeMenu } from "./ThemeMenu";
 
 const tab =
@@ -33,8 +34,7 @@ function More() {
   const [openOn, setOpenOn] = useState<string | null>(null);
   const open = openOn === pathname;
   const setOpen = (next: boolean) => setOpenOn(next ? pathname : null);
-  const inSections = new Set(sections.flatMap((s) => sectionItems(s).map((i) => i.to)));
-  const infoPages = pageSlugs.filter((slug) => !inSections.has(`/${slug}`));
+  const { sections, info } = useNav();
   return (
     <li className="flex flex-1">
       <Sheet open={open} onOpenChange={setOpen}>
@@ -64,18 +64,20 @@ function More() {
                 </div>
               ),
             )}
-            <div>
-              <p className="label-caps px-3 pb-1 text-muted">{de.nav.infoPages}</p>
-              <ul>
-                {infoPages.map((slug) => (
-                  <li key={slug}>
-                    <Link to={`/${slug}`} className={sheetLink}>
-                      {de.pages.titles[slug]}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            {info.length > 0 && (
+              <div>
+                <p className="label-caps px-3 pb-1 text-muted">{de.nav.infoPages}</p>
+                <ul>
+                  {info.map((l) => (
+                    <li key={l.to}>
+                      <Link to={l.to} className={sheetLink}>
+                        {l.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </nav>
           <div className="mt-4 flex items-center justify-between border-t border-divider px-3 pt-3">
             <span className="text-sm text-muted">{de.theme.label}</span>

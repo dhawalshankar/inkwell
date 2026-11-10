@@ -37,7 +37,8 @@ type StreamMatch struct {
 	Channel    *string
 	CoStreamer *string
 	Stats      *StreamStats
-	// The channel is a league channel connected to Twitch.
+	// The channel is a league channel connected to Twitch, or the
+	// streamer's own channel, connected by the streamer.
 	TwitchConnected bool
 }
 
@@ -49,6 +50,7 @@ const streamMatchQuery = `
 	       coalesce(x.peak_viewers, 0), coalesce(x.unique_viewers, 0), coalesce(x.unique_chatters, 0), coalesce(x.live_views, 0),
 	       coalesce(x.followers, 0), coalesce(x.subs, 0),
 	       EXISTS (SELECT 1 FROM twitch_channels tc WHERE tc.channel = x.channel)
+	         OR x.channel = 'own' AND EXISTS (SELECT 1 FROM streamer_twitch tw WHERE tw.streamer_id = x.streamer_id)
 	FROM matches m
 	LEFT JOIN matchdays md ON md.id = m.matchday_id
 	JOIN teams ta ON ta.id = m.team_a

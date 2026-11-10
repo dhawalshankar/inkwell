@@ -142,6 +142,11 @@ func staticPages(st *store.Store) sitemapSource {
 		if err != nil {
 			return nil, err
 		}
+		site, err := st.SiteContent(ctx, time.Now())
+		if err != nil {
+			return nil, err
+		}
+		hidden := hiddenAreas(site)
 		content := map[string]store.SitemapPage{}
 		for _, p := range pages {
 			content["/"+p.Slug] = p
@@ -156,6 +161,9 @@ func staticPages(st *store.Store) sitemapSource {
 		slices.Sort(paths[1:])
 		var out []sitemapURL
 		for _, path := range slices.Compact(paths) {
+			if slices.ContainsFunc(hidden, func(prefix string) bool { return path == prefix || strings.HasPrefix(path, prefix+"/") }) {
+				continue
+			}
 			u := sitemapURL{Path: path}
 			if p, ok := content[path]; ok {
 				if !p.HasBody && !listPages[path] {
@@ -169,4 +177,26 @@ func staticPages(st *store.Store) sitemapSource {
 		}
 		return out, nil
 	}
+}
+
+// hiddenAreas are the optional areas without content (store.SiteContent):
+// the shell doesn't link them, so neither does the sitemap.
+func hiddenAreas(c store.SiteContent) []string {
+	var out []string
+	for _, a := range []struct {
+		shown    bool
+		prefixes []string
+	}{
+		{c.Sponsors, []string{"/sponsoren"}},
+		{c.Contests, []string{"/gewinnspiel"}},
+		{c.SetChamps, []string{"/set-champs"}},
+		{c.Community, []string{"/community"}},
+		{c.StreamerTeam, []string{"/streamer-team"}},
+		{c.Qualifier, []string{"/qualifikation", "/quali-turnier"}},
+	} {
+		if !a.shown {
+			out = append(out, a.prefixes...)
+		}
+	}
+	return out
 }

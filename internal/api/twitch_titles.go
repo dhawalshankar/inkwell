@@ -8,6 +8,7 @@ import (
 
 	"inkwell/internal/jobs"
 	"inkwell/internal/store"
+	"inkwell/internal/twitch"
 )
 
 // Before a stream on a connected league channel starts, the channel gets the
@@ -19,15 +20,19 @@ const (
 	twitchTitleAttempts = 3
 )
 
-// TwitchTitleJob sets the titles every five minutes; nil while Twitch is off.
+// TwitchTitleJob sets the titles every five minutes; nil without the secret
+// key. Without a Twitch app it has nothing to do.
 func (a *API) TwitchTitleJob() *jobs.Job {
-	if !a.twitchEnabled() {
+	if a.secrets == nil {
 		return nil
 	}
 	return &jobs.Job{Name: "twitch-titles", Every: 5 * time.Minute, Run: a.autoTwitchTitles}
 }
 
 func (a *API) autoTwitchTitles(ctx context.Context, now time.Time) (string, error) {
+	if !a.twitchEnabled(ctx) {
+		return "Twitch ist nicht eingerichtet", nil
+	}
 	streams, err := a.store.StreamsStartingBetween(ctx, now, now.Add(twitchTitleLead))
 	if err != nil {
 		return "", err
@@ -54,8 +59,8 @@ func (a *API) autoTwitchTitles(ctx context.Context, now time.Time) (string, erro
 		}
 		title, err := a.defaultTitle(ctx, s.MatchID)
 		if err == nil {
-			err = a.withTwitchToken(ctx, s.Channel, func(access, broadcaster string) error {
-				return a.twitch.SetTitle(ctx, access, broadcaster, title)
+			err = a.withTwitchToken(ctx, twitchConn{channel: s.Channel}, func(c *twitch.Client, access, broadcaster string) error {
+				return c.SetTitle(ctx, access, broadcaster, title)
 			})
 		}
 		status, errText := store.NotificationSent, (*string)(nil)

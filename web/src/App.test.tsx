@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import App from "./App";
 import { renderWithProviders } from "./test/render";
+import { fullSite, stubAPI } from "./test/stubAPI";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -13,6 +14,7 @@ afterEach(() => {
 });
 
 test("the shell carries navigation and the fan-content disclaimer", async () => {
+  stubAPI({ "/api/public/site": fullSite });
   const user = userEvent.setup();
   renderWithProviders(<App />);
   const nav = screen.getByRole("navigation", { name: "Hauptnavigation" });
@@ -23,7 +25,7 @@ test("the shell carries navigation and the fan-content disclaimer", async () => 
   expect(within(nav).getByRole("link", { name: /^Rückblick/ })).toHaveAttribute("href", "/rueckblick");
   expect(screen.getByRole("contentinfo")).toHaveTextContent("Disney Lorcana ist eine Marke von Disney und Ravensburger");
   const pages = within(screen.getByRole("navigation", { name: "Infoseiten" }));
-  expect(pages.getByRole("link", { name: "Impressum" })).toHaveAttribute("href", "/impressum");
+  expect(await pages.findByRole("link", { name: "Impressum" })).toHaveAttribute("href", "/impressum");
   expect(pages.getByRole("link", { name: "Über uns" })).toHaveAttribute("href", "/ueber-uns");
 });
 

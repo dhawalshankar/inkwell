@@ -376,7 +376,14 @@ export type AdminOverview = {
   // Teams whose fee is still open or invoiced, and when it is due (the first matchday).
   unpaidFees: (Named & { status: "open" | "invoiced"; overdue: boolean })[];
   feeDueOn: string | null;
+  // Qualifier registrations waiting for a decision.
+  pendingRegistrations: { id: number; teamName: string; tournament: string }[];
+  // What the site needs to run and go public: an empty imprint or privacy
+  // page, no mail server, no backup in the last 26 hours, a failed job.
+  system: SystemIssue[];
 };
+
+export type SystemIssue = { kind: "imprint" | "privacy" | "mail" | "backup" | "job"; job?: string; at?: string };
 
 // matchday is 0 for a knockout or relegation match.
 export type OpenMatch = { id: number; teamA: string; teamB: string; matchday: number; stage: Stage };

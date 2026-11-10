@@ -7,7 +7,8 @@ import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
 import { formatMatchDate } from "../lib/format";
 import { useMyTeam } from "../lib/myTeam";
-import { sectionFor, sections, type NavSection } from "./nav";
+import { sectionFor, type NavSection } from "./nav";
+import { useNav } from "./useNav";
 
 const pill = "inline-flex h-10 items-center gap-1 rounded-full px-3.5 text-sm font-medium no-underline transition-colors duration-150";
 const pillState = (current: boolean) =>
@@ -73,6 +74,7 @@ function Panel({ section }: { section: NavSection }) {
 export function MegaMenu() {
   const { pathname } = useLocation();
   const current = sectionFor(pathname);
+  const { sections } = useNav();
   // The open menu belongs to the path it was opened on, so any navigation closes it.
   const [open, setOpen] = useState({ value: "", on: pathname });
   const value = open.on === pathname ? open.value : "";
@@ -85,7 +87,7 @@ export function MegaMenu() {
     >
       <N.List className="flex items-center gap-1">
         {sections.map((s) => {
-          const isCurrent = s === current;
+          const isCurrent = s.id === current?.id;
           return (
             <N.Item key={s.id} value={s.id} className={s.columns && !wide(s) ? "relative" : undefined}>
               {s.to ? (

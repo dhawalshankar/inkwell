@@ -15,7 +15,7 @@ import type {
   UpcomingResponse,
 } from "../api/community";
 import { renderWithProviders } from "../test/render";
-import { stubAPI } from "../test/stubAPI";
+import { fullSite, stubAPI } from "../test/stubAPI";
 
 vi.mock("../features/community/StoreMap", () => ({
   default: ({ stores }: { stores: { name: string }[] }) => <div role="region" aria-label="Karte der Läden">{stores.map((s) => s.name).join(", ")}</div>,
@@ -150,11 +150,11 @@ test("without stores the community says it starts soon", async () => {
 });
 
 test("the nav has a community menu", async () => {
-  stubAPI({});
+  stubAPI({ "/api/public/site": fullSite });
   const user = userEvent.setup();
   renderWithProviders(<App />);
   const nav = screen.getByRole("navigation", { name: "Hauptnavigation" });
-  await user.click(within(nav).getByRole("button", { name: "Community" }));
+  await user.click(await within(nav).findByRole("button", { name: "Community" }));
   expect(await within(nav).findByRole("link", { name: /^Läden/ })).toHaveAttribute("href", "/community/stores");
   expect(within(nav).getByRole("link", { name: /^Community-Termine/ })).toHaveAttribute("href", "/community/termine");
 });

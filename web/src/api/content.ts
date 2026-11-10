@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import type { SiteContent } from "../shell/nav";
 import { getJSON } from "./client";
 import type { EloPlayer } from "./elo";
 import type { MatchListItem } from "./matches";
@@ -75,6 +76,16 @@ export function useNewsPost(slug: string) {
 }
 
 export type PageResponse = { slug: string; title: string; body: string; updatedAt: string | null };
+
+// useSite says which optional areas and pages have content, so the shell
+// links only those.
+export function useSite() {
+  return useQuery({
+    queryKey: ["site"],
+    queryFn: ({ signal }) => getJSON<SiteContent>("/api/public/site", signal),
+    staleTime: 5 * 60_000,
+  });
+}
 
 export function usePage(slug: string) {
   return useQuery({

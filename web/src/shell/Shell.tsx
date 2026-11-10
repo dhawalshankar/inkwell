@@ -21,6 +21,7 @@ import { CommandPalette } from "./CommandPalette";
 import { LiveBanner } from "./LiveBanner";
 import { MegaMenu } from "./MegaMenu";
 import { type PageSlug } from "./nav";
+import { useNav } from "./useNav";
 import { ThemeMenu } from "./ThemeMenu";
 
 const container = "mx-auto w-full px-4";
@@ -143,6 +144,7 @@ function FooterLogin() {
 }
 
 function PageLink({ slug }: { slug: PageSlug }) {
+  if (!useNav().pageShown(slug)) return null;
   return (
     <li>
       <NavLink to={`/${slug}`} className={footerLink}>
@@ -152,7 +154,10 @@ function PageLink({ slug }: { slug: PageSlug }) {
   );
 }
 
-function FooterColumn({ title, children }: { title: string; children: ReactNode }) {
+// A column whose links all wait for content is left out (Children.toArray
+// can't see that a PageLink renders nothing, so the caller says it).
+function FooterColumn({ title, children, empty }: { title: string; children: ReactNode; empty?: boolean }) {
+  if (empty) return null;
   return (
     <div className="flex flex-col gap-2">
       <p className="label-caps text-text">{title}</p>
@@ -161,8 +166,26 @@ function FooterColumn({ title, children }: { title: string; children: ReactNode 
   );
 }
 
+// The legal column: imprint and privacy once they have a text, and the login
+// link, so it is left out for a logged-in visitor while both pages are empty.
+function FooterLegal() {
+  const { pageShown } = useNav();
+  const { account } = useMe();
+  const pages = (["impressum", "datenschutz"] as const).filter((slug) => pageShown(slug));
+  return (
+    <FooterColumn title={de.footer.columns.legal} empty={pages.length === 0 && !!account}>
+      {pages.map((slug) => (
+        <PageLink key={slug} slug={slug} />
+      ))}
+      <FooterLogin />
+    </FooterColumn>
+  );
+}
+
 function Footer({ width }: { width: string }) {
   const f = de.footer;
+  const nav = useNav();
+  const aboutEmpty = !nav.site?.areas?.sponsors && !(["ueber-uns", "partner", "mediakit"] as const).some(nav.pageShown);
   return (
     <footer className="border-t border-border">
       <div className={cn(container, width, "grid gap-8 py-10 text-sm text-muted md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]")}>
@@ -181,21 +204,19 @@ function Footer({ width }: { width: string }) {
               </a>
             </li>
           </FooterColumn>
-          <FooterColumn title={f.columns.about}>
+          <FooterColumn title={f.columns.about} empty={aboutEmpty}>
             <PageLink slug="ueber-uns" />
             <PageLink slug="partner" />
-            <li>
-              <NavLink to="/sponsoren" className={footerLink}>
-                {de.sponsors.title}
-              </NavLink>
-            </li>
+            {nav.site?.areas?.sponsors && (
+              <li>
+                <NavLink to="/sponsoren" className={footerLink}>
+                  {de.sponsors.title}
+                </NavLink>
+              </li>
+            )}
             <PageLink slug="mediakit" />
           </FooterColumn>
-          <FooterColumn title={f.columns.legal}>
-            <PageLink slug="impressum" />
-            <PageLink slug="datenschutz" />
-            <FooterLogin />
-          </FooterColumn>
+          <FooterLegal />
         </nav>
       </div>
     </footer>

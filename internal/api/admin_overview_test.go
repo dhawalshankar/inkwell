@@ -1,10 +1,15 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"testing"
 	"time"
+
+	"inkwell/internal/jobs"
+	"inkwell/internal/mail"
 )
 
 func TestAdminOverview(t *testing.T) {
@@ -15,7 +20,7 @@ func TestAdminOverview(t *testing.T) {
 	// No season yet: only the photo list can have entries.
 	rec := get(t, a, "/api/admin/overview", c...)
 	wantStatus(t, rec, http.StatusOK, "")
-	if got := rec.Body.String(); got != `{"season":null,"teamsWithoutLogo":[],"shortRosters":[],"minRoster":5,"matchdaysWithoutDates":[],"resultsMissing":[],"unpublished":[],"openMessages":[],"unpaidFees":[],"feeDueOn":null}`+"\n" {
+	if got := rec.Body.String(); got != `{"season":null,"teamsWithoutLogo":[],"shortRosters":[],"minRoster":5,"matchdaysWithoutDates":[],"resultsMissing":[],"unpublished":[],"openMessages":[],"unpaidFees":[],"feeDueOn":null,"pendingRegistrations":[],"system":[{"kind":"imprint"},{"kind":"privacy"},{"kind":"mail"}]}`+"\n" {
 		t.Fatalf("empty overview = %s", got)
 	}
 
@@ -48,6 +53,8 @@ func TestAdminOverview(t *testing.T) {
 		OpenMessages:          []openMessageJSON{{1, "Lena", "team"}},
 		UnpaidFees:            []unpaidFeeJSON{{namedJSON{2, "b", "Beta"}, "open", true}},
 		FeeDueOn:              new("2026-09-01"),
+		PendingRegistrations:  []pendingRegistrationJSON{},
+		System:                []systemIssueJSON{{Kind: "imprint"}, {Kind: "privacy"}, {Kind: "mail"}},
 	}
 	if got.Season == nil || got.Season.ID != 1 {
 		t.Fatalf("season = %+v, want the current one", got.Season)
@@ -72,4 +79,61 @@ func mustJSON(t *testing.T, v any) string {
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+func TestAdminOverviewGoLiveIssues(t *testing.T) {
+	a, s := newTestAPI(t)
+	_, session := loggedIn(t, s, "admin@example.org", "admin")
+	c := cookieOf(session)
+	now := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
+	a.now = func() time.Time { return now }
+	a.WithMail(mail.Log{})
+	sched := jobs.NewScheduler(s, jobs.Job{Name: "backup", Nightly: true}, jobs.Job{Name: "notify", Every: time.Minute})
+	a.WithJobs(sched)
+	exec(t, s, `UPDATE pages SET body = 'Verantwortlich: …' WHERE slug = 'impressum';
+		INSERT INTO tournaments (id, slug, name, rounds_total, created_at) VALUES (1, 'quali-3', 'Quali Saison 3', 4, '2026-10-01T00:00:00Z');
+		INSERT INTO quali_registrations (id, tournament_id, team_name, status, created_at, decided_at) VALUES
+			(1, 1, 'Neue Tinte', 'pending', '2026-10-02T00:00:00Z', NULL),
+			(2, 1, 'Alte Hasen', 'declined', '2026-10-01T00:00:00Z', '2026-10-03T00:00:00Z')`)
+	run := func(job, status string, at time.Time) {
+		t.Helper()
+		var runErr error
+		if status == "error" {
+			runErr = errors.New("kaputt")
+		}
+		id, err := s.StartJobRun(context.Background(), job, nil, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.FinishJobRun(context.Background(), id, "", runErr, at.Add(time.Second)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	overview := func() adminOverviewResponse {
+		t.Helper()
+		return decode[adminOverviewResponse](t, get(t, a, "/api/admin/overview", c...).Body.Bytes())
+	}
+
+	got := overview()
+	if g := mustJSON(t, got.System); g != `[{"kind":"privacy"},{"kind":"backup"}]` {
+		t.Fatalf("system = %s", g)
+	}
+	if len(got.PendingRegistrations) != 1 || got.PendingRegistrations[0] != (pendingRegistrationJSON{1, "Neue Tinte", "Quali Saison 3"}) {
+		t.Fatalf("registrations = %+v", got.PendingRegistrations)
+	}
+
+	run("backup", "ok", now.Add(-30*time.Hour))
+	run("notify", "error", now.Add(-time.Minute))
+	if g := mustJSON(t, overview().System); g != `[{"kind":"privacy"},{"kind":"backup","at":"2026-11-09T06:00:00Z"},{"kind":"job","job":"notify","at":"2026-11-10T11:59:00Z"}]` {
+		t.Fatalf("stale backup, failed job: %s", g)
+	}
+	run("backup", "error", now.Add(-2*time.Hour))
+	run("notify", "ok", now)
+	if g := mustJSON(t, overview().System); g != `[{"kind":"privacy"},{"kind":"backup","at":"2026-11-09T06:00:00Z"}]` {
+		t.Fatalf("failed backup once: %s", g)
+	}
+	run("backup", "ok", now.Add(-time.Hour))
+	if g := mustJSON(t, overview().System); g != `[{"kind":"privacy"}]` {
+		t.Fatalf("fresh backup: %s", g)
+	}
 }

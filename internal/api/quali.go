@@ -471,7 +471,7 @@ func (a *API) qualiRegister(w http.ResponseWriter, r *http.Request) error {
 	case err != nil:
 		return err
 	}
-	if a.mailOn() {
+	if a.mailOn(r.Context()) {
 		go a.mailAdmins(QualiMailSubject, QualiMailBody(t.Name, a.publicURL+"/admin/qualifikation"))
 	}
 	writeJSON(w, contactResponse{true})

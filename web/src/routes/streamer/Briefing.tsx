@@ -47,7 +47,7 @@ export default function Briefing() {
       ) : match || isAdmin ? (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2 xl:items-start">
           <CasterLinks sel={sel} matchId={matchId} />
-          {match?.twitch.connected && match.channel && match.channel !== "own" && <Twitch sel={sel} match={match} />}
+          {match?.twitch.connected && match.channel && <Twitch sel={sel} match={match} />}
         </div>
       ) : (
         <p className="text-sm text-muted">{t.notMine}</p>
