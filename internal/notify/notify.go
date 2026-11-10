@@ -1,0 +1,530 @@
+package notify
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"maps"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"inkwell/internal/mail"
+	"inkwell/internal/store"
+)
+
+// Notifier finds what happened since its last run and tells the people it
+// concerns, each thing once: every message has a key, recorded in
+// notifications_sent before the next run looks again. It reads the events
+// from the database rather than being called by the writes, so nothing is
+// sent inside a transaction, a restart loses nothing, and the API only kicks
+// the job to send sooner. A failed message is tried again on the next runs,
+// MaxAttempts times in all.
+type Notifier struct {
+	Store *store.Store
+	// mail.Off (or nil) skips the mails.
+	Mail mail.Sender
+	// Picks the webhook per purpose; nil (or a nil webhook) skips the post.
+	Discord   Webhooks
+	PublicURL string
+}
+
+const (
+	// An event older than this when first seen isn't announced any more.
+	staleAfter  = 48 * time.Hour
+	MaxAttempts = 3
+	// From this hour (German time) the day's streams are posted.
+	streamsHour = 9
+	// Fees: a notice from two weeks before the first matchday, a reminder in
+	// its last three days.
+	feeNoticeDays   = 14
+	feeReminderDays = 3
+	// Surveys: a reminder two days before they close.
+	surveyReminder = 48 * time.Hour
+	sendTimeout    = 30 * time.Second
+	resultNews     = 7 * 24 * time.Hour
+)
+
+const (
+	channelMail    = "mail"
+	channelDiscord = "discord"
+)
+
+type message struct {
+	// More than one for a Discord post that announces several things at once.
+	keys    []string
+	channel string
+	// Messages of a group that are due together go out as one post, their
+	// bodies as lines under the group's heading.
+	group string
+	// Which Discord webhook gets it: results, news or streams.
+	purpose string
+	to      string
+	subject string
+	body    string
+}
+
+var berlin = func() *time.Location {
+	loc, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		return time.UTC
+	}
+	return loc
+}()
+
+// Run is the notify job: it sends what is due at now and sums up what it did.
+func (n *Notifier) Run(ctx context.Context, now time.Time) (string, error) {
+	baseline, err := n.Store.NotifyBaseline(ctx)
+	if err != nil {
+		return "", err
+	}
+	since := now.Add(-staleAfter)
+	if baseline.After(since) {
+		since = baseline
+	}
+	msgs, err := n.collect(ctx, now, since)
+	if err != nil {
+		return "", err
+	}
+	if baseline.IsZero() {
+		keys := map[string]string{}
+		for _, m := range msgs {
+			for _, k := range m.keys {
+				keys[k] = m.channel
+			}
+		}
+		if err := n.Store.StartNotifications(ctx, keys, now); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("Gestartet, bestehende übersprungen: %d", len(keys)), nil
+	}
+	var all []string
+	for _, m := range msgs {
+		all = append(all, m.keys...)
+	}
+	states, err := n.Store.NotificationStates(ctx, all)
+	if err != nil {
+		return "", err
+	}
+	var due []message
+	for _, m := range msgs {
+		if m.keys = pending(m.keys, states); len(m.keys) > 0 {
+			due = append(due, m)
+		}
+	}
+	var sent, skipped, failed int
+	var errs []error
+	for _, m := range grouped(due) {
+		status, sendErr := n.send(ctx, m)
+		var errText *string
+		switch status {
+		case store.NotificationSent:
+			sent++
+		case store.NotificationSkipped:
+			skipped++
+		default:
+			failed++
+			msg := sendErr.Error()
+			errText = &msg
+			errs = append(errs, fmt.Errorf("%s: %w", m.keys[0], sendErr))
+			log.Printf("notify: %s: %v", m.keys[0], sendErr)
+		}
+		for _, k := range m.keys {
+			if err := n.Store.RecordNotification(ctx, k, m.channel, status, errText, now); err != nil {
+				return "", err
+			}
+		}
+	}
+	detail := fmt.Sprintf("Gesendet: %d, übersprungen: %d, fehlgeschlagen: %d", sent, skipped, failed)
+	return detail, errors.Join(errs...)
+}
+
+// groupLines is how many grouped messages share one post, well within
+// Discord's 2000 characters.
+const groupLines = 12
+
+func grouped(msgs []message) []message {
+	var out []message
+	open := map[string]int{}
+	for _, m := range msgs {
+		if m.group == "" {
+			out = append(out, m)
+			continue
+		}
+		i, ok := open[m.group]
+		if !ok || len(out[i].keys) >= groupLines {
+			open[m.group] = len(out)
+			m.body = groupHeadings[m.group] + "\n" + m.body
+			out = append(out, m)
+			continue
+		}
+		out[i].keys = append(out[i].keys, m.keys...)
+		out[i].body += "\n" + m.body
+	}
+	return out
+}
+
+var groupHeadings = map[string]string{"results": "**Ergebnisse**"}
+
+func pending(keys []string, states map[string]store.NotificationState) []string {
+	var out []string
+	for _, k := range keys {
+		st, seen := states[k]
+		if !seen || st.Status == store.NotificationError && st.Attempts < MaxAttempts {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+func (n *Notifier) mailOn(ctx context.Context) bool { return mail.On(ctx, n.Mail) }
+
+func (n *Notifier) webhook(ctx context.Context, purpose string) *Discord {
+	if n.Discord == nil {
+		return nil
+	}
+	return n.Discord.Webhook(ctx, purpose)
+}
+
+func (n *Notifier) send(ctx context.Context, m message) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
+	defer cancel()
+	var err error
+	switch m.channel {
+	case channelMail:
+		if !n.mailOn(ctx) {
+			return store.NotificationSkipped, nil
+		}
+		err = n.Mail.Send(ctx, m.to, m.subject, m.body)
+	case channelDiscord:
+		hook := n.webhook(ctx, m.purpose)
+		if hook == nil {
+			return store.NotificationSkipped, nil
+		}
+		err = hook.Post(ctx, m.body)
+	}
+	if err != nil {
+		return store.NotificationError, err
+	}
+	return store.NotificationSent, nil
+}
+
+func (n *Notifier) collect(ctx context.Context, now, since time.Time) ([]message, error) {
+	var out []message
+	for _, step := range []func(context.Context, time.Time, time.Time) ([]message, error){
+		n.proposals, n.surveys, n.fees, n.league,
+	} {
+		msgs, err := step(ctx, now, since)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, msgs...)
+	}
+	return out, nil
+}
+
+func (n *Notifier) link(path string, team string) string {
+	if team != "" {
+		path += "?team=" + url.QueryEscape(team)
+	}
+	return strings.TrimRight(n.PublicURL, "/") + path
+}
+
+func mailTo(key string, managers []store.Recipient, subject, body string) []message {
+	out := make([]message, 0, len(managers))
+	for _, r := range managers {
+		out = append(out, message{keys: []string{key + ":account:" + strconv.FormatInt(r.AccountID, 10)},
+			channel: channelMail, to: r.Email, subject: subject, body: greeting(r.Name) + body + footer})
+	}
+	return out
+}
+
+func greeting(name string) string {
+	if name == "" {
+		return "Hallo,\n\n"
+	}
+	return "Hallo " + name + ",\n\n"
+}
+
+const footer = "\nDiese Mail kommt von Inkwell, weil du ein Team der Liga betreust.\n"
+
+// germanTime is an RFC 3339 time as Germans read it, in German time.
+func germanTime(rfc string) string {
+	t, err := time.Parse(time.RFC3339, rfc)
+	if err != nil {
+		return rfc
+	}
+	return t.In(berlin).Format("02.01.2006 um 15:04 Uhr")
+}
+
+func germanDay(day string) string {
+	t, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		return day
+	}
+	return t.Format("02.01.2006")
+}
+
+func (n *Notifier) proposals(ctx context.Context, now, since time.Time) ([]message, error) {
+	events, err := n.Store.ProposalEvents(ctx, since)
+	if err != nil {
+		return nil, err
+	}
+	var teams []int64
+	for _, e := range events {
+		teams = append(teams, e.Team.ID, e.Opponent.ID)
+	}
+	managers, err := n.Store.TeamManagers(ctx, teams...)
+	if err != nil {
+		return nil, err
+	}
+	var out []message
+	for _, e := range events {
+		id := strconv.FormatInt(e.ID, 10)
+		path := "/manager/termine/" + strconv.FormatInt(e.MatchID, 10)
+		if e.CreatedRecently {
+			body := fmt.Sprintf("%s schlägt für das Match %s diesen Termin vor:\n\n%s\n\n"+
+				"Bitte nimm ihn an oder lehne ihn ab, spätestens am %s. Bleibt er bis dahin unbeantwortet, wird er verbindlich.\n\n%s\n",
+				e.Team.Name, e.Match, germanTime(e.StartsAt), germanTime(e.RespondBy), n.link(path, e.Opponent.Slug))
+			out = append(out, mailTo("proposal.created:"+id, managers[e.Opponent.ID], "Inkwell: neuer Terminvorschlag", body)...)
+		}
+		if !e.DecidedRecently {
+			continue
+		}
+		switch {
+		case e.ByDefault:
+			for _, t := range []store.MatchTeam{e.Team, e.Opponent} {
+				body := fmt.Sprintf("Der Terminvorschlag von %s für das Match %s wurde nicht rechtzeitig beantwortet und ist damit verbindlich:\n\n%s\n\n%s\n",
+					e.Team.Name, e.Match, germanTime(e.StartsAt), n.link(path, t.Slug))
+				out = append(out, mailTo("proposal.default:"+id, managers[t.ID], "Inkwell: Termin steht fest", body)...)
+			}
+		case e.Status == "accepted":
+			body := fmt.Sprintf("%s hat euren Terminvorschlag für das Match %s angenommen. Gespielt wird am %s.\n\n%s\n",
+				e.Opponent.Name, e.Match, germanTime(e.StartsAt), n.link(path, e.Team.Slug))
+			out = append(out, mailTo("proposal.accepted:"+id, managers[e.Team.ID], "Inkwell: Terminvorschlag angenommen", body)...)
+		case e.Status == "declined":
+			body := fmt.Sprintf("%s hat euren Terminvorschlag für das Match %s (%s) abgelehnt. Schlagt am besten gleich einen neuen vor.\n\n%s\n",
+				e.Opponent.Name, e.Match, germanTime(e.StartsAt), n.link(path, e.Team.Slug))
+			out = append(out, mailTo("proposal.declined:"+id, managers[e.Team.ID], "Inkwell: Terminvorschlag abgelehnt", body)...)
+		}
+	}
+	return out, nil
+}
+
+func (n *Notifier) surveys(ctx context.Context, now, since time.Time) ([]message, error) {
+	open, err := n.Store.OpenSurveys(ctx, now)
+	if err != nil {
+		return nil, err
+	}
+	var out []message
+	for _, sv := range open {
+		opened, err := time.Parse(time.RFC3339, sv.OpensAt)
+		if err != nil {
+			continue
+		}
+		var closes *time.Time
+		if sv.ClosesAt != nil {
+			if t, err := time.Parse(time.RFC3339, *sv.ClosesAt); err == nil {
+				closes = &t
+			}
+		}
+		remind := closes != nil && !now.Before(closes.Add(-surveyReminder))
+		if !remind && opened.Before(since) {
+			continue
+		}
+		var ids []int64
+		for _, t := range sv.Unanswered {
+			ids = append(ids, t.ID)
+		}
+		managers, err := n.Store.TeamManagers(ctx, ids...)
+		if err != nil {
+			return nil, err
+		}
+		id := strconv.FormatInt(sv.ID, 10)
+		for _, t := range sv.Unanswered {
+			link := n.link("/manager/umfragen", t.Slug)
+			if remind {
+				body := fmt.Sprintf("die Umfrage „%s“ endet am %s, und für %s fehlt noch eine Antwort.\n\n%s\n",
+					sv.Title, germanTime(*sv.ClosesAt), t.Name, link)
+				out = append(out, mailTo("survey.reminder:"+id+":team:"+strconv.FormatInt(t.ID, 10), managers[t.ID],
+					"Inkwell: Umfrage endet bald", body)...)
+				continue
+			}
+			until := ""
+			if sv.ClosesAt != nil {
+				until = " bis zum " + germanTime(*sv.ClosesAt)
+			}
+			body := fmt.Sprintf("die Liga hat eine neue Umfrage: „%s“. Bitte beantwortet sie für %s%s.\n\n%s\n",
+				sv.Title, t.Name, until, link)
+			out = append(out, mailTo("survey.open:"+id+":team:"+strconv.FormatInt(t.ID, 10), managers[t.ID],
+				"Inkwell: neue Umfrage", body)...)
+		}
+	}
+	return out, nil
+}
+
+func euros(cents int) string {
+	s := strconv.Itoa(cents/100) + "," + fmt.Sprintf("%02d", cents%100) + " €"
+	return strings.Replace(s, ",00 €", " €", 1)
+}
+
+func (n *Notifier) fees(ctx context.Context, now, since time.Time) ([]message, error) {
+	season, ok, err := n.Store.CurrentSeason(ctx)
+	if err != nil || !ok {
+		return nil, err
+	}
+	dueOn, billing, err := n.Store.SeasonBilling(ctx, season.ID, now)
+	if err != nil || dueOn == nil {
+		return nil, err
+	}
+	due, err := time.ParseInLocation(time.DateOnly, *dueOn, berlin)
+	if err != nil {
+		return nil, nil
+	}
+	today := now.In(berlin)
+	if !today.Before(due) || today.Before(due.AddDate(0, 0, -feeNoticeDays)) {
+		return nil, nil
+	}
+	kind, subject := "fee.notice", "Inkwell: Ligabeitrag"
+	if !today.Before(due.AddDate(0, 0, -feeReminderDays)) {
+		kind, subject = "fee.reminder", "Inkwell: Erinnerung an den Ligabeitrag"
+	}
+	var ids []int64
+	for _, b := range billing {
+		ids = append(ids, b.Team.ID)
+	}
+	managers, err := n.Store.TeamManagers(ctx, ids...)
+	if err != nil {
+		return nil, err
+	}
+	var out []message
+	for _, b := range billing {
+		if b.Status != "open" && b.Status != "invoiced" {
+			continue
+		}
+		body := fmt.Sprintf("der Ligabeitrag von %s für %s in %s ist vor dem ersten Spieltag fällig, also bis zum %s. "+
+			"Bei uns ist er noch nicht als bezahlt vermerkt.\n\nWie ihr zahlt, steht in eurem Dashboard:\n\n%s\n",
+			euros(b.AmountCents), b.Team.Name, season.Name, germanDay(*dueOn), n.link("/manager/beitrag", b.Team.Slug))
+		key := kind + ":" + strconv.FormatInt(season.ID, 10) + ":team:" + strconv.FormatInt(b.Team.ID, 10)
+		out = append(out, mailTo(key, managers[b.Team.ID], subject, body)...)
+	}
+	return out, nil
+}
+
+func matchName(m store.MatchSummary) string {
+	label := store.StageName(m.Stage)
+	if label == "" && m.MatchdayNo != nil {
+		label = "Spieltag " + strconv.Itoa(*m.MatchdayNo)
+	}
+	return fmt.Sprintf("Division %d, %s", m.Division, label)
+}
+
+// league is the Discord side: results, complete matchdays, news posts and
+// the day's streams.
+func (n *Notifier) league(ctx context.Context, now, since time.Time) ([]message, error) {
+	var out []message
+	posts, err := n.Store.NewsPosts(ctx, now)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range posts {
+		if p.PublishedAt.Before(since) {
+			continue
+		}
+		out = append(out, message{keys: []string{"discord.news:" + strconv.FormatInt(p.ID, 10)}, channel: channelDiscord, purpose: "news",
+			body: fmt.Sprintf("**Neu in den News:** %s\n%s", p.Title, n.link("/news/"+p.Slug, ""))})
+	}
+	season, ok, err := n.Store.CurrentSeason(ctx)
+	if err != nil || !ok {
+		return out, err
+	}
+	matches, err := n.Store.Matches(ctx, &season.ID)
+	if err != nil {
+		return nil, err
+	}
+	type matchday struct {
+		all, final int
+		recent     bool
+	}
+	byMatchday := map[int64]*matchday{}
+	numbers := map[int64]int{}
+	for _, m := range matches {
+		// A result of a match played long ago (an import, a correction) is no news.
+		recent := true
+		if m.ScheduledAt != nil {
+			if at, err := time.Parse(time.RFC3339, *m.ScheduledAt); err == nil {
+				recent = !at.Before(now.Add(-resultNews))
+			}
+		}
+		if m.Stage == "regular" && m.MatchdayID != nil {
+			md := byMatchday[*m.MatchdayID]
+			if md == nil {
+				md = &matchday{}
+				byMatchday[*m.MatchdayID] = md
+			}
+			md.all++
+			md.recent = md.recent || recent
+			if m.Final() {
+				md.final++
+			}
+			if m.MatchdayNo != nil {
+				numbers[*m.MatchdayID] = *m.MatchdayNo
+			}
+		}
+		if !m.Final() || !recent {
+			continue
+		}
+		out = append(out, message{keys: []string{"discord.result:" + strconv.FormatInt(m.ID, 10)}, channel: channelDiscord, group: "results", purpose: "results",
+			body: fmt.Sprintf("%s: %s **%d:%d** %s · %s", matchName(m), m.TeamA.Name, m.GamesA, m.GamesB, m.TeamB.Name,
+				n.link("/match/"+strconv.FormatInt(m.ID, 10), ""))})
+	}
+	for _, id := range slices.Sorted(maps.Keys(byMatchday)) {
+		if md := byMatchday[id]; md.final == md.all && md.recent {
+			out = append(out, message{keys: []string{"discord.recap:" + strconv.FormatInt(id, 10)}, channel: channelDiscord, purpose: "results",
+				body: fmt.Sprintf("**Spieltag %d ist komplett.** Alle Ergebnisse und der Rückblick: %s", numbers[id], n.link("/news", ""))})
+		}
+	}
+	if stream := n.streamsToday(ctx, season.ID, now); stream != nil {
+		out = append(out, *stream)
+	}
+	return out, nil
+}
+
+func (n *Notifier) streamsToday(ctx context.Context, seasonID int64, now time.Time) *message {
+	local := now.In(berlin)
+	if local.Hour() < streamsHour {
+		return nil
+	}
+	today := local.Format(time.DateOnly)
+	streams, err := n.Store.PublicStreams(ctx, seasonID)
+	if err != nil {
+		log.Printf("notify: streams: %v", err)
+		return nil
+	}
+	var lines []string
+	for _, s := range streams {
+		if s.ScheduledAt == nil || s.HasResult {
+			continue
+		}
+		at, err := time.Parse(time.RFC3339, *s.ScheduledAt)
+		if err != nil || at.In(berlin).Format(time.DateOnly) != today {
+			continue
+		}
+		line := fmt.Sprintf("%s Uhr · %s vs %s", at.In(berlin).Format("15:04"), s.TeamA.Name, s.TeamB.Name)
+		if s.Public {
+			line += " · mit " + s.Streamer.Name
+		}
+		if s.StreamURL != nil {
+			line += " · " + *s.StreamURL
+		}
+		lines = append(lines, line)
+	}
+	if len(lines) == 0 {
+		return nil
+	}
+	return &message{keys: []string{"discord.streams:" + today}, channel: channelDiscord, purpose: "streams",
+		body: "**Heute im Stream**\n" + strings.Join(lines, "\n")}
+}

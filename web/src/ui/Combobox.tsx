@@ -17,6 +17,8 @@ type ComboboxProps = {
   label: string;
   options: ComboboxOption[];
   onSelect: (value: string) => void;
+  // For options loaded per search; called with the text as typed.
+  onTextChange?: (text: string) => void;
   placeholder?: string;
   empty: string;
   disabled?: boolean;
@@ -28,7 +30,7 @@ const maxShown = 50;
 // Combobox is a search field that picks one option from a long list (the
 // WAI-ARIA combobox pattern with a list box). It clears after each pick, so
 // several can be picked one after another.
-export function Combobox({ label, options, onSelect, placeholder, empty, disabled, className }: ComboboxProps) {
+export function Combobox({ label, options, onSelect, onTextChange, placeholder, empty, disabled, className }: ComboboxProps) {
   const id = useId();
   const listId = `${id}-list`;
   const [text, setText] = useState("");
@@ -53,6 +55,7 @@ export function Combobox({ label, options, onSelect, placeholder, empty, disable
     if (!o || o.disabled) return;
     onSelect(o.value);
     setText("");
+    onTextChange?.("");
     setActive(-1);
     input.current?.focus();
   };
@@ -105,6 +108,7 @@ export function Combobox({ label, options, onSelect, placeholder, empty, disable
           placeholder={placeholder}
           onChange={(e) => {
             setText(e.target.value);
+            onTextChange?.(e.target.value);
             setActive(-1);
             setOpen(true);
           }}

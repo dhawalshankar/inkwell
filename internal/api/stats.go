@@ -23,12 +23,12 @@ type statsSet struct {
 }
 
 type statsSummary struct {
-	PublishedMatches   int     `json:"publishedMatches"`
-	MatchesWithInks    int     `json:"matchesWithInks"`
-	MatchesWithoutInks int     `json:"matchesWithoutInks"`
-	TotalSingleGames   int     `json:"totalSingleGames"`
+	PublishedMatches    int     `json:"publishedMatches"`
+	MatchesWithInks     int     `json:"matchesWithInks"`
+	MatchesWithoutInks  int     `json:"matchesWithoutInks"`
+	TotalSingleGames    int     `json:"totalSingleGames"`
 	OvertimeSingleGames int     `json:"overtimeSingleGames"`
-	OvertimePercent    float64 `json:"overtimePercent"`
+	OvertimePercent     float64 `json:"overtimePercent"`
 
 	DrawnSingleGames int `json:"drawnSingleGames"`
 }

@@ -45,7 +45,8 @@ func TestSweepFiles(t *testing.T) {
 	s := newStore(t)
 	err := s.Write(context.Background(), func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT INTO teams (id, slug, name, logo_path) VALUES (1, 'a', 'A', 'uploads/teams/used.png'), (2, 'b', 'B', NULL);
-			INSERT INTO players (id, slug, name, image_path) VALUES (1, 'kim', 'Kim', 'private/players/used.jpg'), (2, 'lou', 'Lou', NULL)`)
+			INSERT INTO players (id, slug, name, image_path) VALUES (1, 'kim', 'Kim', 'private/players/used.jpg'), (2, 'lou', 'Lou', NULL);
+			INSERT INTO streamers (id, slug, name, photo_path, created_at) VALUES (1, 'sina', 'Sina', 'uploads/streamers/used.png', '2026-11-08T14:00:00Z')`)
 		return err
 	})
 	if err != nil {
@@ -58,6 +59,8 @@ func TestSweepFiles(t *testing.T) {
 	put(t, dir, "uploads/teams/used.png", old)
 	put(t, dir, "private/players/used.jpg", old)
 	put(t, dir, "uploads/teams/orphan.png", old)
+	put(t, dir, "uploads/streamers/used.png", old)
+	put(t, dir, "uploads/streamers/orphan.png", old)
 	put(t, dir, "private/players/orphan.jpg", old)
 	put(t, dir, "private/players/.upload-123", old)
 	put(t, dir, "uploads/teams/fresh.png", fresh)
@@ -70,7 +73,7 @@ func TestSweepFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	slices.Sort(removed)
-	want := []string{"private/players/.upload-123", "private/players/orphan.jpg", "uploads/teams/orphan.png"}
+	want := []string{"private/players/.upload-123", "private/players/orphan.jpg", "uploads/streamers/orphan.png", "uploads/teams/orphan.png"}
 	if !slices.Equal(removed, want) {
 		t.Fatalf("removed = %v, want %v", removed, want)
 	}
@@ -79,7 +82,7 @@ func TestSweepFiles(t *testing.T) {
 			t.Errorf("%s kept", rel)
 		}
 	}
-	for _, rel := range []string{"uploads/teams/used.png", "private/players/used.jpg", "uploads/teams/fresh.png",
+	for _, rel := range []string{"uploads/teams/used.png", "private/players/used.jpg", "uploads/streamers/used.png", "uploads/teams/fresh.png",
 		"private/players/fresh.jpg", "cache/cards/abc.avif", "inkwell.db-backup"} {
 		if !exists(dir, rel) {
 			t.Errorf("%s removed", rel)
@@ -112,17 +115,17 @@ func TestSweepFilesLeavesSymlinkedDirs(t *testing.T) {
 	}
 }
 
-func TestNextNight(t *testing.T) {
+func TestLastNight(t *testing.T) {
 	loc := time.FixedZone("x", 3600)
 	for _, c := range []struct{ now, want string }{
-		{"2026-11-06T01:00:00", "2026-11-06T03:00:00"},
-		{"2026-11-06T03:00:00", "2026-11-07T03:00:00"},
-		{"2026-11-06T22:30:00", "2026-11-07T03:00:00"},
+		{"2026-11-06T01:00:00", "2026-11-05T03:00:00"},
+		{"2026-11-06T03:00:00", "2026-11-06T03:00:00"},
+		{"2026-11-06T22:30:00", "2026-11-06T03:00:00"},
 	} {
 		now, _ := time.ParseInLocation("2006-01-02T15:04:05", c.now, loc)
 		want, _ := time.ParseInLocation("2006-01-02T15:04:05", c.want, loc)
-		if got := nextNight(now); !got.Equal(want) {
-			t.Errorf("nextNight(%s) = %s, want %s", c.now, got, want)
+		if got := lastNight(now); !got.Equal(want) {
+			t.Errorf("lastNight(%s) = %s, want %s", c.now, got, want)
 		}
 	}
 }

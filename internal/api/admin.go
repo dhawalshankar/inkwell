@@ -21,6 +21,8 @@ import (
 
 func (a *API) routeAdmin() {
 	admin := func(h handlerFunc) http.Handler { return a.authed("admin", h) }
+	a.routeAdminSurveys(admin)
+	a.routeAdminBilling(admin)
 	a.mux.Handle("GET /api/admin/accounts", admin(a.adminAccounts))
 	a.mux.Handle("POST /api/admin/accounts/invite", admin(a.mutation(a.adminInvite)))
 	a.mux.Handle("POST /api/admin/accounts/{id}/roles", admin(a.mutation(a.adminRoles)))
@@ -31,6 +33,7 @@ func (a *API) routeAdmin() {
 	a.routeAdminSeasons(admin)
 	a.routeAdminMatchdays(admin)
 	a.routeAdminTeams(admin)
+	a.routeAdminManagers(admin)
 	a.routeAdminPlayers(admin)
 	a.routeAdminSchedule(admin)
 	a.routeAdminResults(admin)
@@ -38,6 +41,17 @@ func (a *API) routeAdmin() {
 	a.routeAdminWarnings(admin)
 	a.routeAdminContent(admin)
 	a.routeAdminAnalytics(admin)
+	a.routeAdminDrafts(admin)
+	a.routeAdminJudges(admin)
+	a.routeAdminStreamers(admin)
+	a.routeAdminJobs(admin)
+	a.routeAdminSetChamps(admin)
+	a.routeAdminContests(admin)
+	a.routeAdminSponsors(admin)
+	a.routeAdminRecruit(admin)
+	a.routeAdminCommunity(admin)
+	a.routeAdminIntegrations(admin)
+	a.routeAdminQuali(admin)
 }
 
 // Account states as the admin pages show them.
@@ -75,10 +89,7 @@ type adminAccountsResponse struct {
 	Mail bool `json:"mail"`
 }
 
-func (a *API) mailOn() bool {
-	_, off := a.mail.(mail.Off)
-	return !off
-}
+func (a *API) mailOn(ctx context.Context) bool { return mail.On(ctx, a.mail) }
 
 func (a *API) adminAccounts(w http.ResponseWriter, r *http.Request) error {
 	list, err := a.store.Accounts(r.Context())
@@ -89,7 +100,7 @@ func (a *API) adminAccounts(w http.ResponseWriter, r *http.Request) error {
 	for i := range list {
 		out[i] = toAdminAccount(&list[i])
 	}
-	writeJSON(w, adminAccountsResponse{out, store.Roles, a.mailOn()})
+	writeJSON(w, adminAccountsResponse{out, store.Roles, a.mailOn(r.Context())})
 	return nil
 }
 
@@ -136,7 +147,7 @@ func (a *API) adminInvite(w http.ResponseWriter, r *http.Request) error {
 // password" form, the admin waits for the answer: they need to know whether
 // to pass the link on themselves.
 func (a *API) sendLink(ctx context.Context, acc *store.Account, subject, body string) bool {
-	if !a.mailOn() {
+	if !a.mailOn(ctx) {
 		return false
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)

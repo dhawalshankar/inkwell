@@ -6,8 +6,12 @@ import (
 	"strings"
 	"time"
 
+	"inkwell/internal/jobs"
 	"inkwell/internal/mail"
+	"inkwell/internal/secretbox"
+	"inkwell/internal/settings"
 	"inkwell/internal/store"
+	"inkwell/internal/twitch"
 )
 
 type API struct {
@@ -27,6 +31,19 @@ type API struct {
 	dataDir  string
 	views    *Views
 	viewPage func(r *http.Request, path string) (string, bool)
+	hub      *roomHub
+	// Seals the judges' and streamers' shipping addresses; nil: INKWELL_SECRET_KEY unset, kits off.
+	secrets *secretbox.Box
+	// The env file's Twitch app (TWITCH_CLIENT_ID/SECRET), or nil; one stored
+	// in the settings takes its place (twitchClient).
+	twitch *twitch.Client
+	// The integrations an admin sets up (/admin/integrationen); nil: only
+	// the env file's values, nothing to edit.
+	settings *settings.Settings
+	// Runs the background jobs; nil in tests that don't need them.
+	jobs *jobs.Scheduler
+	// The community view of the latest data version (communityView).
+	community communityCache
 }
 
 // New serves /api/ and /calendar.ics; publicURL is the site's base URL for links
@@ -42,6 +59,7 @@ func New(s *store.Store, publicURL string) *API {
 		now:       time.Now,
 		views:     NewViews(s),
 	}
+	a.hub = newRoomHub(s.Room, func() time.Time { return a.now() })
 	a.mux.Handle("GET /api/auth/me", handlerFunc(a.me))
 	a.mux.Handle("POST /api/auth/login", a.mutation(a.login))
 	a.mux.Handle("POST /api/auth/logout", a.mutation(a.logout))
@@ -51,6 +69,19 @@ func New(s *store.Store, publicURL string) *API {
 	a.mux.Handle("POST /api/auth/reset", a.mutation(a.useLink(store.TokenReset)))
 	a.mux.Handle("POST /api/auth/signup", a.mutation(a.useLink(store.TokenInvite)))
 	a.routeAdmin()
+	a.routeManager()
+	a.routeRoom()
+	a.routeJudge()
+	a.routeJudgeTest()
+	a.routeStreamer()
+	a.routeCasters()
+	a.routeTwitch()
+	a.routeSetChamps()
+	a.routeContests()
+	a.routeSponsors()
+	a.routeRecruit()
+	a.routeCommunity()
+	a.routeQuali()
 	a.mux.Handle("GET /api/table/{division}", a.cached(handlerFunc(a.table)))
 	a.mux.Handle("GET /api/public/postseason", a.cached(handlerFunc(a.postseason)))
 	a.mux.Handle("GET /api/public/matches", a.cached(handlerFunc(a.matches)))
@@ -60,6 +91,7 @@ func New(s *store.Store, publicURL string) *API {
 	a.mux.Handle("GET /api/players/index", a.cached(handlerFunc(a.players)))
 	a.mux.Handle("GET /api/player/{slug}", a.cached(handlerFunc(a.player)))
 	a.mux.Handle("GET /api/public/decks", a.cached(handlerFunc(a.decks)))
+	a.mux.Handle("GET /api/public/deck/{id}/pdf", a.cached(handlerFunc(a.deckPDF)))
 	a.mux.Handle("GET /api/public/deck/{id}", a.cached(handlerFunc(a.deck)))
 	a.mux.Handle("GET /api/public/decklists-status", handlerFunc(a.decklistsStatus))
 	a.mux.Handle("GET /api/public/elo", a.cached(handlerFunc(a.eloRanking)))
@@ -68,6 +100,7 @@ func New(s *store.Store, publicURL string) *API {
 	a.mux.Handle("GET /api/public/news/{slug}", handlerFunc(a.newsPostPage))
 	a.mux.Handle("GET /api/public/page/{slug}", a.cached(handlerFunc(a.page)))
 	a.mux.Handle("GET /api/public/recap", a.cached(handlerFunc(a.recap)))
+	a.mux.Handle("GET /api/public/site", handlerFunc(a.site))
 	a.mux.Handle("POST /api/public/view", a.mutation(a.view))
 	a.mux.Handle("POST /api/public/contact", a.mutationUpTo(contactBodyLimit, a.contact))
 	a.mux.Handle("GET /calendar.ics", a.cached(handlerFunc(a.calendar)))
@@ -77,10 +110,27 @@ func New(s *store.Store, publicURL string) *API {
 	return a
 }
 
+// WithClock replaces time.Now for the API (the e2e build's fixed clock).
+func (a *API) WithClock(now func() time.Time) *API {
+	a.now = now
+	return a
+}
+
+// WithSettings turns on /admin/integrationen; the mail sender and Discord
+// webhooks the server uses read the same settings.
+func (a *API) WithSettings(s *settings.Settings) *API {
+	a.settings = s
+	return a
+}
+
 // WithMail sets how password reset mails are sent.
 func (a *API) WithMail(m mail.Sender) *API {
 	a.mail = m
 	return a
 }
+
+// Close ends the draft rooms' event streams, which would otherwise keep a
+// graceful shutdown waiting.
+func (a *API) Close() { a.hub.Close() }
 
 func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) { a.mux.ServeHTTP(w, r) }

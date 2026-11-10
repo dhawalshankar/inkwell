@@ -1,0 +1,137 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { getJSON, postJSON } from "./client";
+import type { Stage } from "./matches";
+
+// The judge dashboard (/judge) and the public judge test (/judge-test#<token>).
+
+export type TeamRef = { slug: string; name: string };
+
+export type JudgeMatch = {
+  id: number;
+  stage: Stage;
+  matchday: string | null;
+  division: number | null;
+  scheduledAt: string | null;
+  teamA: TeamRef;
+  teamB: TeamRef;
+  hasResult: boolean;
+  fits: boolean;
+  canRelease: boolean;
+};
+
+export type JudgeMatches = { mine: JudgeMatch[]; open: JudgeMatch[] };
+
+export type JudgeSlot = { id: number; startsAt: string; endsAt: string; note: string | null };
+
+export type NewJudgeSlot = { startsAt: string; endsAt: string; note?: string };
+
+export type JudgeWarning = {
+  id: number;
+  issuedAt: string;
+  matchId: number | null;
+  team: TeamRef;
+  player: { slug: string; name: string } | null;
+  category: { code: string; name: string; level: string };
+  note: string;
+  revokedAt: string | null;
+};
+
+export type Address = { name: string; street: string; extra: string; zip: string; city: string; country: string };
+
+export type Kit = { enabled: boolean; address: Address | null; updatedAt: string | null; shippedAt: string | null };
+
+const matchesKey = ["judge", "matches"] as const;
+const slotsKey = ["judge", "slots"] as const;
+const kitKey = ["judge", "kit"] as const;
+
+export function useJudgeMatches() {
+  return useQuery({ queryKey: matchesKey, queryFn: ({ signal }) => getJSON<JudgeMatches>("/api/judge/matches", signal) });
+}
+
+// A claim changes who judges the match, which its draft room shows.
+function useMatchMutation(action: "claim" | "release") {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => postJSON<JudgeMatches>(`/api/judge/matches/${id}/${action}`, {}),
+    onSuccess: (body) => {
+      client.setQueryData(matchesKey, body);
+      void client.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "judge" && q.queryKey[0] !== "auth" });
+    },
+  });
+}
+
+export const useClaimMatch = () => useMatchMutation("claim");
+
+export const useReleaseMatch = () => useMatchMutation("release");
+
+export function useJudgeSlots() {
+  return useQuery({ queryKey: slotsKey, queryFn: ({ signal }) => getJSON<JudgeSlot[]>("/api/judge/slots", signal) });
+}
+
+// Windows decide which open matches fit, so the match list is refetched too.
+function useSlotMutation<V>(fn: (vars: V) => Promise<JudgeSlot[]>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (body) => {
+      client.setQueryData(slotsKey, body);
+      void client.invalidateQueries({ queryKey: matchesKey });
+    },
+  });
+}
+
+export const useCreateJudgeSlot = () => useSlotMutation((v: NewJudgeSlot) => postJSON<JudgeSlot[]>("/api/judge/slots", v));
+
+export const useDeleteJudgeSlot = () => useSlotMutation((id: number) => postJSON<JudgeSlot[]>(`/api/judge/slots/${id}/delete`, {}));
+
+export function useJudgeWarnings() {
+  return useQuery({ queryKey: ["judge", "warnings"], queryFn: ({ signal }) => getJSON<JudgeWarning[]>("/api/judge/warnings", signal) });
+}
+
+export function useJudgeKit() {
+  return useQuery({ queryKey: kitKey, queryFn: ({ signal }) => getJSON<Kit>("/api/judge/kit", signal) });
+}
+
+function useKitMutation<V>(fn: (vars: V) => Promise<Kit>) {
+  const client = useQueryClient();
+  return useMutation({ mutationFn: fn, onSuccess: (body) => client.setQueryData(kitKey, body) });
+}
+
+export const useSaveKit = () => useKitMutation((a: Address) => postJSON<Kit>("/api/judge/kit", a));
+
+export const useDeleteKit = () => useKitMutation<void>(() => postJSON<Kit>("/api/judge/kit/delete", {}));
+
+export type JudgeTestQuestion = { id: number; prompt: string; options: string[]; multiple: boolean; points: number };
+
+export type JudgeTestResult = { score: number; maxScore: number; passed: boolean };
+
+export type JudgeTest = {
+  name: string;
+  expiresAt: string;
+  submitted: boolean;
+  questions: JudgeTestQuestion[];
+  result: JudgeTestResult | null;
+};
+
+export type JudgeTestAnswers = Record<string, number[]>;
+
+const testKey = (token: string) => ["judge-test", token] as const;
+
+// The token travels in the body, never in a URL, so it stays out of proxy logs.
+export function useJudgeTest(token: string) {
+  return useQuery({
+    queryKey: testKey(token),
+    queryFn: () => postJSON<JudgeTest>("/api/judge-test", { token }),
+    enabled: token !== "",
+    retry: false,
+    staleTime: Infinity,
+  });
+}
+
+export function useSubmitJudgeTest(token: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (answers: JudgeTestAnswers) => postJSON<JudgeTestResult>("/api/judge-test/submit", { token, answers }),
+    onSuccess: (result) => client.setQueryData<JudgeTest>(testKey(token), (old) => old && { ...old, submitted: true, result }),
+  });
+}

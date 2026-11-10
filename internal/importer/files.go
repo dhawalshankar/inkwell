@@ -51,8 +51,9 @@ type fetchedFile struct {
 	err  error
 }
 
-// NewFileSink downloads from src into dataDir: logos to uploads/teams (public),
-// photos to private/players, named by content hash. A file is fetched once to
+// NewFileSink downloads from src into dataDir: logos to uploads/teams and
+// streamer photos to uploads/streamers (public), player photos to
+// private/players, named by content hash. A file is fetched once to
 // name it and once more when it is written.
 func NewFileSink(src Source, dataDir string) FileSink {
 	return &diskSink{src: src, dataDir: dataDir, fetched: map[string]fetchedFile{}}
@@ -64,6 +65,8 @@ func fileDir(kind string) (string, error) {
 		return "uploads/teams", nil
 	case FilePhoto:
 		return "private/players", nil
+	case FileStreamerPhoto:
+		return "uploads/streamers", nil
 	}
 	return "", fmt.Errorf("unknown file kind %q", kind)
 }

@@ -1,0 +1,22 @@
+export const adminTeams = {
+  teamManagers: {
+    col: "Manager",
+    count: (n: number) => (n === 1 ? "1 Manager" : `${n} Manager`),
+    menu: "Manager",
+    title: (team: string) => `Manager von ${team}`,
+    intro: "Manager pflegen das Teamprofil und sehen die Spiele ihres Teams. Ein Konto kann mehrere Teams managen.",
+    empty: "Noch kein Manager.",
+    inviteOpen: "Einladung offen",
+    since: (date: string) => `seit ${date}`,
+    remove: (who: string) => `${who} entfernen`,
+    removeConfirm: (who: string, team: string) => `${who} als Manager von ${team} entfernen?`,
+    removeHint: "Das Konto behält seine Anmeldung, sieht dieses Team im Teambereich aber nicht mehr.",
+    removeButton: "Entfernen",
+    removed: "Manager entfernt",
+    emailLabel: "E-Mail-Adresse",
+    emailHint: "Gibt es noch kein Konto dafür, wird eine Einladung erstellt.",
+    add: "Hinzufügen",
+    added: "Manager hinzugefügt",
+    linkNotMailed: (email: string) => `Es wird keine Mail verschickt. Gib den Einladungslink an ${email} weiter, am besten per Direktnachricht.`,
+  },
+};

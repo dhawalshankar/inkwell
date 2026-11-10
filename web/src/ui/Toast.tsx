@@ -58,7 +58,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             </T.Close>
           </T.Root>
         ))}
-        <T.Viewport label={de.common.notifications} className="fixed right-0 bottom-0 z-[60] flex w-full max-w-sm list-none flex-col gap-2 p-4 outline-none" />
+        <T.Viewport label={de.common.notifications} className="fixed right-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-[60] md:bottom-0 flex w-full max-w-sm list-none flex-col gap-2 p-4 outline-none" />
       </T.Provider>
     </ToastContext>
   );

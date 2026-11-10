@@ -23,7 +23,7 @@ func adminPlayoffsGet(t *testing.T, a *API, c []string, season int) adminPlayoff
 
 func TestAdminPlayoffsOnlyForAdmins(t *testing.T) {
 	a, s := seeded(t)
-	_, judge := loggedIn(t, s, "judge@example.org", "judge")
+	_, judge := loggedIn(t, s, "playoffs-judge@example.org", "judge")
 	wantStatus(t, get(t, a, "/api/admin/playoffs"), http.StatusUnauthorized, "unauthorized")
 	wantStatus(t, get(t, a, "/api/admin/playoffs", "Cookie", cookie+"="+judge), http.StatusForbidden, "forbidden")
 	wantStatus(t, post(t, a, "/api/admin/playoffs/seed", `{"season":2,"division":1}`, "Cookie", cookie+"="+judge), http.StatusForbidden, "forbidden")
@@ -156,4 +156,42 @@ func TestAdminPlayoffsAdvanceAndDeleteBlocked(t *testing.T) {
 		t.Fatalf("advanced = %+v %+v", d.Final, d.Third)
 	}
 	wantStatus(t, post(t, a, "/api/admin/playoffs/advance", `{"season":1,"division":1}`, c...), http.StatusConflict, "conflict")
+}
+
+func TestAdminPlayoffsSeasonOutcome(t *testing.T) {
+	a, c := playoffsAdmin(t)
+	o := adminPlayoffsGet(t, a, c, 1).Relegation.Outcome
+	if o == nil || len(o.Open) != 0 || len(o.Div1) != 10 || len(o.Div2) != 9 || len(o.Out) != 2 {
+		t.Fatalf("Saison 1 outcome = %+v", o)
+	}
+	if o2 := adminPlayoffsGet(t, a, c, 2).Relegation.Outcome; o2 == nil || len(o2.Open) == 0 || len(o2.Div1) != 0 {
+		t.Errorf("Saison 2 outcome = %+v, want open", o2)
+	}
+	rec := post(t, a, "/api/admin/playoffs/outcome", `{"season":1,"to":2}`, c...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if got := rec.Body.String(); !strings.Contains(got, `"kept":19`) || !strings.Contains(got, `"conflicts":[]`) {
+		t.Errorf("apply into Saison 2: %s", got)
+	}
+	wantStatus(t, post(t, a, "/api/admin/playoffs/outcome", `{"season":1,"to":1}`, c...), http.StatusBadRequest, "bad_request")
+	wantStatus(t, post(t, a, "/api/admin/playoffs/outcome", `{"season":2,"to":1}`, c...), http.StatusConflict, "conflict")
+	wantStatus(t, post(t, a, "/api/admin/playoffs/outcome", `{"season":1,"to":9}`, c...), http.StatusNotFound, "not_found")
+}
+
+func TestAdminPlayoffsEnterQualifierWinner(t *testing.T) {
+	a, c := playoffsAdmin(t)
+	if w := adminPlayoffsGet(t, a, c, 2).Relegation.Qualifier.Winner; w != nil {
+		t.Fatalf("winner before the tournament finished: %+v", w)
+	}
+	wantStatus(t, post(t, a, "/api/admin/playoffs/qualifier", `{"season":2}`, c...), http.StatusConflict, "conflict")
+	exec(t, a.store, "UPDATE tournaments SET status = 'complete'")
+	w := adminPlayoffsGet(t, a, c, 2).Relegation.Qualifier.Winner
+	if w == nil || w.Team.Slug != "wolkenschmiede-wuerzburg" {
+		t.Fatalf("winner = %+v", w)
+	}
+	rec := post(t, a, "/api/admin/playoffs/qualifier", `{"season":2}`, c...)
+	wantStatus(t, rec, http.StatusOK, "")
+	resp := decode[adminPlayoffsResponse](t, rec.Body.Bytes())
+	if q := resp.Relegation.Qualifier; len(q.Qualifiers) != 1 || q.Winner != nil {
+		t.Errorf("after entering: qualifiers %v, winner %+v", q.Qualifiers, q.Winner)
+	}
 }

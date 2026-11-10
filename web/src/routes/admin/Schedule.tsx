@@ -434,6 +434,7 @@ function MatchDialog({ data, season, match, division, onDone }: { data: Data; se
               options={accountOptions(data.streamers, match?.streamer ?? null)}
               className="w-full"
             />
+            <p className="text-xs text-muted">{t.streamerHint}</p>
             <FieldError message={fieldError(err, "streamer")} />
           </div>
         </div>

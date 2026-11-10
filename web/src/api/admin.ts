@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { CardSet, SeasonFormat } from "./adminSeasonFormat";
 import type { Role } from "./auth";
 import type { Stage } from "./matches";
 import { getJSON, postFile, postJSON } from "./client";
@@ -96,13 +97,14 @@ export type AdminSeason = SeasonSettings & {
   id: number;
   current: boolean;
   imported: boolean;
+  format: SeasonFormat;
   counts: { teams: number; matchdays: number; matches: number; news: number };
 };
 
 export function useAdminSeasons() {
   return useQuery({
     queryKey: ["admin", "seasons"],
-    queryFn: ({ signal }) => getJSON<{ seasons: AdminSeason[] }>("/api/admin/seasons", signal),
+    queryFn: ({ signal }) => getJSON<{ seasons: AdminSeason[]; sets: CardSet[] }>("/api/admin/seasons", signal),
   });
 }
 
@@ -214,6 +216,8 @@ export type AdminTeam = TeamSettings & {
   // In the season shown.
   players: number;
   matches: number;
+  // Accounts managing the team, invites not yet taken up included.
+  managers: number;
 };
 
 export type AdminTeams = {
@@ -252,6 +256,27 @@ export const useSetEntry = () =>
 export const useRemoveEntry = () =>
   useSeasonMutation((v: { id: number; season: number }) => postJSON<AdminTeam>(`/api/admin/teams/${v.id}/seasons/${v.season}/delete`, {}));
 
+// A team's managers; active is false while the invite is open.
+export type TeamManager = { accountId: number; email: string; name: string; active: boolean; addedAt: string };
+
+// link is "" when the account already existed, so no invite was needed.
+export type ManagerAdded = { manager: TeamManager; link: string; mailed: boolean };
+
+const managersKey = (team: number) => ["admin", "teams", team, "managers"] as const;
+
+export function useTeamManagers(team: number) {
+  return useQuery({
+    queryKey: managersKey(team),
+    queryFn: ({ signal }) => getJSON<TeamManager[]>(`/api/admin/teams/${team}/managers`, signal),
+  });
+}
+
+export const useAddManager = () =>
+  useAccountMutation((v: { team: number; email: string }) => postJSON<ManagerAdded>(`/api/admin/teams/${v.team}/managers`, { email: v.email }));
+
+export const useRemoveManager = () =>
+  useAccountMutation((v: { team: number; account: number }) => postJSON<null>(`/api/admin/teams/${v.team}/managers/${v.account}/delete`, {}));
+
 // Players and rosters (/admin/spieler).
 
 export type PlayerSettings = { slug: string; name: string; nickname: string | null; discord: string | null };
@@ -262,8 +287,6 @@ export type AdminPlayer = PlayerSettings & {
   id: number;
   // The photo's file name, which changes with the file; null without a photo.
   photo: string | null;
-  // When the player agreed to their photo being shown; null without consent.
-  consentAt: string | null;
   imported: boolean;
   // Old addresses that lead to this player.
   aliases: string[];
@@ -319,9 +342,6 @@ export const useUploadPhoto = () =>
 
 export const useDeletePhoto = () => useSeasonMutation((id: number) => postJSON<AdminPlayer>(`/api/admin/players/${id}/photo/delete`, {}));
 
-export const useSetConsent = () =>
-  useSeasonMutation((v: { id: number; consent: boolean }) => postJSON<AdminPlayer>(`/api/admin/players/${v.id}/consent`, { consent: v.consent }));
-
 export const useSetRoster = () =>
   useSeasonMutation((v: { id: number; season: number; team: number; role: RosterRole }) =>
     postJSON<AdminPlayer>(`/api/admin/players/${v.id}/seasons/${v.season}`, { team: v.team, role: v.role }),
@@ -345,7 +365,6 @@ type Named = { id: number; slug: string; name: string };
 export type AdminOverview = {
   // The season the team, roster and matchday lists are for; null while there is none.
   season: { id: number; name: string; current: boolean } | null;
-  photosWithoutConsent: Named[];
   teamsWithoutLogo: Named[];
   shortRosters: (Named & { players: number })[];
   minRoster: number;
@@ -354,7 +373,17 @@ export type AdminOverview = {
   unpublished: OpenMatch[];
   // Contact messages not handled yet (all seasons).
   openMessages: { id: number; name: string; topic: string }[];
+  // Teams whose fee is still open or invoiced, and when it is due (the first matchday).
+  unpaidFees: (Named & { status: "open" | "invoiced"; overdue: boolean })[];
+  feeDueOn: string | null;
+  // Qualifier registrations waiting for a decision.
+  pendingRegistrations: { id: number; teamName: string; tournament: string }[];
+  // What the site needs to run and go public: an empty imprint or privacy
+  // page, no mail server, no backup in the last 26 hours, a failed job.
+  system: SystemIssue[];
 };
+
+export type SystemIssue = { kind: "imprint" | "privacy" | "mail" | "backup" | "job"; job?: string; at?: string };
 
 // matchday is 0 for a knockout or relegation match.
 export type OpenMatch = { id: number; teamA: string; teamB: string; matchday: number; stage: Stage };

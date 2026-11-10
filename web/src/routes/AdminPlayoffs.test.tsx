@@ -61,7 +61,8 @@ function playoffs(divisions: PlayoffDivision[], relegation: Partial<AdminPlayoff
       openMatches: 0,
       directMoves: 2,
       div1: { upper: { rank: 8, ...team("schatten", "Schattenweber"), points: 7 }, lower: { rank: 3, ...team("rubin", "Rubinrot"), points: 16 }, match: null, canCreate: true },
-      qualifier: { team: { rank: 8, ...team("kobolde", "Kartenkobolde"), points: 6 }, qualifiers: [], match: null, canCreate: false },
+      qualifier: { team: { rank: 8, ...team("kobolde", "Kartenkobolde"), points: 6 }, qualifiers: [], match: null, canCreate: false, winner: null },
+      outcome: null,
       ...relegation,
     },
   };
@@ -79,6 +80,7 @@ function fakePlayoffs(data: AdminPlayoffs) {
       if (method === "GET" && url.startsWith("/api/admin/playoffs")) return json(data);
       if (method === "POST" && url.startsWith("/api/admin/playoffs/")) {
         if (url.endsWith("/delete")) return new Response(null, { status: 204 });
+        if (url.endsWith("/outcome")) return json({ entered: 18, moved: 1, kept: 0, conflicts: ["Neuland"] });
         return json(data);
       }
       if (url === "/api/auth/me") return json({ account: { id: 1, email: "kim@example.org", name: "Kim", roles: ["admin"] } });
@@ -184,4 +186,59 @@ test("relegation follows the plan and asks for a qualifier team", async () => {
   await user.click(screen.getByRole("button", { name: "Relegation ansetzen" }));
   await vi.waitFor(() => expect(calls.some((c) => c.url === "/api/admin/playoffs/relegation")).toBe(true));
   expect(calls.find((c) => c.url === "/api/admin/playoffs/relegation")?.body).toEqual({ season: 3, kind: "div1" });
+});
+
+test("the qualifier tournament's winner is entered as the qualifier team in one click", async () => {
+  const base = playoffs([division()]);
+  const calls = fakePlayoffs(
+    playoffs([division()], { qualifier: { ...base.relegation.qualifier, winner: { team: team("wolken", "Wolkenschmiede"), tournament: "Qualifikation Saison 3" } } }),
+  );
+  const user = userEvent.setup();
+  render();
+  expect(await screen.findByText("Wolkenschmiede hat Qualifikation Saison 3 gewonnen.")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Als Quali-Team eintragen" }));
+  await vi.waitFor(() => expect(calls.some((c) => c.url === "/api/admin/playoffs/qualifier")).toBe(true));
+  expect(calls.find((c) => c.url === "/api/admin/playoffs/qualifier")?.body).toEqual({ season: 3 });
+});
+
+test("the next season waits for the table and relegation, then its teams are entered", async () => {
+  fakePlayoffs(playoffs([division()], { outcome: { open: ["table", "div1"], div1: [], div2: [], out: [], noQualifier: false } }));
+  render();
+  expect(await screen.findByText("Die Hauptrunde hat noch Spiele ohne veröffentlichtes Ergebnis.")).toBeInTheDocument();
+  expect(screen.getByText(/Relegation zwischen Division 1 und 2 ist noch nicht gespielt/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Teams eintragen" })).not.toBeInTheDocument();
+});
+
+test("a decided season lists where everyone plays and enters it in a later season", async () => {
+  const outcome = {
+    open: [],
+    div1: [{ ...team("nachtfalter", "Nachtfalter"), from: 1 }, { ...team("rubin", "Rubinrot"), from: 2 }],
+    div2: [{ ...team("schatten", "Schattenweber"), from: 1 }, { ...team("wolken", "Wolkenschmiede"), from: 0 }],
+    out: [{ ...team("kobolde", "Kartenkobolde"), from: 2 }],
+    noQualifier: false,
+  };
+  const data = { ...playoffs([division()], { outcome }), season: seasons[1] };
+  const calls = fakePlayoffs(data);
+  const user = userEvent.setup();
+  render("/admin/playoffs?saison=2");
+  const div1 = within((await screen.findByRole("heading", { name: "Division 1 (2)" })).closest("section")!);
+  expect(div1.getByText("bisher Division 2")).toBeInTheDocument();
+  const div2 = within(screen.getByRole("heading", { name: "Division 2 (2)" }).closest("section")!);
+  expect(div2.getByText("Quali-Team")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Verlassen die Liga (1)" })).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Teams eintragen" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Teams in Saison 3 eintragen?" }));
+  await user.click(dialog.getByRole("button", { name: "Teams eintragen" }));
+  await vi.waitFor(() => expect(calls.some((c) => c.url === "/api/admin/playoffs/outcome")).toBe(true));
+  expect(calls.find((c) => c.url === "/api/admin/playoffs/outcome")?.body).toEqual({ season: 2, to: 3 });
+  expect(await screen.findByText("18 eingetragen, 1 verschoben, 0 schon richtig")).toBeInTheDocument();
+  expect(screen.getByText("Nicht geändert, bitte unter Teams prüfen: Neuland")).toBeInTheDocument();
+});
+
+test("the newest season has nowhere to enter its outcome yet", async () => {
+  const outcome = { open: [], div1: [], div2: [], out: [], noQualifier: true };
+  fakePlayoffs(playoffs([division()], { outcome }));
+  render();
+  expect(await screen.findByText("Leg zuerst die nächste Saison an.")).toBeInTheDocument();
+  expect(screen.getByText("Ohne Quali-Team bleibt der Quali-Relegationsplatz in Division 2.")).toBeInTheDocument();
 });

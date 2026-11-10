@@ -1,8 +1,9 @@
 import { ArrowRight, CircleCheck } from "lucide-react";
 import { Link } from "react-router";
-import { useAdminOverview, type AdminOverview, type OpenMatch } from "../../api/admin";
+import { useAdminOverview, type AdminOverview, type OpenMatch, type SystemIssue } from "../../api/admin";
 import { inSeason } from "../../features/admin/SeasonPicker";
 import { de } from "../../i18n/de";
+import { formatDateTime, formatDay } from "../../lib/format";
 import { Badge, Card, CardBody, CardHeader, CardTitle, Query, Skeleton } from "../../ui";
 
 const t = de.admin.overview;
@@ -58,22 +59,50 @@ const matchItem = (m: OpenMatch): Item => ({
   detail: m.matchday ? t.matchday(m.matchday) : (t.stage[m.stage] ?? m.stage),
 });
 
+const systemItem = (issue: SystemIssue, i: number): Item => {
+  const s = t.systemIssue;
+  const when = issue.at ? (formatDateTime(issue.at) ?? issue.at) : undefined;
+  switch (issue.kind) {
+    case "imprint":
+    case "privacy":
+      return { key: issue.kind, label: s[issue.kind], to: "/admin/seiten" };
+    case "mail":
+      return { key: issue.kind, label: s.mail, to: "/admin/integrationen" };
+    case "backup":
+      return { key: issue.kind, label: when ? s.backupSince(when) : s.backupNever, to: "/admin/jobs" };
+    case "job":
+      return { key: `job-${issue.job ?? i}`, label: s.job(de.admin.jobs.names[issue.job ?? ""] ?? issue.job ?? ""), to: "/admin/jobs", detail: when };
+  }
+};
+
+// The cards that don't belong to a season: messages, the system, and
+// qualifier registrations while there are some.
+function generalTodos(data: AdminOverview): Todo[] {
+  const out: Todo[] = [
+    {
+      title: t.messages,
+      hint: t.messagesHint,
+      items: data.openMessages.map((m) => ({ key: m.id, label: m.name, detail: de.admin.inbox.topics[m.topic] ?? m.topic })),
+      to: "/admin/postfach",
+      toLabel: t.toInbox,
+    },
+    { title: t.system, hint: t.systemHint, items: data.system.map(systemItem), to: "/admin/integrationen", toLabel: t.toIntegrations },
+  ];
+  if (data.pendingRegistrations.length > 0) {
+    out.push({
+      title: t.registrations,
+      hint: t.registrationsHint,
+      items: data.pendingRegistrations.map((r) => ({ key: r.id, label: r.teamName, detail: r.tournament })),
+      to: "/admin/qualifikation",
+      toLabel: t.toQuali,
+    });
+  }
+  return out;
+}
+
 function Cards({ data }: { data: AdminOverview }) {
   const season = data.season;
-  const messages: Todo = {
-    title: t.messages,
-    hint: t.messagesHint,
-    items: data.openMessages.map((m) => ({ key: m.id, label: m.name, detail: de.admin.inbox.topics[m.topic] ?? m.topic })),
-    to: "/admin/postfach",
-    toLabel: t.toInbox,
-  };
-  const photos: Todo = {
-    title: t.photos,
-    hint: t.photosHint,
-    items: data.photosWithoutConsent.map((p) => ({ key: p.id, label: p.name })),
-    to: "/admin/spieler",
-    toLabel: t.toPlayers,
-  };
+  const general = generalTodos(data);
   if (!season) {
     return (
       <>
@@ -86,7 +115,7 @@ function Cards({ data }: { data: AdminOverview }) {
             </Link>
           </CardBody>
         </Card>
-        <TodoGrid todos={[messages, photos]} />
+        <TodoGrid todos={general} />
       </>
     );
   }
@@ -125,14 +154,24 @@ function Cards({ data }: { data: AdminOverview }) {
       toLabel: t.toTeams,
     },
     {
+      title: t.fees,
+      hint: data.feeDueOn ? t.feesHint(formatDay(data.feeDueOn) ?? data.feeDueOn) : t.feesHintUndated,
+      items: data.unpaidFees.map((f) => ({
+        key: f.id,
+        label: f.name,
+        detail: f.overdue ? de.admin.billing.overdue : de.admin.billing.statuses[f.status],
+      })),
+      to: inSeason("/admin/beitraege", season),
+      toLabel: t.toFees,
+    },
+    {
       title: t.matchdays,
       hint: t.matchdaysHint,
       items: data.matchdaysWithoutDates.map((no) => ({ key: no, label: t.matchday(no) })),
       to: inSeason("/admin/spieltage", season),
       toLabel: t.toMatchdays,
     },
-    messages,
-    photos,
+    ...general,
   ];
   return (
     <>

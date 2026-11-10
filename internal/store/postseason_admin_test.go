@@ -260,3 +260,44 @@ func TestScheduleAndDeleteKnockouts(t *testing.T) {
 		t.Fatalf("seeded again: %v", got)
 	}
 }
+
+func TestSemiKeepsItsWinnerOnceFollowed(t *testing.T) {
+	s := seeded(t)
+	ctx := context.Background()
+	m, err := s.ResultMatch(ctx, 91)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Stage != "semi1" || !m.Followed || !m.HasResult {
+		t.Fatalf("demo match 91: %s, followed %v, result %v", m.Stage, m.Followed, m.HasResult)
+	}
+	same := Result{Tables: m.Tables, ScoreA: m.ScoreA, ScoreB: m.ScoreB, Complete: true}
+	if err := s.SaveResult(ctx, 91, same, nil); err != nil {
+		t.Errorf("saving the same winner: %v", err)
+	}
+	a, b := 0, 6
+	if m.result().winner() == "b" {
+		a, b = 6, 0
+	}
+	flipped := same
+	flipped.ScoreA, flipped.ScoreB = &a, &b
+	if err := s.SaveResult(ctx, 91, flipped, nil); !errors.Is(err, ErrSemiFollowed) {
+		t.Errorf("flipping the winner: %v, want ErrSemiFollowed", err)
+	}
+	if err := s.SetResultPublished(ctx, 91, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	incomplete := same
+	incomplete.Complete = false
+	if err := s.SaveResult(ctx, 91, incomplete, nil); !errors.Is(err, ErrSemiFollowed) {
+		t.Errorf("taking the result back: %v, want ErrSemiFollowed", err)
+	}
+	if err := s.ResetResult(ctx, 91, nil); !errors.Is(err, ErrSemiFollowed) {
+		t.Errorf("reset: %v, want ErrSemiFollowed", err)
+	}
+	mustExec(t, s, `DELETE FROM matches WHERE season_id = 1 AND stage IN ('final', 'third')
+		AND team_a IN (SELECT team_id FROM season_teams WHERE season_id = 1 AND division = 1)`)
+	if err := s.SaveResult(ctx, 91, flipped, nil); err != nil {
+		t.Errorf("flipping once the final is gone: %v", err)
+	}
+}

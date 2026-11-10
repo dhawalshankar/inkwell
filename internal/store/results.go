@@ -8,6 +8,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
+
+	"inkwell/internal/league"
 )
 
 // Result entry (/admin/ergebnisse): a match's tables and games, saved as a
@@ -21,6 +24,9 @@ type ResultGame struct {
 	Awarded  bool
 	// Nil: not recorded.
 	AOnPlay *bool
+	// Set by the draft room: who reported the game and when.
+	RecordedBy *int64
+	RecordedAt *string
 }
 
 type ResultTable struct {
@@ -85,6 +91,13 @@ type ResultMatch struct {
 	ScoreA      *int
 	ScoreB      *int
 	Tables      []ResultTable
+	// The draft room seated the tables (since its last reset), so its events
+	// hold the games: the editor may only end the match with a complete
+	// result, or reset it.
+	RoomSeated bool
+	// A semi whose division already has its final or third place match,
+	// which were made from its winner.
+	Followed bool
 }
 
 // Knockout is a match that needs a winner and may have deciders.
@@ -117,6 +130,13 @@ var (
 	ErrLiveWithResult       = errors.New("a match with a result can't be live")
 	// A published match that isn't live keeps a complete result.
 	ErrPublishedIncomplete = errors.New("a published result must stay complete")
+	// The draft room's events hold the games (ResultMatch.RoomSeated): an
+	// incomplete result from the editor would be overwritten by the room's
+	// next report.
+	ErrRoomHoldsGames = errors.New("the draft room holds this match's games")
+	// The semi's final and third place match exist (ResultMatch.Followed), so
+	// its winner can't change.
+	ErrSemiFollowed = errors.New("the final and third place match follow this semi")
 )
 
 // The rules a result can break, named by ResultError.Rule.
@@ -405,7 +425,44 @@ func resultMatch(ctx context.Context, q querier, id int64) (*ResultMatch, error)
 	if m.Tables, err = resultTables(ctx, q, id); err != nil {
 		return nil, err
 	}
+	if m.RoomSeated, err = roomSeatedTables(ctx, q, id); err != nil {
+		return nil, err
+	}
+	if m.Stage == "semi1" || m.Stage == "semi2" {
+		err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM matches f
+			JOIN season_teams st ON st.season_id = f.season_id AND st.team_id = f.team_a
+			WHERE f.season_id = ? AND f.stage IN ('final', 'third') AND st.division = ?)`, m.SeasonID, m.Division).Scan(&m.Followed)
+		if err != nil {
+			return nil, err
+		}
+	}
 	return m, nil
+}
+
+// winner is the knockout winner a result names: "a", "b", or "" while it is
+// incomplete or level.
+func (r Result) winner() string {
+	if !r.Complete {
+		return ""
+	}
+	return league.KnockoutWinner(r.Score())
+}
+
+// checkEdit says whether the editor may replace m's result with r (nil for
+// a reset): the draft room keeps its games, and a semi with a final after it
+// keeps its winner.
+func (m *ResultMatch) checkEdit(r *Result) error {
+	if m.RoomSeated && (r != nil && !r.Complete) {
+		return ErrRoomHoldsGames
+	}
+	next := ""
+	if r != nil {
+		next = r.winner()
+	}
+	if m.Followed && next != m.result().winner() {
+		return ErrSemiFollowed
+	}
+	return nil
 }
 
 // resultPlayers is the team's roster in the season, captain first, then
@@ -520,7 +577,9 @@ const markEdited = "edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')"
 
 // SaveResult replaces a match's tables and games with r, which must pass
 // Check. A complete result ends the match being live. A game saved again
-// unchanged keeps who recorded it and when.
+// unchanged keeps who recorded it and when. Once the draft room seated the
+// tables, only a complete result may replace its games (ErrRoomHoldsGames),
+// and a semi with a final after it keeps its winner (ErrSemiFollowed).
 func (s *Store) SaveResult(ctx context.Context, id int64, r Result, by *int64) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		m, err := resultMatch(ctx, tx, id)
@@ -530,66 +589,83 @@ func (s *Store) SaveResult(ctx context.Context, id int64, r Result, by *int64) e
 		if e := m.Check(r); e != nil {
 			return e
 		}
-		if m.Published && !m.IsLive && !r.Complete {
-			return ErrPublishedIncomplete
-		}
-		type key struct{ table, game int }
-		type recorded struct {
-			by sql.NullInt64
-			at sql.NullString
-		}
-		old := map[key]ResultGame{}
-		for _, t := range m.Tables {
-			for _, g := range t.Games {
-				old[key{t.No, g.No}] = g
-			}
-		}
-		kept := map[key]recorded{}
-		rows, err := tx.QueryContext(ctx, "SELECT table_no, game_no, recorded_by, recorded_at FROM games WHERE match_id = ?", id)
-		if err != nil {
+		if err := m.checkEdit(&r); err != nil {
 			return err
 		}
-		for rows.Next() {
-			var k key
-			var rec recorded
-			if err := rows.Scan(&k.table, &k.game, &rec.by, &rec.at); err != nil {
-				rows.Close()
-				return err
-			}
-			kept[k] = rec
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM pairings WHERE match_id = ?", id); err != nil {
-			return err
-		}
-		for _, t := range r.Tables {
-			inkA, inkB := normalInkPtr(t.InkA), normalInkPtr(t.InkB)
-			if _, err := tx.ExecContext(ctx, `INSERT INTO pairings (match_id, table_no, player_a, player_b, ink_a, ink_b, deck_a, deck_b)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, t.No, t.PlayerA, t.PlayerB, inkA, inkB, t.DeckA, t.DeckB); err != nil {
-				return err
-			}
-			for _, g := range t.Games {
-				k := key{t.No, g.No}
-				var recBy, recAt any = by, nil
-				if o, ok := old[k]; ok && sameGame(o, g) {
-					recBy, recAt = kept[k].by, kept[k].at
-				}
-				if _, err := tx.ExecContext(ctx, `INSERT INTO games (match_id, table_no, game_no, a_on_play, winner, awarded, overtime, recorded_by, recorded_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, coalesce(?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')))`,
-					id, t.No, g.No, g.AOnPlay, g.Winner, g.Awarded, g.Overtime, recBy, recAt); err != nil {
-					return err
-				}
-			}
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE matches SET has_result = ?1, is_live = is_live AND NOT ?1, score_a = ?2, score_b = ?3, `+markEdited+` WHERE id = ?4`,
-			r.Complete, r.ScoreA, r.ScoreB, id); err != nil {
+		if err := saveResult(ctx, tx, m, r, by); err != nil {
 			return err
 		}
 		return audit(ctx, tx, by, "match.result", m.target(), changed(auditResult(m.result()), auditResult(r)))
 	})
+}
+
+// saveResult is SaveResult's write into m, as read in tx. A game's
+// RecordedAt, if set, says who recorded it and when instead of by and now.
+func saveResult(ctx context.Context, tx *sql.Tx, m *ResultMatch, r Result, by *int64) error {
+	id := m.ID
+	if e := m.Check(r); e != nil {
+		return e
+	}
+	if m.Published && !m.IsLive && !r.Complete {
+		return ErrPublishedIncomplete
+	}
+	type key struct{ table, game int }
+	type recorded struct {
+		by sql.NullInt64
+		at sql.NullString
+	}
+	old := map[key]ResultGame{}
+	for _, t := range m.Tables {
+		for _, g := range t.Games {
+			old[key{t.No, g.No}] = g
+		}
+	}
+	kept := map[key]recorded{}
+	rows, err := tx.QueryContext(ctx, "SELECT table_no, game_no, recorded_by, recorded_at FROM games WHERE match_id = ?", id)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var k key
+		var rec recorded
+		if err := rows.Scan(&k.table, &k.game, &rec.by, &rec.at); err != nil {
+			rows.Close()
+			return err
+		}
+		kept[k] = rec
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM pairings WHERE match_id = ?", id); err != nil {
+		return err
+	}
+	for _, t := range r.Tables {
+		inkA, inkB := normalInkPtr(t.InkA), normalInkPtr(t.InkB)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO pairings (match_id, table_no, player_a, player_b, ink_a, ink_b, deck_a, deck_b)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, t.No, t.PlayerA, t.PlayerB, inkA, inkB, t.DeckA, t.DeckB); err != nil {
+			return err
+		}
+		for _, g := range t.Games {
+			k := key{t.No, g.No}
+			var recBy, recAt any = by, nil
+			if g.RecordedAt != nil {
+				recBy, recAt = g.RecordedBy, *g.RecordedAt
+			}
+			if o, ok := old[k]; ok && sameGame(o, g) {
+				recBy, recAt = kept[k].by, kept[k].at
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO games (match_id, table_no, game_no, a_on_play, winner, awarded, overtime, recorded_by, recorded_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, coalesce(?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')))`,
+				id, t.No, g.No, g.AOnPlay, g.Winner, g.Awarded, g.Overtime, recBy, recAt); err != nil {
+				return err
+			}
+		}
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE matches SET has_result = ?1, is_live = is_live AND NOT ?1, score_a = ?2, score_b = ?3, `+markEdited+` WHERE id = ?4`,
+		r.Complete, r.ScoreA, r.ScoreB, id)
+	return err
 }
 
 func normalInkPtr(s *string) *string {
@@ -641,7 +717,8 @@ func (s *Store) SetResultPublished(ctx context.Context, id int64, published bool
 }
 
 // SetResultLive marks a match without a result as running, or not. A match
-// published while live and stopped without a result is unpublished with it.
+// published while live and stopped without a result is unpublished with it,
+// and a match the draft room seated is published again when it goes back on.
 func (s *Store) SetResultLive(ctx context.Context, id int64, live bool, by *int64) error {
 	detail := map[string]any{"live": live}
 	return s.resultChange(ctx, id, by, detail, func(m *ResultMatch) (string, string, error) {
@@ -650,6 +727,10 @@ func (s *Store) SetResultLive(ctx context.Context, id int64, live bool, by *int6
 			return "", "", nil
 		case live && m.HasResult:
 			return "", "", ErrLiveWithResult
+		case live && m.RoomSeated:
+			// Back on after a stop: the room's tables are public again, as
+			// they were before the stop took them off.
+			return "match.live", "is_live = 1, published = 1", nil
 		case live:
 			return "match.live", "is_live = 1", nil
 		case m.Published && !m.HasResult:
@@ -661,14 +742,25 @@ func (s *Store) SetResultLive(ctx context.Context, id int64, live bool, by *int6
 }
 
 // ResetResult takes a match back to scheduled: no tables or games, no
-// result or official score, neither live nor published. Its decks stay.
+// result or official score, neither live nor published. Its decks stay, but
+// lose the judge's check: the draft room starts over (a reset event). A semi
+// with a final after it can't be reset (ErrSemiFollowed).
 func (s *Store) ResetResult(ctx context.Context, id int64, by *int64) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		m, err := resultMatch(ctx, tx, id)
 		if err != nil {
 			return err
 		}
+		if err := m.checkEdit(nil); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM pairings WHERE match_id = ?", id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE deck_submissions SET "+clearReview+" WHERE match_id = ?", id); err != nil {
+			return err
+		}
+		if err := appendRoomEvents(ctx, tx, id, resetEvent(by, time.Now())); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE matches SET has_result = 0, score_a = NULL, score_b = NULL, is_live = 0, published = 0, `+markEdited+` WHERE id = ?`, id); err != nil {

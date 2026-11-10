@@ -16,7 +16,6 @@ type Call = { method: string; url: string; body: unknown };
 // fakeAdmin answers the auth and admin API from a little state and records every call.
 const emptyOverview: AdminOverview = {
   season: { id: 3, name: "Saison 3", current: true },
-  photosWithoutConsent: [],
   teamsWithoutLogo: [],
   shortRosters: [],
   minRoster: 5,
@@ -24,6 +23,10 @@ const emptyOverview: AdminOverview = {
   resultsMissing: [],
   unpublished: [],
   openMessages: [],
+  unpaidFees: [],
+  feeDueOn: null,
+  pendingRegistrations: [],
+  system: [],
 };
 
 function fakeAdmin({ me = kim as Account | null, mail = false, overview = emptyOverview } = {}) {
@@ -104,7 +107,6 @@ test("/admin opens the overview, with what needs doing linked to its section", a
   fakeAdmin({
     overview: {
       season: { id: 2, name: "Saison 2", current: false },
-      photosWithoutConsent: [{ id: 1, slug: "mira", name: "Mira Tinte" }],
       teamsWithoutLogo: [],
       shortRosters: [{ id: 7, slug: "glimmer-gang", name: "Glimmer Gang", players: 3 }],
       minRoster: 5,
@@ -112,40 +114,57 @@ test("/admin opens the overview, with what needs doing linked to its section", a
       resultsMissing: [{ id: 41, teamA: "Glimmer Gang", teamB: "Ink Crows", matchday: 3, stage: "regular" }],
       unpublished: [{ id: 50, teamA: "Ink Crows", teamB: "Glimmer Gang", matchday: 0, stage: "final" }],
       openMessages: [{ id: 3, name: "Lena", topic: "team" }],
+      unpaidFees: [
+        { id: 7, slug: "glimmer-gang", name: "Glimmer Gang", status: "open", overdue: true },
+        { id: 8, slug: "ink-crows", name: "Ink Crows", status: "invoiced", overdue: false },
+      ],
+      feeDueOn: "2026-11-30",
+      pendingRegistrations: [{ id: 4, teamName: "Neue Tinte", tournament: "Quali Saison 3" }],
+      system: [{ kind: "imprint" }, { kind: "backup", at: "2026-11-08T02:00:00Z" }, { kind: "job", job: "notify", at: "2026-11-09T10:00:00Z" }],
     },
   });
   render("/admin");
   expect(await screen.findByText("Saison: Saison 2")).toBeInTheDocument();
   expect(screen.getByRole("heading", { level: 1, name: "Übersicht" })).toBeInTheDocument();
 
-  const rosters = within(screen.getByRole("heading", { name: "Kader zu klein" }).closest("div.rounded-xl")! as HTMLElement);
+  const rosters = within(screen.getByRole("heading", { name: "Kader zu klein" }).closest("div.frame")! as HTMLElement);
   // A season that isn't the current one stays in the links.
   expect(rosters.getByRole("link", { name: "Glimmer Gang" })).toHaveAttribute("href", "/admin/spieler?team=glimmer-gang&saison=2");
   expect(rosters.getByText("3 im Kader")).toBeInTheDocument();
   expect(rosters.getByText(/Weniger als 5 Personen/)).toBeInTheDocument();
 
-  const logos = within(screen.getByRole("heading", { name: "Teams ohne Logo" }).closest("div.rounded-xl")! as HTMLElement);
+  const logos = within(screen.getByRole("heading", { name: "Teams ohne Logo" }).closest("div.frame")! as HTMLElement);
   expect(logos.getByText("Nichts offen")).toBeInTheDocument();
   expect(logos.getByRole("link", { name: "Zu den Teams" })).toHaveAttribute("href", "/admin/teams?saison=2");
 
-  const matchdays = within(screen.getByRole("heading", { name: "Spieltage ohne Termin" }).closest("div.rounded-xl")! as HTMLElement);
+  const matchdays = within(screen.getByRole("heading", { name: "Spieltage ohne Termin" }).closest("div.frame")! as HTMLElement);
   expect(matchdays.getByText("4. Spieltag")).toBeInTheDocument();
   expect(matchdays.getByText("2")).toBeInTheDocument();
 
-  const results = within(screen.getByRole("heading", { name: "Ergebnisse fehlen" }).closest("div.rounded-xl")! as HTMLElement);
+  const results = within(screen.getByRole("heading", { name: "Ergebnisse fehlen" }).closest("div.frame")! as HTMLElement);
   expect(results.getByRole("link", { name: "Glimmer Gang – Ink Crows" })).toHaveAttribute("href", "/admin/ergebnisse/41");
   expect(results.getByText("3. Spieltag")).toBeInTheDocument();
-  const unpublished = within(screen.getByRole("heading", { name: "Nicht veröffentlicht" }).closest("div.rounded-xl")! as HTMLElement);
+  const unpublished = within(screen.getByRole("heading", { name: "Nicht veröffentlicht" }).closest("div.frame")! as HTMLElement);
   expect(unpublished.getByText("Finale")).toBeInTheDocument();
   expect(unpublished.getByRole("link", { name: "Zu den Ergebnissen" })).toHaveAttribute("href", "/admin/ergebnisse?status=unveroeffentlicht&saison=2");
 
-  const messages = within(screen.getByRole("heading", { name: "Offene Nachrichten" }).closest("div.rounded-xl")! as HTMLElement);
+  const messages = within(screen.getByRole("heading", { name: "Offene Nachrichten" }).closest("div.frame")! as HTMLElement);
   expect(messages.getByText("Lena")).toBeInTheDocument();
   expect(messages.getByText("Team anmelden")).toBeInTheDocument();
 
-  const photos = within(screen.getByRole("heading", { name: "Fotos ohne Einwilligung" }).closest("div.rounded-xl")! as HTMLElement);
-  expect(photos.getByText("Mira Tinte")).toBeInTheDocument();
-  expect(photos.getByRole("link", { name: "Zu den Spielern" })).toHaveAttribute("href", "/admin/spieler");
+  const fees = within(screen.getByRole("heading", { name: "Beiträge offen" }).closest("div.frame")! as HTMLElement);
+  expect(fees.getByText(/am 30\. November 2026/)).toBeInTheDocument();
+  expect(fees.getByText("Glimmer Gang").nextElementSibling).toHaveTextContent("Überfällig");
+  expect(fees.getByText("Ink Crows").nextElementSibling).toHaveTextContent("In Rechnung gestellt");
+  expect(fees.getByRole("link", { name: "Zu den Beiträgen" })).toHaveAttribute("href", "/admin/beitraege?saison=2");
+
+  const system = within(screen.getByRole("heading", { name: "Betrieb" }).closest("div.frame")! as HTMLElement);
+  expect(system.getByRole("link", { name: "Impressum hat noch keinen Text" })).toHaveAttribute("href", "/admin/seiten");
+  expect(system.getByRole("link", { name: "Keine Datensicherung seit 08.11.2026, 03:00" })).toHaveAttribute("href", "/admin/jobs");
+  expect(system.getByRole("link", { name: "Fehlgeschlagen: Benachrichtigungen" })).toHaveAttribute("href", "/admin/jobs");
+  const quali = within(screen.getByRole("heading", { name: "Quali-Anmeldungen" }).closest("div.frame")! as HTMLElement);
+  expect(quali.getByText("Neue Tinte")).toBeInTheDocument();
+  expect(quali.getByRole("link", { name: "Zur Qualifikation" })).toHaveAttribute("href", "/admin/qualifikation");
 });
 
 test("without a season the overview asks for one first", async () => {
@@ -154,7 +173,9 @@ test("without a season the overview asks for one first", async () => {
   expect(await screen.findByText(/leg zuerst eine an/)).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Zu den Saisons" })).toHaveAttribute("href", "/admin/saisons");
   expect(screen.queryByRole("heading", { name: "Kader zu klein" })).not.toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Fotos ohne Einwilligung" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Offene Nachrichten" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Betrieb" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Quali-Anmeldungen" })).not.toBeInTheDocument();
 });
 
 test("the sections come in groups, and the picker goes to another one", async () => {

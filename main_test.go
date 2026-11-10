@@ -13,8 +13,32 @@ import (
 	"time"
 
 	"inkwell/internal/auth"
+	"inkwell/internal/secretbox"
 	"inkwell/internal/store"
 )
+
+func TestTwitchNeedsAllThreeSettings(t *testing.T) {
+	box, err := secretbox.FromKey(strings.Repeat("ab", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := func(id, secret string) func(string) string {
+		return func(k string) string {
+			return map[string]string{"TWITCH_CLIENT_ID": id, "TWITCH_CLIENT_SECRET": secret}[k]
+		}
+	}
+	if c := twitchFromEnv(env("cid", "sec"), box); c == nil || c.ClientID != "cid" || c.ClientSecret != "sec" {
+		t.Fatalf("all set: %+v", c)
+	}
+	for _, c := range []struct {
+		id, secret string
+		box        *secretbox.Box
+	}{{"", "sec", box}, {"cid", "", box}, {"cid", "sec", nil}} {
+		if got := twitchFromEnv(env(c.id, c.secret), c.box); got != nil {
+			t.Errorf("%+v: Twitch on", c)
+		}
+	}
+}
 
 const testIndex = `<!doctype html>
 <html lang="de">
@@ -380,7 +404,8 @@ func TestDeckPages(t *testing.T) {
 	}
 	// An unknown card has no image, and nothing outside card ids is fetched; an
 	// unknown team has no logo, an unknown player no photo.
-	for _, p := range []string{"/media/cards/crd_00000000000000000000000000000000", "/media/cards/x", "/media/teams/no-such-team", "/media/players/no-such-player"} {
+	for _, p := range []string{"/media/cards/crd_00000000000000000000000000000000", "/media/cards/x", "/media/teams/no-such-team", "/media/players/no-such-player",
+		"/media/streamers/no-such-streamer", "/media/sponsors/no-such-sponsor"} {
 		if rec := get(t, h, p); rec.Code != http.StatusNotFound {
 			t.Errorf("GET %s = %d", p, rec.Code)
 		}
@@ -526,6 +551,35 @@ func TestDemoAdmin(t *testing.T) {
 	}
 	if !acc.HasRole("admin") || acc.Disabled {
 		t.Fatalf("demo admin = %+v", acc)
+	}
+}
+
+// The demo manager (testdata/demo/005_manager.sql) logs in with its documented
+// password and manages Tintenfische Köln.
+func TestDemoManager(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, err := st.SeedDemo(ctx, os.DirFS(demoDir)); err != nil {
+		t.Fatal(err)
+	}
+	acc, err := st.AccountByEmail(ctx, "manager@example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := auth.Verify(ctx, acc.PasswordHash, "inkwell-demo-manager"); err != nil || !ok {
+		t.Fatalf("demo manager password: %v %v", ok, err)
+	}
+	teams, err := st.ManagedTeams(ctx, acc.ID)
+	if err != nil || !acc.HasRole("manager") || len(teams) != 1 || teams[0].Slug != "tintenfische-koeln" {
+		t.Fatalf("demo manager = %+v, teams %+v %v", acc, teams, err)
+	}
+	d, err := st.ManagerDashboard(ctx, teams[0].ID)
+	if err != nil || d.Division == nil || !d.Onboarding[3].Done {
+		t.Fatalf("dashboard = %+v %v", d, err)
 	}
 }
 

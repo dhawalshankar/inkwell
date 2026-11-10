@@ -26,7 +26,6 @@ const player = (over: Partial<AdminPlayer>): AdminPlayer => ({
   nickname: "Mira",
   discord: null,
   photo: null,
-  consentAt: null,
   imported: false,
   aliases: [],
   erased: false,
@@ -61,9 +60,8 @@ function fakePlayers() {
           players.splice(players.indexOf(p), 1);
           return new Response(null, { status: 204 });
         }
-        if (m[2] === "/photo") return json(Object.assign(p, { photo: "new.jpg", consentAt: null }));
-        if (m[2] === "/photo/delete") return json(Object.assign(p, { photo: null, consentAt: null }));
-        if (m[2] === "/consent") return json(Object.assign(p, { consentAt: body.consent ? "2026-11-06T10:00:00Z" : null }));
+        if (m[2] === "/photo") return json(Object.assign(p, { photo: "new.jpg" }));
+        if (m[2] === "/photo/delete") return json(Object.assign(p, { photo: null }));
         if (m[2] === "/seasons/3") {
           const tm = teams.find((x) => x.id === body.team)!;
           return json(Object.assign(p, { roster: { teamId: tm.id, team: tm.name, role: body.role } }));
@@ -99,14 +97,13 @@ function fakePlayers() {
 
 const render = (route: string) => renderWithProviders(<App />, { route });
 
-test("/admin/spieler lists everyone with their roster and photo state", async () => {
+test("/admin/spieler lists everyone with their roster", async () => {
   fakePlayers();
   render("/admin/spieler");
   const row = (await screen.findByText("Mira Tinte")).closest("tr")!;
   expect(within(row).getByText("Tintenfische Köln")).toBeInTheDocument();
   expect(within(row).getByText(/Captain/)).toBeInTheDocument();
   expect(within(row).getByText("Importiert")).toBeInTheDocument();
-  expect(within(row).getByText("Foto ohne Zustimmung")).toBeInTheDocument();
   expect(within(row).getByText(/früher mira/)).toBeInTheDocument();
   // Photos aren't loaded into the list.
   expect(row.querySelector("img")).toBeNull();
@@ -149,7 +146,7 @@ test("?q= is the search, and typing writes it", async () => {
 test("the reset clears ?foto= and ?q= but keeps the team", async () => {
   fakePlayers();
   const user = userEvent.setup();
-  render("/admin/spieler?team=glimmer-gang&foto=ohne-zustimmung&q=jo");
+  render("/admin/spieler?team=glimmer-gang&foto=mit&q=jo");
   expect(await screen.findByText("Niemand passt zu diesen Filtern.")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Filter zurücksetzen" }));
   expect(screen.getByText("Jo Glanz")).toBeInTheDocument();
@@ -157,9 +154,9 @@ test("the reset clears ?foto= and ?q= but keeps the team", async () => {
   expect(screen.getByLabelText("Suche")).toHaveValue("");
 });
 
-test("the photo filter keeps only players with a photo but no consent", async () => {
+test("the photo filter keeps only players with a photo", async () => {
   fakePlayers();
-  render("/admin/spieler?foto=ohne-zustimmung");
+  render("/admin/spieler?foto=mit");
   expect(await screen.findByText("Mira Tinte")).toBeInTheDocument();
   expect(screen.queryByText("Jo Glanz")).not.toBeInTheDocument();
   expect(screen.getByText("1 von 3 Personen")).toBeInTheDocument();
@@ -197,16 +194,15 @@ test("a new player's address follows the name", async () => {
   expect(calls.find((c) => c.method === "POST")?.body).toEqual({ slug: "lea-groesse", name: "Lea Größe", nickname: null, discord: "lea.g" });
 });
 
-test("a photo is shown to the admin, and consent is recorded after an upload", async () => {
+test("a photo is shown to the admin, replaced and removed", async () => {
   const calls = fakePlayers();
   vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:preview", revokeObjectURL: () => {} }));
   const user = userEvent.setup();
   render("/admin/spieler");
   await user.click(await screen.findByRole("button", { name: "Aktionen für Mira Tinte" }));
-  await user.click(await screen.findByRole("menuitem", { name: "Foto und Zustimmung" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Foto" }));
   const dialog = within(await screen.findByRole("dialog", { name: "Foto von Mira Tinte" }));
   expect(dialog.getByAltText("Foto von Mira Tinte")).toHaveAttribute("src", "/api/admin/players/1/photo?v=abc.jpg");
-  expect(dialog.getByText("Noch keine Zustimmung.")).toBeInTheDocument();
 
   const file = new File([new Uint8Array([255, 216, 255])], "mira.jpg", { type: "image/jpeg" });
   await user.upload(dialog.getByLabelText("Neues Foto"), file);
@@ -216,14 +212,10 @@ test("a photo is shown to the admin, and consent is recorded after an upload", a
   // The dialog stays open with the new photo.
   await vi.waitFor(() => expect(dialog.getByAltText("Foto von Mira Tinte")).toHaveAttribute("src", "/api/admin/players/1/photo?v=new.jpg"));
 
-  await user.click(dialog.getByRole("button", { name: "Zustimmung festhalten" }));
-  expect(await dialog.findByText("Zugestimmt am 06.11.2026, 11:00.")).toBeInTheDocument();
-  expect(calls.find((c) => c.url === "/api/admin/players/1/consent")?.body).toEqual({ consent: true });
-
-  // Removing asks first, and says the consent ends with it.
+  // Removing asks first, and says what follows.
   await user.click(dialog.getByRole("button", { name: "Foto entfernen" }));
   const confirm = within(await screen.findByRole("dialog", { name: "Foto von Mira Tinte entfernen?" }));
-  expect(confirm.getByText(/Die Zustimmung endet mit dem Foto/)).toBeInTheDocument();
+  expect(confirm.getByText(/wieder das Monogramm/)).toBeInTheDocument();
   expect(calls.some((c) => c.url === "/api/admin/players/1/photo/delete")).toBe(false);
   await user.click(confirm.getByRole("button", { name: "Foto entfernen" }));
   await vi.waitFor(() => expect(calls.some((c) => c.url === "/api/admin/players/1/photo/delete")).toBe(true));
@@ -235,7 +227,7 @@ test("an image is checked before it is uploaded", async () => {
   const user = userEvent.setup({ applyAccept: false });
   render("/admin/spieler");
   await user.click(await screen.findByRole("button", { name: "Aktionen für Mira Tinte" }));
-  await user.click(await screen.findByRole("menuitem", { name: "Foto und Zustimmung" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Foto" }));
   const dialog = within(await screen.findByRole("dialog", { name: "Foto von Mira Tinte" }));
   await user.upload(dialog.getByLabelText("Neues Foto"), new File(["x"], "mira.svg", { type: "image/svg+xml" }));
   expect(await dialog.findByText("Das ist kein PNG-, JPEG-, WebP- oder GIF-Bild.")).toBeInTheDocument();

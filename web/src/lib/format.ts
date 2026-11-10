@@ -71,3 +71,31 @@ export function formatDateTime(value: string) {
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? null : shortDateTime.format(d);
 }
+
+const berlinParts = new Intl.DateTimeFormat("en-CA", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: "Europe/Berlin",
+});
+
+// localInBerlin is a moment as a datetime-local input holds it in German time,
+// e.g. "2026-12-12T14:00"; "" for none.
+export function localInBerlin(value: string | null) {
+  const d = value ? new Date(value) : null;
+  if (!d || Number.isNaN(d.getTime())) return "";
+  const p = Object.fromEntries(berlinParts.formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}
+
+const shortDay = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Berlin" });
+
+// formatShortDay is a calendar day ("2026-11-02") or a moment's German day, as "02.11.2026".
+export function formatShortDay(value: string) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return formatDayRange(value, null);
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : shortDay.format(d);
+}

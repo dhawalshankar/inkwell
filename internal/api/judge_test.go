@@ -1,0 +1,279 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"inkwell/internal/store"
+)
+
+type judgeMatchesResp struct {
+	Mine []judgeMatchResp `json:"mine"`
+	Open []judgeMatchResp `json:"open"`
+}
+
+type judgeMatchResp struct {
+	ID          int64   `json:"id"`
+	Stage       string  `json:"stage"`
+	Matchday    *string `json:"matchday"`
+	Division    *int    `json:"division"`
+	ScheduledAt *string `json:"scheduledAt"`
+	TeamA       struct {
+		Slug string `json:"slug"`
+		Name string `json:"name"`
+	} `json:"teamA"`
+	HasResult  bool `json:"hasResult"`
+	Fits       bool `json:"fits"`
+	CanRelease bool `json:"canRelease"`
+}
+
+func (r judgeMatchesResp) find(id int64) (mine, open *judgeMatchResp) {
+	for i := range r.Mine {
+		if r.Mine[i].ID == id {
+			mine = &r.Mine[i]
+		}
+	}
+	for i := range r.Open {
+		if r.Open[i].ID == id {
+			open = &r.Open[i]
+		}
+	}
+	return mine, open
+}
+
+var judgeNow = time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
+
+// judgeAPI is the demo league on 10.11.2026, 12:00 UTC, with sessions for the
+// demo judge, admin and manager.
+func judgeAPI(t *testing.T) (a *API, s *store.Store, judge, admin, manager []string) {
+	t.Helper()
+	a, s = seeded(t)
+	now := judgeNow
+	a.now = func() time.Time { return now }
+	session := func(email string) []string {
+		acc, err := s.AccountByEmail(context.Background(), email)
+		if err != nil {
+			t.Fatal(err)
+		}
+		token, err := s.Login(context.Background(), acc.ID, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cookieOf(token)
+	}
+	return a, s, session("judge@example.org"), session("admin@example.org"), session("manager@example.org")
+}
+
+func judgeMatches(t *testing.T, a *API, who []string) judgeMatchesResp {
+	t.Helper()
+	rec := get(t, a, "/api/judge/matches", who...)
+	wantStatus(t, rec, http.StatusOK, "")
+	return decode[judgeMatchesResp](t, rec.Body.Bytes())
+}
+
+func hasAudit(t *testing.T, s *store.Store, action string) *store.AuditEntry {
+	t.Helper()
+	log, err := s.AuditLog(context.Background(), 200, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range log {
+		if log[i].Action == action {
+			return &log[i]
+		}
+	}
+	return nil
+}
+
+func TestJudgeClaim(t *testing.T) {
+	a, s, judge, _, manager := judgeAPI(t)
+	wantStatus(t, get(t, a, "/api/judge/matches"), http.StatusUnauthorized, "unauthorized")
+	wantStatus(t, get(t, a, "/api/judge/matches", manager...), http.StatusForbidden, "forbidden")
+	wantStatus(t, post(t, a, "/api/judge/matches/127/claim", `{}`, manager...), http.StatusForbidden, "forbidden")
+
+	list := judgeMatches(t, a, judge)
+	if mine, _ := list.find(126); mine == nil || !mine.CanRelease || mine.Matchday == nil || *mine.Matchday != "Spieltag 6" {
+		t.Fatalf("demo judge's match 126 = %+v", mine)
+	}
+	if _, open := list.find(126); open != nil {
+		t.Fatal("a judged match is open")
+	}
+	for _, id := range []int64{121, 123} {
+		if _, open := list.find(id); open != nil {
+			t.Fatalf("past match %d is open", id)
+		}
+	}
+	_, open := list.find(127)
+	if open == nil || !open.Fits || open.TeamA.Slug != "kartenkobolde" || open.Division == nil {
+		t.Fatalf("open match 127 = %+v", open)
+	}
+	if _, open := list.find(128); open == nil || open.Fits {
+		t.Fatalf("open match 128 = %+v", open)
+	}
+
+	rec := post(t, a, "/api/judge/matches/127/claim", `{}`, judge...)
+	wantStatus(t, rec, http.StatusOK, "")
+	after := decode[judgeMatchesResp](t, rec.Body.Bytes())
+	if mine, open := after.find(127); mine == nil || open != nil || !mine.CanRelease {
+		t.Fatalf("after claiming: mine %+v, open %+v", mine, open)
+	}
+	if e := hasAudit(t, s, "judge.claim"); e == nil || e.Target == nil || !strings.Contains(*e.Target, "Kartenkobolde") {
+		t.Fatalf("judge_claim audit = %+v", e)
+	}
+
+	_, other := loggedIn(t, s, "judge2@example.org", "judge")
+	rec = post(t, a, "/api/judge/matches/127/claim", `{}`, cookieOf(other)...)
+	wantStatus(t, rec, http.StatusConflict, "conflict")
+	if !strings.Contains(rec.Body.String(), "Dieses Match hat schon einen Judge.") {
+		t.Fatal(rec.Body)
+	}
+	wantStatus(t, post(t, a, "/api/judge/matches/123/claim", `{}`, judge...), http.StatusConflict, "conflict")
+	wantStatus(t, post(t, a, "/api/judge/matches/121/claim", `{}`, judge...), http.StatusConflict, "conflict")
+	wantStatus(t, post(t, a, "/api/judge/matches/99999/claim", `{}`, judge...), http.StatusNotFound, "not_found")
+}
+
+func TestJudgeRelease(t *testing.T) {
+	a, s, judge, _, _ := judgeAPI(t)
+	wantStatus(t, post(t, a, "/api/judge/matches/127/claim", `{}`, judge...), http.StatusOK, "")
+	rec := post(t, a, "/api/judge/matches/127/release", `{}`, judge...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if mine, open := decode[judgeMatchesResp](t, rec.Body.Bytes()).find(127); mine != nil || open == nil {
+		t.Fatalf("after releasing: mine %+v, open %+v", mine, open)
+	}
+	if hasAudit(t, s, "judge.release") == nil {
+		t.Fatal("no judge_release audit")
+	}
+
+	_, other := loggedIn(t, s, "judge2@example.org", "judge")
+	wantStatus(t, post(t, a, "/api/judge/matches/126/release", `{}`, cookieOf(other)...), http.StatusNotFound, "not_found")
+
+	wantStatus(t, post(t, a, "/api/judge/matches/127/claim", `{}`, judge...), http.StatusOK, "")
+	a.now = func() time.Time { return time.Date(2026, 11, 17, 17, 29, 59, 0, time.UTC) }
+	if mine, _ := judgeMatches(t, a, judge).find(127); mine == nil || !mine.CanRelease {
+		t.Fatalf("a second before S-60: %+v", mine)
+	}
+	a.now = func() time.Time { return time.Date(2026, 11, 17, 17, 30, 0, 0, time.UTC) }
+	if mine, _ := judgeMatches(t, a, judge).find(127); mine == nil || mine.CanRelease {
+		t.Fatalf("at S-60: %+v", mine)
+	}
+	wantStatus(t, post(t, a, "/api/judge/matches/127/release", `{}`, judge...), http.StatusConflict, "conflict")
+}
+
+func TestJudgeUndatedClaim(t *testing.T) {
+	a, s, judge, admin, _ := judgeAPI(t)
+	wantStatus(t, post(t, a, "/api/judge/matches/127/claim", `{}`, judge...), http.StatusOK, "")
+	acc, err := s.AccountByEmail(context.Background(), "judge@example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m scheduleMatchJSON
+	for _, sm := range decode[adminScheduleResponse](t, get(t, a, "/api/admin/schedule?season=2", admin...).Body.Bytes()).Matches {
+		if sm.ID == 127 {
+			m = sm
+		}
+	}
+	body := fmt.Sprintf(`{"matchday":%d,"teamA":%d,"teamB":%d,"scheduledAt":"","judge":%d}`, *m.MatchdayID, m.TeamA.ID, m.TeamB.ID, acc.ID)
+	wantStatus(t, post(t, a, "/api/admin/schedule/127", body, admin...), http.StatusOK, "")
+
+	if mine, open := judgeMatches(t, a, judge).find(127); mine == nil || mine.ScheduledAt != nil || !mine.CanRelease || open != nil {
+		t.Fatalf("undated claim: mine %+v, open %+v", mine, open)
+	}
+	rec := post(t, a, "/api/judge/matches/127/release", `{}`, judge...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if mine, open := decode[judgeMatchesResp](t, rec.Body.Bytes()).find(127); mine != nil || open != nil {
+		t.Fatalf("after releasing: mine %+v, open %+v", mine, open)
+	}
+}
+
+type judgeSlotResp struct {
+	ID       int64   `json:"id"`
+	StartsAt string  `json:"startsAt"`
+	EndsAt   string  `json:"endsAt"`
+	Note     *string `json:"note"`
+}
+
+func TestJudgeSlots(t *testing.T) {
+	a, s, judge, _, _ := judgeAPI(t)
+	rec := get(t, a, "/api/judge/slots", judge...)
+	wantStatus(t, rec, http.StatusOK, "")
+	demo := decode[[]judgeSlotResp](t, rec.Body.Bytes())
+	if len(demo) < 2 {
+		t.Fatalf("demo slots = %+v", demo)
+	}
+
+	for _, tc := range []struct{ body, field string }{
+		{`{"startsAt":"2026-11-09T18:00:00Z","endsAt":"2026-11-09T20:00:00Z"}`, "startsAt"},
+		{`{"startsAt":"2026-11-18T18:00:00Z","endsAt":"2026-11-18T18:00:00Z"}`, "endsAt"},
+		{`{"startsAt":"2026-11-18T18:00:00Z","endsAt":"2026-11-19T18:00:01Z"}`, "endsAt"},
+		{`{"startsAt":"2026-11-18T18:00:00Z","endsAt":"2026-11-18T20:00:00Z","note":"` + strings.Repeat("x", 201) + `"}`, "note"},
+	} {
+		rec := post(t, a, "/api/judge/slots", tc.body, judge...)
+		wantStatus(t, rec, http.StatusBadRequest, "bad_request")
+		if !strings.Contains(rec.Body.String(), `"field":"`+tc.field+`"`) {
+			t.Fatalf("%s: %s", tc.body, rec.Body)
+		}
+	}
+
+	rec = post(t, a, "/api/judge/slots", `{"startsAt":"2026-11-18T18:00:00Z","endsAt":"2026-11-18T22:00:00Z","note":" nur online "}`, judge...)
+	wantStatus(t, rec, http.StatusOK, "")
+	slots := decode[[]judgeSlotResp](t, rec.Body.Bytes())
+	var created *judgeSlotResp
+	for i := range slots {
+		if slots[i].StartsAt == "2026-11-18T18:00:00Z" {
+			created = &slots[i]
+		}
+	}
+	if len(slots) != len(demo)+1 || created == nil || created.Note == nil || *created.Note != "nur online" {
+		t.Fatalf("after creating: %+v", slots)
+	}
+	if _, open := judgeMatches(t, a, judge).find(128); open == nil || !open.Fits {
+		t.Fatalf("match 128 in the new slot = %+v", open)
+	}
+
+	_, other := loggedIn(t, s, "judge2@example.org", "judge")
+	path := "/api/judge/slots/" + strconv.FormatInt(created.ID, 10) + "/delete"
+	wantStatus(t, post(t, a, path, `{}`, cookieOf(other)...), http.StatusNotFound, "not_found")
+	rec = post(t, a, path, `{}`, judge...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if got := decode[[]judgeSlotResp](t, rec.Body.Bytes()); len(got) != len(demo) {
+		t.Fatalf("after deleting: %+v", got)
+	}
+	if _, open := judgeMatches(t, a, judge).find(128); open == nil || open.Fits {
+		t.Fatalf("match 128 without the slot = %+v", open)
+	}
+}
+
+func TestJudgeWarnings(t *testing.T) {
+	a, s, judge, _, _ := judgeAPI(t)
+	acc, err := s.AccountByEmail(context.Background(), "judge@example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, s, `INSERT INTO warnings (season_id, team_id, player_id, match_id, category_id, note, issued_by, issued_at)
+		SELECT 2, 1, NULL, 126, 2, 'Liste zu spät', `+strconv.FormatInt(acc.ID, 10)+`, '2026-11-09T19:00:00Z'`)
+	rec := get(t, a, "/api/judge/warnings", judge...)
+	wantStatus(t, rec, http.StatusOK, "")
+	got := decode[[]struct {
+		ID       int64  `json:"id"`
+		IssuedAt string `json:"issuedAt"`
+		MatchID  *int64 `json:"matchId"`
+		Team     struct {
+			Slug string `json:"slug"`
+		} `json:"team"`
+		Player   *struct{ Slug string } `json:"player"`
+		Category struct {
+			Name  string `json:"name"`
+			Level string `json:"level"`
+		} `json:"category"`
+		Note string `json:"note"`
+	}](t, rec.Body.Bytes())
+	if len(got) != 1 || got[0].Note != "Liste zu spät" || got[0].MatchID == nil || *got[0].MatchID != 126 ||
+		got[0].Team.Slug != "tintenfische-koeln" || got[0].Player != nil || got[0].Category.Name != "Deckliste" || got[0].Category.Level != "warning" {
+		t.Fatalf("judge's warnings = %s", rec.Body)
+	}
+}

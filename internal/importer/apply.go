@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"inkwell/internal/store"
 )
@@ -24,7 +25,7 @@ var errNoChange = errors.New("import changes nothing")
 // deleted. Rows an admin has changed (edited_at), and a team's roster in a
 // season an admin has changed (season_teams.roster_edited_at), are kept as
 // they are and reported as kept; results still refer to them. An edited match
-// keeps its id, tables, games and decks, and a match the source numbers with
+// keeps its id, tables, games, decks and stream, and a match the source numbers with
 // the id of one an admin edited or created gets another. An edited
 // player's photo still follows players.image_set_at (keepPhoto). Files are saved
 // through sink first (nil: no files), and with dry set the sink writes none. A
@@ -52,8 +53,8 @@ func Apply(ctx context.Context, st *store.Store, plan *Plan, sink FileSink, dry 
 	err = st.Write(ctx, func(tx *sql.Tx) error {
 		w := &writer{ctx: ctx, tx: tx, plan: plan, paths: paths, diff: diff,
 			teams: map[string]int64{}, players: map[string]int64{}, matchdays: map[string]int64{}, matches: map[string]int64{},
-			editedMatches: map[string]bool{}, teamKeys: map[string]string{},
-			kept: map[string]map[string]string{}}
+			streamers: map[string]int64{}, editedMatches: map[string]bool{}, teamKeys: map[string]string{},
+			kept: map[string]map[string]string{}, now: time.Now().UTC().Format(time.RFC3339)}
 		demo, err := store.DemoSeeded(ctx, tx)
 		if err != nil {
 			return err
@@ -66,7 +67,8 @@ func Apply(ctx context.Context, st *store.Store, plan *Plan, sink FileSink, dry 
 			return err
 		}
 		for _, step := range []func() error{w.writeSeasons, w.writeTeams, w.writeSeasonTeams, w.writePlayers,
-			w.writeRosters, w.writeMatchdays, w.writeMatches, w.writeDecks, w.writeTables, w.mergeAliases} {
+			w.writeRosters, w.writeMatchdays, w.writeMatches, w.writeDecks, w.writeTables, w.writeStreamers, w.writeStreams,
+			w.mergeAliases} {
 			if err := step(); err != nil {
 				return err
 			}
@@ -109,6 +111,12 @@ func checkUnique(plan *Plan) error {
 		add(r.SourceID)
 	}
 	for _, r := range plan.Decks {
+		add(r.SourceID)
+	}
+	for _, r := range plan.Streamers {
+		add(r.SourceID)
+	}
+	for _, r := range plan.Streams {
 		add(r.SourceID)
 	}
 	if len(dup) > 0 {
@@ -163,13 +171,14 @@ type writer struct {
 	paths map[fileKey]string
 	diff  *Diff
 
-	teams, players, matchdays, matches map[string]int64
-	editedMatches                      map[string]bool
-	nextFreeMatchID                    int64
+	teams, players, matchdays, matches, streamers map[string]int64
+	editedMatches                                 map[string]bool
+	nextFreeMatchID                               int64
 	// A plan team's source_id → the one its row keeps (see adoptTeam).
 	teamKeys map[string]string
 	// Table → the diff key of a row not written → why.
 	kept map[string]map[string]string
+	now  string
 }
 
 const keptByAdmin = "admin edit"
@@ -462,8 +471,7 @@ func (w *writer) writePlayers() error {
 				return err
 			}
 			if !keep {
-				// Consent was given for the photo it had, so it ends with it.
-				cols, vals = append(cols, "image_path", "image_consent_at"), append(vals, path, nil)
+				cols, vals = append(cols, "image_path"), append(vals, path)
 			}
 		}
 		if edited && len(cols) == 0 {
@@ -786,6 +794,88 @@ func (w *writer) writeTables() error {
 	return nil
 }
 
+// writeStreamers writes the plan's streamers. One whose slug a streamer created
+// here has is not imported: its streams go to that streamer.
+func (w *writer) writeStreamers() error {
+	for _, s := range w.plan.Streamers {
+		id, edited, err := w.edited("streamers", s.SourceID)
+		if err != nil {
+			return err
+		}
+		if edited {
+			w.streamers[s.SourceID] = id
+			w.keep("streamers", s.SourceID, keptByAdmin)
+			continue
+		}
+		cols := []string{"slug", "name", "bio", "twitch", "youtube", "instagram", "twitter_x", "facebook", "stream_url", "public"}
+		vals := []any{s.Slug, s.Name, s.Bio, s.Twitch, s.YouTube, s.Instagram, s.TwitterX, s.Facebook, s.StreamURL, true}
+		if p, ok := w.paths[fileKey{FileStreamerPhoto, s.SourceID}]; ok {
+			cols, vals = append(cols, "photo_path"), append(vals, p)
+		}
+		if id == 0 {
+			var ours int64
+			err := w.tx.QueryRowContext(w.ctx, "SELECT id FROM streamers WHERE slug = ? AND source_id IS NULL", s.Slug).Scan(&ours)
+			switch {
+			case err == nil:
+				w.streamers[s.SourceID] = ours
+				w.diff.Warnings = append(w.diff.Warnings,
+					fmt.Sprintf("%s not imported: a streamer created here has the slug %s and gets its streams", s.SourceID, s.Slug))
+				continue
+			case !errors.Is(err, sql.ErrNoRows):
+				return err
+			}
+			cols, vals = append(cols, "created_at"), append(vals, w.now)
+		}
+		if w.streamers[s.SourceID], err = w.upsert("streamers", s.SourceID, 0, cols, vals); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writeStreams writes the plan's streams, except on a match an admin edited or
+// one with another stream (claimed here, say). A stream's URLs fill in the
+// match's where it has none.
+func (w *writer) writeStreams() error {
+	for _, s := range w.plan.Streams {
+		match, ok := w.matches[s.MatchSourceID]
+		if !ok {
+			return fmt.Errorf("stream %s: the plan has no match %s", s.SourceID, s.MatchSourceID)
+		}
+		if w.editedMatches[s.MatchSourceID] {
+			w.keep("streams", s.SourceID, keptByAdmin+" of "+s.MatchSourceID)
+			continue
+		}
+		streamer, ok := w.streamers[s.StreamerSourceID]
+		if !ok {
+			return fmt.Errorf("stream %s: the plan has no streamer %s", s.SourceID, s.StreamerSourceID)
+		}
+		var holder sql.NullString
+		err := w.tx.QueryRowContext(w.ctx, "SELECT source_id FROM streams WHERE match_id = ?", match).Scan(&holder)
+		switch {
+		case err == nil && holder.String != s.SourceID:
+			w.keep("streams", s.SourceID, "another stream of "+s.MatchSourceID+" is here")
+			continue
+		case err != nil && !errors.Is(err, sql.ErrNoRows):
+			return err
+		}
+		if err := w.exec("DELETE FROM streams WHERE source_id = ? AND match_id <> ?", s.SourceID, match); err != nil {
+			return err
+		}
+		err = w.exec(`INSERT INTO streams (match_id, streamer_id, co_streamer, channel, source_id, claimed_at) VALUES (?, ?, ?, ?, ?, ?)
+			ON CONFLICT (match_id) DO UPDATE SET streamer_id = excluded.streamer_id, co_streamer = excluded.co_streamer,
+				channel = excluded.channel`, match, streamer, s.CoStreamer, s.Channel, s.SourceID, w.now)
+		if err != nil {
+			return fmt.Errorf("streams %s: %w", s.SourceID, err)
+		}
+		if err := w.exec(`UPDATE matches SET stream_url = coalesce(nullif(stream_url, ''), ?),
+			vod_url = coalesce(nullif(vod_url, ''), ?) WHERE id = ?`, s.StreamURL, s.VodURL, match); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // mergeAliases folds every imported player whose slug is now an alias into the
 // canonical player, then deletes it.
 func (w *writer) mergeAliases() error {
@@ -887,6 +977,15 @@ var diffTables = []tableSpec{
 		`SELECT coalesce(d.source_id, 'deck_submissions#' || d.id), p.name || coalesce(': ' || d.name, ''),
 			d.id, d.match_id, t.slug, d.slot, p.slug, d.name, d.inks, d.list
 			FROM deck_submissions d JOIN teams t ON t.id = d.team_id JOIN players p ON p.id = d.player_id`},
+	{"streamers", []string{"slug", "name", "bio", "photo_path", "twitch", "youtube", "instagram", "twitter_x", "facebook",
+		"stream_url", "public"},
+		`SELECT coalesce(source_id, 'streamers#' || id), name, slug, name, bio, photo_path, twitch, youtube, instagram,
+			twitter_x, facebook, stream_url, public FROM streamers`},
+	{"streams", []string{"match", "streamer", "co_streamer", "channel"},
+		`SELECT coalesce(s.source_id, 'streams#' || s.match_id), st.name || ', ' || ta.name || ' – ' || tb.name,
+			coalesce(m.source_id, m.id), st.slug, s.co_streamer, s.channel
+			FROM streams s JOIN streamers st ON st.id = s.streamer_id JOIN matches m ON m.id = s.match_id
+			JOIN teams ta ON ta.id = m.team_a JOIN teams tb ON tb.id = m.team_b`},
 }
 
 type snapRow struct {
@@ -1032,6 +1131,12 @@ func planKeys(plan *Plan, teamKeys map[string]string) map[string]map[string]bool
 	}
 	for _, d := range plan.Decks {
 		add("decks", d.SourceID)
+	}
+	for _, s := range plan.Streamers {
+		add("streamers", s.SourceID)
+	}
+	for _, s := range plan.Streams {
+		add("streams", s.SourceID)
 	}
 	return keys
 }

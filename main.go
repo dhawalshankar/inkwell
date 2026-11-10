@@ -19,7 +19,11 @@ import (
 	"inkwell/internal/importer"
 	"inkwell/internal/jobs"
 	"inkwell/internal/mail"
+	"inkwell/internal/notify"
+	"inkwell/internal/secretbox"
+	"inkwell/internal/settings"
 	"inkwell/internal/store"
+	"inkwell/internal/twitch"
 )
 
 type config struct {
@@ -35,12 +39,30 @@ type config struct {
 	original string
 	// How password reset mails go out; nil is mail.Off.
 	mail mail.Sender
+	// From INKWELL_SECRET_KEY; nil turns the judge kit addresses off.
+	secrets *secretbox.Box
+	// From TWITCH_CLIENT_ID/TWITCH_CLIENT_SECRET, only with secrets; nil turns Twitch off.
+	twitch *twitch.Client
 	// Invited as the first admin when the database has no accounts yet.
 	bootstrapEmail string
 	// Where commands print their results; nil is stdout.
 	out io.Writer
 	// Counts page views; nil gives the API its own, which nothing flushes on shutdown.
 	views *api.Views
+	// The server routes runs in, which ends the draft rooms' event streams
+	// when it shuts down; nil in tests.
+	server *http.Server
+	// Where the nightly backups go (BACKUP_DIR, default DATA_DIR/backups).
+	backupDir string
+	// From DISCORD_WEBHOOK_URL; nil turns the Discord posts off.
+	discord *notify.Discord
+	// The integrations stored in /admin/integrationen over the env file's
+	// mail, discord and twitch; nil in tests that don't need them.
+	settings *settings.Settings
+	// The background jobs; nil in tests.
+	jobs *jobs.Scheduler
+	// The server's time; nil is time.Now (clock.go).
+	now func() time.Time
 }
 
 func (c config) stdout() io.Writer {
@@ -69,12 +91,19 @@ func main() {
 		cardSync:  os.Getenv("CARD_SYNC") != "off",
 
 		bootstrapEmail: os.Getenv("ADMIN_BOOTSTRAP_EMAIL"),
+		now:            clock(),
+		discord:        notify.NewDiscord(os.Getenv("DISCORD_WEBHOOK_URL")),
 	}
+	cfg.backupDir = envOr("BACKUP_DIR", filepath.Join(cfg.dataDir, "backups"))
 	mailer, err := mail.FromEnv(os.Getenv)
 	if err != nil {
 		log.Fatal(err)
 	}
 	cfg.mail = mailer
+	if cfg.secrets, err = secretbox.FromKey(os.Getenv("INKWELL_SECRET_KEY")); err != nil {
+		log.Fatal(err)
+	}
+	cfg.twitch = twitchFromEnv(os.Getenv, cfg.secrets)
 	if err := os.MkdirAll(cfg.dataDir, 0o755); err != nil {
 		log.Fatal(err)
 	}
@@ -83,6 +112,7 @@ func main() {
 		log.Fatal(err)
 	}
 	defer st.Close()
+	cfg.settings = &settings.Settings{Store: st, Secrets: cfg.secrets, EnvMail: cfg.mail, EnvDiscord: os.Getenv("DISCORD_WEBHOOK_URL")}
 
 	if len(os.Args) > 1 {
 		if err := runCommand(st, cfg, os.Args[1:]); err != nil {
@@ -98,25 +128,29 @@ func main() {
 	}
 	switch cfg.mail.(type) {
 	case mail.Off:
-		log.Printf("mail is off (SMTP_HOST unset): password reset mails aren't sent")
+		log.Printf("mail from the env file is off (SMTP_HOST unset); an admin can set up a server in /admin/integrationen")
 	case mail.Log:
-		log.Printf("MAIL_LOG=1: mails are written to this log, not sent")
+		log.Printf("MAIL_LOG=1: mails are written to this log, not sent, unless an admin sets up a server in /admin/integrationen")
 	}
+	if cfg.secrets == nil {
+		log.Printf("INKWELL_SECRET_KEY unset: Twitch, judge kits and stored passwords and webhooks are off")
+	}
+	// From here on, mails and Discord posts follow /admin/integrationen.
+	cfg.mail = settings.Mailer{Settings: cfg.settings}
 
 	cfg.views = api.NewViews(st)
 	images := cfg.images(st)
+	cfg.jobs = backgroundJobs(st, cfg, images)
 	httpSrv := &http.Server{
 		Addr:              ":" + cfg.port,
-		Handler:           routes(st, cfg, images),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
+	cfg.server = httpSrv
+	httpSrv.Handler = routes(st, cfg, images)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if cfg.cardSync {
-		go cards.Keep(ctx, st, cards.NewSource(cfg.lorcast, cfg.userAgent()), images)
-	}
-	go jobs.Run(ctx, st, cfg.dataDir)
+	go cfg.jobs.Run(ctx)
 	go cfg.views.Run(ctx)
 	drained := make(chan struct{})
 	go func() {
@@ -169,6 +203,15 @@ func (c config) originalSource() importer.Source {
 	return importer.NewDir(c.original)
 }
 
+// twitchFromEnv needs the secret key too, which seals the channels' tokens.
+func twitchFromEnv(getenv func(string) string, secrets *secretbox.Box) *twitch.Client {
+	id, secret := getenv("TWITCH_CLIENT_ID"), getenv("TWITCH_CLIENT_SECRET")
+	if id == "" || secret == "" || secrets == nil {
+		return nil
+	}
+	return &twitch.Client{ClientID: id, ClientSecret: secret}
+}
+
 func envOr(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
@@ -180,8 +223,26 @@ func routes(st *store.Store, cfg config, images *cards.Images) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 	a := api.New(st, cfg.publicURL).WithDataDir(cfg.dataDir)
+	if cfg.now != nil {
+		a.WithClock(cfg.now)
+	}
 	if cfg.mail != nil {
 		a.WithMail(cfg.mail)
+	}
+	if cfg.settings != nil {
+		a.WithSettings(cfg.settings)
+	}
+	if cfg.secrets != nil {
+		a.WithSecrets(cfg.secrets)
+	}
+	if cfg.twitch != nil {
+		a.WithTwitch(cfg.twitch)
+	}
+	if cfg.server != nil {
+		cfg.server.RegisterOnShutdown(a.Close)
+	}
+	if cfg.jobs != nil {
+		apiJobs(cfg.jobs, st, a)
 	}
 	pages := &spa{dir: cfg.webDir, publicURL: cfg.publicURL, lookup: a}
 	if cfg.views != nil {
@@ -196,26 +257,33 @@ func routes(st *store.Store, cfg config, images *cards.Images) http.Handler {
 			return &api.OriginalCalendar{Season: c.Season, Seasons: c.Seasons, Matchdays: c.Matchdays}, nil
 		})
 	}
+	search := &seo{publicURL: cfg.publicURL, sources: sitemapSources(st)}
+	mux.HandleFunc("GET /robots.txt", search.robots)
+	mux.HandleFunc("GET /sitemap.xml", search.sitemap)
 	mux.Handle("/api/", a)
 	mux.Handle("GET /calendar.ics", a)
 	mux.Handle("GET /media/cards/{id}", images)
 	mux.Handle("GET /media/teams/{slug}", a)
 	mux.Handle("GET /media/players/{slug}", a)
+	mux.Handle("GET /media/streamers/{slug}", a)
+	mux.Handle("GET /media/sponsors/{slug}", a)
 	pages.views = a.Views()
 	mux.Handle("/", pages)
-	return secureHeaders(mux)
+	return secureHeaders(compress(mux))
 }
 
-// Only 'self': third-party content (card images, map tiles) must be proxied
-// through our origin rather than allowed here. The style nonce is for the
-// <style> elements Radix injects at runtime (scroll lock); see spa.go.
+// Only 'self': third-party content (card images) must be proxied through our
+// origin rather than allowed here. The one exception is the OpenStreetMap
+// tiles of /community/stores, as images only, which the map requests only
+// after the visitor asks for it. The style nonce is for the <style> elements
+// Radix injects at runtime (scroll lock); see spa.go.
 func contentSecurityPolicy(styleNonce string) string {
 	style := "style-src 'self'"
 	if styleNonce != "" {
 		style += " 'nonce-" + styleNonce + "'"
 	}
 	return "default-src 'self'; script-src 'self'; " + style + "; " +
-		"img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; " +
+		"img-src 'self' data: blob: https://tile.openstreetmap.org; font-src 'self'; connect-src 'self'; object-src 'none'; " +
 		"base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
 }
 

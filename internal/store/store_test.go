@@ -135,8 +135,8 @@ func TestOpenStartsFromTheBaseline(t *testing.T) {
 		t.Fatalf("meta = %v", got)
 	}
 	var pages int
-	if err := s.db.QueryRow("SELECT COUNT(*) FROM pages").Scan(&pages); err != nil || pages != 7 {
-		t.Fatalf("pages = %d (%v), want the seven static pages", pages, err)
+	if err := s.db.QueryRow("SELECT COUNT(*) FROM pages").Scan(&pages); err != nil || pages != 8 {
+		t.Fatalf("pages = %d (%v), want the eight static pages", pages, err)
 	}
 }
 

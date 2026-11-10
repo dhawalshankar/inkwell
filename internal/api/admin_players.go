@@ -17,9 +17,8 @@ import (
 )
 
 // The admin's players page (/admin/spieler): every player with their details,
-// photo and photo consent, and the team they play for in the season shown.
-// Admins see every photo at /api/admin/players/{id}/photo; the public sees one
-// only once the player agreed, at /media/players/{slug}.
+// photo, and the team they play for in the season shown. Admins see a photo at
+// /api/admin/players/{id}/photo, the public at /media/players/{slug}.
 
 func (a *API) routeAdminPlayers(admin func(handlerFunc) http.Handler) {
 	a.mux.Handle("GET /api/admin/players", admin(a.adminPlayers))
@@ -30,7 +29,6 @@ func (a *API) routeAdminPlayers(admin func(handlerFunc) http.Handler) {
 	a.mux.Handle("GET /api/admin/players/{id}/photo", admin(a.adminPhoto))
 	a.mux.Handle("POST /api/admin/players/{id}/photo", admin(a.upload(a.adminUploadPhoto)))
 	a.mux.Handle("POST /api/admin/players/{id}/photo/delete", admin(a.mutation(a.adminDeletePhoto)))
-	a.mux.Handle("POST /api/admin/players/{id}/consent", admin(a.mutation(a.adminConsent)))
 	a.mux.Handle("POST /api/admin/players/{id}/seasons/{season}", admin(a.mutation(a.adminSetRoster)))
 	a.mux.Handle("POST /api/admin/players/{id}/seasons/{season}/delete", admin(a.mutation(a.adminRemoveRoster)))
 	a.mux.Handle("POST /api/admin/seasons/{id}/rosters/copy", admin(a.mutation(a.adminCopyRosters)))
@@ -55,12 +53,10 @@ type adminPlayerJSON struct {
 	Nickname *string `json:"nickname"`
 	Discord  *string `json:"discord"`
 	// The photo's file name, which changes with the file; null without a photo.
-	Photo *string `json:"photo"`
-	// When the player agreed to their photo being shown; null without consent.
-	ConsentAt *string  `json:"consentAt"`
-	Imported  bool     `json:"imported"`
-	Aliases   []string `json:"aliases"`
-	Erased    bool     `json:"erased"`
+	Photo    *string  `json:"photo"`
+	Imported bool     `json:"imported"`
+	Aliases  []string `json:"aliases"`
+	Erased   bool     `json:"erased"`
 	// Rosters in any season, tables played and decks submitted; a player with
 	// none can be deleted.
 	Seasons int `json:"seasons"`
@@ -83,7 +79,7 @@ type rosterJSON struct {
 
 func toAdminPlayer(p store.PlayerAdmin) adminPlayerJSON {
 	out := adminPlayerJSON{
-		ID: p.ID, Slug: p.Slug, Name: p.Name, Nickname: p.Nickname, Discord: p.Discord, ConsentAt: p.ConsentAt,
+		ID: p.ID, Slug: p.Slug, Name: p.Name, Nickname: p.Nickname, Discord: p.Discord,
 		Imported: p.Imported, Aliases: p.Aliases, Erased: p.Erased, Seasons: p.Seasons, Games: p.Games, Decks: p.Decks,
 		SeasonGames: p.SeasonGames, SeasonPlayed: p.SeasonPlayed,
 	}
@@ -181,19 +177,27 @@ func (req playerRequest) settings() (store.PlayerSettings, error) {
 		Slug: strings.TrimSpace(*req.Slug), Name: strings.TrimSpace(*req.Name),
 		Nickname: optionalText(req.Nickname), Discord: optionalText(req.Discord),
 	}
-	switch {
-	case p.Name == "":
-		return p, BadRequest("Bitte gib den Namen an.").On("name")
-	case tooLong(&p.Name, maxPlayerName):
-		return p, BadRequest("Der Name ist zu lang (höchstens " + strconv.Itoa(maxPlayerName) + " Zeichen).").On("name")
-	case len(p.Slug) > maxPlayerSlug || !teamSlug.MatchString(p.Slug):
+	if err := checkPlayerDetails(p.Name, p.Nickname, p.Discord); err != nil {
+		return p, err
+	}
+	if len(p.Slug) > maxPlayerSlug || !teamSlug.MatchString(p.Slug) {
 		return p, BadRequest("Die Adresse besteht aus Kleinbuchstaben, Ziffern und einzelnen Bindestrichen (höchstens " + strconv.Itoa(maxPlayerSlug) + " Zeichen).").On("slug")
-	case tooLong(p.Nickname, maxNickname):
-		return p, BadRequest("Der Spitzname hat höchstens " + strconv.Itoa(maxNickname) + " Zeichen.").On("nickname")
-	case tooLong(p.Discord, maxPlayerDiscord) || (p.Discord != nil && !discordName.MatchString(*p.Discord)):
-		return p, BadRequest("Der Discord-Name hat höchstens " + strconv.Itoa(maxPlayerDiscord) + " Zeichen und keine Leerzeichen.").On("discord")
 	}
 	return p, nil
+}
+
+func checkPlayerDetails(name string, nickname, discord *string) error {
+	switch {
+	case name == "":
+		return BadRequest("Bitte gib den Namen an.").On("name")
+	case tooLong(&name, maxPlayerName):
+		return BadRequest("Der Name ist zu lang (höchstens " + strconv.Itoa(maxPlayerName) + " Zeichen).").On("name")
+	case tooLong(nickname, maxNickname):
+		return BadRequest("Der Spitzname hat höchstens " + strconv.Itoa(maxNickname) + " Zeichen.").On("nickname")
+	case tooLong(discord, maxPlayerDiscord) || (discord != nil && !discordName.MatchString(*discord)):
+		return BadRequest("Der Discord-Name hat höchstens " + strconv.Itoa(maxPlayerDiscord) + " Zeichen und keine Leerzeichen.").On("discord")
+	}
+	return nil
 }
 
 // A Discord name, not a link: no spaces, and no characters that would make it one.
@@ -211,8 +215,6 @@ func playerError(err error) error {
 		return Conflict("Diese Person wurde gelöscht. Ihre Angaben lassen sich nicht mehr ändern.")
 	case errors.Is(err, store.ErrPlayerUnused):
 		return Conflict("Wer noch nicht gespielt hat, wird ganz gelöscht statt anonymisiert.")
-	case errors.Is(err, store.ErrNoPhoto):
-		return Conflict("Ohne Foto gibt es keine Zustimmung festzuhalten.")
 	case errors.Is(err, store.ErrNoRoster):
 		return NotFound("In dieser Saison in keinem Kader.")
 	case errors.Is(err, store.ErrRosterInUse):
@@ -347,9 +349,8 @@ func photoURL(p store.Player) *string {
 	return &u
 }
 
-// playerPhoto serves GET /media/players/{slug}, only while the player agrees
-// to it being shown. Caches revalidate every time, so a withdrawn consent
-// takes the photo off at once.
+// playerPhoto serves GET /media/players/{slug}. Caches revalidate every time,
+// so a removed photo is gone at once.
 func (a *API) playerPhoto(w http.ResponseWriter, r *http.Request) error {
 	rel, ok, err := a.store.ShownPhoto(r.Context(), r.PathValue("slug"))
 	if err != nil {
@@ -399,26 +400,6 @@ func (a *API) adminDeletePhoto(w http.ResponseWriter, r *http.Request) error {
 	// Removed on request, like an erased player's photo; see adminErasePlayer.
 	if old != nil {
 		a.removeUnusedPhoto(r.Context(), *old)
-	}
-	return a.writeAdminPlayer(w, r, id, 0)
-}
-
-func (a *API) adminConsent(w http.ResponseWriter, r *http.Request) error {
-	id, err := pathPlayer(r)
-	if err != nil {
-		return err
-	}
-	var req struct {
-		Consent *bool `json:"consent"`
-	}
-	if err := decodeBody(r, &req); err != nil {
-		return err
-	}
-	if req.Consent == nil {
-		return BadRequest("Es fehlt die Angabe zur Zustimmung.")
-	}
-	if err := a.store.SetPhotoConsent(r.Context(), id, *req.Consent, &accountFrom(r).ID); err != nil {
-		return playerError(err)
 	}
 	return a.writeAdminPlayer(w, r, id, 0)
 }

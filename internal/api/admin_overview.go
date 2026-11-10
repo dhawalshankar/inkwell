@@ -1,7 +1,11 @@
 package api
 
 import (
+	"context"
 	"net/http"
+	"slices"
+	"strings"
+	"time"
 
 	"inkwell/internal/store"
 )
@@ -23,9 +27,8 @@ type shortRosterJSON struct {
 type adminOverviewResponse struct {
 	// The season the season lists are for: the current one, else the newest.
 	// Null while there is no season; the season lists are empty then.
-	Season               *store.Season `json:"season"`
-	PhotosWithoutConsent []namedJSON   `json:"photosWithoutConsent"`
-	TeamsWithoutLogo     []namedJSON   `json:"teamsWithoutLogo"`
+	Season           *store.Season `json:"season"`
+	TeamsWithoutLogo []namedJSON   `json:"teamsWithoutLogo"`
 	// Teams with fewer than minRoster on the season's roster.
 	ShortRosters          []shortRosterJSON `json:"shortRosters"`
 	MinRoster             int               `json:"minRoster"`
@@ -33,6 +36,82 @@ type adminOverviewResponse struct {
 	ResultsMissing        []openMatchJSON   `json:"resultsMissing"`
 	Unpublished           []openMatchJSON   `json:"unpublished"`
 	OpenMessages          []openMessageJSON `json:"openMessages"`
+	// Teams whose fee for the season is open or invoiced, and when it is due
+	// (the first matchday; null without dated matchdays).
+	UnpaidFees []unpaidFeeJSON `json:"unpaidFees"`
+	FeeDueOn   *string         `json:"feeDueOn"`
+	// Qualifier registrations waiting for a decision.
+	PendingRegistrations []pendingRegistrationJSON `json:"pendingRegistrations"`
+	// What the site needs to run and go public (systemIssues).
+	System []systemIssueJSON `json:"system"`
+}
+
+type pendingRegistrationJSON struct {
+	ID         int64  `json:"id"`
+	TeamName   string `json:"teamName"`
+	Tournament string `json:"tournament"`
+}
+
+// A system issue: kind is imprint or privacy (the page has no text), mail
+// (no mail server), backup (none succeeded in backupMaxAge; at is the last
+// one, if any) or job (its latest run failed; job names it).
+type systemIssueJSON struct {
+	Kind string  `json:"kind"`
+	Job  string  `json:"job,omitempty"`
+	At   *string `json:"at,omitempty"`
+}
+
+// A nightly backup older than this means the last night's one failed or
+// didn't run.
+const backupMaxAge = 26 * time.Hour
+
+func (a *API) systemIssues(ctx context.Context) ([]systemIssueJSON, error) {
+	out := []systemIssueJSON{}
+	site, err := a.store.SiteContent(ctx, a.now())
+	if err != nil {
+		return nil, err
+	}
+	for kind, slug := range map[string]string{"imprint": "impressum", "privacy": "datenschutz"} {
+		if !slices.Contains(site.Pages, slug) {
+			out = append(out, systemIssueJSON{Kind: kind})
+		}
+	}
+	slices.SortFunc(out, func(x, y systemIssueJSON) int { return strings.Compare(x.Kind, y.Kind) })
+	if !a.mailOn(ctx) {
+		out = append(out, systemIssueJSON{Kind: "mail"})
+	}
+	if a.jobs == nil {
+		return out, nil
+	}
+	last, err := a.store.LastJobSuccess(ctx, "backup")
+	if err != nil {
+		return nil, err
+	}
+	if last == nil {
+		out = append(out, systemIssueJSON{Kind: "backup"})
+	} else if at, err := time.Parse(time.RFC3339, *last); err != nil || a.now().Sub(at) > backupMaxAge {
+		out = append(out, systemIssueJSON{Kind: "backup", At: last})
+	}
+	runs, err := a.store.LastJobRuns(ctx)
+	if err != nil {
+		return nil, err
+	}
+	staleBackup := len(out) > 0 && out[len(out)-1].Kind == "backup"
+	for _, j := range a.jobs.Jobs() {
+		if j.Name == "backup" && staleBackup {
+			continue
+		}
+		if r, ok := runs[j.Name]; ok && r.Status == "error" {
+			out = append(out, systemIssueJSON{Kind: "job", Job: j.Name, At: &r.StartedAt})
+		}
+	}
+	return out, nil
+}
+
+type unpaidFeeJSON struct {
+	namedJSON
+	Status  string `json:"status"`
+	Overdue bool   `json:"overdue"`
 }
 
 type openMessageJSON struct {
@@ -84,7 +163,6 @@ func (a *API) adminOverview(w http.ResponseWriter, r *http.Request) error {
 	}
 	resp := adminOverviewResponse{
 		Season:                season,
-		PhotosWithoutConsent:  toNamed(o.PhotosWithoutConsent),
 		TeamsWithoutLogo:      toNamed(o.TeamsWithoutLogo),
 		ShortRosters:          make([]shortRosterJSON, len(o.ShortRosters)),
 		MinRoster:             store.MinRoster,
@@ -92,6 +170,26 @@ func (a *API) adminOverview(w http.ResponseWriter, r *http.Request) error {
 		ResultsMissing:        toOpenMatches(o.ResultsMissing),
 		Unpublished:           toOpenMatches(o.Unpublished),
 		OpenMessages:          make([]openMessageJSON, len(o.OpenMessages)),
+		UnpaidFees:            []unpaidFeeJSON{},
+		PendingRegistrations:  make([]pendingRegistrationJSON, len(o.PendingRegistrations)),
+	}
+	for i, p := range o.PendingRegistrations {
+		resp.PendingRegistrations[i] = pendingRegistrationJSON{p.ID, p.TeamName, p.Tournament}
+	}
+	if resp.System, err = a.systemIssues(r.Context()); err != nil {
+		return err
+	}
+	if season != nil {
+		due, billing, err := a.store.SeasonBilling(r.Context(), season.ID, a.now())
+		if err != nil {
+			return err
+		}
+		resp.FeeDueOn = due
+		for _, b := range billing {
+			if b.Status == "open" || b.Status == "invoiced" {
+				resp.UnpaidFees = append(resp.UnpaidFees, unpaidFeeJSON{namedJSON{b.Team.ID, b.Team.Slug, b.Team.Name}, b.Status, b.Overdue})
+			}
+		}
 	}
 	for i, m := range o.OpenMessages {
 		resp.OpenMessages[i] = openMessageJSON{m.ID, m.Name, m.Topic}

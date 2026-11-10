@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useDecks, type DeckListItem, type DecksResponse } from "../api/decks";
-import { InkIcon, InkPair, type Ink } from "../features/InkPair";
+import { InkIcon, inkLabel, InkPair, type Ink } from "../features/InkPair";
 import { TeamCrest } from "../features/TeamCrest";
 import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
@@ -21,7 +21,6 @@ function positiveInt(value: string | null) {
   return Number.isInteger(n) && n > 0 ? n : undefined;
 }
 
-const inkName = (ink: Ink) => ink[0].toUpperCase() + ink.slice(1);
 
 function parseInks(value: string | null): Ink[] {
   const wanted = new Set((value ?? "").split(","));
@@ -52,8 +51,7 @@ function DeckTile({ d }: { d: DeckListItem }) {
           <span className="block truncate font-medium">{d.deckName ?? t.deckOf(d.player)}</span>
           {d.deckName && <span className="block truncate text-xs text-muted">{d.player}</span>}
         </span>
-        {/* Icons only: the label would crowd out the name; it stays for screen readers and as the tooltip. */}
-        <InkPair combo={d.ink} className="shrink-0 [&>span:last-child]:sr-only" />
+        <InkPair combo={d.ink} compact className="shrink-0" />
       </span>
       <span className="mt-auto flex min-w-0 items-center gap-1.5 text-xs text-muted">
         <TeamCrest slug={d.teamSlug} name={d.team} className="size-4" />
@@ -117,8 +115,8 @@ function InkToggles({ selected, onChange }: { selected: Ink[]; onChange: (inks: 
               key={ink}
               type="button"
               aria-pressed={on}
-              aria-label={t.inkFilter(inkName(ink))}
-              title={inkName(ink)}
+              aria-label={t.inkFilter(inkLabel(ink))}
+              title={inkLabel(ink)}
               onClick={() => onChange(on ? selected.filter((i) => i !== ink) : [...selected, ink])}
               className={cn(
                 "flex size-10 items-center justify-center rounded-lg border transition duration-150",

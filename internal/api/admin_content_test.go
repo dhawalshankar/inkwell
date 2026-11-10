@@ -32,7 +32,7 @@ func TestAdminPages(t *testing.T) {
 	a, c := contentAdmin(t)
 
 	list := decode[struct{ Pages []adminPageJSON }](t, get(t, a, "/api/admin/pages", c...).Body.Bytes())
-	if len(list.Pages) != 7 || list.Pages[0].Slug != "regelwerk" || list.Pages[0].UpdatedAt != nil || list.Pages[0].UpdatedBy != nil {
+	if len(list.Pages) != 8 || list.Pages[0].Slug != "regelwerk" || list.Pages[0].UpdatedAt != nil || list.Pages[0].UpdatedBy != nil {
 		t.Fatalf("pages = %+v", list.Pages)
 	}
 

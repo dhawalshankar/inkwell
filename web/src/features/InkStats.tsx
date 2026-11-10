@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { de } from "../i18n/de";
 import { Button } from "../ui";
-import { InkPair } from "./InkPair";
+import { inkLabel, InkPair } from "./InkPair";
 
 const t = de.inks;
 
@@ -21,7 +21,7 @@ export function InkStats({ rows, shown = 6, empty = t.none }: { rows: InkRow[]; 
       <ul className="space-y-3">
         {visible.map((r) => (
           <li key={r.combo} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-sm">
-            <InkPair combo={r.combo} label={r.label} alwaysLabel className="text-sm text-text" />
+            <InkPair combo={r.combo} className="text-sm text-text" />
             <span className="text-right text-xs text-muted tabular-nums">
               {t.decks(r.decks)} · <span title={t.recordHint}>{t.record(r.wins, r.losses, r.draws)}</span>
             </span>
@@ -29,7 +29,7 @@ export function InkStats({ rows, shown = 6, empty = t.none }: { rows: InkRow[]; 
               {/* An SVG bar, since the CSP allows no inline styles. */}
               <svg
                 role="meter"
-                aria-label={`${t.winrate} ${r.label}`}
+                aria-label={`${t.winrate} ${inkLabel(r.combo)}`}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={r.winrate}

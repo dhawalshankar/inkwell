@@ -9,19 +9,31 @@ import (
 	"inkwell/internal/store"
 )
 
-// Prune deletes page view counts and contact messages past their retention
-// (store.PageViewDays, store.ContactHandledDays, store.ContactKeepYears).
+// Prune deletes page view counts, contact messages, match chats, job runs,
+// contest entries and recruit applications past their retention
+// (store.PageViewDays, store.ContactHandledDays, store.ContactKeepYears,
+// store.ChatRetentionDays, store.JobRunDays, store.ContestEntryDays,
+// store.ContestWinnerDays, store.RecruitHandledDays, store.RecruitOpenDays,
+// store.RegistrationKeepDays).
 func Prune(ctx context.Context, st *store.Store, now time.Time) error {
 	views, errViews := st.PrunePageViews(ctx, now)
 	messages, errMessages := st.PruneContactMessages(ctx, now)
 	if views > 0 || messages > 0 {
 		log.Printf("jobs: deleted %d rows of page views and %d contact messages past their retention", views, messages)
 	}
-	return errors.Join(errViews, errMessages)
-}
-
-func prune(ctx context.Context, st *store.Store) {
-	if err := Prune(ctx, st, time.Now()); err != nil && ctx.Err() == nil {
-		log.Printf("jobs: prune: %v", err)
+	chat, errChat := st.PruneMatchChat(ctx, now)
+	if chat > 0 {
+		log.Printf("jobs: deleted %d chat messages of matches past their retention", chat)
 	}
+	_, errRuns := st.PruneJobRuns(ctx, now)
+	entries, errEntries := st.PurgeContestData(ctx, now)
+	applications, errApplications := st.PruneRecruitApplications(ctx, now)
+	if entries > 0 || applications > 0 {
+		log.Printf("jobs: deleted %d contest entries and %d recruit applications past their retention", entries, applications)
+	}
+	registrations, errRegistrations := st.PruneRegistrations(ctx, now)
+	if registrations > 0 {
+		log.Printf("jobs: cleared the contact data of %d qualifier registrations past their retention", registrations)
+	}
+	return errors.Join(errViews, errMessages, errChat, errRuns, errEntries, errApplications, errRegistrations)
 }

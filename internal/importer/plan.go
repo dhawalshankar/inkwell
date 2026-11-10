@@ -16,6 +16,8 @@ type Plan struct {
 	Matchdays []MatchdayRow
 	Matches   []MatchRow
 	Decks     []DeckRow
+	Streamers []StreamerRow
+	Streams   []StreamRow
 	Files     []FileRow
 	// The aliases that changed a slug of the source: alias → canonical slug.
 	Aliases map[string]string
@@ -89,7 +91,7 @@ type MatchdayRow struct {
 // with a match detail has that match's id as ID, like any match; one without
 // has ID 0 (the database assigns it on the first import and SourceID finds it
 // again). MatchdaySourceID is nil for knockout and relegation matches.
-// is_live and vod_url aren't imported (always 0 and NULL).
+// is_live isn't imported (always 0); vod_url comes only from a StreamRow.
 type MatchRow struct {
 	ID               int64
 	SourceID         string
@@ -150,14 +152,44 @@ type DeckRow struct {
 	List string
 }
 
+// StreamerRow's SourceID is "streamer:<id>". photo_path comes from the FileRow
+// of kind streamer_photo. An imported streamer is public and has no account.
+type StreamerRow struct {
+	SourceID  string
+	Slug      string
+	Name      string
+	Bio       *string
+	Twitch    *string
+	YouTube   *string
+	Instagram *string
+	TwitterX  *string
+	Facebook  *string
+	StreamURL *string
+}
+
+// StreamRow's SourceID is "stream:<id>". StreamURL and VodURL go to the match
+// where it has none.
+type StreamRow struct {
+	SourceID         string
+	MatchSourceID    string
+	StreamerSourceID string
+	CoStreamer       *string
+	// ltd1, ltd2, own or nil.
+	Channel   *string
+	StreamURL *string
+	VodURL    *string
+}
+
 const (
-	FileLogo  = "logo"
-	FilePhoto = "photo"
+	FileLogo          = "logo"
+	FilePhoto         = "photo"
+	FileStreamerPhoto = "streamer_photo"
 )
 
 // FileRow is a file to download for a row: a team's logo (FileLogo, owner a
-// team's source_id) or a player's photo (FilePhoto, owner a player's). URL is
-// as the source gives it, absolute or relative to the site.
+// team's source_id), a player's photo (FilePhoto, owner a player's) or a
+// streamer's (FileStreamerPhoto). URL is as the source gives it, absolute or
+// relative to the site.
 type FileRow struct {
 	Kind          string
 	OwnerSourceID string

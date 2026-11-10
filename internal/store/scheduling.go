@@ -1,0 +1,649 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strconv"
+	"time"
+)
+
+// Managers agree match dates here (Regelwerk §2.1, §2.5): a team proposes, the
+// other accepts or declines, and a proposal left unanswered at its deadline
+// becomes binding. Teams also list when they can play.
+
+var (
+	ErrMatchPlayed      = errors.New("match has a result")
+	ErrMatchFixed       = errors.New("match is fixed within the lead time")
+	ErrOutsideWindow    = errors.New("date is outside the matchday")
+	ErrTooSoon          = errors.New("date is within the lead time")
+	ErrDeadlinePassed   = errors.New("scheduling deadline passed")
+	ErrTooManyProposals = errors.New("too many pending proposals")
+	ErrNoProposal       = errors.New("no such proposal for the match")
+	ErrOwnProposal      = errors.New("a team can't answer its own proposal")
+	ErrNotProposer      = errors.New("only the proposing team withdraws a proposal")
+	ErrNotPending       = errors.New("proposal isn't pending")
+	ErrNoSlot           = errors.New("no such slot of the team")
+	ErrSlotPast         = errors.New("slot starts in the past")
+	ErrSlotTooLong      = errors.New("slot is too long")
+	ErrTooManySlots     = errors.New("team has too many slots")
+)
+
+const (
+	// ScheduleLead is how far ahead a date must be agreed (§2.1 (4), §2.5 (2)).
+	ScheduleLead = 5 * 24 * time.Hour
+	// AnswerTime is the least the other team gets to answer a proposal.
+	AnswerTime          = 24 * time.Hour
+	MaxPendingProposals = 3
+	MaxSlots            = 50
+	MaxSlotLength       = 12 * time.Hour
+	knockoutSlotDays    = 30
+)
+
+type TimeWindow struct{ From, To time.Time }
+
+// ScheduleWindow is when a regular match is played: its matchday, from the
+// first day's start to the last day's end in German time. Knockout matches,
+// and imported matchdays without dates, have none.
+func ScheduleWindow(m MatchRef) *TimeWindow {
+	if m.Stage != "regular" || m.MatchdayFrom == nil || m.MatchdayTo == nil {
+		return nil
+	}
+	from, err := time.ParseInLocation(time.DateOnly, *m.MatchdayFrom, scheduleZone)
+	if err != nil {
+		return nil
+	}
+	to, err := time.ParseInLocation(time.DateOnly, *m.MatchdayTo, scheduleZone)
+	if err != nil {
+		return nil
+	}
+	return &TimeWindow{from, to.AddDate(0, 0, 1)}
+}
+
+// matchRespondBy is the deadline of every proposal for a match with a window:
+// five days before its matchday starts.
+func matchRespondBy(m MatchRef) *time.Time {
+	w := ScheduleWindow(m)
+	if w == nil {
+		return nil
+	}
+	by := w.From.AddDate(0, 0, -5)
+	return &by
+}
+
+// RespondBy is when a proposal to play at startsAt must be answered.
+func RespondBy(m MatchRef, startsAt time.Time) time.Time {
+	if by := matchRespondBy(m); by != nil {
+		return *by
+	}
+	return startsAt.Add(-ScheduleLead)
+}
+
+func fixedSoon(scheduledAt *string, now time.Time) bool {
+	if scheduledAt == nil {
+		return false
+	}
+	at, err := time.Parse(time.RFC3339, *scheduledAt)
+	return err == nil && at.Before(now.Add(ScheduleLead))
+}
+
+// CanPropose is whether the team, with pending proposals of its own open,
+// may propose some date for the match now.
+func CanPropose(m MatchRef, now time.Time, pending int) bool {
+	if m.HasResult || m.IsLive || fixedSoon(m.ScheduledAt, now) || pending >= MaxPendingProposals {
+		return false
+	}
+	w := ScheduleWindow(m)
+	if w == nil {
+		return true
+	}
+	return now.Before(RespondBy(m, w.From).Add(-AnswerTime)) && w.To.After(now.Add(ScheduleLead))
+}
+
+func checkProposal(m MatchRef, start, now time.Time) error {
+	switch w := ScheduleWindow(m); {
+	case m.HasResult || m.IsLive:
+		return ErrMatchPlayed
+	case fixedSoon(m.ScheduledAt, now):
+		return ErrMatchFixed
+	case w != nil && (start.Before(w.From) || !start.Before(w.To)):
+		return ErrOutsideWindow
+	case start.Before(now.Add(ScheduleLead)):
+		return ErrTooSoon
+	case !now.Before(RespondBy(m, start).Add(-AnswerTime)):
+		return ErrDeadlinePassed
+	}
+	return nil
+}
+
+// refresh reloads what may have changed about a match since m was read.
+func refresh(ctx context.Context, tx *sql.Tx, m *MatchRef) error {
+	err := tx.QueryRowContext(ctx, `SELECT m.scheduled_at, m.has_result, m.is_live, m.stage, md.date_from, md.date_to
+		FROM matches m LEFT JOIN matchdays md ON md.id = m.matchday_id WHERE m.id = ?`, m.ID).
+		Scan(&m.ScheduledAt, &m.HasResult, &m.IsLive, &m.Stage, &m.MatchdayFrom, &m.MatchdayTo)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNoMatch
+	}
+	return err
+}
+
+// supersedeProposals ends the pending proposals of the matches in where once
+// an admin changes a date or matchday they were made against, so none of them
+// can overwrite the admin's change by default.
+func supersedeProposals(ctx context.Context, tx *sql.Tx, where string, args ...any) error {
+	_, err := tx.ExecContext(ctx, `UPDATE schedule_proposals SET status = 'superseded', decided_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+		WHERE status = 'pending' AND match_id IN (SELECT m.id FROM matches m WHERE `+where+`)`, args...)
+	return err
+}
+
+// matchTarget is a match as audit entries name it, e.g. "Saison 2, Spieltag
+// 3: Team A – Team B".
+func matchTarget(ctx context.Context, q querier, matchID int64) (string, error) {
+	var season, stage, a, b string
+	var no *int
+	err := q.QueryRowContext(ctx, `SELECT s.name, m.stage, md.no, ta.name, tb.name FROM matches m
+		JOIN seasons s ON s.id = m.season_id LEFT JOIN matchdays md ON md.id = m.matchday_id
+		JOIN teams ta ON ta.id = m.team_a JOIN teams tb ON tb.id = m.team_b WHERE m.id = ?`, matchID).Scan(&season, &stage, &no, &a, &b)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNoMatch
+	}
+	if err != nil {
+		return "", err
+	}
+	where := stageNames[stage]
+	if no != nil {
+		where = "Spieltag " + strconv.Itoa(*no)
+	}
+	return season + ", " + where + ": " + a + " – " + b, nil
+}
+
+func auditSchedule(ctx context.Context, tx *sql.Tx, by *int64, action string, matchID int64, team, startsAt string) error {
+	target, err := matchTarget(ctx, tx, matchID)
+	if err != nil {
+		return err
+	}
+	return audit(ctx, tx, by, action, target, map[string]any{"team": team, "startsAt": startsAt})
+}
+
+func (m MatchRef) teamName(id int64) string {
+	if id == m.TeamA.ID {
+		return m.TeamA.Name
+	}
+	return m.TeamB.Name
+}
+
+func (m MatchRef) opponentOf(id int64) int64 {
+	if id == m.TeamA.ID {
+		return m.TeamB.ID
+	}
+	return m.TeamA.ID
+}
+
+func pendingOf(ctx context.Context, q querier, matchID, teamID int64) (int, error) {
+	var n int
+	err := q.QueryRowContext(ctx, "SELECT count(*) FROM schedule_proposals WHERE match_id = ? AND team_id = ? AND status = 'pending'",
+		matchID, teamID).Scan(&n)
+	return n, err
+}
+
+// ProposeDate has the team propose to play the match at startsAt.
+func (s *Store) ProposeDate(ctx context.Context, teamID int64, m MatchRef, startsAt time.Time, by *int64, now time.Time) (int64, error) {
+	var id int64
+	err := s.writeAuth(ctx, func(tx *sql.Tx) error {
+		if err := refresh(ctx, tx, &m); err != nil {
+			return err
+		}
+		if err := checkProposal(m, startsAt, now); err != nil {
+			return err
+		}
+		n, err := pendingOf(ctx, tx, m.ID, teamID)
+		if err != nil {
+			return err
+		}
+		if n >= MaxPendingProposals {
+			return ErrTooManyProposals
+		}
+		start := stamp(startsAt)
+		if err := tx.QueryRowContext(ctx, `INSERT INTO schedule_proposals (match_id, team_id, starts_at, respond_by, created_at, created_by)
+			VALUES (?, ?, ?, ?, ?, ?) RETURNING id`, m.ID, teamID, start, stamp(RespondBy(m, startsAt)), stamp(now), by).Scan(&id); err != nil {
+			return err
+		}
+		return auditSchedule(ctx, tx, by, "schedule.propose", m.ID, m.teamName(teamID), start)
+	})
+	return id, err
+}
+
+type proposalRow struct {
+	teamID              int64
+	startsAt, respondBy string
+	status              string
+}
+
+func proposalOf(ctx context.Context, tx *sql.Tx, matchID, id int64) (proposalRow, error) {
+	var p proposalRow
+	err := tx.QueryRowContext(ctx, "SELECT team_id, starts_at, respond_by, status FROM schedule_proposals WHERE id = ? AND match_id = ?", id, matchID).
+		Scan(&p.teamID, &p.startsAt, &p.respondBy, &p.status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return p, ErrNoProposal
+	}
+	return p, err
+}
+
+func decide(ctx context.Context, tx *sql.Tx, id int64, status string, byDefault bool, by *int64, now time.Time) error {
+	_, err := tx.ExecContext(ctx, "UPDATE schedule_proposals SET status = ?, by_default = ?, decided_at = ?, decided_by = ? WHERE id = ?",
+		status, byDefault, stamp(now), by, id)
+	return err
+}
+
+// fix makes a proposal the match's date, superseding the match's other
+// pending proposals.
+func fix(ctx context.Context, tx *sql.Tx, matchID, id int64, startsAt string, byDefault bool, by *int64, now time.Time) error {
+	if err := decide(ctx, tx, id, "accepted", byDefault, by, now); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE schedule_proposals SET status = 'superseded', decided_at = ?, decided_by = ?
+		WHERE match_id = ? AND status = 'pending'`, stamp(now), by, matchID); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE matches SET scheduled_at = ?, edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?",
+		startsAt, matchID)
+	return err
+}
+
+// AnswerProposal has the team accept or decline the other team's proposal.
+// Accepting sets the match's date.
+func (s *Store) AnswerProposal(ctx context.Context, teamID int64, m MatchRef, id int64, accept bool, by *int64, now time.Time) error {
+	write := s.writeAuth
+	if accept {
+		write = s.Write
+	}
+	return write(ctx, func(tx *sql.Tx) error {
+		if err := refresh(ctx, tx, &m); err != nil {
+			return err
+		}
+		p, err := proposalOf(ctx, tx, m.ID, id)
+		if err != nil {
+			return err
+		}
+		start, err := time.Parse(time.RFC3339, p.startsAt)
+		if err != nil {
+			return err
+		}
+		switch w := ScheduleWindow(m); {
+		case p.teamID == teamID:
+			return ErrOwnProposal
+		case p.status != "pending":
+			return ErrNotPending
+		case m.HasResult || m.IsLive:
+			return ErrMatchPlayed
+		case w != nil && (start.Before(w.From) || !start.Before(w.To)):
+			return ErrOutsideWindow
+		case !now.Before(RespondBy(m, start)):
+			return ErrDeadlinePassed
+		}
+		action := "schedule.decline"
+		if accept {
+			action = "schedule.accept"
+			err = fix(ctx, tx, m.ID, id, p.startsAt, false, by, now)
+		} else {
+			err = decide(ctx, tx, id, "declined", false, by, now)
+		}
+		if err != nil {
+			return err
+		}
+		return auditSchedule(ctx, tx, by, action, m.ID, m.teamName(teamID), p.startsAt)
+	})
+}
+
+// WithdrawProposal takes back the team's own pending proposal.
+func (s *Store) WithdrawProposal(ctx context.Context, teamID int64, m MatchRef, id int64, by *int64, now time.Time) error {
+	return s.writeAuth(ctx, func(tx *sql.Tx) error {
+		p, err := proposalOf(ctx, tx, m.ID, id)
+		if err != nil {
+			return err
+		}
+		switch {
+		case p.teamID != teamID:
+			return ErrNotProposer
+		case p.status != "pending":
+			return ErrNotPending
+		}
+		if err := decide(ctx, tx, id, "withdrawn", false, by, now); err != nil {
+			return err
+		}
+		return auditSchedule(ctx, tx, by, "schedule.withdraw", m.ID, m.teamName(teamID), p.startsAt)
+	})
+}
+
+// BindDueProposals makes proposals nobody answered by their deadline binding
+// (§2.5 (1)): per match, the earliest made of those due is accepted, the
+// others are superseded. Due proposals of a match that was played, or whose
+// date has passed, are superseded too. It returns how many matches got a date.
+func (s *Store) BindDueProposals(ctx context.Context, now time.Time) (int, error) {
+	ids, err := s.bindDue(ctx, 0, now)
+	return len(ids), err
+}
+
+// BindDueProposalMatches is BindDueProposals returning the matches that got a date.
+func (s *Store) BindDueProposalMatches(ctx context.Context, now time.Time) ([]int64, error) {
+	return s.bindDue(ctx, 0, now)
+}
+
+// BindDueProposalsFor is BindDueProposals for one match.
+func (s *Store) BindDueProposalsFor(ctx context.Context, matchID int64, now time.Time) (int, error) {
+	ids, err := s.bindDue(ctx, matchID, now)
+	return len(ids), err
+}
+
+const dueProposals = `SELECT DISTINCT match_id FROM schedule_proposals WHERE status = 'pending' AND respond_by <= ?1 AND (?2 = 0 OR match_id = ?2)`
+
+func (s *Store) bindDue(ctx context.Context, matchID int64, now time.Time) ([]int64, error) {
+	var due bool
+	if err := s.db.QueryRowContext(ctx, "SELECT EXISTS ("+dueProposals+")", stamp(now), matchID).Scan(&due); err != nil || !due {
+		return nil, err
+	}
+	var bound []int64
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, dueProposals, stamp(now), matchID)
+		if err != nil {
+			return err
+		}
+		var matches []int64
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return err
+			}
+			matches = append(matches, id)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, id := range matches {
+			ok, err := bindMatch(ctx, tx, id, now)
+			if err != nil {
+				return err
+			}
+			if ok {
+				bound = append(bound, id)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return bound, nil
+}
+
+// bindMatch judges the match's pending proposals by its current matchday,
+// which may have moved since they were made: ones that no longer fit are
+// superseded, and the earliest made of those now due is bound.
+func bindMatch(ctx context.Context, tx *sql.Tx, matchID int64, now time.Time) (bool, error) {
+	m := MatchRef{ID: matchID}
+	if err := refresh(ctx, tx, &m); err != nil {
+		return false, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT p.id, p.starts_at, t.name FROM schedule_proposals p JOIN teams t ON t.id = p.team_id
+		WHERE p.match_id = ? AND p.status = 'pending' ORDER BY p.created_at, p.id`, matchID)
+	if err != nil {
+		return false, err
+	}
+	type pending struct {
+		id          int64
+		start, team string
+	}
+	var list []pending
+	for rows.Next() {
+		var p pending
+		if err := rows.Scan(&p.id, &p.start, &p.team); err != nil {
+			rows.Close()
+			return false, err
+		}
+		list = append(list, p)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return false, err
+	}
+	w := ScheduleWindow(m)
+	var misfits []int64
+	for _, p := range list {
+		start, err := time.Parse(time.RFC3339, p.start)
+		if err != nil {
+			return false, err
+		}
+		if m.HasResult || m.IsLive || !start.After(now) || w != nil && (start.Before(w.From) || !start.Before(w.To)) {
+			misfits = append(misfits, p.id)
+			continue
+		}
+		if !now.Before(RespondBy(m, start)) {
+			if err := fix(ctx, tx, matchID, p.id, p.start, true, nil, now); err != nil {
+				return false, err
+			}
+			return true, auditSchedule(ctx, tx, nil, "schedule.default", matchID, p.team, p.start)
+		}
+	}
+	for _, id := range misfits {
+		if _, err := tx.ExecContext(ctx, "UPDATE schedule_proposals SET status = 'superseded', decided_at = ? WHERE id = ?", stamp(now), id); err != nil {
+			return false, err
+		}
+	}
+	return false, nil
+}
+
+type ScheduleProposal struct {
+	ID        int64
+	TeamID    int64
+	StartsAt  string
+	RespondBy string
+	Status    string
+	ByDefault bool
+	CreatedAt string
+	// The account's name; nil once it is gone.
+	CreatedBy *string
+	DecidedAt *string
+}
+
+type ScheduleSlot struct {
+	ID               int64
+	StartsAt, EndsAt string
+	Note             *string
+}
+
+// BusyMatch is another dated match of one of the two teams.
+type BusyMatch struct {
+	ID           int64
+	Stage        string
+	MatchdayNo   *int
+	TeamA, TeamB string
+	ScheduledAt  string
+}
+
+// MatchSchedule is what a team sees while it looks for a match's date.
+type MatchSchedule struct {
+	Window *TimeWindow
+	// Nil for a match without a window, whose proposals each have their own.
+	RespondBy     *time.Time
+	CanPropose    bool
+	Proposals     []ScheduleProposal
+	OwnSlots      []ScheduleSlot
+	OpponentSlots []ScheduleSlot
+	Busy          []BusyMatch
+}
+
+func (s *Store) MatchSchedule(ctx context.Context, teamID int64, m MatchRef, now time.Time) (*MatchSchedule, error) {
+	d := &MatchSchedule{Window: ScheduleWindow(m), RespondBy: matchRespondBy(m), Proposals: []ScheduleProposal{}, Busy: []BusyMatch{}}
+	pending, err := pendingOf(ctx, s.db, m.ID, teamID)
+	if err != nil {
+		return nil, err
+	}
+	d.CanPropose = CanPropose(m, now, pending)
+	rows, err := s.db.QueryContext(ctx, `SELECT p.id, p.team_id, p.starts_at, p.respond_by, p.status, p.by_default, p.created_at,
+		nullif(a.name, ''), p.decided_at
+		FROM schedule_proposals p LEFT JOIN accounts a ON a.id = p.created_by
+		WHERE p.match_id = ? ORDER BY p.created_at DESC, p.id DESC`, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p ScheduleProposal
+		if err := rows.Scan(&p.ID, &p.TeamID, &p.StartsAt, &p.RespondBy, &p.Status, &p.ByDefault, &p.CreatedAt, &p.CreatedBy, &p.DecidedAt); err != nil {
+			return nil, err
+		}
+		d.Proposals = append(d.Proposals, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	from, to := now, now.AddDate(0, 0, knockoutSlotDays)
+	if d.Window != nil {
+		from, to = d.Window.From, d.Window.To
+	}
+	if from.Before(now) {
+		from = now
+	}
+	if d.OwnSlots, err = slots(ctx, s.db, teamID, from, to); err != nil {
+		return nil, err
+	}
+	if d.OpponentSlots, err = slots(ctx, s.db, m.opponentOf(teamID), from, to); err != nil {
+		return nil, err
+	}
+	busy, err := s.db.QueryContext(ctx, `SELECT m.id, m.stage, md.no, ta.name, tb.name, m.scheduled_at FROM matches m
+		LEFT JOIN matchdays md ON md.id = m.matchday_id JOIN teams ta ON ta.id = m.team_a JOIN teams tb ON tb.id = m.team_b
+		WHERE m.id <> ?1 AND (m.team_a IN (?2, ?3) OR m.team_b IN (?2, ?3)) AND m.scheduled_at >= ?4 AND m.scheduled_at < ?5
+		ORDER BY m.scheduled_at, m.id`, m.ID, m.TeamA.ID, m.TeamB.ID, stamp(from), stamp(to))
+	if err != nil {
+		return nil, err
+	}
+	defer busy.Close()
+	for busy.Next() {
+		var b BusyMatch
+		if err := busy.Scan(&b.ID, &b.Stage, &b.MatchdayNo, &b.TeamA, &b.TeamB, &b.ScheduledAt); err != nil {
+			return nil, err
+		}
+		d.Busy = append(d.Busy, b)
+	}
+	return d, busy.Err()
+}
+
+// slots are the team's slots that overlap from–to.
+func slots(ctx context.Context, q querier, teamID int64, from, to time.Time) ([]ScheduleSlot, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, starts_at, ends_at, note FROM schedule_slots
+		WHERE team_id = ? AND ends_at > ? AND starts_at < ? ORDER BY starts_at, id`, teamID, stamp(from), stamp(to))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []ScheduleSlot{}
+	for rows.Next() {
+		var sl ScheduleSlot
+		if err := rows.Scan(&sl.ID, &sl.StartsAt, &sl.EndsAt, &sl.Note); err != nil {
+			return nil, err
+		}
+		out = append(out, sl)
+	}
+	return out, rows.Err()
+}
+
+// TeamSlots are the team's slots that haven't ended.
+func (s *Store) TeamSlots(ctx context.Context, teamID int64, now time.Time) ([]ScheduleSlot, error) {
+	return slots(ctx, s.db, teamID, now, time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC))
+}
+
+func teamName(ctx context.Context, q querier, id int64) (string, error) {
+	var name string
+	err := q.QueryRowContext(ctx, "SELECT name FROM teams WHERE id = ?", id).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNoTeam
+	}
+	return name, err
+}
+
+func (s *Store) CreateSlot(ctx context.Context, teamID int64, start, end time.Time, note *string, by *int64, now time.Time) (int64, error) {
+	switch {
+	case !start.After(now):
+		return 0, ErrSlotPast
+	case end.Sub(start) > MaxSlotLength:
+		return 0, ErrSlotTooLong
+	}
+	var id int64
+	err := s.writeAuth(ctx, func(tx *sql.Tx) error {
+		name, err := teamName(ctx, tx, teamID)
+		if err != nil {
+			return err
+		}
+		var n int
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM schedule_slots WHERE team_id = ? AND ends_at > ?", teamID, stamp(now)).Scan(&n); err != nil {
+			return err
+		}
+		if n >= MaxSlots {
+			return ErrTooManySlots
+		}
+		if err := tx.QueryRowContext(ctx, `INSERT INTO schedule_slots (team_id, starts_at, ends_at, note, created_at, created_by)
+			VALUES (?, ?, ?, ?, ?, ?) RETURNING id`, teamID, stamp(start), stamp(end), note, stamp(now), by).Scan(&id); err != nil {
+			return err
+		}
+		return audit(ctx, tx, by, "schedule.slot_create", name, map[string]any{"startsAt": stamp(start), "endsAt": stamp(end)})
+	})
+	return id, err
+}
+
+func (s *Store) DeleteSlot(ctx context.Context, teamID, id int64, by *int64) error {
+	return s.writeAuth(ctx, func(tx *sql.Tx) error {
+		name, err := teamName(ctx, tx, teamID)
+		if err != nil {
+			return err
+		}
+		var start, end string
+		err = tx.QueryRowContext(ctx, "DELETE FROM schedule_slots WHERE id = ? AND team_id = ? RETURNING starts_at, ends_at", id, teamID).Scan(&start, &end)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNoSlot
+		}
+		if err != nil {
+			return err
+		}
+		return audit(ctx, tx, by, "schedule.slot_delete", name, map[string]any{"startsAt": start, "endsAt": end})
+	})
+}
+
+// TeamScheduleMatch is one of a team's matches with its open proposals.
+type TeamScheduleMatch struct {
+	MatchRef
+	PendingOwn, PendingOpponent int
+}
+
+// TeamSchedule lists the team's matches in a season by date, undated last.
+func (s *Store) TeamSchedule(ctx context.Context, teamID, seasonID int64) ([]TeamScheduleMatch, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT m.id, m.season_id, m.stage, md.no, md.date_from, md.date_to,
+		       ta.id, ta.slug, ta.name, tb.id, tb.slug, tb.name,
+		       m.scheduled_at, m.published, m.has_result, m.is_live,
+		       (SELECT count(*) FROM schedule_proposals p WHERE p.match_id = m.id AND p.status = 'pending' AND p.team_id = ?1),
+		       (SELECT count(*) FROM schedule_proposals p WHERE p.match_id = m.id AND p.status = 'pending' AND p.team_id <> ?1)
+		FROM matches m
+		LEFT JOIN matchdays md ON md.id = m.matchday_id
+		JOIN teams ta ON ta.id = m.team_a
+		JOIN teams tb ON tb.id = m.team_b
+		WHERE m.season_id = ?2 AND ?1 IN (m.team_a, m.team_b)
+		ORDER BY coalesce(m.scheduled_at, md.date_from) IS NULL, coalesce(m.scheduled_at, md.date_from), m.id`, teamID, seasonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []TeamScheduleMatch{}
+	for rows.Next() {
+		var m TeamScheduleMatch
+		if err := rows.Scan(&m.ID, &m.SeasonID, &m.Stage, &m.MatchdayNo, &m.MatchdayFrom, &m.MatchdayTo,
+			&m.TeamA.ID, &m.TeamA.Slug, &m.TeamA.Name, &m.TeamB.ID, &m.TeamB.Slug, &m.TeamB.Name,
+			&m.ScheduledAt, &m.Published, &m.HasResult, &m.IsLive, &m.PendingOwn, &m.PendingOpponent); err != nil {
+			return nil, err
+		}
+		m.IsA = m.TeamA.ID == teamID
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}

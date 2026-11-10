@@ -15,9 +15,14 @@ const counts = (teams: number) => ({ teams, matchdays: teams ? 9 : 0, matches: t
 function fakeSeasons(audit: AuditEntry[] = []) {
   const calls: Call[] = [];
   const seasons: AdminSeason[] = [
-    { id: 3, name: "Saison 3", startsOn: "2026-02-01", current: true, imported: true, playoffDivisions: 2, directMoves: 2, startElo: 1200, kFactor: 32, eloIncludesPlayoffs: true, eloPrizes: [25, 15, 10], counts: counts(10) },
-    { id: 2, name: "Saison 2", startsOn: "2025-08-01", current: false, imported: true, playoffDivisions: 2, directMoves: 1, startElo: 1200, kFactor: 32, eloIncludesPlayoffs: true, eloPrizes: [], counts: counts(10) },
-    { id: 9, name: "Test", startsOn: "2026-10-01", current: false, imported: false, playoffDivisions: 2, directMoves: 2, startElo: 1200, kFactor: 32, eloIncludesPlayoffs: true, eloPrizes: [], counts: counts(0) },
+    { id: 3, name: "Saison 3", startsOn: "2026-02-01", current: true, imported: true, playoffDivisions: 2, directMoves: 2, startElo: 1200, kFactor: 32, eloIncludesPlayoffs: true, eloPrizes: [25, 15, 10], format: { legalSets: null, bannedCards: [] }, counts: counts(10) },
+    { id: 2, name: "Saison 2", startsOn: "2025-08-01", current: false, imported: true, playoffDivisions: 2, directMoves: 1, startElo: 1200, kFactor: 32, eloIncludesPlayoffs: true, eloPrizes: [], format: { legalSets: ["11", "12"], bannedCards: ["Goofy - Ghost Hunter"] }, counts: counts(10) },
+    { id: 9, name: "Test", startsOn: "2026-10-01", current: false, imported: false, playoffDivisions: 2, directMoves: 2, startElo: 1200, kFactor: 32, eloIncludesPlayoffs: true, eloPrizes: [], format: { legalSets: null, bannedCards: [] }, counts: counts(0) },
+  ];
+  const sets = [
+    { code: "12", name: "Wilds Unknown", releasedAt: "2026-05-15" },
+    { code: "11", name: "Winterspell", releasedAt: "2026-02-13" },
+    { code: "10", name: "Whispers in the Well", releasedAt: "2025-11-07" },
   ];
   const json = (body: unknown, status = 200) => Response.json(body, { status });
   vi.stubGlobal(
@@ -30,6 +35,7 @@ function fakeSeasons(audit: AuditEntry[] = []) {
       const se = m ? seasons.find((s) => s.id === Number(m[1])) : undefined;
       if (method === "POST" && se && m) {
         if (m[2] === "current") seasons.forEach((s) => (s.current = s === se));
+        else if (m[2] === "format") se.format = body;
         else if (m[2] === "delete") {
           seasons.splice(seasons.indexOf(se), 1);
           return new Response(null, { status: 204 });
@@ -40,10 +46,10 @@ function fakeSeasons(audit: AuditEntry[] = []) {
         case "GET /api/auth/me":
           return json({ account: { id: 1, email: "kim@example.org", name: "Kim", roles: ["admin"] } });
         case "GET /api/admin/seasons":
-          return json({ seasons });
+          return json({ seasons, sets });
         case "POST /api/admin/seasons": {
           const { current, ...settings } = body;
-          const added: AdminSeason = { id: 10, ...settings, current, imported: false, counts: counts(0) };
+          const added: AdminSeason = { id: 10, ...settings, current, imported: false, format: { legalSets: null, bannedCards: [] }, counts: counts(0) };
           seasons.unshift(added);
           return json(added);
         }
@@ -160,4 +166,40 @@ test("the activity log spells out season changes", async () => {
   expect(await screen.findByText("K-Faktor: 32 → 24, ELO mit Playoffs: ja → nein")).toBeInTheDocument();
   expect(screen.getByText("vorher: Saison 2")).toBeInTheDocument();
   expect(screen.getByText("hat eine Saison geändert")).toBeInTheDocument();
+});
+
+test("the deck format: core by default, or chosen sets with extra bans", async () => {
+  const calls = fakeSeasons();
+  const user = userEvent.setup();
+  render("/admin/saisons");
+  const row = (await screen.findByText("Saison 2")).closest("tr")!;
+  expect(within(row).getByText("2 Sets · 1 gebannt")).toBeInTheDocument();
+  expect(within(screen.getByText("Saison 3").closest("tr")!).getByText("Kernformat")).toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Aktionen für Saison 3" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Deckformat" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Deckformat der Saison 3" }));
+  expect(dialog.getByLabelText(/Karten des Kernformats/)).toBeChecked();
+  expect(dialog.queryByLabelText("Winterspell (11)")).not.toBeInTheDocument();
+  await user.click(dialog.getByLabelText(/Karten ausgewählter Sets/));
+  await user.click(dialog.getByRole("button", { name: "Speichern" }));
+  expect(await dialog.findByText("Wähle mindestens ein Set.")).toBeInTheDocument();
+  await user.click(dialog.getByLabelText("Winterspell (11)"));
+  await user.click(dialog.getByLabelText("Wilds Unknown (12)"));
+  await user.click(dialog.getByLabelText("Zusätzlich gebannte Karten"));
+  await user.paste("Hiram Flaversham - Toymaker\n\n  Goofy - Ghost Hunter ");
+  await user.click(dialog.getByRole("button", { name: "Speichern" }));
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(calls.find((c) => c.url === "/api/admin/seasons/3/format")?.body).toEqual({
+    legalSets: ["11", "12"],
+    bannedCards: ["Hiram Flaversham - Toymaker", "Goofy - Ghost Hunter"],
+  });
+  expect(await screen.findByText("Deckformat gespeichert.")).toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Aktionen für Saison 2" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Deckformat" }));
+  const second = within(await screen.findByRole("dialog", { name: "Deckformat der Saison 2" }));
+  expect(second.getByLabelText("Winterspell (11)")).toBeChecked();
+  expect(second.getByLabelText("Whispers in the Well (10)")).not.toBeChecked();
+  expect(second.getByLabelText("Zusätzlich gebannte Karten")).toHaveValue("Goofy - Ghost Hunter");
 });

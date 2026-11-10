@@ -21,7 +21,7 @@ func importCommand(st *store.Store, cfg config, args []string) error {
 	dryRun := fl.Bool("dry-run", false, "only import into a temporary copy of the database and print the diff and report")
 	force := fl.Bool("force", false, "write to the database even if verification fails")
 	record := fl.String("record", "", "save every response in this directory, for --from-archive")
-	noFiles := fl.Bool("no-files", false, "skip team logos and player photos")
+	noFiles := fl.Bool("no-files", false, "skip team logos, player and streamer photos")
 	oldRules := fl.Int("old-rules-through", 2, "the last season played with one playoff division and one direct move")
 	if err := fl.Parse(args); err != nil {
 		return err

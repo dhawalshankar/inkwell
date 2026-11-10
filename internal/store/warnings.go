@@ -395,43 +395,50 @@ func deductionTarget(team, season string) string { return team + ", " + season }
 func (s *Store) CreateWarning(ctx context.Context, seasonID int64, w WarningSettings, deduction *DeductionSettings, by *int64) (int64, error) {
 	var id int64
 	err := s.Write(ctx, func(tx *sql.Tx) error {
-		season, err := seasonName(ctx, tx, seasonID)
-		if err != nil {
-			return err
-		}
-		c, err := checkWarning(ctx, tx, seasonID, w, nil)
-		if err != nil {
-			return err
-		}
-		if deduction != nil && c.Penalty != PenaltyPointDeduction {
-			return ErrNotADeduction
-		}
-		res, err := tx.ExecContext(ctx, "INSERT INTO warnings (season_id, team_id, player_id, match_id, category_id, note, issued_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
-			seasonID, w.TeamID, w.PlayerID, w.MatchID, w.CategoryID, w.Note, by)
-		if err != nil {
-			return err
-		}
-		if id, err = res.LastInsertId(); err != nil {
-			return err
-		}
-		created, err := warning(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		detail, err := auditWarning(ctx, tx, created)
-		if err != nil {
-			return err
-		}
-		if err := auditPlayerEntry(ctx, tx, by, w.PlayerID, "warning.create", warningTarget(created, season), detail); err != nil {
-			return err
-		}
-		if deduction == nil {
-			return nil
-		}
-		d := DeductionSettings{TeamID: w.TeamID, Points: deduction.Points, Reason: deduction.Reason}
-		_, err = insertDeduction(ctx, tx, seasonID, season, d, &id, w.PlayerID, by)
+		var err error
+		id, err = createWarning(ctx, tx, seasonID, w, deduction, by)
 		return err
 	})
+	return id, err
+}
+
+func createWarning(ctx context.Context, tx *sql.Tx, seasonID int64, w WarningSettings, deduction *DeductionSettings, by *int64) (int64, error) {
+	season, err := seasonName(ctx, tx, seasonID)
+	if err != nil {
+		return 0, err
+	}
+	c, err := checkWarning(ctx, tx, seasonID, w, nil)
+	if err != nil {
+		return 0, err
+	}
+	if deduction != nil && c.Penalty != PenaltyPointDeduction {
+		return 0, ErrNotADeduction
+	}
+	res, err := tx.ExecContext(ctx, "INSERT INTO warnings (season_id, team_id, player_id, match_id, category_id, note, issued_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		seasonID, w.TeamID, w.PlayerID, w.MatchID, w.CategoryID, w.Note, by)
+	if err != nil {
+		return 0, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	created, err := warning(ctx, tx, id)
+	if err != nil {
+		return 0, err
+	}
+	detail, err := auditWarning(ctx, tx, created)
+	if err != nil {
+		return 0, err
+	}
+	if err := auditPlayerEntry(ctx, tx, by, w.PlayerID, "warning.create", warningTarget(created, season), detail); err != nil {
+		return 0, err
+	}
+	if deduction == nil {
+		return id, nil
+	}
+	d := DeductionSettings{TeamID: w.TeamID, Points: deduction.Points, Reason: deduction.Reason}
+	_, err = insertDeduction(ctx, tx, seasonID, season, d, &id, w.PlayerID, by)
 	return id, err
 }
 

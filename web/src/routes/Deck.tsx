@@ -1,4 +1,4 @@
-import { ArrowLeft, Copy } from "lucide-react";
+import { ArrowLeft, Copy, FileDown } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { ApiError } from "../api/client";
@@ -41,7 +41,7 @@ function Header({ d }: { d: DeckDetail }) {
     <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0">
         <h1 className="text-3xl break-words sm:text-4xl">{deckTitle(d)}</h1>
-        <InkPair combo={d.ink} alwaysLabel className="mt-2 text-sm" />
+        <InkPair combo={d.ink} className="mt-2 text-sm" />
         <p className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted">
           <span>{t.playedBy}</span>
           <PlayerLink slug={d.playerSlug} className="font-medium text-text">
@@ -57,9 +57,18 @@ function Header({ d }: { d: DeckDetail }) {
           <Link to={`/match/${d.match.id}`}>{d.match.label}</Link> · {d.match.seasonName}
         </p>
       </div>
-      <Button variant="secondary" onClick={copy}>
-        <Copy className="size-4" /> {t.copy}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" onClick={copy}>
+          <Copy className="size-4" /> {t.copy}
+        </Button>
+        {d.pdfUrl && (
+          <Button variant="secondary" asChild>
+            <a href={d.pdfUrl} target="_blank" rel="noreferrer">
+              <FileDown className="size-4" /> {t.pdf}
+            </a>
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

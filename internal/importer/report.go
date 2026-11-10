@@ -2,7 +2,9 @@ package importer
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -27,7 +29,13 @@ type Report struct {
 	Expected []string
 	// Of Expected, the differences that come from admin edits the import kept.
 	Kept int
+	// Not checks: the reasons for what is missing are the diff's warnings. Nil
+	// when the source has no such list.
+	Streamers, Streams *Count
 }
+
+// Count is how many rows of an original's list are here.
+type Count struct{ Imported, Original int }
 
 func (r *Report) Failed() bool { return len(r.Failures) > 0 }
 
@@ -45,7 +53,60 @@ func (r *Report) String() string {
 	for _, e := range r.Expected {
 		fmt.Fprintf(&b, "  expected %s\n", e)
 	}
+	count := func(c *Count, what string) string {
+		if c == nil {
+			return "no " + what + " (not in the source)"
+		}
+		return fmt.Sprintf("%d of %d %s", c.Imported, c.Original, what)
+	}
+	streams := count(r.Streamers, "streamers") + " and " + count(r.Streams, "streams") + " imported"
+	if r.Streamers == nil && r.Streams == nil {
+		streams = "not in the source, skipped"
+	}
+	fmt.Fprintf(&b, "%-*s%s\n", diffColumn, "streams", streams)
 	return b.String()
+}
+
+// countStreams counts the snapshot's streamers and streams that are here. The
+// transaction only reads and is rolled back.
+func (v *verifier) countStreams(st *store.Store) error {
+	count := func(tx *sql.Tx, path, table, prefix string, ids []int) (*Count, error) {
+		if slices.Contains(v.snap.NotFound, path) {
+			return nil, nil
+		}
+		want := map[string]bool{}
+		for _, id := range ids {
+			want[fmt.Sprintf("%s:%d", prefix, id)] = true
+		}
+		c := &Count{Original: len(ids)}
+		err := eachRow(v.ctx, tx, "SELECT source_id FROM "+table+" WHERE source_id IS NOT NULL", func(row []string) {
+			if want[row[0]] {
+				c.Imported++
+			}
+		})
+		return c, err
+	}
+	err := st.Write(v.ctx, func(tx *sql.Tx) error {
+		var streamers, streams []int
+		for _, s := range v.snap.Streamers {
+			streamers = append(streamers, s.ID)
+		}
+		for _, s := range v.snap.Streams {
+			streams = append(streams, s.ID)
+		}
+		var err error
+		if v.report.Streamers, err = count(tx, streamersPath, "streamers", "streamer", streamers); err != nil {
+			return err
+		}
+		if v.report.Streams, err = count(tx, streamsPath, "streams", "stream", streams); err != nil {
+			return err
+		}
+		return errNoChange
+	})
+	if errors.Is(err, errNoChange) {
+		return nil
+	}
+	return err
 }
 
 type ourTable struct {
@@ -156,6 +217,9 @@ func Verify(ctx context.Context, st *store.Store, snap *Snapshot, plan *Plan) (*
 		if err := v.elo(season); err != nil {
 			return nil, err
 		}
+	}
+	if err := v.countStreams(st); err != nil {
+		return nil, err
 	}
 	return v.report, nil
 }

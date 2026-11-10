@@ -205,7 +205,7 @@ func TestFileSinkRejectsWhatIsNoImage(t *testing.T) {
 	}
 }
 
-func TestApplySetsPathsButNeverConsent(t *testing.T) {
+func TestApplySetsPaths(t *testing.T) {
 	db := newTestDB(t)
 	plan := testPlan()
 	img := encodePNG(t, testImage(2, 2))
@@ -217,8 +217,8 @@ func TestApplySetsPathsButNeverConsent(t *testing.T) {
 	if len(diff.Files.New) != 2 || diff.Files.Existing != 0 {
 		t.Errorf("files = %+v", diff.Files)
 	}
-	got := db.query(t, "SELECT slug, image_path LIKE 'private/players/%.png', image_consent_at FROM players WHERE image_path IS NOT NULL")
-	if got != "hoot|1|NULL" {
+	got := db.query(t, "SELECT slug, image_path LIKE 'private/players/%.png' FROM players WHERE image_path IS NOT NULL")
+	if got != "hoot|1" {
 		t.Errorf("players with photos = %s", got)
 	}
 	if got := db.query(t, "SELECT logo_path LIKE 'uploads/teams/%.png' FROM teams WHERE slug = 'amber-owls'"); got != "1" {

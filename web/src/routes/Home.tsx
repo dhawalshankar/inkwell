@@ -4,14 +4,16 @@ import { Link } from "react-router";
 import { useNews } from "../api/content";
 import { useElo } from "../api/elo";
 import { useMatches, type MatchesResponse, type MatchListItem } from "../api/matches";
+import { featuredStream, useStreams, type PublicStream } from "../api/streams";
 import { useTable } from "../api/table";
 import { ExternalLink } from "../features/ExternalLink";
-import { MatchCard } from "../features/MatchCard";
+import { LiveBadge, MatchCard } from "../features/MatchCard";
 import { TeamLink } from "../features/NameLink";
 import { PlayerAvatar } from "../features/PlayerAvatar";
 import { TeamCrest } from "../features/TeamCrest";
 import { de } from "../i18n/de";
-import { dayInBerlin, formatDay, formatDayRange } from "../lib/format";
+import { cn } from "../lib/cn";
+import { dayInBerlin, formatDay, formatDayRange, formatMatchDate } from "../lib/format";
 import { currentMatchday } from "../lib/matchdays";
 import { useTitle } from "../lib/useTitle";
 import { Button, Card, CardBody, CardHeader, CardTitle, Skeleton } from "../ui";
@@ -53,17 +55,127 @@ export function headlineMatches(matches: MatchListItem[]) {
   return { kind: "latest" as const, matches: done.slice(-shown).reverse() };
 }
 
+function FeaturedMatch({ match }: { match: MatchListItem }) {
+  const live = match.status === "live";
+  const date = match.scheduledAt ? formatMatchDate(match.scheduledAt) : null;
+  const side = (name: string, slug: string) => (
+    <span className="flex min-w-0 flex-col items-center gap-2 text-center">
+      <TeamCrest slug={slug} name={name} className="size-14 sm:size-16" />
+      <span className="line-clamp-2 max-w-full font-display text-base leading-tight break-words hyphens-auto sm:text-lg">{name}</span>
+    </span>
+  );
+  return (
+    <Link
+      to={`/match/${match.id}`}
+      aria-label={`${live ? de.status.live : t.featuredNext}: ${match.teamA} ${de.calendar.versus} ${match.teamB}${live ? `, ${match.winsA}:${match.winsB}` : ""}`}
+      className={cn("block bg-surface px-4 py-5 text-text no-underline transition duration-150 hover:glimmer sm:px-6", live ? "frame-strong" : "frame")}
+    >
+      <span className="mb-4 flex flex-wrap items-center justify-center gap-2 text-xs text-muted">
+        {live ? <LiveBadge /> : <span className="label-caps text-accent">{t.featuredNext}</span>}
+        <span>{de.table.division(match.divisionNo)}</span>
+        {match.stageLabel && <span>· {match.stageLabel}</span>}
+        {!live && <span className="tabular-nums">· {date ?? de.status.noDate}</span>}
+      </span>
+      <span className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
+        {side(match.teamA, match.slugA)}
+        <span className="font-display text-4xl leading-none font-semibold tabular-nums sm:text-5xl">
+          {live ? `${match.winsA}:${match.winsB}` : <span className="text-muted">–</span>}
+        </span>
+        {side(match.teamB, match.slugB)}
+      </span>
+    </Link>
+  );
+}
+
+function Hero({ data }: { data: MatchesResponse | undefined }) {
+  const md = data ? currentMatchday(data.matchdays, dayInBerlin(new Date())) : null;
+  const season = data?.seasonOptions.find((o) => o.id === data.season)?.name ?? null;
+  const kicker = t.kicker(season, md?.no ?? null);
+  const lead = data ? headlineMatches(data.matches) : null;
+  const featured = lead && lead.kind !== "latest" ? lead.matches[0] : undefined;
+  const live = lead?.kind === "live" ? featured : undefined;
+  return (
+    <section className="frame hero-glow grid items-center gap-8 bg-surface px-5 py-8 sm:px-10 sm:py-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div>
+        {kicker && <p className="label-caps text-accent">{kicker}</p>}
+        <h1 className="mt-2 text-4xl sm:text-[4rem] sm:leading-none">{de.site.name}</h1>
+        <p className="mt-3 font-display text-xl text-muted italic">{de.site.tagline}</p>
+        <p className="mt-4 max-w-xl text-lg">{t.intro}</p>
+        <div className="mt-6 flex flex-wrap gap-3">
+          {live ? (
+            <Button asChild>
+              <Link to={`/match/${live.id}`}>
+                {t.toLive} <ArrowRight />
+              </Link>
+            </Button>
+          ) : (
+            <Button asChild>
+              <Link to="/tabelle">
+                {t.toTable} <ArrowRight />
+              </Link>
+            </Button>
+          )}
+          <Button asChild variant="secondary">
+            <Link to="/kalender">{t.toCalendar}</Link>
+          </Button>
+          {live && (
+            <Button asChild variant="ghost">
+              <Link to="/tabelle">{t.toTable}</Link>
+            </Button>
+          )}
+        </div>
+      </div>
+      {featured && <FeaturedMatch match={featured} />}
+    </section>
+  );
+}
+
+function FeaturedStream() {
+  const streams = useStreams().data?.streams;
+  const stream = streams && featuredStream(streams);
+  if (!stream) return null;
+  return <StreamCard stream={stream} />;
+}
+
+function StreamCard({ stream: s }: { stream: PublicStream }) {
+  const f = de.streams.featured;
+  const date = s.scheduledAt ? formatMatchDate(s.scheduledAt) : null;
+  return (
+    <section aria-labelledby="featured-stream" className={cn("flex flex-wrap items-center gap-x-6 gap-y-4 bg-surface px-5 py-4 sm:px-6", s.isLive ? "frame-strong" : "frame")}>
+      <div className="flex shrink-0 -space-x-2" aria-hidden>
+        <TeamCrest slug={s.teamA.slug} name={s.teamA.name} className="size-10" />
+        <TeamCrest slug={s.teamB.slug} name={s.teamB.name} className="size-10" />
+      </div>
+      <div className="min-w-0 flex-1 basis-56">
+        <h2 id="featured-stream" className="flex flex-wrap items-center gap-2 font-sans text-xs">
+          {s.isLive ? <LiveBadge /> : <span className="label-caps text-accent">{f.next}</span>}
+          {s.isLive && <span className="sr-only">{f.live}</span>}
+          {!s.isLive && date && <span className="text-muted tabular-nums">{date}</span>}
+        </h2>
+        <p className="mt-1 font-display text-xl break-words">{s.pairing}</p>
+        <p className="text-sm text-muted">{f.by(s.mainStreamer)}</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {s.streamUrl && <ExternalLink href={s.streamUrl} label={f.watch} primary={s.isLive} />}
+        <Button asChild variant="ghost" size="sm">
+          <Link to={`/match/${s.matchId}`}>{f.match}</Link>
+        </Button>
+      </div>
+    </section>
+  );
+}
+
 function Matchday({ data }: { data: MatchesResponse }) {
   const md = currentMatchday(data.matchdays, dayInBerlin(new Date()));
   const lead = headlineMatches(data.matches);
   const stream = lead.kind === "live" ? lead.matches.find((m) => m.streamUrl) : undefined;
   const range = md ? formatDayRange(md.dateFrom, md.dateTo) : null;
   return (
-    <section aria-labelledby="matchday" className="space-y-3">
+    <section aria-labelledby="matchday" className="space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="matchday" className="text-2xl">
+        <h2 id="matchday" className="text-3xl">
           {md ? t.matchday(md.no) : t[lead.kind]}
-          {range && <span className="ml-3 text-base font-normal text-muted tabular-nums">{range}</span>}
+          {range && <span className="ml-3 font-sans text-base font-normal text-muted tabular-nums">{range}</span>}
         </h2>
         <MoreLink to="/kalender">{t.toCalendar}</MoreLink>
       </div>
@@ -71,8 +183,8 @@ function Matchday({ data }: { data: MatchesResponse }) {
         <p className="text-muted">{t.noMatches}</p>
       ) : (
         <>
-          {md && <p className="text-sm font-medium text-muted">{t[lead.kind]}</p>}
-          <div className="grid gap-2 md:grid-cols-2">
+          {md && <p className="label-caps text-muted">{t[lead.kind]}</p>}
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
             {lead.matches.map((m) => (
               <MatchCard key={m.id} match={m} />
             ))}
@@ -89,19 +201,22 @@ function StandingsSnippet({ division }: { division: number }) {
   const rows = query.data?.rows.slice(0, 5);
   return (
     <div role="region" aria-label={de.table.division(division)}>
-      <h3 className="mb-1.5 text-sm font-medium text-muted">{de.table.division(division)}</h3>
+      <h3 className="mb-2 label-caps font-sans text-muted">{de.table.division(division)}</h3>
       {!rows ? (
         <SectionSkeleton rows={5} />
       ) : (
-        <ol className="space-y-1">
+        <ol className="divide-y divide-divider">
           {rows.map((r) => (
-            <li key={r.slug} className="flex items-center gap-2.5 text-sm">
-              <span className="w-5 text-right text-muted tabular-nums">{r.rank}</span>
-              <TeamCrest slug={r.slug} name={r.team} className="size-6" />
+            <li key={r.slug} className="flex items-center gap-2.5 py-1.5 text-sm">
+              <span className={cn("w-5 text-right font-display font-semibold tabular-nums", r.playoffs ? "text-accent" : "text-muted")}>
+                {r.playoffs && <span className="sr-only">{de.table.zones.playoffs}: </span>}
+                {r.rank}
+              </span>
+              <TeamCrest slug={r.slug} name={r.team} className="size-7" />
               <TeamLink slug={r.slug} className="min-w-0 flex-1 truncate">
                 {r.team}
               </TeamLink>
-              <span className="font-semibold tabular-nums">{r.points}</span>
+              <span className="font-display font-semibold tabular-nums">{r.points}</span>
             </li>
           ))}
         </ol>
@@ -184,7 +299,7 @@ function TopElo() {
         ) : (
           divisions.map((d) => (
             <div key={d.divisionNo} role="region" aria-label={`${t.topElo} ${d.division}`}>
-              <h3 className="mb-1.5 text-sm font-medium text-muted">{d.division}</h3>
+              <h3 className="mb-2 label-caps font-sans text-muted">{d.division}</h3>
               <ol className="space-y-1.5">
                 {d.players.slice(0, 3).map((p) => (
                   <li key={p.slug} className="flex items-center gap-2.5 text-sm">
@@ -210,21 +325,9 @@ export default function Home() {
   const matches = useMatches();
   return (
     <div className="space-y-10">
-      <section className="pt-2 sm:pt-6">
-        <h1 className="text-4xl sm:text-[4rem] sm:leading-none">{de.site.name}</h1>
-        <p className="mt-3 font-display text-xl text-muted italic">{de.site.tagline}</p>
-        <p className="mt-4 max-w-xl text-lg">{t.intro}</p>
-        <div className="mt-6 flex flex-wrap gap-3">
-          <Button asChild>
-            <Link to="/tabelle">
-              {t.toTable} <ArrowRight />
-            </Link>
-          </Button>
-          <Button asChild variant="secondary">
-            <Link to="/kalender">{t.toCalendar}</Link>
-          </Button>
-        </div>
-      </section>
+      <Hero data={matches.data} />
+
+      <FeaturedStream />
 
       {matches.data ? <Matchday data={matches.data} /> : !matches.isError && <SectionSkeleton rows={2} />}
 
@@ -235,9 +338,9 @@ export default function Home() {
         </div>
         <div className="space-y-6">
           <TopElo />
-          <Card className="bg-ink-sapphire-soft/40">
+          <Card className="hero-glow">
             <CardBody className="space-y-3">
-              <Users aria-hidden className="size-6 text-ink-sapphire" />
+              <Users aria-hidden className="size-6 text-accent" />
               <h2 className="text-xl">{t.joinTitle}</h2>
               <p className="text-sm text-muted">{t.joinBody}</p>
               <Button asChild variant="secondary" size="sm">

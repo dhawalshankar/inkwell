@@ -8,8 +8,7 @@ import (
 	"strings"
 )
 
-// The admin's players (Phase 2 step 3): a player's details, photo and photo
-// consent, and the team they play for in each season (rosters). Every change
+// The admin's players (Phase 2 step 3): a player's details and photo, and the team they play for in each season (rosters). Every change
 // goes through Store.Write and is audited in the same transaction.
 
 // PlayerSettings is what an admin sets on a player. Optional texts are nil when empty.
@@ -34,8 +33,6 @@ type PlayerAdmin struct {
 	PlayerSettings
 	// Relative to the data directory, e.g. "private/players/<hash>.jpg".
 	ImagePath *string
-	// When the player agreed to their photo being shown; nil without consent.
-	ConsentAt *string
 	// Imported from the original site; a later import run updates the details
 	// and the photo, each until an admin has changed it.
 	Imported bool
@@ -59,7 +56,6 @@ var (
 	ErrPlayerUnused    = errors.New("player has no results to keep; delete them instead")
 	ErrPlayerSlugTaken = errors.New("another player has this slug")
 	ErrPlayerInUse     = errors.New("player is on a roster or has played")
-	ErrNoPhoto         = errors.New("player has no photo")
 	ErrNoRoster        = errors.New("player isn't on a roster this season")
 	ErrRosterInUse     = errors.New("player has played for the team this season")
 	ErrTeamNotEntered  = errors.New("team doesn't play this season")
@@ -67,7 +63,7 @@ var (
 )
 
 const playerAdminQuery = `
-	SELECT p.id, p.slug, p.name, p.nickname, p.discord, p.image_path, p.image_consent_at, p.source_id IS NOT NULL, p.erased_at IS NOT NULL,
+	SELECT p.id, p.slug, p.name, p.nickname, p.discord, p.image_path, p.source_id IS NOT NULL, p.erased_at IS NOT NULL,
 	       coalesce((SELECT group_concat(alias, ' ') FROM (SELECT alias FROM player_aliases WHERE slug = p.slug ORDER BY alias)), ''),
 	       (SELECT count(*) FROM rosters WHERE player_id = p.id),
 	       (SELECT count(*) FROM pairings WHERE p.id IN (player_a, player_b)),
@@ -87,7 +83,7 @@ func scanPlayerAdmin(row interface{ Scan(...any) error }) (PlayerAdmin, error) {
 	var teamID sql.NullInt64
 	var team, role sql.NullString
 	var seasonDecks int
-	err := row.Scan(&p.ID, &p.Slug, &p.Name, &p.Nickname, &p.Discord, &p.ImagePath, &p.ConsentAt, &p.Imported, &p.Erased,
+	err := row.Scan(&p.ID, &p.Slug, &p.Name, &p.Nickname, &p.Discord, &p.ImagePath, &p.Imported, &p.Erased,
 		&aliases, &p.Seasons, &p.Games, &p.Decks, &teamID, &team, &role, &p.SeasonGames, &seasonDecks)
 	p.SeasonPlayed = p.SeasonGames + seasonDecks
 	p.Aliases = strings.Fields(aliases)
@@ -158,50 +154,58 @@ func auditPlayer(p PlayerSettings) map[string]any {
 // CreatePlayer adds a player; they are on no roster yet.
 func (s *Store) CreatePlayer(ctx context.Context, p PlayerSettings, by *int64) (int64, error) {
 	var id int64
-	err := s.Write(ctx, func(tx *sql.Tx) error {
-		if err := playerSlugTaken(ctx, tx, p.Slug, 0); err != nil {
-			return err
-		}
-		err := tx.QueryRowContext(ctx, "INSERT INTO players (slug, name, nickname, discord) VALUES (?, ?, ?, ?) RETURNING id",
-			p.Slug, p.Name, p.Nickname, p.Discord).Scan(&id)
-		if err != nil {
-			return err
-		}
-		return auditPlayerEntry(ctx, tx, by, &id, "player.create", p.Name, auditPlayer(p))
+	err := s.Write(ctx, func(tx *sql.Tx) (err error) {
+		id, err = createPlayer(ctx, tx, p, by)
+		return err
 	})
 	return id, err
+}
+
+func createPlayer(ctx context.Context, tx *sql.Tx, p PlayerSettings, by *int64) (int64, error) {
+	if err := playerSlugTaken(ctx, tx, p.Slug, 0); err != nil {
+		return 0, err
+	}
+	var id int64
+	err := tx.QueryRowContext(ctx, "INSERT INTO players (slug, name, nickname, discord) VALUES (?, ?, ?, ?) RETURNING id",
+		p.Slug, p.Name, p.Nickname, p.Discord).Scan(&id)
+	if err != nil {
+		return 0, err
+	}
+	return id, auditPlayerEntry(ctx, tx, by, &id, "player.create", p.Name, auditPlayer(p))
 }
 
 // UpdatePlayer replaces a player's details. Old slugs that led to the player
 // follow a new slug; the slug being replaced itself doesn't become one.
 func (s *Store) UpdatePlayer(ctx context.Context, id int64, p PlayerSettings, by *int64) error {
-	return s.Write(ctx, func(tx *sql.Tx) error {
-		old, err := playerAdmin(ctx, tx, id, 0)
-		if err != nil {
+	return s.Write(ctx, func(tx *sql.Tx) error { return updatePlayer(ctx, tx, id, p, by) })
+}
+
+func updatePlayer(ctx context.Context, tx *sql.Tx, id int64, p PlayerSettings, by *int64) error {
+	old, err := playerAdmin(ctx, tx, id, 0)
+	if err != nil {
+		return err
+	}
+	if old.Erased {
+		return ErrPlayerErased
+	}
+	if err := playerSlugTaken(ctx, tx, p.Slug, id); err != nil {
+		return err
+	}
+	diff := changed(auditPlayer(old.PlayerSettings), auditPlayer(p))
+	if len(diff["to"].(map[string]any)) == 0 {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE players SET slug = ?, name = ?, nickname = ?, discord = ?,
+		edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`,
+		p.Slug, p.Name, p.Nickname, p.Discord, id); err != nil {
+		return err
+	}
+	if p.Slug != old.Slug {
+		if _, err := tx.ExecContext(ctx, "UPDATE player_aliases SET slug = ? WHERE slug = ?", p.Slug, old.Slug); err != nil {
 			return err
 		}
-		if old.Erased {
-			return ErrPlayerErased
-		}
-		if err := playerSlugTaken(ctx, tx, p.Slug, id); err != nil {
-			return err
-		}
-		diff := changed(auditPlayer(old.PlayerSettings), auditPlayer(p))
-		if len(diff["to"].(map[string]any)) == 0 {
-			return nil
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE players SET slug = ?, name = ?, nickname = ?, discord = ?,
-			edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`,
-			p.Slug, p.Name, p.Nickname, p.Discord, id); err != nil {
-			return err
-		}
-		if p.Slug != old.Slug {
-			if _, err := tx.ExecContext(ctx, "UPDATE player_aliases SET slug = ? WHERE slug = ?", p.Slug, old.Slug); err != nil {
-				return err
-			}
-		}
-		return auditPlayerEntry(ctx, tx, by, &id, "player.update", p.Name, diff)
-	})
+	}
+	return auditPlayerEntry(ctx, tx, by, &id, "player.update", p.Name, diff)
 }
 
 // DeletePlayer removes a player who is on no roster and has neither played
@@ -258,9 +262,12 @@ func (s *Store) ErasePlayer(ctx context.Context, id int64, by *int64) (photo *st
 		if p.Seasons == 0 && p.Games == 0 && p.Decks == 0 && !warned {
 			return ErrPlayerUnused
 		}
+		if err := eraseCommunityPlayers(ctx, tx, "player_id = ?", id); err != nil {
+			return err
+		}
 		slug := fmt.Sprintf("geloescht-%d", id)
 		if _, err := tx.ExecContext(ctx, `UPDATE players SET slug = ?, name = ?, nickname = NULL, discord = NULL, role = NULL,
-			image_path = NULL, image_consent_at = NULL, image_set_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),
+			image_path = NULL, image_set_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),
 			erased_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`, slug, ErasedName, id); err != nil {
 			return err
 		}
@@ -286,61 +293,36 @@ func (s *Store) ErasePlayer(ctx context.Context, id int64, by *int64) (photo *st
 
 // SetPlayerPhoto sets (path non-nil) or removes a player's photo and returns
 // the one they had; the caller removes a removed photo's file at once if no
-// other player uses it. Consent was given for the old photo, so it ends with
-// it. The importer leaves the photo alone from now on.
+// other player uses it. The importer leaves the photo alone from now on.
 func (s *Store) SetPlayerPhoto(ctx context.Context, id int64, path *string, by *int64) (old *string, err error) {
-	err = s.Write(ctx, func(tx *sql.Tx) error {
-		p, err := playerAdmin(ctx, tx, id, 0)
-		if err != nil {
-			return err
-		}
-		if p.Erased && path != nil {
-			return ErrPlayerErased
-		}
-		old = p.ImagePath
-		if (old == nil && path == nil) || (old != nil && path != nil && *old == *path) {
-			return nil
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE players SET image_path = ?, image_consent_at = NULL,
-			image_set_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`, path, id); err != nil {
-			return err
-		}
-		action := "player.photo"
-		if path == nil {
-			action = "player.photo_delete"
-		}
-		var detail map[string]any
-		if p.ConsentAt != nil {
-			detail = map[string]any{"consentEnded": true}
-		}
-		return auditPlayerEntry(ctx, tx, by, &id, action, p.Name, detail)
+	err = s.Write(ctx, func(tx *sql.Tx) (err error) {
+		old, err = setPlayerPhoto(ctx, tx, id, path, by)
+		return err
 	})
 	return old, err
 }
 
-// SetPhotoConsent records that the player agreed to their photo being shown,
-// or that they withdrew it. Consent needs a photo.
-func (s *Store) SetPhotoConsent(ctx context.Context, id int64, consent bool, by *int64) error {
-	return s.Write(ctx, func(tx *sql.Tx) error {
-		p, err := playerAdmin(ctx, tx, id, 0)
-		if err != nil {
-			return err
-		}
-		if (p.ConsentAt != nil) == consent {
-			return nil
-		}
-		if consent && p.ImagePath == nil {
-			return ErrNoPhoto
-		}
-		action, at := "player.consent_withdraw", "NULL"
-		if consent {
-			action, at = "player.consent", "strftime('%Y-%m-%dT%H:%M:%SZ', 'now')"
-		}
-		if _, err := tx.ExecContext(ctx, "UPDATE players SET image_consent_at = "+at+" WHERE id = ?", id); err != nil {
-			return err
-		}
-		return auditPlayerEntry(ctx, tx, by, &id, action, p.Name, nil)
-	})
+func setPlayerPhoto(ctx context.Context, tx *sql.Tx, id int64, path *string, by *int64) (*string, error) {
+	p, err := playerAdmin(ctx, tx, id, 0)
+	if err != nil {
+		return nil, err
+	}
+	if p.Erased && path != nil {
+		return nil, ErrPlayerErased
+	}
+	old := p.ImagePath
+	if (old == nil && path == nil) || (old != nil && path != nil && *old == *path) {
+		return old, nil
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE players SET image_path = ?,
+		image_set_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`, path, id); err != nil {
+		return nil, err
+	}
+	action := "player.photo"
+	if path == nil {
+		action = "player.photo_delete"
+	}
+	return old, auditPlayerEntry(ctx, tx, by, &id, action, p.Name, nil)
 }
 
 // PlayerPhoto is the photo file of a player, relative to the data directory;
@@ -373,7 +355,7 @@ func (s *Store) ErasedPlayerSources(ctx context.Context) (map[string]bool, error
 }
 
 // ShownPhoto is the photo file of the player with this slug, relative to the
-// data directory; ok is false unless they have one and agreed to it being shown.
+// data directory; ok is false unless they have one.
 func (s *Store) ShownPhoto(ctx context.Context, slug string) (path string, ok bool, err error) {
 	var p sql.NullString
 	err = s.db.QueryRowContext(ctx, "SELECT "+shownPhoto+" FROM players pl WHERE slug = ?", slug).Scan(&p)
@@ -401,78 +383,82 @@ func auditRoster(team, role string) map[string]any { return map[string]any{"team
 // team or role there. Once they have played or submitted a deck in the season,
 // they keep their team: those results are the team's.
 func (s *Store) SetRoster(ctx context.Context, playerID, seasonID, teamID int64, role string, by *int64) error {
-	return s.Write(ctx, func(tx *sql.Tx) error {
-		season, err := seasonName(ctx, tx, seasonID)
-		if err != nil {
+	return s.Write(ctx, func(tx *sql.Tx) error { return setRoster(ctx, tx, playerID, seasonID, teamID, role, by) })
+}
+
+func setRoster(ctx context.Context, tx *sql.Tx, playerID, seasonID, teamID int64, role string, by *int64) error {
+	season, err := seasonName(ctx, tx, seasonID)
+	if err != nil {
+		return err
+	}
+	p, err := playerAdmin(ctx, tx, playerID, seasonID)
+	if err != nil {
+		return err
+	}
+	var team string
+	err = tx.QueryRowContext(ctx, `SELECT t.name FROM season_teams st JOIN teams t ON t.id = st.team_id
+		WHERE st.season_id = ? AND st.team_id = ?`, seasonID, teamID).Scan(&team)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrTeamNotEntered
+	}
+	if err != nil {
+		return err
+	}
+	target := entryTarget(p.Name, season)
+	if p.Roster == nil {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO rosters (season_id, player_id, team_id, role) VALUES (?, ?, ?, ?)",
+			seasonID, playerID, teamID, role); err != nil {
 			return err
 		}
-		p, err := playerAdmin(ctx, tx, playerID, seasonID)
-		if err != nil {
+		if err := markRoster(ctx, tx, seasonID, teamID); err != nil {
 			return err
 		}
-		var team string
-		err = tx.QueryRowContext(ctx, `SELECT t.name FROM season_teams st JOIN teams t ON t.id = st.team_id
-			WHERE st.season_id = ? AND st.team_id = ?`, seasonID, teamID).Scan(&team)
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrTeamNotEntered
-		}
-		if err != nil {
-			return err
-		}
-		target := entryTarget(p.Name, season)
-		if p.Roster == nil {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO rosters (season_id, player_id, team_id, role) VALUES (?, ?, ?, ?)",
-				seasonID, playerID, teamID, role); err != nil {
-				return err
-			}
-			if err := markRoster(ctx, tx, seasonID, teamID); err != nil {
-				return err
-			}
-			return auditPlayerEntry(ctx, tx, by, &playerID, "roster.create", target, auditRoster(team, role))
-		}
-		if p.Roster.TeamID == teamID && p.Roster.Role == role {
-			return nil
-		}
-		if p.Roster.TeamID != teamID && p.SeasonPlayed > 0 {
-			return ErrRosterInUse
-		}
-		if _, err := tx.ExecContext(ctx, "UPDATE rosters SET team_id = ?, role = ? WHERE season_id = ? AND player_id = ?",
-			teamID, role, seasonID, playerID); err != nil {
-			return err
-		}
-		if err := markRoster(ctx, tx, seasonID, p.Roster.TeamID, teamID); err != nil {
-			return err
-		}
-		return auditPlayerEntry(ctx, tx, by, &playerID, "roster.update", target, changed(auditRoster(p.Roster.Team, p.Roster.Role), auditRoster(team, role)))
-	})
+		return auditPlayerEntry(ctx, tx, by, &playerID, "roster.create", target, auditRoster(team, role))
+	}
+	if p.Roster.TeamID == teamID && p.Roster.Role == role {
+		return nil
+	}
+	if p.Roster.TeamID != teamID && p.SeasonPlayed > 0 {
+		return ErrRosterInUse
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE rosters SET team_id = ?, role = ? WHERE season_id = ? AND player_id = ?",
+		teamID, role, seasonID, playerID); err != nil {
+		return err
+	}
+	if err := markRoster(ctx, tx, seasonID, p.Roster.TeamID, teamID); err != nil {
+		return err
+	}
+	return auditPlayerEntry(ctx, tx, by, &playerID, "roster.update", target, changed(auditRoster(p.Roster.Team, p.Roster.Role), auditRoster(team, role)))
 }
 
 // RemoveRoster takes a player off their team's roster in a season they
 // haven't played or submitted a deck in.
 func (s *Store) RemoveRoster(ctx context.Context, playerID, seasonID int64, by *int64) error {
-	return s.Write(ctx, func(tx *sql.Tx) error {
-		season, err := seasonName(ctx, tx, seasonID)
-		if err != nil {
-			return err
-		}
-		p, err := playerAdmin(ctx, tx, playerID, seasonID)
-		if err != nil {
-			return err
-		}
-		switch {
-		case p.Roster == nil:
-			return ErrNoRoster
-		case p.SeasonPlayed > 0:
-			return ErrRosterInUse
-		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM rosters WHERE season_id = ? AND player_id = ?", seasonID, playerID); err != nil {
-			return err
-		}
-		if err := markRoster(ctx, tx, seasonID, p.Roster.TeamID); err != nil {
-			return err
-		}
-		return auditPlayerEntry(ctx, tx, by, &playerID, "roster.delete", entryTarget(p.Name, season), auditRoster(p.Roster.Team, p.Roster.Role))
-	})
+	return s.Write(ctx, func(tx *sql.Tx) error { return removeRoster(ctx, tx, playerID, seasonID, by) })
+}
+
+func removeRoster(ctx context.Context, tx *sql.Tx, playerID, seasonID int64, by *int64) error {
+	season, err := seasonName(ctx, tx, seasonID)
+	if err != nil {
+		return err
+	}
+	p, err := playerAdmin(ctx, tx, playerID, seasonID)
+	if err != nil {
+		return err
+	}
+	switch {
+	case p.Roster == nil:
+		return ErrNoRoster
+	case p.SeasonPlayed > 0:
+		return ErrRosterInUse
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM rosters WHERE season_id = ? AND player_id = ?", seasonID, playerID); err != nil {
+		return err
+	}
+	if err := markRoster(ctx, tx, seasonID, p.Roster.TeamID); err != nil {
+		return err
+	}
+	return auditPlayerEntry(ctx, tx, by, &playerID, "roster.delete", entryTarget(p.Name, season), auditRoster(p.Roster.Team, p.Roster.Role))
 }
 
 // RosterCopy is what CopyRosters did: players put on a roster, and players

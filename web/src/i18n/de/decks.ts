@@ -51,6 +51,7 @@ export const decks = {
     list: "Liste",
     gallery: "Bilder",
     copy: "Liste kopieren",
+    pdf: "Als PDF",
     copied: "Deckliste kopiert",
     copiedHint: "Füge sie in deinem Deckbuilder ein.",
     copyFailed: "Kopieren hat nicht geklappt",

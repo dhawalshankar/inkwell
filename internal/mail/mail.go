@@ -26,7 +26,25 @@ type Sender interface {
 }
 
 // ErrDisabled is returned by Off: no way to send mail is configured.
-var ErrDisabled = errors.New("mail: not configured (SMTP_HOST unset)")
+var ErrDisabled = errors.New("mail: not configured (no SMTP server set up)")
+
+// Switch is a sender that may be off at the moment, like one whose settings
+// an admin changes (internal/settings).
+type Switch interface {
+	Sender
+	On(ctx context.Context) bool
+}
+
+// On says whether s would send a mail at all: false for nil and Off.
+func On(ctx context.Context, s Sender) bool {
+	switch v := s.(type) {
+	case nil, Off:
+		return false
+	case Switch:
+		return v.On(ctx)
+	}
+	return true
+}
 
 // Off sends nothing.
 type Off struct{}

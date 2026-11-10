@@ -513,6 +513,9 @@ func (s *Store) ScheduleKnockout(ctx context.Context, id int64, at *string, by *
 			edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`, at, id); err != nil {
 			return err
 		}
+		if err := supersedeProposals(ctx, tx, "m.id = ?", id); err != nil {
+			return err
+		}
 		return audit(ctx, tx, by, "playoffs.update", knockoutTarget(season, k),
 			changed(map[string]any{"scheduledAt": dateText(k.ScheduledAt)}, map[string]any{"scheduledAt": dateText(at)}))
 	})

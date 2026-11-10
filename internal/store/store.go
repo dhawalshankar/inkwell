@@ -21,10 +21,13 @@ type Store struct {
 	db *sql.DB
 }
 
-func Open(path string) (*Store, error) {
-	dsn := "file:" + filepath.ToSlash(path) +
+func dsn(path string) string {
+	return "file:" + filepath.ToSlash(path) +
 		"?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate"
-	db, err := sql.Open("sqlite", dsn)
+}
+
+func Open(path string) (*Store, error) {
+	db, err := sql.Open("sqlite", dsn(path))
 	if err != nil {
 		return nil, err
 	}
@@ -154,12 +157,19 @@ func (s *Store) DataVersion(ctx context.Context) (int64, error) {
 // migrate applies migrations/NNN_*.sql in order; PRAGMA user_version records how many ran.
 // Foreign keys are off while a migration runs, so table rebuilds (DROP + RENAME) don't
 // cascade-delete rows; foreign_key_check then verifies the result before commit.
-func (s *Store) migrate() error {
+func (s *Store) migrate() error { return s.migrateFirst(-1) }
+
+// migrateFirst applies the first n migrations (all for n < 0), so tests can
+// load data into the schema a migration starts from.
+func (s *Store) migrateFirst(n int) error {
 	names, err := fs.Glob(migrations, "migrations/*.sql")
 	if err != nil {
 		return err
 	}
 	sort.Strings(names)
+	if n >= 0 && n < len(names) {
+		names = names[:n]
+	}
 
 	ctx := context.Background()
 	conn, err := s.db.Conn(ctx)

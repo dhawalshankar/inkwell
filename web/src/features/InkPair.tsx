@@ -1,57 +1,68 @@
-import amber from "../assets/inks/amber.svg";
-import amethyst from "../assets/inks/amethyst.svg";
-import emerald from "../assets/inks/emerald.svg";
-import ruby from "../assets/inks/ruby.svg";
-import sapphire from "../assets/inks/sapphire.svg";
-import steel from "../assets/inks/steel.svg";
+import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
+import { inks } from "../lib/seed";
 
-// The game's ink symbols, self-hosted copies of dreamborn.ink's SVGs.
-const icons = { amber, amethyst, emerald, ruby, sapphire, steel };
-
-export type Ink = keyof typeof icons;
+export type Ink = (typeof inks)[number];
 
 function isInk(s: string): s is Ink {
-  return Object.hasOwn(icons, s);
+  return (inks as readonly string[]).includes(s);
 }
 
-const inkName = (ink: Ink) => ink[0].toUpperCase() + ink.slice(1);
+const names = de.inks.names;
 
-export function InkIcon({ ink, className }: { ink: Ink; className?: string }) {
-  return <img src={icons[ink]} alt="" aria-hidden className={cn("size-6 shrink-0", className)} />;
+export function inkLabel(combo: string | null) {
+  return (combo ?? "").split("_").filter(isInk).map((ink) => names[ink]).join(" · ");
 }
 
-// InkPair shows a deck's inks, e.g. for the combo id "amber_steel", as their
-// icons with the label next to them.
+const gem: Record<Ink, { fill: string; facet: string; stroke: string }> = {
+  amber: { fill: "fill-ink-amber-soft", facet: "fill-ink-amber", stroke: "stroke-ink-amber" },
+  amethyst: { fill: "fill-ink-amethyst-soft", facet: "fill-ink-amethyst", stroke: "stroke-ink-amethyst" },
+  emerald: { fill: "fill-ink-emerald-soft", facet: "fill-ink-emerald", stroke: "stroke-ink-emerald" },
+  ruby: { fill: "fill-ink-ruby-soft", facet: "fill-ink-ruby", stroke: "stroke-ink-ruby" },
+  sapphire: { fill: "fill-ink-sapphire-soft", facet: "fill-ink-sapphire", stroke: "stroke-ink-sapphire" },
+  steel: { fill: "fill-ink-steel-soft", facet: "fill-ink-steel", stroke: "stroke-ink-steel" },
+};
+
+export function InkIcon({ ink, outlined, className }: { ink: Ink; outlined?: boolean; className?: string }) {
+  const c = gem[ink];
+  return (
+    <svg viewBox="0 0 48 48" aria-hidden className={cn("size-6 shrink-0 overflow-visible", className)}>
+      {outlined && <path d="M24 3 41 20 24 45 7 20Z" className="fill-none stroke-(--gem-gap,var(--frame-bg,var(--surface)))" strokeWidth="8" strokeLinejoin="round" />}
+      <path d="M24 3 41 20 24 45 7 20Z" className={cn(c.fill, c.stroke)} strokeWidth="2.5" strokeLinejoin="round" />
+      <path d="M24 3 41 20H7Z" className={c.facet} />
+      <path d="M24 9 32 20H16Z" className="fill-white" fillOpacity="0.35" />
+    </svg>
+  );
+}
+
+// InkPair shows a deck's inks, e.g. for the combo id "amber_steel", as gems
+// with their names. Where space is short (compact), the names are left to
+// screen readers and the tooltip.
 export function InkPair({
   combo,
-  label,
   reverse,
-  alwaysLabel,
+  compact,
   className,
 }: {
   combo: string | null;
-  label?: string | null;
   reverse?: boolean;
-  alwaysLabel?: boolean;
+  compact?: boolean;
   className?: string;
 }) {
-  const inks = (combo ?? "").split("_").filter(isInk);
-  if (inks.length === 0) return null;
-  const text = label ?? inks.map(inkName).join(" / ");
-  // On phones the icons stand alone unless alwaysLabel; the label stays for screen
-  // readers and as a tooltip.
+  const list = (combo ?? "").split("_").filter(isInk);
+  if (list.length === 0) return null;
+  const text = inkLabel(combo);
   return (
     <span
       title={text}
       className={cn("inline-flex max-w-full min-w-0 items-center gap-1.5 text-xs text-muted", reverse && "flex-row-reverse", className)}
     >
-      <span className="inline-flex shrink-0 gap-0.5">
-        {inks.map((ink) => (
-          <InkIcon key={ink} ink={ink} />
+      <span className="inline-flex shrink-0">
+        {list.map((ink, i) => (
+          <InkIcon key={ink} ink={ink} outlined={i > 0} className={cn(i > 0 && "-ml-3")} />
         ))}
       </span>
-      <span className={cn("truncate", !alwaysLabel && "max-sm:sr-only")}>{text}</span>
+      <span className={cn("truncate", compact && "sr-only")}>{text}</span>
     </span>
   );
 }

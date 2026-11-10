@@ -11,8 +11,8 @@ const colors: Record<SeedInk, string> = {
   steel: "border-ink-steel bg-ink-steel-soft text-ink-steel",
 };
 
-// PlayerAvatar is the player's photo where the API gives one (imageUrl, only
-// with their consent), else, or if it fails to load, a monogram seeded by the slug.
+// PlayerAvatar is the player's photo where the API gives one (imageUrl), else,
+// or if it fails to load, a monogram seeded by the slug.
 export function PlayerAvatar({ slug, name, image, className }: { slug: string; name: string; image?: string | null; className?: string }) {
   const [failed, setFailed] = useState<string | null>(null);
   if (image && failed !== image) {

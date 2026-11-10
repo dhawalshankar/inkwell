@@ -1,6 +1,6 @@
 import { expect, test, type Browser } from "@playwright/test";
 import { de } from "../src/i18n/de";
-import { adminPages, adminState } from "./admin";
+import { adminPages, adminState, communityPages, demoCaster, demoJudgeTest, demoOverlays, judgePages, judgeState, managerPages, managerState, openOverlay, qualiPages, streamerPages, streamerState } from "./admin";
 
 // Kept as files for a look by eye (CI lists them in its log); nothing compares them.
 const dir = "test-results/screenshots";
@@ -22,9 +22,19 @@ const publicPages = [
   { name: "rueckblick", path: "/rueckblick" },
   { name: "regelwerk", path: "/regelwerk" },
   { name: "login", path: "/login" },
+  { name: "judge-test", path: demoJudgeTest, title: de.judge.test.title },
+  { name: "streamer-team", path: "/streamer-team", title: de.streams.team.title },
+  { name: "streamer-team-demo-streamer", path: "/streamer-team/demo-streamer", title: "Demo-Streamer" },
+  { name: "caster", path: demoCaster, title: de.caster.title },
+  ...communityPages.map(({ path, title }) => ({ name: path.slice(1).replace(/[^\w-]+/g, "-"), path, title })),
 ];
 
-const admin = adminPages.map(({ path, title }) => ({ name: path.slice(1).replaceAll("/", "-"), path, title }));
+const named = (pages: { path: string; title: string }[]) => pages.map(({ path, title }) => ({ name: path.slice(1).replace(/[^\w-]+/g, "-"), path, title }));
+const admin = named(adminPages);
+const manager = named(managerPages);
+const quali = named(qualiPages);
+const judge = named(judgePages);
+const streamer = named(streamerPages);
 
 const widths = [375, 1280];
 const schemes = ["light", "dark"] as const;
@@ -49,10 +59,38 @@ async function shoot(browser: Browser, pages: { name: string; path: string; titl
 
 test("public pages", async ({ browser }) => {
   test.setTimeout(180_000);
-  await shoot(browser, publicPages);
+  await shoot(browser, [...publicPages, ...quali]);
 });
 
 test("admin pages", async ({ browser }) => {
   test.setTimeout(180_000);
   await shoot(browser, admin, adminState);
+});
+
+test("manager pages", async ({ browser }) => {
+  test.setTimeout(120_000);
+  await shoot(browser, manager, managerState);
+});
+
+test("judge pages", async ({ browser }) => {
+  test.setTimeout(120_000);
+  await shoot(browser, judge, judgeState);
+});
+
+test("streamer pages", async ({ browser }) => {
+  test.setTimeout(120_000);
+  await shoot(browser, streamer, streamerState);
+});
+
+// The overlays as OBS sees them: a 1920×1080 browser source with nothing behind the panels.
+test("overlays", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, locale: "de-DE", timezoneId: "Europe/Berlin" });
+  const page = await context.newPage();
+  for (const { name, path } of demoOverlays) {
+    const response = await openOverlay(page, path);
+    expect(response?.ok(), path).toBe(true);
+    await expect(page.getByText(de.overlay.invalid)).toHaveCount(0);
+    await page.screenshot({ path: `${dir}/${name}-1920.png`, omitBackground: true, animations: "disabled" });
+  }
+  await context.close();
 });

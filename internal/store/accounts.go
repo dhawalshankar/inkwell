@@ -54,6 +54,9 @@ func (a *Account) HasRole(role string) bool { return slices.Contains(a.Roles, ro
 // NormalizeEmail is how emails are stored and looked up.
 func NormalizeEmail(email string) string { return strings.ToLower(strings.TrimSpace(email)) }
 
+// oneLine trims s and collapses its runs of whitespace, line breaks too, to single spaces.
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
 func stamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05Z") }
 
 // writeAuth is Write without the data_version bump: accounts, sessions and
@@ -178,33 +181,41 @@ func (s *Store) Invite(ctx context.Context, email string, roles []string, by *in
 	}
 	var token string
 	err := s.writeAuth(ctx, func(tx *sql.Tx) error {
-		a, err := scanAccount(ctx, tx, "email = ?", email)
-		if errors.Is(err, ErrNoAccount) {
-			res, err := tx.ExecContext(ctx, "INSERT INTO accounts (email, created_at) VALUES (?, ?)", email, stamp(now))
-			if err != nil {
-				return err
-			}
-			id, err := res.LastInsertId()
-			if err != nil {
-				return err
-			}
-			a = &Account{ID: id, Email: email}
-		} else if err != nil {
-			return err
-		} else if a.PasswordHash != "" {
-			return ErrAccountActive
-		}
-		for _, r := range roles {
-			if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO account_roles (account_id, role) VALUES (?, ?)", a.ID, r); err != nil {
-				return err
-			}
-		}
-		if token, err = issueToken(ctx, tx, TokenInvite, a.ID, by, now, InviteTTL); err != nil {
-			return err
-		}
-		return audit(ctx, tx, by, "account.invite", email, map[string]any{"roles": roles})
+		var err error
+		_, token, err = invite(ctx, tx, email, roles, by, now)
+		return err
 	})
 	return token, err
+}
+
+// invite is Invite inside tx, for an email already normalized and roles already checked.
+func invite(ctx context.Context, tx *sql.Tx, email string, roles []string, by *int64, now time.Time) (int64, string, error) {
+	a, err := scanAccount(ctx, tx, "email = ?", email)
+	if errors.Is(err, ErrNoAccount) {
+		res, err := tx.ExecContext(ctx, "INSERT INTO accounts (email, created_at) VALUES (?, ?)", email, stamp(now))
+		if err != nil {
+			return 0, "", err
+		}
+		id, err := res.LastInsertId()
+		if err != nil {
+			return 0, "", err
+		}
+		a = &Account{ID: id, Email: email}
+	} else if err != nil {
+		return 0, "", err
+	} else if a.PasswordHash != "" {
+		return 0, "", ErrAccountActive
+	}
+	for _, r := range roles {
+		if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO account_roles (account_id, role) VALUES (?, ?)", a.ID, r); err != nil {
+			return 0, "", err
+		}
+	}
+	token, err := issueToken(ctx, tx, TokenInvite, a.ID, by, now, InviteTTL)
+	if err != nil {
+		return 0, "", err
+	}
+	return a.ID, token, audit(ctx, tx, by, "account.invite", email, map[string]any{"roles": roles})
 }
 
 // ResetLink returns a new password reset token for an active account, replacing

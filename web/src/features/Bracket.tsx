@@ -3,6 +3,7 @@ import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
 import { formatMatchDate } from "../lib/format";
 import { Badge } from "../ui";
+import { LiveBadge } from "./MatchCard";
 import { TeamLink } from "./NameLink";
 import { TeamCrest } from "./TeamCrest";
 
@@ -72,7 +73,7 @@ function SideLine({ side, decided }: { side: Side; decided: boolean }) {
         {side.slug ? <TeamLink slug={side.slug}>{side.name}</TeamLink> : side.name}
       </span>
       {side.score !== undefined && side.score !== null && (
-        <span className={cn("tabular-nums", side.won && "font-semibold")}>{side.score}</span>
+        <span className={cn("font-display text-base tabular-nums", side.won && "font-semibold")}>{side.score}</span>
       )}
     </div>
   );
@@ -80,7 +81,7 @@ function SideLine({ side, decided }: { side: Side; decided: boolean }) {
 
 function Status({ match }: { match: BracketMatch | null }) {
   if (!match) return null;
-  if (match.isLive) return <Badge tone="danger" className="animate-pulse motion-reduce:animate-none">{t.live}</Badge>;
+  if (match.isLive) return <LiveBadge />;
   if (match.scoreA !== null) return match.deciders > 0 ? <span>{t.decider(match.deciders)}</span> : null;
   const date = match.scheduledAt ? formatMatchDate(match.scheduledAt) : null;
   return <span>{date ?? (match.hasResult ? t.pending : t.scheduled)}</span>;
@@ -89,9 +90,9 @@ function Status({ match }: { match: BracketMatch | null }) {
 function SlotCard({ slot }: { slot: Slot }) {
   const decided = slot.a.won || slot.b.won;
   return (
-    <section aria-label={slot.title} className="rounded-lg border border-border bg-surface px-3 py-2 text-sm">
+    <section aria-label={slot.title} className={cn("rounded-xl border border-border bg-surface-2 px-3 py-2 text-sm", slot.match?.isLive && "frame-strong [--frame-bg:var(--surface-2)]")}>
       <div className="flex items-baseline justify-between gap-2 text-xs text-muted">
-        <h4 className="font-semibold tracking-wide uppercase">{slot.title}</h4>
+        <h4 className="label-caps">{slot.title}</h4>
         <Status match={slot.match} />
       </div>
       <SideLine side={slot.a} decided={!!decided} />

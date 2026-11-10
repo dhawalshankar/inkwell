@@ -9,29 +9,33 @@ import { TeamCrest } from "./TeamCrest";
 
 const s = de.status;
 
+export function LiveBadge({ className }: { className?: string }) {
+  return (
+    <Badge tone="live" className={cn("tracking-wider", className)}>
+      <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-live shadow-[0_0_6px_var(--live)]" />
+      {s.live}
+    </Badge>
+  );
+}
+
 export function StatusBadge({ status }: { status: MatchListItem["status"] }) {
   switch (status) {
     case "live":
-      return (
-        <Badge tone="danger" className="animate-pulse motion-reduce:animate-none">
-          <span aria-hidden className="size-1.5 rounded-full bg-current" />
-          {s.live}
-        </Badge>
-      );
+      return <LiveBadge />;
     case "pending":
       return <Badge tone="warning">{s.pending}</Badge>;
     case "finished":
       return <Badge>{s.finished}</Badge>;
     default:
-      return <Badge tone="accent">{s.scheduled}</Badge>;
+      return <Badge>{s.scheduled}</Badge>;
   }
 }
 
 function TeamSide({ name, slug, won, align }: { name: string; slug: string; won: boolean; align: "left" | "right" }) {
   return (
     <span className={cn("flex min-w-0 items-center gap-2", align === "right" && "flex-row-reverse text-right")}>
-      <TeamCrest slug={slug} name={name} />
-      <span className={cn("min-w-0 truncate", won && "font-semibold")}>{name}</span>
+      <TeamCrest slug={slug} name={name} className="size-8" />
+      <span className={cn("line-clamp-2 min-w-0 break-words hyphens-auto", won && "font-semibold")}>{name}</span>
     </span>
   );
 }
@@ -46,20 +50,20 @@ export function MatchCard({ match, highlight }: { match: MatchListItem; highligh
       to={`/match/${match.id}`}
       aria-label={`${match.teamA} ${de.calendar.versus} ${match.teamB}`}
       className={cn(
-        "block rounded-lg border border-border bg-surface px-3 py-2.5 text-sm text-text no-underline transition-colors duration-150",
-        "hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-accent",
-        match.isLive && "border-ink-ruby",
+        "block bg-surface px-4 py-3 text-sm text-text no-underline transition duration-150",
+        "hover:bg-surface-2 hover:[--frame-bg:var(--surface-2)] focus-visible:outline-2 focus-visible:outline-accent",
+        match.isLive ? "frame-strong" : "frame",
       )}
     >
-      <div className="mb-1.5 flex items-center gap-2 text-xs text-muted">
-        <span className="tabular-nums">{date ?? s.noDate}</span>
+      <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+        <span>{de.table.division(match.divisionNo)}</span>
         {match.stageLabel && <span>· {match.stageLabel}</span>}
-        <span>· {de.table.division(match.divisionNo)}</span>
+        <span className="tabular-nums">· {date ?? s.noDate}</span>
         <span className="ml-auto flex items-center gap-1.5">
-          {match.featured && <Star aria-label={de.calendar.featured} className="size-3.5 text-ink-amber" />}
+          {match.featured && <Star aria-label={de.calendar.featured} className="size-3.5 text-accent" />}
           {match.streamUrl && <Tv aria-label={de.calendar.stream} className="size-3.5" />}
           {match.overtime > 0 && match.status === "finished" && (
-            <Badge tone="amethyst" title={s.overtimeLong(match.overtime)}>
+            <Badge tone="overtime" title={s.overtimeLong(match.overtime)}>
               {s.overtime}
             </Badge>
           )}
@@ -67,13 +71,13 @@ export function MatchCard({ match, highlight }: { match: MatchListItem; highligh
         </span>
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
-        <span className={cn(dim(match.slugA) && "opacity-70")}>
+        <span className={cn(dim(match.slugA) && "text-muted")}>
           <TeamSide name={match.teamA} slug={match.slugA} won={decided && match.winsA > match.winsB} align="left" />
         </span>
-        <span className="min-w-12 text-center font-display text-lg font-semibold tabular-nums">
+        <span className="min-w-12 text-center font-display text-2xl leading-none font-semibold tabular-nums">
           {showScore ? `${match.winsA}:${match.winsB}` : <span className="text-muted">–</span>}
         </span>
-        <span className={cn(dim(match.slugB) && "opacity-70")}>
+        <span className={cn(dim(match.slugB) && "text-muted")}>
           <TeamSide name={match.teamB} slug={match.slugB} won={decided && match.winsB > match.winsA} align="right" />
         </span>
       </div>

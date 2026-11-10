@@ -79,7 +79,7 @@ function detail(extra: Partial<MatchDetail> = {}): MatchDetail {
     streamUrl: "https://twitch.example/x",
     isLive: false,
     decks: {
-      a: [{ slotIndex: 1, playerName: "Anna Alt", deckName: null, inks: ["Amber", "Steel"], cardCount: 60, deckId: 3, playerSlug: "anna-alt" }],
+      a: [{ slotIndex: 1, playerName: "Anna Alt", deckName: null, inks: ["Amber", "Steel"], cardCount: 60, deckId: 3, playerSlug: "anna-alt", pdfUrl: "/api/public/deck/3/pdf" }],
       b: [],
     },
     generatedAt: 0,
@@ -131,7 +131,7 @@ test("recaps a finished match table by table", async () => {
   expect(document.title).toBe("Ink Crows – Battle Bears · Inkwell");
 
   const t1 = screen.getByRole("group", { name: "Tisch 1" });
-  expect(t1).toHaveTextContent("Amber / Steel");
+  expect(t1).toHaveTextContent("Bernstein · Stahl");
   expect(t1).toHaveTextContent("2:0");
   expect(within(t1).getByRole("img", { name: "Game 1: gewonnen von Anna Alt, Anna Alt beginnt" })).toBeInTheDocument();
   expect(within(t1).getByRole("img", { name: "Game 2: gewonnen von Anna Alt, Bo Berg beginnt" })).toBeInTheDocument();
@@ -149,7 +149,8 @@ test("recaps a finished match table by table", async () => {
   expect(decider[0]).toHaveAccessibleName("Game 1: gewonnen von Bo Berg, Anna Alt beginnt");
   expect(screen.getByRole("region", { name: "Tische" })).toHaveTextContent(/Ink Crows.*Battle Bears/);
   const decks = screen.getByRole("region", { name: "Decks von Ink Crows" });
-  expect(within(decks).getByRole("link", { name: /Anna Alt/ })).toHaveAttribute("href", "/deck/3");
+  expect(within(decks).getByRole("link", { name: /^Anna Alt.*Karten/ })).toHaveAttribute("href", "/deck/3");
+  expect(within(decks).getByRole("link", { name: "Anna Alt als PDF" })).toHaveAttribute("href", "/api/public/deck/3/pdf");
   expect(decks).toHaveTextContent("60 Karten");
 });
 
@@ -178,6 +179,7 @@ test("shows a live match's running score and stream", async () => {
   renderMatch("/match/7");
   expect(await screen.findByLabelText("Ergebnis")).toHaveTextContent("2:0");
   expect(screen.getByRole("link", { name: /Live ansehen/ })).toHaveAttribute("href", "https://twitch.example/x");
+  expect(screen.getByText("LIVE")).toBeInTheDocument();
   expect(screen.getByRole("group", { name: "Tisch 2" })).toHaveTextContent("läuft");
   expect(screen.queryByRole("region", { name: /Decks/ })).not.toBeInTheDocument();
 });
@@ -206,4 +208,32 @@ test("says so for a match that doesn't exist", async () => {
   expect(await screen.findByRole("heading", { name: "Dieses Match gibt es nicht." })).toBeInTheDocument();
   renderMatch("/match/abc");
   expect(screen.getAllByRole("heading", { name: "Dieses Match gibt es nicht." }).length).toBeGreaterThan(0);
+});
+
+test("shows the draft room for a match that isn't a recap", async () => {
+  const room = {
+    matchId: 7,
+    seq: 1,
+    serverNow: "2026-11-20T17:05:00Z",
+    phase: "check",
+    gates: { lists: null, prep: null, seeding: null, start: null },
+    opened: false,
+    override: false,
+    stopped: false,
+    viewer: { role: "spectator", side: null, can: [] },
+    teams: { a: { name: "Ink Crows", slug: "ink-crows" }, b: { name: "Battle Bears", slug: "battle-bears" } },
+    decks: { a: [], b: [] },
+    roll: { rounds: [], winner: null },
+    picks: { round: null, a: { picked: false }, b: { picked: false } },
+    tables: [],
+    score: { a: 0, b: 0 },
+    log: [],
+  };
+  stubAPI({
+    "/api/public/match/7": detail({ mode: "preview", status: "scheduled", winner: null, scoreA: null, scoreB: null, tables: [], decks: { a: [], b: [] } }),
+    "/api/room/7": room,
+  });
+  renderMatch("/match/7");
+  expect(await screen.findByRole("heading", { name: "Draft-Raum" })).toBeInTheDocument();
+  expect(screen.queryByText(/Die Aufstellung und die Inks erscheinen/)).not.toBeInTheDocument();
 });

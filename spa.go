@@ -85,9 +85,61 @@ var pageMetas = map[string]pageMeta{
 		Title:       "Datenschutz · Inkwell",
 		Description: "Wie Inkwell mit personenbezogenen Daten umgeht.",
 	},
+	"/set-champs": {
+		Title:       "Set Champs · Inkwell",
+		Description: "Die Set-Meisterschaften der Stores: kommende Termine und die Sieger des aktuellen Sets.",
+	},
+	"/set-champs/ergebnisse": {
+		Title:       "Set Champs: Ergebnisse · Inkwell",
+		Description: "Die Top 8 jeder Set-Meisterschaft, nach Set und Ort durchsuchbar.",
+	},
+	"/set-champs/rangliste": {
+		Title:       "Set Champs: Rangliste · Inkwell",
+		Description: "Wer bei den Set-Meisterschaften am weitesten kam: Punkte für jede Top-8-Platzierung, je Set und gesamt.",
+	},
+	"/gewinnspiel": {
+		Title:       "Gewinnspiele · Inkwell",
+		Description: "Laufende und vergangene Gewinnspiele der Lorcana-Teamliga.",
+	},
+	"/sponsoren": {
+		Title:       "Sponsoren · Inkwell",
+		Description: "Die Sponsoren, die die Lorcana-Teamliga möglich machen.",
+	},
+	"/community": {
+		Title:       "Community · Inkwell",
+		Description: "Lorcana in den Läden: kommende Events, die Community-Rangliste und Läden in deiner Nähe.",
+	},
+	"/community/termine": {
+		Title:       "Community-Termine · Inkwell",
+		Description: "Kommende und vergangene Lorcana-Events in den Läden, nach Laden und Kategorie filterbar.",
+	},
+	"/community/statistik": {
+		Title:       "Community-Statistik · Inkwell",
+		Description: "Zahlen zur Lorcana-Community: Events, Spielerinnen und Spieler, Wertungsstufen und Rekorde.",
+	},
+	"/community/stores": {
+		Title:       "Läden · Inkwell",
+		Description: "Läden mit Lorcana-Events, als Liste und auf der Karte.",
+	},
 	"/decklisten": {
 		Title:       "Decklisten · Inkwell",
 		Description: "Alle gespielten Decks der Lorcana-Teamliga, nach Inks, Team, Spieltag und Division filterbar.",
+	},
+	"/qualifikation": {
+		Title:       "Qualifikation · Inkwell",
+		Description: "Das Qualifikationsturnier der Lorcana-Teamliga: Termine, Modus und die angemeldeten Teams.",
+	},
+	"/qualifikation/anmelden": {
+		Title:       "Team anmelden · Inkwell",
+		Description: "Meldet euer Team mit Kader zum Qualifikationsturnier der Lorcana-Teamliga an.",
+	},
+	"/quali-turnier": {
+		Title:       "Quali-Turnier live · Inkwell",
+		Description: "Tabelle, Paarungen und Rundentimer des laufenden Qualifikationsturniers.",
+	},
+	"/quali-turnier/decklisten": {
+		Title:       "Quali-Decklisten · Inkwell",
+		Description: "Die Decks aller Teams des Qualifikationsturniers, öffentlich nach dem Turnier.",
 	},
 }
 
@@ -236,6 +288,22 @@ func (s *spa) lookupMeta(r *http.Request, clean string) (pageMeta, string, bool)
 		var slug string
 		title, description, slug, ok, err = s.lookup.PlayerTitle(r, rest)
 		canonical = "/player/" + slug
+	} else if kind, slug, found := extrasPage(clean); found {
+		et, has := s.lookup.(extrasTitles)
+		if !has {
+			return pageMeta{}, "", false
+		}
+		if kind == "sponsor" {
+			title, description, ok, err = et.SponsorTitle(r, slug)
+		} else {
+			title, description, ok, err = et.ContestTitle(r, slug)
+		}
+	} else if kind, id, found := communityPage(clean); found {
+		ct, has := s.lookup.(communityTitles)
+		if !has {
+			return pageMeta{}, "", false
+		}
+		title, description, ok, err = ct.CommunityTitle(r, kind, id)
 	} else {
 		return pageMeta{}, "", false
 	}
@@ -246,6 +314,40 @@ func (s *spa) lookupMeta(r *http.Request, clean string) (pageMeta, string, bool)
 		return pageMeta{}, "", false
 	}
 	return pageMeta{Title: title + " · Inkwell", Description: description}, canonical, true
+}
+
+// extrasTitles looks up the head of a sponsor or contest page.
+type extrasTitles interface {
+	SponsorTitle(r *http.Request, slug string) (title, description string, ok bool, err error)
+	ContestTitle(r *http.Request, slug string) (title, description string, ok bool, err error)
+}
+
+// extrasPage is the kind ("sponsor" or "contest") and slug of a sponsor or
+// contest page; /gewinnspiel/versand is the winners' form, not a contest.
+func extrasPage(clean string) (string, string, bool) {
+	if rest, found := strings.CutPrefix(clean, "/sponsoren/"); found && isSlug(rest) {
+		return "sponsor", rest, true
+	}
+	if rest, found := strings.CutPrefix(clean, "/gewinnspiel/"); found && isSlug(rest) && rest != "versand" {
+		return "contest", rest, true
+	}
+	return "", "", false
+}
+
+// communityTitles looks up the head of a community store, event or player page.
+type communityTitles interface {
+	CommunityTitle(r *http.Request, kind string, id int64) (title, description string, ok bool, err error)
+}
+
+// communityPage is the kind ("store", "event" or "player") and id of a community detail path.
+func communityPage(clean string) (string, int64, bool) {
+	for prefix, kind := range map[string]string{"/community/stores/": "store", "/community/events/": "event", "/community/spieler/": "player"} {
+		if rest, found := strings.CutPrefix(clean, prefix); found {
+			id, valid := pageID(rest)
+			return kind, id, valid
+		}
+	}
+	return "", 0, false
 }
 
 // pageID accepts a positive id written without leading zeros, so a page has one URL.

@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { dayInBerlin } from "../lib/format";
 import { getJSON } from "./client";
 import type { SeasonOption } from "./table";
 
@@ -54,11 +55,22 @@ export type MatchesResponse = {
   matchdays: Matchday[];
 };
 
+// On a match day the list polls, so a visitor who opened the page before
+// kick-off sees the match go live, and a running score stays current.
+export function matchesPollInterval(data: MatchesResponse | undefined, now = new Date()) {
+  const today = dayInBerlin(now);
+  const active = data?.matches?.some(
+    (m) => m.isLive || ((m.status === "scheduled" || m.status === "pending") && m.scheduledAt && dayInBerlin(new Date(m.scheduledAt)) === today),
+  );
+  return active ? 60_000 : false;
+}
+
 export function useMatches(season?: number) {
   return useQuery({
     queryKey: ["matches", season ?? "current"],
     queryFn: ({ signal }) => getJSON<MatchesResponse>(`/api/public/matches?season=${season ?? "current"}`, signal),
     placeholderData: keepPreviousData,
+    refetchInterval: (q) => matchesPollInterval(q.state.data),
   });
 }
 
@@ -101,6 +113,8 @@ export type MatchDeck = {
   cardCount: number;
   deckId: number;
   playerSlug: string;
+  // The public PDF of the list.
+  pdfUrl?: string;
 };
 
 export type MatchTeam = { name: string; slug: string; logoSlug: string | null };

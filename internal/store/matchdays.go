@@ -265,6 +265,11 @@ func (s *Store) UpdateMatchday(ctx context.Context, id int64, md MatchdaySetting
 			md.No, md.DateFrom, md.DateTo, md.SetNo, id); err != nil {
 			return err
 		}
+		if md.DateFrom != old.DateFrom || md.DateTo != old.DateTo {
+			if err := supersedeProposals(ctx, tx, "m.matchday_id = ?", id); err != nil {
+				return err
+			}
+		}
 		return audit(ctx, tx, by, "matchday.update", matchdayTarget(season, md.No), changed(auditMatchday(old), auditMatchday(md)))
 	})
 }
@@ -411,6 +416,9 @@ func (s *Store) ImportMatchdays(ctx context.Context, seasonID int64, original in
 				updated++
 				_, err = tx.ExecContext(ctx, "UPDATE matchdays SET date_from = ?, date_to = ?, set_no = ?, source_id = coalesce(source_id, ?) WHERE season_id = ? AND no = ?",
 					c.To.DateFrom, c.To.DateTo, c.To.SetNo, source(c.No), seasonID, c.No)
+				if err == nil {
+					err = supersedeProposals(ctx, tx, "m.matchday_id = (SELECT id FROM matchdays WHERE season_id = ? AND no = ?)", seasonID, c.No)
+				}
 			}
 			if err != nil {
 				return err

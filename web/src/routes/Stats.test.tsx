@@ -71,9 +71,9 @@ test("shows the summary, combos and overtime per matchday", async () => {
   expect(tiles).toEqual(["12", "70", "10 %", "2"]);
   const meters = screen.getAllByRole("meter");
   expect(meters.map((m) => m.getAttribute("aria-label"))).toEqual([
-    "Siegquote Amber / Steel",
-    "Siegquote Amethyst / Ruby",
-    "Siegquote Emerald",
+    "Siegquote Bernstein · Stahl",
+    "Siegquote Amethyst · Rubin",
+    "Siegquote Smaragd",
   ]);
 
   const chart = screen.getByRole("list", { name: "Anteil der Games mit Overtime je Spieltag" });

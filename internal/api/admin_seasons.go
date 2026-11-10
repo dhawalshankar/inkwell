@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"inkwell/internal/decks"
 	"inkwell/internal/store"
 )
 
@@ -20,6 +21,7 @@ func (a *API) routeAdminSeasons(admin func(handlerFunc) http.Handler) {
 	a.mux.Handle("POST /api/admin/seasons", admin(a.mutation(a.adminCreateSeason)))
 	a.mux.Handle("POST /api/admin/seasons/{id}", admin(a.mutation(a.adminUpdateSeason)))
 	a.mux.Handle("POST /api/admin/seasons/{id}/current", admin(a.mutation(a.adminCurrentSeason)))
+	a.mux.Handle("POST /api/admin/seasons/{id}/format", admin(a.mutation(a.adminSeasonFormat)))
 	a.mux.Handle("POST /api/admin/seasons/{id}/delete", admin(a.mutation(a.adminDeleteSeason)))
 }
 
@@ -47,7 +49,8 @@ type adminSeasonJSON struct {
 	EloPrizes           []int  `json:"eloPrizes"`
 	// Imported from the original site; a later import run updates its settings
 	// until an admin changes them.
-	Imported bool `json:"imported"`
+	Imported bool           `json:"imported"`
+	Format   deckFormatJSON `json:"format"`
 	Counts   struct {
 		Teams     int `json:"teams"`
 		Matchdays int `json:"matchdays"`
@@ -61,7 +64,7 @@ func toAdminSeason(se store.SeasonAdmin) adminSeasonJSON {
 		ID: se.ID, Name: se.Name, StartsOn: se.StartsOn, Current: se.Current,
 		PlayoffDivisions: se.PlayoffDivisions, DirectMoves: se.DirectMoves,
 		StartElo: se.StartElo, KFactor: se.KFactor, EloIncludesPlayoffs: se.EloIncludesPlayoffs,
-		EloPrizes: se.EloPrizes, Imported: se.Imported,
+		EloPrizes: se.EloPrizes, Imported: se.Imported, Format: toDeckFormat(se.Format),
 	}
 	if out.EloPrizes == nil {
 		out.EloPrizes = []int{}
@@ -70,8 +73,16 @@ func toAdminSeason(se store.SeasonAdmin) adminSeasonJSON {
 	return out
 }
 
+type cardSetJSON struct {
+	Code       string  `json:"code"`
+	Name       string  `json:"name"`
+	ReleasedAt *string `json:"releasedAt"`
+}
+
 type adminSeasonsResponse struct {
 	Seasons []adminSeasonJSON `json:"seasons"`
+	// The synced card sets, newest first, for the format.
+	Sets []cardSetJSON `json:"sets"`
 }
 
 func (a *API) adminSeasons(w http.ResponseWriter, r *http.Request) error {
@@ -79,11 +90,18 @@ func (a *API) adminSeasons(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	out := make([]adminSeasonJSON, len(list))
-	for i, se := range list {
-		out[i] = toAdminSeason(se)
+	sets, err := a.store.Sets(r.Context())
+	if err != nil {
+		return err
 	}
-	writeJSON(w, adminSeasonsResponse{out})
+	out := adminSeasonsResponse{make([]adminSeasonJSON, len(list)), make([]cardSetJSON, len(sets))}
+	for i, se := range list {
+		out.Seasons[i] = toAdminSeason(se)
+	}
+	for i, st := range sets {
+		out.Sets[i] = cardSetJSON{st.Code, st.Name, st.ReleasedAt}
+	}
+	writeJSON(w, out)
 	return nil
 }
 
@@ -229,4 +247,48 @@ func (a *API) adminDeleteSeason(w http.ResponseWriter, r *http.Request) error {
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
+}
+
+const maxBannedCards = 100
+
+// adminSeasonFormat sets the season's deck format: legalSets null for
+// Lorcast's core format, else the legal set codes; bannedCards on top.
+func (a *API) adminSeasonFormat(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathSeason(r)
+	if err != nil {
+		return err
+	}
+	var req struct {
+		LegalSets   []string `json:"legalSets"`
+		BannedCards []string `json:"bannedCards"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		return err
+	}
+	if len(req.BannedCards) > maxBannedCards {
+		return BadRequest("Höchstens " + strconv.Itoa(maxBannedCards) + " gebannte Karten.").On("bannedCards")
+	}
+	f := decks.Format{LegalSets: req.LegalSets}
+	for _, name := range req.BannedCards {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			return BadRequest("Eine gebannte Karte hat keinen Namen.").On("bannedCards")
+		}
+		f.BannedCards = append(f.BannedCards, name)
+	}
+	if f.LegalSets != nil && len(f.LegalSets) == 0 {
+		return BadRequest("Wähle mindestens ein Set oder das Kernformat.").On("legalSets")
+	}
+	var setErr *store.UnknownSetError
+	var cardErr *store.UnknownCardError
+	err = a.store.SetSeasonFormat(r.Context(), id, f, &accountFrom(r).ID)
+	switch {
+	case errors.As(err, &setErr):
+		return BadRequest("Das Set „" + setErr.Code + "“ gibt es nicht.").On("legalSets")
+	case errors.As(err, &cardErr):
+		return BadRequest("Die Karte „" + cardErr.Name + "“ gibt es nicht. Schreib sie wie in Decklisten: „Name - Version“.").On("bannedCards")
+	case err != nil:
+		return seasonError(err)
+	}
+	return a.writeAdminSeason(w, r, id)
 }

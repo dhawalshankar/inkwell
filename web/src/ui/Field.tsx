@@ -23,7 +23,7 @@ export function Field({ label, hint, error, className, ...props }: FieldProps) {
         aria-describedby={describedBy}
         aria-invalid={error ? true : undefined}
         className={cn(
-          "h-10 w-full rounded-lg border bg-surface px-3 placeholder:text-muted hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent",
+          "h-11 w-full rounded-xl border bg-surface px-3.5 placeholder:text-muted hover:bg-surface-2 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/15",
           error ? "border-danger" : "border-border",
         )}
         {...props}

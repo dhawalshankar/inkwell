@@ -33,6 +33,8 @@ type Snapshot struct {
 	PlayerPages map[string]*PlayerPage
 	// The current season's teams, by slug.
 	TeamPages map[string]*TeamPage
+	Streamers []Streamer
+	Streams   []Stream
 	// Paths that answered 404 and were skipped.
 	NotFound []string
 }
@@ -47,9 +49,9 @@ type fetcher struct {
 }
 
 // Fetch reads the whole site: per season its tables, ELO list, postseason and
-// sets; then teams, matches, the calendar, decks and players. A missing match,
-// deck, player or team page is skipped and listed in NotFound; anything else
-// missing fails the fetch.
+// sets; then teams, matches, the calendar, decks, players, streamers and
+// streams. A missing match, deck, player or team page, streamer or stream list
+// is skipped and listed in NotFound; anything else missing fails the fetch.
 func Fetch(ctx context.Context, src Source, log func(format string, args ...any)) (*Snapshot, error) {
 	if log == nil {
 		log = func(string, ...any) {}
@@ -60,7 +62,7 @@ func Fetch(ctx context.Context, src Source, log func(format string, args ...any)
 		MatchDetails: map[int]*MatchDetail{}, DeckDetails: map[int]*Deck{},
 		PlayerPages: map[string]*PlayerPage{}, TeamPages: map[string]*TeamPage{},
 	}}
-	for _, step := range []func() error{f.seasons, f.teams, f.matches, f.calendar, f.decks, f.players, f.teamPages} {
+	for _, step := range []func() error{f.seasons, f.teams, f.matches, f.calendar, f.decks, f.players, f.teamPages, f.streams} {
 		if err := step(); err != nil {
 			return nil, err
 		}
@@ -283,5 +285,24 @@ func (f *fetcher) teamPages() error {
 		}
 	}
 	f.log("team pages %d", len(f.snap.TeamPages))
+	return nil
+}
+
+const (
+	streamersPath = "/api/public/streamers"
+	streamsPath   = "/api/public/streams"
+)
+
+func (f *fetcher) streams() error {
+	var streamers StreamerList
+	if _, err := f.optional(streamersPath, &streamers); err != nil {
+		return err
+	}
+	var streams StreamList
+	if _, err := f.optional(streamsPath, &streams); err != nil {
+		return err
+	}
+	f.snap.Streamers, f.snap.Streams = streamers.Streamers, streams.Streams
+	f.log("streamers %d, streams %d", len(f.snap.Streamers), len(f.snap.Streams))
 	return nil
 }

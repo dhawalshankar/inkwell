@@ -12,7 +12,7 @@ import (
 func TestTeamsLikeTheOriginal(t *testing.T) {
 	a := seededAPI(t)
 	teams := getJSON[[]teamListItem](t, a, "/api/teams")
-	if len(teams) != 22 {
+	if len(teams) != 24 {
 		t.Fatalf("%d teams", len(teams))
 	}
 	order := func(tm teamListItem) int {
@@ -64,7 +64,7 @@ func TestTeamPage(t *testing.T) {
 	}
 	for _, p := range tm.Players {
 		if p.ImageURL != nil {
-			t.Errorf("%s has a photo without consent", p.Slug)
+			t.Errorf("%s has a photo, but the demo seed has none", p.Slug)
 		}
 	}
 	if len(tm.History) != 2 || tm.History[0].Season != 2 || !tm.History[0].Current || tm.History[1].Rank == nil || tm.History[1].Teams != 10 {

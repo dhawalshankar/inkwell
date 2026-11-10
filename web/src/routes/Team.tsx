@@ -3,8 +3,10 @@ import { Link, useParams } from "react-router";
 import { ApiError } from "../api/client";
 import { useTeam, type RosterPlayer, type TeamDetail, type TeamMatch } from "../api/teams";
 import { ExternalLink } from "../features/ExternalLink";
+import { InkPair } from "../features/InkPair";
 import { InkStats } from "../features/InkStats";
 import { StatusBadge } from "../features/MatchCard";
+import { MyTeamButton } from "../features/MyTeamButton";
 import { PlayerAvatar } from "../features/PlayerAvatar";
 import { ResultBadge } from "../features/ResultBadge";
 import { TeamCrest } from "../features/TeamCrest";
@@ -27,19 +29,24 @@ function BackLink() {
 function Header({ d }: { d: TeamDetail }) {
   const archived = d.team.divisionNo === null;
   return (
-    <div className="mb-6 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
-      <TeamCrest slug={d.team.slug} name={d.team.name} className="size-16 sm:size-20" />
+    <section className="frame hero-glow mb-8 flex flex-col items-start gap-5 bg-surface px-5 py-6 sm:flex-row sm:items-center sm:px-8 sm:py-8">
+      <span className="inline-flex shrink-0 rounded-[1.75rem] bg-surface-2 p-2 ring-1 ring-accent ring-inset">
+        <TeamCrest slug={d.team.slug} name={d.team.name} className="size-20 sm:size-28" />
+      </span>
       <div className="min-w-0 flex-1">
-        <h1 className="text-3xl break-words hyphens-auto sm:text-4xl">{d.team.name}</h1>
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted">
+        <h1 className="text-4xl break-words hyphens-auto sm:text-5xl">{d.team.name}</h1>
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted">
           {d.team.short && <Badge>{d.team.short}</Badge>}
           <Badge tone={archived ? "neutral" : "accent"}>{d.team.division}</Badge>
-          {d.founded && <span>{t.founded(d.founded)}</span>}
+          {d.founded && <Badge>{t.founded(d.founded)}</Badge>}
         </div>
         {archived && <p className="mt-2 text-sm text-muted">{t.archived}</p>}
       </div>
-      {d.discord && <ExternalLink href={d.discord} label={t.discord} />}
-    </div>
+      <div className="flex flex-wrap gap-2">
+        <MyTeamButton slug={d.team.slug} name={d.team.name} />
+        {d.discord && <ExternalLink href={d.discord} label={t.discord} />}
+      </div>
+    </section>
   );
 }
 
@@ -47,14 +54,23 @@ function Stats({ d }: { d: TeamDetail }) {
   const r = d.record;
   if (!r || d.rank === null) return null;
   const teams = d.history.find((h) => h.season === d.season)?.teams ?? 0;
+  const favourite = d.inkPreferences[0];
   return (
     <section aria-label={d.seasonName ?? undefined} className="mb-8">
-      <h2 className="mb-2 text-sm font-medium text-muted">{d.seasonName}</h2>
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <h2 className="mb-3 label-caps text-muted">{d.seasonName}</h2>
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatTile label={t.rank} value={teams ? t.rankOf(d.rank, teams) : d.rank} />
         <StatTile label={t.points} value={r.points} />
         <StatTile label={t.record} value={t.recordValue(r)} hint={t.recordHint} />
         <StatTile label={t.games} value={`${r.gameWins}:${r.gameLosses}`} />
+        {favourite && (
+          <StatTile
+            label={t.favouriteInk}
+            value={<InkPair combo={favourite.combo} className="font-sans text-base font-medium text-text" />}
+            hint={t.favouriteInkHint(de.inks.decks(favourite.decks))}
+            className="col-span-2 sm:col-span-4"
+          />
+        )}
       </dl>
     </section>
   );
@@ -70,9 +86,9 @@ function Roster({ d }: { d: TeamDetail }) {
         {d.players.length === 0 ? (
           <p className="text-sm text-muted">{t.noRoster}</p>
         ) : (
-          <ul className="space-y-1">
+          <ul className="grid gap-2 sm:grid-cols-2">
             {d.players.map((p) => (
-              <RosterRow key={p.slug} p={p} />
+              <RosterCard key={p.slug} p={p} />
             ))}
           </ul>
         )}
@@ -81,19 +97,23 @@ function Roster({ d }: { d: TeamDetail }) {
   );
 }
 
-function RosterRow({ p }: { p: RosterPlayer }) {
+function RosterCard({ p }: { p: RosterPlayer }) {
   return (
     <li>
       <Link
         to={`/player/${p.slug}`}
-        className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-1.5 text-text no-underline hover:bg-surface-2/60"
+        className="flex min-h-11 items-center gap-3 rounded-xl border border-border bg-surface-2 px-3 py-2.5 text-text no-underline transition-colors duration-150 hover:border-accent"
       >
-        <PlayerAvatar slug={p.slug} name={p.name} image={p.imageUrl} />
+        <PlayerAvatar slug={p.slug} name={p.name} image={p.imageUrl} className="size-11" />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{p.name}</span>
           {p.nickname && <span className="block truncate text-xs text-muted">„{p.nickname}“</span>}
+          {p.rosterRole !== "player" && (
+            <Badge tone={p.rosterRole === "captain" ? "accent" : "neutral"} className="mt-1">
+              {de.roles[p.rosterRole]}
+            </Badge>
+          )}
         </span>
-        {p.rosterRole !== "player" && <Badge tone={p.rosterRole === "captain" ? "amethyst" : "neutral"}>{de.roles[p.rosterRole]}</Badge>}
       </Link>
     </li>
   );
@@ -108,9 +128,9 @@ function MatchRow({ m }: { m: TeamMatch }) {
         to={`/match/${m.id}`}
         aria-label={`${t.matchday(m.spieltag)}, ${t.versus(m.opponent)}${played ? `, ${m.ownScore}:${m.oppScore}` : ""}`}
         className={cn(
-          "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2.5 text-sm text-text no-underline",
-          "hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-accent",
-          m.isLive && "border-ink-ruby",
+          "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 bg-surface px-4 py-3 text-sm text-text no-underline transition duration-150",
+          "hover:bg-surface-2 hover:[--frame-bg:var(--surface-2)] focus-visible:outline-2 focus-visible:outline-accent",
+          m.isLive ? "frame-strong" : "frame",
         )}
       >
         <span className="min-w-0">
@@ -120,19 +140,19 @@ function MatchRow({ m }: { m: TeamMatch }) {
             <span>· {m.home ? t.home : t.away}</span>
           </span>
           <span className="mt-1 flex min-w-0 items-center gap-2">
-            <TeamCrest slug={m.opponentSlug} name={m.opponent} className="size-6" />
-            <span className="truncate">{m.opponent}</span>
+            <TeamCrest slug={m.opponentSlug} name={m.opponent} className="size-8" />
+            <span className="truncate font-medium">{m.opponent}</span>
           </span>
         </span>
         <span className="flex items-center gap-2">
           {m.overtime > 0 && played && (
-            <Badge tone="amethyst" title={de.status.overtimeLong(m.overtime)}>
+            <Badge tone="overtime" title={de.status.overtimeLong(m.overtime)}>
               {de.status.overtime}
             </Badge>
           )}
           {played ? (
             <>
-              <span className="font-display text-lg font-semibold tabular-nums">
+              <span className="font-display text-2xl leading-none font-semibold tabular-nums">
                 {m.ownScore}:{m.oppScore}
               </span>
               <ResultBadge result={m.result!} />
@@ -153,7 +173,7 @@ function Matches({ d }: { d: TeamDetail }) {
     <div className="space-y-8">
       {d.upcoming.length > 0 && (
         <section aria-labelledby="upcoming-title">
-          <h2 id="upcoming-title" className="mb-3 text-xl">
+          <h2 id="upcoming-title" className="mb-3 text-2xl">
             {t.upcoming}
           </h2>
           <ul className="grid gap-2 md:grid-cols-2">
@@ -164,7 +184,7 @@ function Matches({ d }: { d: TeamDetail }) {
         </section>
       )}
       <section aria-labelledby="results-title">
-        <h2 id="results-title" className="mb-3 text-xl">
+        <h2 id="results-title" className="mb-3 text-2xl">
           {t.results}
         </h2>
         {d.played.length === 0 && <p className="text-sm text-muted">{t.noResults}</p>}
@@ -199,7 +219,7 @@ function History({ d }: { d: TeamDetail }) {
   const c = t.cols;
   return (
     <section aria-labelledby="history-title" className="mt-8">
-      <h2 id="history-title" className="mb-3 text-xl">
+      <h2 id="history-title" className="mb-3 text-2xl">
         {t.history}
       </h2>
       {d.history.length === 0 ? (
