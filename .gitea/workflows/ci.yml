@@ -27,7 +27,7 @@ jobs:
     timeout-minutes: 15
     container:
       # Same image as the Dockerfile's build stage, so CI tests what ships.
-      image: golang:1.27-alpine@sha256:fa3d596898d9f126af7c01d14ee7597bab3f39cccf392ef36b69fe77cd681f18
+      image: golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280
     env:
       # golang:*-alpine has no C toolchain; modernc.org/sqlite is pure Go.
       CGO_ENABLED: "0"
@@ -59,7 +59,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container:
-      image: node:24-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8
+      image: node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
     defaults:
       run:
         working-directory: web
@@ -99,7 +99,7 @@ jobs:
     timeout-minutes: 20
     container:
       # The tag matches @playwright/test in web/package.json, so its browsers fit.
-      image: mcr.microsoft.com/playwright:v1.65.0-noble@sha256:6e3fb709361521eb27161606e6da6d2674e5e89fa16516cb37d6fdd91372273d
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
     env:
       CGO_ENABLED: "0"
       GOTOOLCHAIN: local
@@ -163,7 +163,7 @@ jobs:
     timeout-minutes: 5
     container:
       # `compose config` only parses and validates; it needs no daemon.
-      image: docker:29.9.3-cli@sha256:2357639ad1ea7d0194134bf3292622fd4e562483966ed674e5d7c945b5f3b28d
+      image: docker:29.10.0-cli@sha256:34507eb5069d8be82c95dd3b6987d4250fd5fee49b82e2509b7d7a7030740d6d
     steps:
       - name: Check out
         env:
