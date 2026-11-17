@@ -1,6 +1,8 @@
 # Conventions shared with sebastian/ssh-oidc, which runs on the same runner:
-# every job runs in a pinned container, checkout is plain git (JS actions would
-# need node in the job image, and bare `actions/*` resolve against github.com),
+# every job runs in a pinned container, checkout is a download of the commit's
+# archive from Gitea (JS actions would need node in the job image, and bare
+# `actions/*` resolve against github.com; the Alpine job images have no git, and
+# installing it in every job made each run depend on the Alpine mirror),
 # and images are built with Kaniko because jobs get no Docker daemon.
 #
 # The checkout step is repeated verbatim in every job: a local composite action
@@ -37,17 +39,16 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
-          command -v git >/dev/null || apk add --no-cache git
-          git init -q .
-          git config --global --add safe.directory "$PWD"
-          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
-          # Via GIT_CONFIG_* rather than `git -c` to keep the token out of the process table.
-          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
-          export GIT_CONFIG_COUNT=1
-          export GIT_CONFIG_KEY_0=http.extraheader
-          export GIT_CONFIG_VALUE_0="Authorization: Basic ${auth}"
-          git fetch -q --depth 1 origin "$GITHUB_REF"
-          git checkout -q FETCH_HEAD
+          url="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}/archive/${GITHUB_SHA}.tar.gz"
+          # curl reads the token from stdin, which keeps it out of the process
+          # table; busybox wget (the Alpine images) can only take it as an argument.
+          if command -v curl >/dev/null; then
+            printf 'header = "Authorization: token %s"\n' "$TOKEN" | curl -fsSL --config - -o /tmp/src.tar.gz "$url"
+          else
+            wget -q -O /tmp/src.tar.gz --header "Authorization: token ${TOKEN}" "$url"
+          fi
+          tar -xzf /tmp/src.tar.gz --strip-components=1
+          rm /tmp/src.tar.gz
 
       - name: Vet
         run: go vet ./...
@@ -70,17 +71,16 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
-          command -v git >/dev/null || apk add --no-cache git
-          git init -q .
-          git config --global --add safe.directory "$PWD"
-          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
-          # Via GIT_CONFIG_* rather than `git -c` to keep the token out of the process table.
-          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
-          export GIT_CONFIG_COUNT=1
-          export GIT_CONFIG_KEY_0=http.extraheader
-          export GIT_CONFIG_VALUE_0="Authorization: Basic ${auth}"
-          git fetch -q --depth 1 origin "$GITHUB_REF"
-          git checkout -q FETCH_HEAD
+          url="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}/archive/${GITHUB_SHA}.tar.gz"
+          # curl reads the token from stdin, which keeps it out of the process
+          # table; busybox wget (the Alpine images) can only take it as an argument.
+          if command -v curl >/dev/null; then
+            printf 'header = "Authorization: token %s"\n' "$TOKEN" | curl -fsSL --config - -o /tmp/src.tar.gz "$url"
+          else
+            wget -q -O /tmp/src.tar.gz --header "Authorization: token ${TOKEN}" "$url"
+          fi
+          tar -xzf /tmp/src.tar.gz --strip-components=1
+          rm /tmp/src.tar.gz
 
       - name: Install
         run: npm ci
@@ -113,17 +113,16 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
-          command -v git >/dev/null || apk add --no-cache git
-          git init -q .
-          git config --global --add safe.directory "$PWD"
-          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
-          # Via GIT_CONFIG_* rather than `git -c` to keep the token out of the process table.
-          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
-          export GIT_CONFIG_COUNT=1
-          export GIT_CONFIG_KEY_0=http.extraheader
-          export GIT_CONFIG_VALUE_0="Authorization: Basic ${auth}"
-          git fetch -q --depth 1 origin "$GITHUB_REF"
-          git checkout -q FETCH_HEAD
+          url="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}/archive/${GITHUB_SHA}.tar.gz"
+          # curl reads the token from stdin, which keeps it out of the process
+          # table; busybox wget (the Alpine images) can only take it as an argument.
+          if command -v curl >/dev/null; then
+            printf 'header = "Authorization: token %s"\n' "$TOKEN" | curl -fsSL --config - -o /tmp/src.tar.gz "$url"
+          else
+            wget -q -O /tmp/src.tar.gz --header "Authorization: token ${TOKEN}" "$url"
+          fi
+          tar -xzf /tmp/src.tar.gz --strip-components=1
+          rm /tmp/src.tar.gz
 
       # The same Go as the go job's image. The toolchain module from the Go proxy
       # is the release go itself installs on a toolchain switch; unlike the
@@ -170,17 +169,16 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
-          command -v git >/dev/null || apk add --no-cache git
-          git init -q .
-          git config --global --add safe.directory "$PWD"
-          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
-          # Via GIT_CONFIG_* rather than `git -c` to keep the token out of the process table.
-          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
-          export GIT_CONFIG_COUNT=1
-          export GIT_CONFIG_KEY_0=http.extraheader
-          export GIT_CONFIG_VALUE_0="Authorization: Basic ${auth}"
-          git fetch -q --depth 1 origin "$GITHUB_REF"
-          git checkout -q FETCH_HEAD
+          url="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}/archive/${GITHUB_SHA}.tar.gz"
+          # curl reads the token from stdin, which keeps it out of the process
+          # table; busybox wget (the Alpine images) can only take it as an argument.
+          if command -v curl >/dev/null; then
+            printf 'header = "Authorization: token %s"\n' "$TOKEN" | curl -fsSL --config - -o /tmp/src.tar.gz "$url"
+          else
+            wget -q -O /tmp/src.tar.gz --header "Authorization: token ${TOKEN}" "$url"
+          fi
+          tar -xzf /tmp/src.tar.gz --strip-components=1
+          rm /tmp/src.tar.gz
 
       - name: Validate compose.yaml
         run: docker compose config -q
@@ -199,17 +197,16 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
-          command -v git >/dev/null || apk add --no-cache git
-          git init -q .
-          git config --global --add safe.directory "$PWD"
-          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
-          # Via GIT_CONFIG_* rather than `git -c` to keep the token out of the process table.
-          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
-          export GIT_CONFIG_COUNT=1
-          export GIT_CONFIG_KEY_0=http.extraheader
-          export GIT_CONFIG_VALUE_0="Authorization: Basic ${auth}"
-          git fetch -q --depth 1 origin "$GITHUB_REF"
-          git checkout -q FETCH_HEAD
+          url="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}/archive/${GITHUB_SHA}.tar.gz"
+          # curl reads the token from stdin, which keeps it out of the process
+          # table; busybox wget (the Alpine images) can only take it as an argument.
+          if command -v curl >/dev/null; then
+            printf 'header = "Authorization: token %s"\n' "$TOKEN" | curl -fsSL --config - -o /tmp/src.tar.gz "$url"
+          else
+            wget -q -O /tmp/src.tar.gz --header "Authorization: token ${TOKEN}" "$url"
+          fi
+          tar -xzf /tmp/src.tar.gz --strip-components=1
+          rm /tmp/src.tar.gz
 
       # An amd64 smoke test of the Dockerfile only: Kaniko can't emulate arm64,
       # and doco-cd builds the deployed image on the VM.
