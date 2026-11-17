@@ -6,7 +6,7 @@ services:
     security_opt: [no-new-privileges:true]
     mem_limit: 512m
     cpus: 1
-    # INSTANCE, DATA_DIR, SEED and MAIL_LOG are only set by the staging stack
+    # INSTANCE, DATA_DIR, SSO, SEED and MAIL_LOG are only set by the staging stack
     # (.doco-cd.yml); the defaults are the production values.
     environment:
       PUBLIC_URL: https://${INSTANCE:-inkwell}.siebert.ai
@@ -36,7 +36,8 @@ services:
       - pangolin.public-resources.${INSTANCE:-inkwell}.name=${INSTANCE:-inkwell}
       - pangolin.public-resources.${INSTANCE:-inkwell}.mode=http
       - pangolin.public-resources.${INSTANCE:-inkwell}.full-domain=${INSTANCE:-inkwell}.siebert.ai
-      - pangolin.public-resources.${INSTANCE:-inkwell}.auth.sso-enabled=true
+      # Pangolin's login in front of the site; the staging stack turns it off (.doco-cd.yml).
+      - pangolin.public-resources.${INSTANCE:-inkwell}.auth.sso-enabled=${SSO:-true}
       - pangolin.public-resources.${INSTANCE:-inkwell}.targets[0].method=http
       - pangolin.public-resources.${INSTANCE:-inkwell}.targets[0].hostname=${INSTANCE:-inkwell}
       - pangolin.public-resources.${INSTANCE:-inkwell}.targets[0].port=8080

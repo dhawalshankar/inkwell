@@ -14,6 +14,9 @@ webhook_filter: ^refs/heads/staging$
 environment:
   INSTANCE: inkwell-staging
   DATA_DIR: staging
+  # Staging is public, without Pangolin's login in front, so testers only need
+  # a demo account (README, Staging).
+  SSO: "false"
   # Fill an empty staging database with the fixture league (testdata/demo/) and
   # add new demo files on later deploys; a database with other data is left alone.
   SEED: demo
