@@ -44,9 +44,12 @@ services:
 
   # One-shot: Docker creates missing bind-mount dirs as root, but the app runs as
   # non-root (65532 for distroless nonroot).
+  # Only the directory itself: everything in it is the app's already, and root
+  # without DAC_OVERRIDE can't read into the app's 0750 directories (backups/),
+  # so a recursive chown fails once the first nightly backup has run.
   init-data:
     image: busybox:1.37.0@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
-    command: ["chown", "-R", "65532:65532", "/data"]
+    command: ["chown", "65532:65532", "/data"]
     restart: "no"
     network_mode: none
     cap_drop: [ALL]
