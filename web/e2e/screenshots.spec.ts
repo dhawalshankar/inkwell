@@ -36,6 +36,9 @@ const quali = named(qualiPages);
 const judge = named(judgePages);
 const streamer = named(streamerPages);
 
+// Each test below walks all its pages four times (two widths, two schemes) in
+// one go, which takes up to three minutes on the CI runner when it runs several
+// jobs at once; hence the generous timeouts.
 const widths = [375, 1280];
 const schemes = ["light", "dark"] as const;
 
@@ -58,27 +61,27 @@ async function shoot(browser: Browser, pages: { name: string; path: string; titl
 }
 
 test("public pages", async ({ browser }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(420_000);
   await shoot(browser, [...publicPages, ...quali]);
 });
 
 test("admin pages", async ({ browser }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(420_000);
   await shoot(browser, admin, adminState);
 });
 
 test("manager pages", async ({ browser }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(300_000);
   await shoot(browser, manager, managerState);
 });
 
 test("judge pages", async ({ browser }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(300_000);
   await shoot(browser, judge, judgeState);
 });
 
 test("streamer pages", async ({ browser }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(300_000);
   await shoot(browser, streamer, streamerState);
 });
 
