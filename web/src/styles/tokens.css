@@ -19,10 +19,10 @@
   --gold: light-dark(#b8891f, #e9c46a);
   --frame-line: light-dark(#b8891f59, #e9c46a2e);
   --frame-line-strong: light-dark(#b8891fb3, #e9c46a80);
-  /* Stars on the night sky; on paper the same dots are ink specks under two washes. */
+  /* Stars on the night sky; on paper the same dots are ink specks under a
+     gold wash (the ink-blue fade belongs to the hero cards, --glow). */
   --star: light-dark(#1b183824, #ffffff88);
   --star-gold: light-dark(#b8891f73, #f3d58a);
-  --wash-ink: light-dark(#d9d3f5, transparent);
   --wash-gold: light-dark(#f3dfae, transparent);
 
   --success: light-dark(#1b7343, #6fe3b7);

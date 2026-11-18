@@ -21,7 +21,7 @@ Dark mode comes first; light mode is "Morgenpapier" (morning paper): ink on warm
 
 | Role | Dark | Light | Notes |
 |---|---|---|---|
-| `--bg` | `#0B0F2A` Mitternacht | `#F6EFE1` Papier | page; dark gets the starfield, light two washes and ink specks |
+| `--bg` | `#0B0F2A` Mitternacht | `#F6EFE1` Papier | page; dark gets the starfield, light a gold wash and ink specks |
 | `--surface` | `#121842` Tiefblau | `#FFFDF8` | cards, panels |
 | `--surface-2` | `#1A2154` Dämmerung | `#EFE6D3` | raised, hover, selected |
 | `--border` | `#3A3F7A` Silberfaden | `#D9CDB3` | hairlines; quieter dividers `#22285C` |
@@ -65,7 +65,7 @@ Team monograms without a logo use an ink's soft colour as the tile and its dark 
 
 - **Funke (sparkle):** a four-point star. Marks a win, a promotion, something new. At most one per view.
 - **Goldrahmen (gold frame):** a double hairline like a card's edge: `border: 1px solid var(--border)` plus `box-shadow: inset 0 0 0 4px <surface>, inset 0 0 0 5px <gold at 18 %>`. Gold at about 33–55 % for the featured card (live match, focus). For cards and panels, not for every row.
-- **Sternenfeld (starfield):** a few tiny radial-gradient dots tiled at about 520 px on the page background. In light mode the same dots are faint ink specks, under a lavender and a gold wash at the top of the page.
+- **Sternenfeld (starfield):** a few tiny radial-gradient dots tiled at about 520 px on the page background. In light mode the same dots are faint ink specks, under a gold wash at the top left of the page; the lavender fade is left to the hero cards.
 - **Glimmen (glow):** a soft light for focus, the primary button and live (`0 0 24px <gold at 27 %>`), 150–200 ms.
 
 Not used: gradient washes across cards, coloured left-border cards, emoji.
