@@ -14,13 +14,13 @@
   --accent: light-dark(#2d2a80, #e9c46a);
   --accent-fg: light-dark(#fdf6e3, #1a1440);
   --link: light-dark(#3b36a6, #f3d58a);
-  --glow: light-dark(#e2ddf6, #2a2470);
+  --glow: light-dark(#f6e5b6, #2a2470);
   /* Gold is trim, never text: the brand's sparkle, a card's inner line, the glow. */
   --gold: light-dark(#b8891f, #e9c46a);
   --frame-line: light-dark(#b8891f59, #e9c46a2e);
   --frame-line-strong: light-dark(#b8891fb3, #e9c46a80);
   /* Stars on the night sky; on paper the same dots are ink specks under a
-     gold wash (the ink-blue fade belongs to the hero cards, --glow). */
+     gold wash; the hero cards glow in the same warm tone (--glow). */
   --star: light-dark(#1b183824, #ffffff88);
   --star-gold: light-dark(#b8891f73, #f3d58a);
   --wash-gold: light-dark(#f3dfae, transparent);

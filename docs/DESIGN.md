@@ -29,7 +29,7 @@ Dark mode comes first; light mode is "Morgenpapier" (morning paper): ink on warm
 | `--muted` | `#A7ADD6` Mondgrau | `#4A4566` | secondary text; `#C9CDF0` for body copy on dark |
 | `--accent` | `#E9C46A` Sternenlicht | `#2D2A80` Tintenblau | hover `#F3D58A`; text on gold `#1A1440`, on ink blue `#FDF6E3` |
 | `--gold` | `#E9C46A` | `#B8891F` | trim only, never text: the brand's sparkle, the frame's inner line, the glow |
-| `--glow` | `#2A2470` Polarlicht | `#E2DDF6` Tintenschleier | only as a radial glow behind hero and live |
+| `--glow` | `#2A2470` Polarlicht | `#F6E5B6` Morgenlicht | only as a radial glow behind hero and live |
 | live | `#FF6B8B` dot, `#FF9DB1` on `#3A1730` | | the LIVE pill and banner |
 | win | `#6FE3B7` on `#12382F` | | |
 | draw | `#C9CDF0` on `#2E2A55` | | |
@@ -65,7 +65,7 @@ Team monograms without a logo use an ink's soft colour as the tile and its dark 
 
 - **Funke (sparkle):** a four-point star. Marks a win, a promotion, something new. At most one per view.
 - **Goldrahmen (gold frame):** a double hairline like a card's edge: `border: 1px solid var(--border)` plus `box-shadow: inset 0 0 0 4px <surface>, inset 0 0 0 5px <gold at 18 %>`. Gold at about 33–55 % for the featured card (live match, focus). For cards and panels, not for every row.
-- **Sternenfeld (starfield):** a few tiny radial-gradient dots tiled at about 520 px on the page background. In light mode the same dots are faint ink specks, under a gold wash at the top left of the page; the lavender fade is left to the hero cards.
+- **Sternenfeld (starfield):** a few tiny radial-gradient dots tiled at about 520 px on the page background. In light mode the same dots are faint ink specks, under a gold wash at the top left of the page; the hero cards glow in the same warm tone.
 - **Glimmen (glow):** a soft light for focus, the primary button and live (`0 0 24px <gold at 27 %>`), 150–200 ms.
 
 Not used: gradient washes across cards, coloured left-border cards, emoji.
