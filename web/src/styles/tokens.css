@@ -3,20 +3,27 @@
 :root {
   color-scheme: light dark;
 
-  --bg: light-dark(#fbf7ee, #0b0f2a);
-  --surface: light-dark(#ffffff, #121842);
-  --surface-2: light-dark(#f3ecdd, #1a2154);
-  --text: light-dark(#1e1b3a, #eef0ff);
+  --bg: light-dark(#f6efe1, #0b0f2a);
+  --surface: light-dark(#fffdf8, #121842);
+  --surface-2: light-dark(#efe6d3, #1a2154);
+  --text: light-dark(#1b1838, #eef0ff);
   --muted: light-dark(#4a4566, #a7add6);
-  --border: light-dark(#e3d9c2, #3a3f7a);
-  --divider: light-dark(#ece4d2, #22285c);
+  --border: light-dark(#d9cdb3, #3a3f7a);
+  --divider: light-dark(#e9dfca, #22285c);
 
-  --accent: light-dark(#7a5810, #e9c46a);
-  --accent-fg: light-dark(#ffffff, #1a1440);
-  --link: light-dark(#7a5810, #f3d58a);
-  --glow: light-dark(#f1e4c3, #2a2470);
-  --star: light-dark(transparent, #ffffff88);
-  --star-gold: light-dark(transparent, #f3d58a);
+  --accent: light-dark(#2d2a80, #e9c46a);
+  --accent-fg: light-dark(#fdf6e3, #1a1440);
+  --link: light-dark(#3b36a6, #f3d58a);
+  --glow: light-dark(#e2ddf6, #2a2470);
+  /* Gold is trim, never text: the brand's sparkle, a card's inner line, the glow. */
+  --gold: light-dark(#b8891f, #e9c46a);
+  --frame-line: light-dark(#b8891f59, #e9c46a2e);
+  --frame-line-strong: light-dark(#b8891fb3, #e9c46a80);
+  /* Stars on the night sky; on paper the same dots are ink specks under two washes. */
+  --star: light-dark(#1b183824, #ffffff88);
+  --star-gold: light-dark(#b8891f73, #f3d58a);
+  --wash-ink: light-dark(#d9d3f5, transparent);
+  --wash-gold: light-dark(#f3dfae, transparent);
 
   --success: light-dark(#1b7343, #6fe3b7);
   --warning: light-dark(#875600, #f3d58a);
@@ -48,8 +55,8 @@
   --ink-steel: light-dark(#4c596a, #b4c0d0);
   --ink-steel-soft: light-dark(#e5e9ee, #232a36);
 
-  --shadow-card: 0 1px 2px light-dark(rgb(30 27 58 / 0.06), transparent),
-    0 4px 14px light-dark(rgb(30 27 58 / 0.06), transparent);
+  --shadow-card: 0 1px 2px light-dark(rgb(64 46 16 / 0.1), transparent),
+    0 8px 24px light-dark(rgb(64 46 16 / 0.08), transparent);
 }
 
 [data-theme="light"] {

@@ -43,7 +43,7 @@ function Brand() {
       <svg viewBox="0 0 24 24" aria-hidden className="size-6">
         <path d="M12 2C9 8 4.5 11.5 4.5 15.5a7.5 7.5 0 0 0 15 0C19.5 11.5 15 8 12 2Z" fill="var(--accent)" />
         <path d="M9 15.5a3 3 0 0 0 3 3" fill="none" stroke="var(--accent-fg)" strokeWidth="1.6" strokeLinecap="round" />
-        <path d="M19.5 1 20.3 3.2 22.5 4 20.3 4.8 19.5 7 18.7 4.8 16.5 4 18.7 3.2Z" fill="var(--accent)" />
+        <path d="M19.5 1 20.3 3.2 22.5 4 20.3 4.8 19.5 7 18.7 4.8 16.5 4 18.7 3.2Z" fill="var(--gold)" />
       </svg>
       <span className="font-display text-xl font-semibold [font-variation-settings:'SOFT'_100]">{de.site.name}</span>
     </NavLink>

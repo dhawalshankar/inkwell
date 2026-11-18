@@ -17,25 +17,26 @@ The magic is our own vocabulary (night sky, gilded card edges, sparkles, ink gem
 
 ## Colour
 
-Dark mode comes first; light mode is "Morgenpapier" (morning paper). Every value still goes through `contrast.test.ts` when it's ported; the light values in particular are a starting point.
+Dark mode comes first; light mode is "Morgenpapier" (morning paper): ink on warm paper, not the night sky inverted. Its accent is ink blue, and gold is only trim. Every value goes through `contrast.test.ts`.
 
 | Role | Dark | Light | Notes |
 |---|---|---|---|
-| `--bg` | `#0B0F2A` Mitternacht | `#FBF7EE` | page; dark gets the starfield |
-| `--surface` | `#121842` Tiefblau | `#FFFFFF` | cards, panels |
-| `--surface-2` | `#1A2154` Dämmerung | `#F3ECDD` | raised, hover, selected |
-| `--border` | `#3A3F7A` Silberfaden | `#E3D9C2` | hairlines; quieter dividers `#22285C` |
-| `--text` | `#EEF0FF` Sternweiß | `#1E1B3A` | |
+| `--bg` | `#0B0F2A` Mitternacht | `#F6EFE1` Papier | page; dark gets the starfield, light two washes and ink specks |
+| `--surface` | `#121842` Tiefblau | `#FFFDF8` | cards, panels |
+| `--surface-2` | `#1A2154` Dämmerung | `#EFE6D3` | raised, hover, selected |
+| `--border` | `#3A3F7A` Silberfaden | `#D9CDB3` | hairlines; quieter dividers `#22285C` |
+| `--text` | `#EEF0FF` Sternweiß | `#1B1838` | |
 | `--muted` | `#A7ADD6` Mondgrau | `#4A4566` | secondary text; `#C9CDF0` for body copy on dark |
-| `--accent` | `#E9C46A` Sternenlicht | `#8A6416` brass | hover `#F3D58A`; text on gold `#1A1440` |
-| `--glow` | `#2A2470` Polarlicht | none | only as a radial glow behind hero and live |
+| `--accent` | `#E9C46A` Sternenlicht | `#2D2A80` Tintenblau | hover `#F3D58A`; text on gold `#1A1440`, on ink blue `#FDF6E3` |
+| `--gold` | `#E9C46A` | `#B8891F` | trim only, never text: the brand's sparkle, the frame's inner line, the glow |
+| `--glow` | `#2A2470` Polarlicht | `#E2DDF6` Tintenschleier | only as a radial glow behind hero and live |
 | live | `#FF6B8B` dot, `#FF9DB1` on `#3A1730` | | the LIVE pill and banner |
 | win | `#6FE3B7` on `#12382F` | | |
 | draw | `#C9CDF0` on `#2E2A55` | | |
 | loss | `#FF9DB1` on `#3B1B26` | | |
 | overtime / warning | `#F3D58A` on `#3A3016` | | also the point-deduction marker |
 
-Gold is the single accent. It is not the original's black-and-gold look: the ground is indigo, and gold appears in small doses (primary button, active marker, the frame's inner line, playoff zone).
+Gold is the single accent in dark mode; in light mode ink blue takes that role (buttons, links, markers) and gold stays as trim. It is not the original's black-and-gold look: the ground is indigo, and gold appears in small doses (primary button, active marker, the frame's inner line, playoff zone).
 
 ### The six inks
 
@@ -64,7 +65,7 @@ Team monograms without a logo use an ink's soft colour as the tile and its dark 
 
 - **Funke (sparkle):** a four-point star. Marks a win, a promotion, something new. At most one per view.
 - **Goldrahmen (gold frame):** a double hairline like a card's edge: `border: 1px solid var(--border)` plus `box-shadow: inset 0 0 0 4px <surface>, inset 0 0 0 5px <gold at 18 %>`. Gold at about 33–55 % for the featured card (live match, focus). For cards and panels, not for every row.
-- **Sternenfeld (starfield):** a few tiny radial-gradient dots tiled at about 520 px on the page background. Dark mode only.
+- **Sternenfeld (starfield):** a few tiny radial-gradient dots tiled at about 520 px on the page background. In light mode the same dots are faint ink specks, under a lavender and a gold wash at the top of the page.
 - **Glimmen (glow):** a soft light for focus, the primary button and live (`0 0 24px <gold at 27 %>`), 150–200 ms.
 
 Not used: gradient washes across cards, coloured left-border cards, emoji.
