@@ -221,6 +221,20 @@ test("> lists only actions, and only for an account with a role", async () => {
   expect(within(dialog).queryByRole("option")).not.toBeInTheDocument();
 });
 
+test("a visitor finds the login in the header, an account its menu", async () => {
+  stubAPI({ "/api/teams": teams, "/api/players/index": players, "/api/auth/me": { account: null } });
+  const { unmount } = renderApp();
+  const login = await within(screen.getByRole("banner")).findByRole("link", { name: "Anmelden" });
+  expect(login).toHaveAttribute("href", "/login");
+  unmount();
+
+  stubAPI({ "/api/teams": teams, "/api/players/index": players, "/api/auth/me": { account: admin } });
+  renderApp();
+  const header = screen.getByRole("banner");
+  expect(await within(header).findByRole("button", { name: "Konto: Kim" })).toBeInTheDocument();
+  expect(within(header).queryByRole("link", { name: "Anmelden" })).not.toBeInTheDocument();
+});
+
 test("a live match gets a banner on public pages, not in the admin", async () => {
   stubAPI({
     "/api/public/matches?season=current": matches([match(7, { isLive: true, status: "live", winsA: 2, winsB: 1 })]),

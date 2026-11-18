@@ -112,7 +112,7 @@ The biggest UX change. Today there are nine flat links and everything else is in
 3. **Live is always one click away:** while a match runs, a banner sits above every public page. With several live matches it offers a choice, not a carousel.
 4. **Breadcrumbs, tabs and neighbours:** detail pages have a breadcrumb, sub-tabs with their own URL (team: Übersicht, Spielplan, Decks, Historie), and previous/next links (matchday, match). Every team, player and ink combo is a link.
 5. **The season sticks:** the chosen season is in the URL (`?saison=1`) and carries over when clicking on; a notice shows when it isn't the current one.
-6. **One place for "Mein Bereich":** logged in, the account menu lists every dashboard the roles allow (Manager, Judge, Streamer, Admin). Dashboards use the grouped sidebar.
+6. **One place for "Mein Bereich":** visitors see a quiet "Anmelden" pill at the header's right end (only the icon on phones; the footer links it too). Logged in, the account menu lists every dashboard the roles allow (Manager, Judge, Streamer, Admin). Dashboards use the grouped sidebar.
 7. **Phones:** a bottom tab bar (Start, Tabelle, Kalender, Mein Team, Mehr). "Mehr" opens all sections as a sheet, with the info pages at its end.
 8. **Keyboard and screen readers:** "Zum Inhalt springen" as the first link; menus fully keyboard-operable.
 
