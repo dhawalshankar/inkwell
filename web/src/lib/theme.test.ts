@@ -7,17 +7,19 @@ afterEach(() => {
   delete document.documentElement.dataset.theme;
 });
 
-test("defaults to the system scheme", () => {
-  expect(readThemePreference()).toBe("system");
+test("defaults to dark", () => {
+  expect(readThemePreference()).toBe("dark");
   localStorage.setItem("inkwell.theme", "garbage");
+  expect(readThemePreference()).toBe("dark");
+  localStorage.setItem("inkwell.theme", "system");
   expect(readThemePreference()).toBe("system");
 });
 
-test("pins and unpins the scheme on <html>", () => {
-  applyThemePreference("dark");
-  expect(document.documentElement.dataset.theme).toBe("dark");
+test("sets the scheme on <html>", () => {
+  applyThemePreference("light");
+  expect(document.documentElement.dataset.theme).toBe("light");
   applyThemePreference("system");
-  expect(document.documentElement.dataset.theme).toBeUndefined();
+  expect(document.documentElement.dataset.theme).toBe("system");
 });
 
 test("persists the choice", () => {
@@ -27,5 +29,5 @@ test("persists the choice", () => {
   expect(readThemePreference()).toBe("light");
   expect(document.documentElement.dataset.theme).toBe("light");
   act(() => result.current[1]("system"));
-  expect(localStorage.getItem("inkwell.theme")).toBeNull();
+  expect(localStorage.getItem("inkwell.theme")).toBe("system");
 });

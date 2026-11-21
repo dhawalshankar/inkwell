@@ -45,6 +45,8 @@ async function view(page: Page): Promise<RoomView> {
 
 // The room keeps an EventSource open, so the page never goes network-idle.
 async function audit(page: Page, name: string) {
+  // The site is dark by default; here the emulated scheme decides.
+  await page.evaluate(() => (document.documentElement.dataset.theme = "system"));
   for (const width of [375, 1280]) {
     for (const colorScheme of ["light", "dark"] as const) {
       await page.setViewportSize({ width, height: 900 });

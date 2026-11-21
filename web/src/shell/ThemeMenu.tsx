@@ -12,9 +12,9 @@ import {
 } from "../ui";
 
 const options = [
-  { value: "system", label: de.theme.system, Icon: Monitor },
-  { value: "light", label: de.theme.light, Icon: Sun },
   { value: "dark", label: de.theme.dark, Icon: Moon },
+  { value: "light", label: de.theme.light, Icon: Sun },
+  { value: "system", label: de.theme.system, Icon: Monitor },
 ] as const;
 
 export function ThemeMenu() {

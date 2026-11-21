@@ -2,22 +2,24 @@ import { useCallback, useState } from "react";
 
 export type ThemePreference = "system" | "light" | "dark";
 
+// Dark is the site's look, so it is what a visitor gets until they choose
+// otherwise; "system" follows the device's setting.
+export const defaultTheme: ThemePreference = "dark";
+
 const storageKey = "inkwell.theme";
 
 export function readThemePreference(): ThemePreference {
   try {
     const v = localStorage.getItem(storageKey);
-    if (v === "light" || v === "dark") return v;
+    if (v === "light" || v === "dark" || v === "system") return v;
   } catch {
-    // Storage can be blocked (private mode, site data disabled); fall back to the system.
+    // Storage can be blocked (private mode, site data disabled); fall back to the default.
   }
-  return "system";
+  return defaultTheme;
 }
 
 export function applyThemePreference(pref: ThemePreference) {
-  const root = document.documentElement;
-  if (pref === "system") delete root.dataset.theme;
-  else root.dataset.theme = pref;
+  document.documentElement.dataset.theme = pref;
 }
 
 export function useThemePreference() {
@@ -26,8 +28,7 @@ export function useThemePreference() {
     setPref(next);
     applyThemePreference(next);
     try {
-      if (next === "system") localStorage.removeItem(storageKey);
-      else localStorage.setItem(storageKey, next);
+      localStorage.setItem(storageKey, next);
     } catch {
       // Not persisted; the choice still holds for this page view.
     }

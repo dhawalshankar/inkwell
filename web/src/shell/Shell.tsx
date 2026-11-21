@@ -261,9 +261,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="ml-auto flex items-center gap-1 md:gap-2">
             <MyTeamChip />
             <CommandPalette />
-            <div className="hidden md:block">
-              <ThemeMenu />
-            </div>
+            <ThemeMenu />
             <AccountMenu />
           </div>
         </div>

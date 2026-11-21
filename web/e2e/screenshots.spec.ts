@@ -1,5 +1,6 @@
 import { expect, test, type Browser } from "@playwright/test";
 import { de } from "../src/i18n/de";
+import { followSystemTheme } from "./theme";
 import { adminPages, adminState, communityPages, demoCaster, demoJudgeTest, demoOverlays, judgePages, judgeState, managerPages, managerState, openOverlay, qualiPages, streamerPages, streamerState } from "./admin";
 
 // Kept as files for a look by eye (CI lists them in its log); nothing compares them.
@@ -46,6 +47,7 @@ async function shoot(browser: Browser, pages: { name: string; path: string; titl
   for (const width of widths) {
     for (const colorScheme of schemes) {
       const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme, storageState, locale: "de-DE", timezoneId: "Europe/Berlin" });
+      await followSystemTheme(context);
       const page = await context.newPage();
       for (const { name, path, title } of pages) {
         const response = await page.goto(path);
