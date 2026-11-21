@@ -71,10 +71,10 @@ test("the phone's Mehr sheet closes on history navigation too", async () => {
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
-test("the theme menu pins the colour scheme", async () => {
+test("the theme menu sets the colour scheme", async () => {
   const user = userEvent.setup();
   renderWithProviders(<App />);
   await user.click(screen.getByRole("button", { name: "Farbschema" }));
-  await user.click(await screen.findByRole("menuitemradio", { name: "Dunkel" }));
-  expect(document.documentElement.dataset.theme).toBe("dark");
+  await user.click(await screen.findByRole("menuitemradio", { name: "Hell" }));
+  expect(document.documentElement.dataset.theme).toBe("light");
 });

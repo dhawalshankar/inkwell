@@ -1,7 +1,7 @@
-/* Each token is light-dark(light, dark). color-scheme follows the system unless
-   [data-theme] pins it; contrast.test.ts checks the pairs against WCAG AA. */
+/* Each token is light-dark(light, dark). The page is dark unless [data-theme]
+   says light or system (the device's setting); contrast.test.ts checks the pairs against WCAG AA. */
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
 
   --bg: light-dark(#f6efe1, #0b0f2a);
   --surface: light-dark(#fffdf8, #121842);
@@ -59,6 +59,9 @@
     0 8px 24px light-dark(rgb(64 46 16 / 0.08), transparent);
 }
 
+[data-theme="system"] {
+  color-scheme: light dark;
+}
 [data-theme="light"] {
   color-scheme: light;
 }

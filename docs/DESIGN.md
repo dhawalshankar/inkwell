@@ -17,7 +17,7 @@ The magic is our own vocabulary (night sky, gilded card edges, sparkles, ink gem
 
 ## Colour
 
-Dark mode comes first; light mode is "Morgenpapier" (morning paper): ink on warm paper, not the night sky inverted. Its accent is ink blue, and gold is only trim. Every value goes through `contrast.test.ts`.
+Dark mode comes first and is the default for every visitor, whatever their device is set to; "Farbschema" in the header (on phones too) switches to light or to the device's setting. Light mode is "Morgenpapier" (morning paper): ink on warm paper, not the night sky inverted. Its accent is ink blue, and gold is only trim. Every value goes through `contrast.test.ts`.
 
 | Role | Dark | Light | Notes |
 |---|---|---|---|

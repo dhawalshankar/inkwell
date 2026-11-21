@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { de } from "../src/i18n/de";
 import { adminPages, adminState, communityPages, demoOverlays, extrasPages, judgePages, judgeState, managerPages, managerState, openOverlay, qualiPages, streamerPages, streamerState, streamerTeamPages } from "./admin";
 import { seriousViolations } from "./axe";
+import { followSystemTheme } from "./theme";
 
 const variants = [
   { name: "1280 light", viewport: { width: 1280, height: 800 }, colorScheme: "light" },
@@ -9,6 +10,8 @@ const variants = [
   { name: "375 light", viewport: { width: 375, height: 812 }, colorScheme: "light" },
   { name: "375 dark", viewport: { width: 375, height: 812 }, colorScheme: "dark" },
 ] as const;
+
+test.beforeEach(({ context }) => followSystemTheme(context));
 
 const areas = [
   { name: "admin", state: adminState, pages: adminPages },
