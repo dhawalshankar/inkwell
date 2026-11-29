@@ -54,6 +54,7 @@ export default function ScheduleMatch() {
               <div className="flex flex-col gap-6">
                 <Proposals key={`${slug}-${id}`} slug={slug} data={data} />
                 <Availability data={data} search={search} />
+                <League data={data} />
               </div>
               <Chat slug={slug} id={id} />
             </div>
@@ -238,6 +239,84 @@ function Availability({ data, search }: { data: MatchSchedule; search: string })
             </ul>
           </div>
         )}
+      </div>
+    </Panel>
+  );
+}
+
+const clockTime = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" });
+const weekDay = new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "2-digit", month: "2-digit", timeZone: "Europe/Berlin" });
+
+type LeagueEntry = { at: string; label: string; fixed: boolean };
+
+// leagueDays groups the league's dated matches and the dates other matches
+// are discussing by German calendar day, in order.
+export function leagueDays(league: MatchSchedule["league"]) {
+  const days = new Map<string, LeagueEntry[]>();
+  const add = (at: string, label: string, fixed: boolean) => {
+    const day = dayInBerlin(new Date(at));
+    days.set(day, [...(days.get(day) ?? []), { at, label, fixed }]);
+  };
+  league.matches.forEach((m) => add(m.scheduledAt, m.label, true));
+  league.proposals.forEach((p) => add(p.startsAt, p.label, false));
+  return [...days.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([day, entries]) => ({ day, entries: entries.sort((a, b) => a.at.localeCompare(b.at)), fixed: entries.filter((e) => e.fixed).length }));
+}
+
+// League is the league's slot overview below a match's own availability:
+// which day is taken by which match, where others have proposals out, and
+// when streamers can.
+function League({ data }: { data: MatchSchedule }) {
+  const { league } = data;
+  const days = leagueDays(league);
+  return (
+    <Panel title={t.leagueTitle}>
+      <div className="flex flex-col gap-4">
+        <p className="text-sm text-muted">{t.leagueIntro(league.perDay)}</p>
+        {days.length === 0 ? (
+          <p className="text-sm text-muted">{t.leagueEmpty}</p>
+        ) : (
+          <ul className="flex flex-col divide-y divide-border">
+            {days.map(({ day, entries, fixed }) => (
+              <li key={day} className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-semibold tabular-nums">{weekDay.format(new Date(entries[0].at))}</h3>
+                  {league.perDay > 0 && fixed >= league.perDay ? (
+                    <Badge tone="danger">{t.leagueFull(fixed, league.perDay)}</Badge>
+                  ) : (
+                    fixed > 0 && <Badge>{t.leagueCount(fixed, league.perDay)}</Badge>
+                  )}
+                </div>
+                <ul className="flex flex-col gap-1">
+                  {entries.map((e) => (
+                    <li key={`${e.at}-${e.label}-${e.fixed}`} className="text-sm">
+                      <span className="font-medium tabular-nums">{clockTime.format(new Date(e.at))}</span>
+                      <span className="break-words text-muted"> · {e.label} · </span>
+                      <span className={cn(!e.fixed && "text-warning")}>{e.fixed ? t.leagueFixed : t.leagueProposed}</span>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        )}
+        {league.proposals.length > 0 && <p className="text-xs text-muted">{t.leagueProposedHint}</p>}
+        <div className="flex flex-col gap-1">
+          <h3 className="label-caps text-muted">{t.streamersTitle}</h3>
+          {league.streamers.length === 0 ? (
+            <p className="text-sm text-muted">{t.noStreamers}</p>
+          ) : (
+            <ul className="flex flex-col gap-1">
+              {league.streamers.map((s) => (
+                <li key={`${s.streamer}-${s.startsAt}`} className="text-sm">
+                  <span className="font-medium tabular-nums">{slotText({ id: 0, startsAt: s.startsAt, endsAt: s.endsAt, note: null })}</span>
+                  <span className="break-words text-muted"> · {s.streamer}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
     </Panel>
   );

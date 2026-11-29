@@ -30,6 +30,8 @@ type SeasonSettings struct {
 	KFactor             int
 	EloIncludesPlayoffs bool
 	EloPrizes           []int
+	// How many matches managers may put on one day; 0 is no limit.
+	MatchesPerDay int
 }
 
 // SeasonAdmin is a season as the admin pages list it.
@@ -52,7 +54,7 @@ var (
 const seasonAdminQuery = `
 	SELECT s.id, s.name, coalesce(s.starts_on, ''), s.is_current, s.playoff_divisions, s.direct_moves,
 	       s.start_elo, s.k_factor, s.elo_includes_playoffs, s.elo_prizes, s.source_id IS NOT NULL,
-	       s.legal_sets, s.banned_cards,
+	       s.legal_sets, s.banned_cards, s.max_matches_per_day,
 	       (SELECT count(*) FROM season_teams WHERE season_id = s.id),
 	       (SELECT count(*) FROM matchdays WHERE season_id = s.id),
 	       (SELECT count(*) FROM matches WHERE season_id = s.id),
@@ -63,7 +65,7 @@ func scanSeasonAdmin(row interface{ Scan(...any) error }) (SeasonAdmin, error) {
 	var se SeasonAdmin
 	var prizes, sets, banned sql.NullString
 	err := row.Scan(&se.ID, &se.Name, &se.StartsOn, &se.Current, &se.PlayoffDivisions, &se.DirectMoves,
-		&se.StartElo, &se.KFactor, &se.EloIncludesPlayoffs, &prizes, &se.Imported, &sets, &banned,
+		&se.StartElo, &se.KFactor, &se.EloIncludesPlayoffs, &prizes, &se.Imported, &sets, &banned, &se.MatchesPerDay,
 		&se.Teams, &se.Matchdays, &se.Matches, &se.News)
 	if err != nil {
 		return se, err
@@ -136,6 +138,7 @@ func auditSettings(se SeasonSettings) map[string]any {
 	return map[string]any{
 		"startsOn": se.StartsOn, "playoffDivisions": se.PlayoffDivisions, "directMoves": se.DirectMoves,
 		"startElo": se.StartElo, "kFactor": se.KFactor, "eloIncludesPlayoffs": se.EloIncludesPlayoffs, "eloPrizes": prizes,
+		"matchesPerDay": se.MatchesPerDay,
 	}
 }
 
@@ -158,9 +161,9 @@ func (s *Store) CreateSeason(ctx context.Context, se SeasonSettings, current boo
 		}
 		res, err := tx.ExecContext(ctx, `
 			INSERT INTO seasons (name, starts_on, is_current, playoff_divisions, direct_moves,
-			                     start_elo, k_factor, elo_includes_playoffs, elo_prizes)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			se.Name, se.StartsOn, current, se.PlayoffDivisions, se.DirectMoves, se.StartElo, se.KFactor, se.EloIncludesPlayoffs, prizes)
+			                     start_elo, k_factor, elo_includes_playoffs, elo_prizes, max_matches_per_day)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			se.Name, se.StartsOn, current, se.PlayoffDivisions, se.DirectMoves, se.StartElo, se.KFactor, se.EloIncludesPlayoffs, prizes, se.MatchesPerDay)
 		if err != nil {
 			return err
 		}
@@ -205,10 +208,10 @@ func (s *Store) UpdateSeason(ctx context.Context, id int64, se SeasonSettings, b
 		}
 		_, err = tx.ExecContext(ctx, `
 			UPDATE seasons SET name = ?, starts_on = ?, playoff_divisions = ?, direct_moves = ?,
-			       start_elo = ?, k_factor = ?, elo_includes_playoffs = ?, elo_prizes = ?,
+			       start_elo = ?, k_factor = ?, elo_includes_playoffs = ?, elo_prizes = ?, max_matches_per_day = ?,
 			       edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
 			WHERE id = ?`,
-			se.Name, se.StartsOn, se.PlayoffDivisions, se.DirectMoves, se.StartElo, se.KFactor, se.EloIncludesPlayoffs, prizes, id)
+			se.Name, se.StartsOn, se.PlayoffDivisions, se.DirectMoves, se.StartElo, se.KFactor, se.EloIncludesPlayoffs, prizes, se.MatchesPerDay, id)
 		if err != nil {
 			return err
 		}

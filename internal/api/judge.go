@@ -33,6 +33,9 @@ func (a *API) WithSecrets(b *secretbox.Box) *API {
 	return a
 }
 
+// stampOf is t as the database stores times, to compare with stored ones.
+func stampOf(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05Z") }
+
 func judgeError(err error) error {
 	switch {
 	case errors.Is(err, store.ErrNoMatch):
@@ -70,20 +73,45 @@ type judgeMatchJSON struct {
 	HasResult   bool        `json:"hasResult"`
 	Fits        bool        `json:"fits"`
 	CanRelease  bool        `json:"canRelease"`
+	Published   bool        `json:"published"`
+	// Whether the asking judge could claim it now.
+	Claimable bool `json:"claimable"`
+	// The judge who claimed it (name nil for an account without one) and whether that is the caller.
+	Judge     *judgeRefJSON `json:"judge"`
+	Streamer  *string       `json:"streamer"`
+	StreamURL *string       `json:"streamUrl"`
+	VodURL    *string       `json:"vodUrl"`
 }
 
+type judgeRefJSON struct {
+	Name *string `json:"name"`
+	Mine bool    `json:"mine"`
+}
+
+// judgeMatchesJSON: mine and open as the overview and the claim list use
+// them; all is the current season's whole calendar, and judged how many of
+// its matches the caller judged to the end (a booster each).
 type judgeMatchesJSON struct {
-	Mine []judgeMatchJSON `json:"mine"`
-	Open []judgeMatchJSON `json:"open"`
+	Mine   []judgeMatchJSON `json:"mine"`
+	Open   []judgeMatchJSON `json:"open"`
+	All    []judgeMatchJSON `json:"all"`
+	Judged int              `json:"judged"`
 }
 
-func (a *API) toJudgeMatches(list []store.JudgeMatch, mine bool) []judgeMatchJSON {
+func (a *API) toJudgeMatches(list []store.JudgeMatch, judgeID int64) []judgeMatchJSON {
 	out := make([]judgeMatchJSON, len(list))
+	now := stampOf(a.now())
 	for i, m := range list {
+		mine := m.JudgeID != nil && *m.JudgeID == judgeID
 		out[i] = judgeMatchJSON{
 			ID: m.ID, Stage: m.Stage, Division: m.Division, ScheduledAt: m.ScheduledAt,
 			TeamA: teamRefJSON{m.TeamA.Slug, m.TeamA.Name}, TeamB: teamRefJSON{m.TeamB.Slug, m.TeamB.Name},
-			HasResult: m.HasResult, Fits: m.Fits, CanRelease: mine && m.CanRelease(a.now()),
+			HasResult: m.HasResult, Fits: m.Fits, CanRelease: mine && m.CanRelease(a.now()), Published: m.Published,
+			Claimable: m.JudgeID == nil && !m.HasResult && m.ScheduledAt != nil && *m.ScheduledAt > now,
+			Streamer:  m.Streamer, StreamURL: m.StreamURL, VodURL: m.VodURL,
+		}
+		if m.JudgeID != nil {
+			out[i].Judge = &judgeRefJSON{m.JudgeName, mine}
 		}
 		if m.MatchdayNo != nil {
 			md := "Spieltag " + strconv.Itoa(*m.MatchdayNo)
@@ -94,11 +122,16 @@ func (a *API) toJudgeMatches(list []store.JudgeMatch, mine bool) []judgeMatchJSO
 }
 
 func (a *API) judgeMatches(w http.ResponseWriter, r *http.Request) error {
-	mine, open, err := a.store.JudgeMatches(r.Context(), accountFrom(r).ID, a.now())
+	id := accountFrom(r).ID
+	mine, open, err := a.store.JudgeMatches(r.Context(), id, a.now())
 	if err != nil {
 		return err
 	}
-	writeJSON(w, judgeMatchesJSON{a.toJudgeMatches(mine, true), a.toJudgeMatches(open, false)})
+	all, judged, err := a.store.JudgeBoard(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, judgeMatchesJSON{a.toJudgeMatches(mine, id), a.toJudgeMatches(open, id), a.toJudgeMatches(all, id), judged})
 	return nil
 }
 
@@ -197,6 +230,9 @@ type judgeWarningJSON struct {
 	Category  judgeWarningCategoryJSON `json:"category"`
 	Note      string                   `json:"note"`
 	RevokedAt *string                  `json:"revokedAt"`
+	// Who issued it (nil: the account is gone or has no name) and whether the caller did.
+	IssuedBy *string `json:"issuedBy"`
+	Mine     bool    `json:"mine"`
 }
 
 func (a *API) judgeWarnings(w http.ResponseWriter, r *http.Request) error {
@@ -209,7 +245,7 @@ func (a *API) judgeWarnings(w http.ResponseWriter, r *http.Request) error {
 		out[i] = judgeWarningJSON{
 			ID: wa.ID, IssuedAt: wa.IssuedAt, MatchID: wa.MatchID, Team: teamRefJSON{wa.Team.Slug, wa.Team.Name},
 			Category: judgeWarningCategoryJSON{strconv.FormatInt(wa.CategoryID, 10), wa.CategoryName, wa.Penalty},
-			Note:     wa.Note, RevokedAt: wa.RevokedAt,
+			Note:     wa.Note, RevokedAt: wa.RevokedAt, IssuedBy: wa.IssuedBy, Mine: wa.Mine,
 		}
 		if wa.PlayerSlug != nil {
 			out[i].Player = &teamRefJSON{*wa.PlayerSlug, deref(wa.PlayerName)}

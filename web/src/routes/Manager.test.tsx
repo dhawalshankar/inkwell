@@ -5,6 +5,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import App from "../App";
 import type { Role } from "../api/auth";
 import type { ManagerTeam, ManagerTeamRef } from "../api/manager";
+import type { TeamAddresses } from "../api/managerData";
+import type { TeamSchedule } from "../api/managerSchedule";
 import { renderWithProviders } from "../test/render";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -32,6 +34,10 @@ const body = (slug: string, name: string, over: Partial<ManagerTeam> = {}): Mana
       hasResult: true,
       scoreFor: 4,
       scoreAgainst: 2,
+      judge: "Conny",
+      streamer: "Lumi",
+      streamUrl: "https://www.twitch.tv/ltd1",
+      vodUrl: "https://www.twitch.tv/videos/11",
     },
     {
       id: 12,
@@ -44,6 +50,10 @@ const body = (slug: string, name: string, over: Partial<ManagerTeam> = {}): Mana
       hasResult: false,
       scoreFor: null,
       scoreAgainst: null,
+      judge: null,
+      streamer: "Lumi",
+      streamUrl: "https://www.twitch.tv/ltd1",
+      vodUrl: null,
     },
   ],
   onboarding: [
@@ -56,7 +66,24 @@ const body = (slug: string, name: string, over: Partial<ManagerTeam> = {}): Mana
   ...over,
 });
 
-function fakeManager({ refs = [{ slug: "glimmer-gang", name: "Glimmer Gang", logoUrl: null }] as ManagerTeamRef[], roles = ["manager"] as Role[] } = {}) {
+const undated = (id: number, team: string, respondBy: string, status: "open" | "proposed" | "awaiting_us"): TeamSchedule["matches"][number] => ({
+  id,
+  label: team,
+  stage: "regular",
+  matchdayNo: 9,
+  opponent: { slug: team.toLowerCase().replace(/\s+/g, "-"), name: team },
+  isA: true,
+  hasResult: false,
+  scheduledAt: null,
+  window: null,
+  respondBy,
+  status,
+});
+
+type Fake = { refs?: ManagerTeamRef[]; roles?: Role[]; schedule?: TeamSchedule["matches"]; addresses?: TeamAddresses };
+
+function fakeManager({ refs = [{ slug: "glimmer-gang", name: "Glimmer Gang", logoUrl: null }], roles = ["manager"], schedule = [], addresses }: Fake = {}) {
+  let stored = addresses ?? { enabled: true, shipping: { address: null, updatedAt: null }, billing: { address: null, updatedAt: null } };
   const calls: Call[] = [];
   const teams = new Map(refs.map((r) => [r.slug, body(r.slug, r.name)]));
   const json = (b: unknown, status = 200) => Response.json(b, { status });
@@ -72,6 +99,14 @@ function fakeManager({ refs = [{ slug: "glimmer-gang", name: "Glimmer Gang", log
       const m = url.match(/^\/api\/manager\/team\/([^/]+)(\/.*)?$/);
       const team = m && teams.get(m[1]);
       if (team && method === "GET" && !m[2]) return json(team);
+      if (team && m[2] === "/schedule") return json({ season: team.season, calendarUrl: "", slots: [], matches: schedule });
+      if (team && m[2] === "/addresses") return json(stored);
+      const kind = team && m[2]?.match(/^\/addresses\/(shipping|billing)(\/delete)?$/);
+      if (kind) {
+        if (!kind[2] && !sent.zip) return json({ error: { code: "bad_request", message: "Bitte gib die Postleitzahl an.", field: "zip" } }, 400);
+        stored = { ...stored, [kind[1]]: kind[2] ? { address: null, updatedAt: null } : { address: sent, updatedAt: "2026-11-08T12:00:00Z" } };
+        return json(stored);
+      }
       if (team && method === "POST") {
         const step = m[2]?.match(/^\/onboarding\/(\w+)$/)?.[1];
         if (step) {
@@ -135,7 +170,7 @@ test("the overview lists upcoming matches before results", async () => {
   expect(matches.getByText(/Spieltag 5 ·/)).toBeInTheDocument();
   expect(matches.queryByText("Ergebnis noch nicht veröffentlicht")).not.toBeInTheDocument();
   expect(matches.getByText("4:2")).toBeInTheDocument();
-  expect(matches.getByRole("link", { name: /Kartenkobolde/ })).toHaveAttribute("href", "/match/11");
+  expect(matches.getByRole("link", { name: /^gegen Kartenkobolde/ })).toHaveAttribute("href", "/match/11");
 });
 
 test("the team picker only shows with more than one team and switches the team", async () => {
@@ -198,4 +233,82 @@ test("the profile saves Discord and founding year and shows field errors", async
   expect(await screen.findByText("Profil gespeichert")).toBeInTheDocument();
   expect(calls.filter((c) => c.url === "/api/manager/team/glimmer-gang/profile").at(-1)?.body).toEqual({ discord: "https://discord.gg/neu", founded: "2024" });
   await vi.waitFor(() => expect(screen.queryByText("Nicht gespeichert")).not.toBeInTheDocument());
+});
+
+test("the start page counts down, big and red, to the deadline of the match without a date", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date("2026-11-24T14:37:00Z") });
+  try {
+    fakeManager({
+      schedule: [undated(141, "Kartenkobolde", "2026-11-30T23:00:00Z", "open"), undated(140, "Team Secret Rare", "2026-11-24T23:00:00Z", "proposed")],
+    });
+    render("/manager");
+    const alert = within(await screen.findByRole("alert"));
+    expect(alert.getByText("Noch 8 Stunden und 23 Minuten, bis das Spiel gegen Team Secret Rare terminiert sein muss.")).toBeInTheDocument();
+    expect(alert.getByText(/Spieltag 9 · Frist: .* · Euer Vorschlag ist noch unbeantwortet\./)).toBeInTheDocument();
+    expect(alert.getByText("Ein weiteres Spiel hat auch noch keinen Termin.")).toBeInTheDocument();
+    expect(alert.getByRole("link", { name: "Zum Termin" })).toHaveAttribute("href", "/manager/termine/140");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a passed deadline says so, and with every match dated there is no alert", async () => {
+  fakeManager({ schedule: [undated(140, "Team Secret Rare", "2020-01-01T00:00:00Z", "open")] });
+  const first = render("/manager");
+  expect(await screen.findByText("Die Frist für den Termin gegen Team Secret Rare ist abgelaufen. Meldet euch bei der Ligaleitung.")).toBeInTheDocument();
+  first.unmount();
+  fakeManager();
+  render("/manager");
+  await screen.findByRole("region", { name: "Erste Schritte" });
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("matches name their streamer and judge and link the stream, played ones the recording", async () => {
+  fakeManager();
+  render("/manager");
+  const played = (await screen.findByText("gegen Kartenkobolde")).closest("li")!;
+  expect(within(played).getByText("Stream: Lumi")).toBeInTheDocument();
+  expect(within(played).getByText("Judge: Conny")).toBeInTheDocument();
+  expect(within(played).getByRole("link", { name: "Match-Ansicht im Stream: Spiel gegen Kartenkobolde" })).toHaveAttribute("href", "https://www.twitch.tv/videos/11");
+  const upcoming = screen.getByText("gegen Funkenflug Hamburg").closest("li")!;
+  expect(within(upcoming).queryByText(/^Judge:/)).not.toBeInTheDocument();
+  expect(within(upcoming).getByRole("link", { name: "Zum Stream: Spiel gegen Funkenflug Hamburg" })).toHaveAttribute("href", "https://www.twitch.tv/ltd1");
+});
+
+test("shipping and billing address are kept apart, and the data export downloads", async () => {
+  const user = userEvent.setup();
+  const calls = fakeManager();
+  render("/manager/versand");
+  const shipping = within(await screen.findByRole("region", { name: "Versandadresse" }));
+  const billing = within(screen.getByRole("region", { name: "Rechnungsadresse" }));
+  expect(billing.getByText(/Die Rechnung für den Ligabeitrag geht dann an die Versandadresse/)).toBeInTheDocument();
+  await user.type(shipping.getByLabelText("Name oder Verein"), "Glimmer Gang e. V.");
+  await user.type(shipping.getByLabelText("Straße und Hausnummer"), "Funkelweg 3");
+  await user.type(shipping.getByLabelText("Ort"), "Köln");
+  await user.type(shipping.getByLabelText("PLZ"), "50667");
+  await user.click(shipping.getByRole("button", { name: "Adresse speichern" }));
+  await vi.waitFor(() =>
+    expect(calls.filter((c) => c.method === "POST").at(-1)).toMatchObject({
+      url: "/api/manager/team/glimmer-gang/addresses/shipping",
+      body: { name: "Glimmer Gang e. V.", zip: "50667", country: "Deutschland" },
+    }),
+  );
+  const saved = within(await screen.findByRole("region", { name: "Versandadresse" }));
+  expect(await saved.findByText(/Gespeichert am/)).toBeInTheDocument();
+  expect(saved.getByLabelText("Ort")).toHaveValue("Köln");
+  // The billing address is still its own, empty form.
+  expect(within(screen.getByRole("region", { name: "Rechnungsadresse" })).getByLabelText("Ort")).toHaveValue("");
+
+  const download = within(screen.getByRole("region", { name: "Datenauskunft (DSGVO)" })).getByRole("link", { name: "Datenauskunft herunterladen" });
+  expect(download).toHaveAttribute("href", "/api/manager/team/glimmer-gang/export");
+  expect(download).toHaveAttribute("download");
+  expect(screen.getByRole("link", { name: "Versand & Rechnung" })).toHaveAttribute("href", "/manager/versand");
+});
+
+test("without the key the shipping page explains itself but still offers the export", async () => {
+  fakeManager({ addresses: { enabled: false, shipping: { address: null, updatedAt: null }, billing: { address: null, updatedAt: null } } });
+  render("/manager/versand");
+  expect(await screen.findByText("Adressen lassen sich noch nicht hinterlegen")).toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Versandadresse" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Datenauskunft herunterladen" })).toBeInTheDocument();
 });

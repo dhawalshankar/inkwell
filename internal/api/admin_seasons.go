@@ -47,6 +47,8 @@ type adminSeasonJSON struct {
 	KFactor             int    `json:"kFactor"`
 	EloIncludesPlayoffs bool   `json:"eloIncludesPlayoffs"`
 	EloPrizes           []int  `json:"eloPrizes"`
+	// How many matches managers may put on one day; 0 is no limit.
+	MatchesPerDay int `json:"matchesPerDay"`
 	// Imported from the original site; a later import run updates its settings
 	// until an admin changes them.
 	Imported bool           `json:"imported"`
@@ -64,7 +66,7 @@ func toAdminSeason(se store.SeasonAdmin) adminSeasonJSON {
 		ID: se.ID, Name: se.Name, StartsOn: se.StartsOn, Current: se.Current,
 		PlayoffDivisions: se.PlayoffDivisions, DirectMoves: se.DirectMoves,
 		StartElo: se.StartElo, KFactor: se.KFactor, EloIncludesPlayoffs: se.EloIncludesPlayoffs,
-		EloPrizes: se.EloPrizes, Imported: se.Imported, Format: toDeckFormat(se.Format),
+		EloPrizes: se.EloPrizes, MatchesPerDay: se.MatchesPerDay, Imported: se.Imported, Format: toDeckFormat(se.Format),
 	}
 	if out.EloPrizes == nil {
 		out.EloPrizes = []int{}
@@ -116,9 +118,13 @@ type seasonRequest struct {
 	KFactor             *int    `json:"kFactor"`
 	EloIncludesPlayoffs *bool   `json:"eloIncludesPlayoffs"`
 	EloPrizes           []int   `json:"eloPrizes"`
+	// Optional; left out it is 0, no limit.
+	MatchesPerDay *int `json:"matchesPerDay"`
 	// Create only: make the new season the current one.
 	Current bool `json:"current"`
 }
+
+const maxMatchesPerDay = 20
 
 func (req seasonRequest) settings() (store.SeasonSettings, error) {
 	if req.Name == nil || req.StartsOn == nil || req.PlayoffDivisions == nil || req.DirectMoves == nil ||
@@ -131,7 +137,12 @@ func (req seasonRequest) settings() (store.SeasonSettings, error) {
 		StartElo: *req.StartElo, KFactor: *req.KFactor, EloIncludesPlayoffs: *req.EloIncludesPlayoffs,
 		EloPrizes: req.EloPrizes,
 	}
+	if req.MatchesPerDay != nil {
+		se.MatchesPerDay = *req.MatchesPerDay
+	}
 	switch {
+	case se.MatchesPerDay < 0 || se.MatchesPerDay > maxMatchesPerDay:
+		return se, BadRequest("Spiele pro Tag: 0 (keine Grenze) bis " + strconv.Itoa(maxMatchesPerDay) + ".").On("matchesPerDay")
 	case se.Name == "":
 		return se, BadRequest("Bitte gib der Saison einen Namen.").On("name")
 	case utf8.RuneCountInString(se.Name) > maxSeasonName:

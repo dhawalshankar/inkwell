@@ -17,9 +17,19 @@ export type JudgeMatch = {
   hasResult: boolean;
   fits: boolean;
   canRelease: boolean;
+  published: boolean;
+  // Whether the judge asking could claim it now.
+  claimable: boolean;
+  // Who claimed it; the name is null for an account without one.
+  judge: { name: string | null; mine: boolean } | null;
+  streamer: string | null;
+  streamUrl: string | null;
+  vodUrl: string | null;
 };
 
-export type JudgeMatches = { mine: JudgeMatch[]; open: JudgeMatch[] };
+// mine and open feed the overview and the claim list; all is the current
+// season's whole calendar, judged how many of its matches the judge saw through.
+export type JudgeMatches = { mine: JudgeMatch[]; open: JudgeMatch[]; all: JudgeMatch[]; judged: number };
 
 export type JudgeSlot = { id: number; startsAt: string; endsAt: string; note: string | null };
 
@@ -34,6 +44,9 @@ export type JudgeWarning = {
   category: { code: string; name: string; level: string };
   note: string;
   revokedAt: string | null;
+  // Who issued it; null when the account is gone or has no name.
+  issuedBy: string | null;
+  mine: boolean;
 };
 
 export type Address = { name: string; street: string; extra: string; zip: string; city: string; country: string };

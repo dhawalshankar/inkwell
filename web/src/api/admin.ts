@@ -91,6 +91,8 @@ export type SeasonSettings = {
   kFactor: number;
   eloIncludesPlayoffs: boolean;
   eloPrizes: number[];
+  // How many matches managers may put on one day, over all divisions; 0 is no limit.
+  matchesPerDay: number;
 };
 
 export type AdminSeason = SeasonSettings & {

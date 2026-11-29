@@ -15,9 +15,9 @@ const counts = (teams: number) => ({ teams, matchdays: teams ? 9 : 0, matches: t
 function fakeSeasons(audit: AuditEntry[] = []) {
   const calls: Call[] = [];
   const seasons: AdminSeason[] = [
-    { id: 3, name: "Saison 3", startsOn: "2026-02-01", current: true, imported: true, playoffDivisions: 2, directMoves: 2, startElo: 1200, kFactor: 32, eloIncludesPlayoffs: true, eloPrizes: [25, 15, 10], format: { legalSets: null, bannedCards: [] }, counts: counts(10) },
-    { id: 2, name: "Saison 2", startsOn: "2025-08-01", current: false, imported: true, playoffDivisions: 2, directMoves: 1, startElo: 1200, kFactor: 32, eloIncludesPlayoffs: true, eloPrizes: [], format: { legalSets: ["11", "12"], bannedCards: ["Goofy - Ghost Hunter"] }, counts: counts(10) },
-    { id: 9, name: "Test", startsOn: "2026-10-01", current: false, imported: false, playoffDivisions: 2, directMoves: 2, startElo: 1200, kFactor: 32, eloIncludesPlayoffs: true, eloPrizes: [], format: { legalSets: null, bannedCards: [] }, counts: counts(0) },
+    { id: 3, name: "Saison 3", startsOn: "2026-02-01", current: true, imported: true, playoffDivisions: 2, directMoves: 2, startElo: 1200, kFactor: 32, eloIncludesPlayoffs: true, eloPrizes: [25, 15, 10], matchesPerDay: 2, format: { legalSets: null, bannedCards: [] }, counts: counts(10) },
+    { id: 2, name: "Saison 2", startsOn: "2025-08-01", current: false, imported: true, playoffDivisions: 2, directMoves: 1, startElo: 1200, kFactor: 32, eloIncludesPlayoffs: true, eloPrizes: [], matchesPerDay: 0, format: { legalSets: ["11", "12"], bannedCards: ["Goofy - Ghost Hunter"] }, counts: counts(10) },
+    { id: 9, name: "Test", startsOn: "2026-10-01", current: false, imported: false, playoffDivisions: 2, directMoves: 2, startElo: 1200, kFactor: 32, eloIncludesPlayoffs: true, eloPrizes: [], matchesPerDay: 0, format: { legalSets: null, bannedCards: [] }, counts: counts(0) },
   ];
   const sets = [
     { code: "12", name: "Wilds Unknown", releasedAt: "2026-05-15" },
@@ -107,6 +107,8 @@ test("a new season starts from the newest one's settings", async () => {
     kFactor: 24,
     eloIncludesPlayoffs: true,
     eloPrizes: [30, 20, 10],
+    // Copied from the newest season, like the other settings.
+    matchesPerDay: 2,
     current: true,
   });
   expect(await screen.findByText("Saison 4")).toBeInTheDocument();

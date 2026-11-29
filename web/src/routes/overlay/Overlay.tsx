@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from "react";
-import { useParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
 import { useLinkToken } from "../../api/auth";
 import { ApiError } from "../../api/client";
 import { useOverlay, type OverlayLore, type OverlayState, type OverlayTeam } from "../../api/overlay";
@@ -12,13 +12,16 @@ import { de } from "../../i18n/de";
 import { cn } from "../../lib/cn";
 import { inks } from "../../lib/seed";
 import { useTitle } from "../../lib/useTitle";
+import { TimerOverlay } from "./TimerOverlay";
 
 const t = de.overlay;
 
-const kinds = ["scoreboard", "decks", "lore"] as const;
+const kinds = ["scoreboard", "decks", "lore", "timer", "timer-zahl"] as const;
 type Kind = (typeof kinds)[number];
 
 const isKind = (s: string | undefined): s is Kind => (kinds as readonly string[]).includes(s ?? "");
+
+const isTimer = (s: string | undefined) => s === "timer" || s === "timer-zahl";
 
 const maxLore = 20;
 
@@ -44,12 +47,24 @@ function useOverlayPage() {
 
 // Overlay is a browser source for OBS at 1920×1080: /overlay/<kind>#<secret>.
 // It draws only its panels, on a transparent page without the site around it.
+// The timer kinds also take ?match=<id> instead of a secret: the judge's
+// timer is public, and the judge hands that link out from the draft room.
 export default function Overlay() {
   const { kind } = useParams();
   const secret = useLinkToken();
-  const query = useOverlay(secret);
+  const [params] = useSearchParams();
+  const timerMatch = isTimer(kind) && /^[1-9]\d*$/.test(params.get("match") ?? "") ? Number(params.get("match")) : null;
+  const query = useOverlay(timerMatch === null ? secret : "");
   useOverlayPage();
   useTitle(isKind(kind) ? t.title[kind] : undefined);
+  if (timerMatch !== null) {
+    return (
+      <div className="relative min-h-screen w-full overflow-hidden p-12 font-sans text-text">
+        <h1 className="sr-only">{t.title.timer}</h1>
+        <TimerOverlay matchId={timerMatch} numberOnly={kind === "timer-zahl"} />
+      </div>
+    );
+  }
   const invalid = !isKind(kind) || secret === "" || (query.error instanceof ApiError && query.error.status === 404);
   return (
     <div className="relative min-h-screen w-full overflow-hidden p-12 font-sans text-text">
@@ -76,6 +91,7 @@ type Match = NonNullable<OverlayState["match"]>;
 function Live({ kind, state, match }: { kind: Kind; state: OverlayState; match: Match }) {
   const { query } = useRoom(match.id);
   const view = query.data;
+  if (isTimer(kind)) return <TimerOverlay matchId={match.id} numberOnly={kind === "timer-zahl"} />;
   if (kind === "scoreboard") return <Scoreboard match={match} view={view} />;
   if (kind === "decks") return <Decks match={match} view={view} />;
   return <Lore match={match} view={view} lore={state.lore} />;

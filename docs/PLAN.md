@@ -167,6 +167,7 @@ The schema is `001_schema.sql`, squashed on 2026-11-05 before any real data exis
 - `019_jobs.sql`: `job_runs`, `notifications_sent` (unique key per notification).
 - `020_foreign_keys.sql`: rebuilds `matches`, `games` and `pages` so `matches.judge_id`, `games.recorded_by` and `pages.updated_by` reference `accounts(id) ON DELETE SET NULL` (bad references nulled first). A later migration that adds an index or trigger on these tables must come after 020.
 - `021_integrations.sql`: `settings` (key `mail`/`discord`/`twitch`, JSON value, sealed secrets), `streamer_twitch` (a streamer's own channel and sealed tokens), `twitch_oauth_states` rebuilt with channel `own` and `streamer_id`.
+- `022_manager_judge.sql`: `match_timers` (the judge's match timer: table, duration, `started_at` while running, `elapsed_ms`), `team_addresses` (a team's sealed shipping and billing address) and `seasons.max_matches_per_day` (0: no limit).
 
 ## API surface
 
@@ -359,6 +360,21 @@ Built: `internal/draft` (pure state machine and per-viewer projection), `interna
 11. Once the room seated the tables (since its last reset), the room's events hold the games: `/admin/ergebnisse` can only save a complete result, which ends the room, or reset it (`ErrRoomHoldsGames`). Corrections during the match go through the room. A semi whose final and third place match exist keeps its winner (`ErrSemiFollowed`) until those are deleted.
 
 **View** (`GET /api/room/:id`, every mutation answer and SSE `state` push): `matchId, seq, serverNow, phase, gates, opened, override, stopped, viewer{role, side, can[]}, teams, decks, roll, picks{round, table, a, b, revealed}, tables[{no, a, b, games[{no, onPlay, winner, overtime, awarded, voidable}], done, nextOnPlay, canEnd}], score, warnings?, log`. SSE: `event: state` with `id: <seq>` (the first state is always sent), `event: chat` to participants only, a 25 s ping; caps of 200 streams per room, 1000 in all and 8 per IP; the viewer is rechecked every 5 minutes; streams end on shutdown. Schedule, result, deck and chat changes elsewhere push to open rooms (except `jobs.RunSchedule`).
+
+### Gaps to the old tool (manager and judge areas)
+
+From the league's descriptions of its old tool (Dennis, 25./26.11.2026). ✅ built:
+
+- **Manager:** the start page counts down to the scheduling deadline of the next match without a date; matches name judge and streamer and link the stream or its recording; `/manager/versand` keeps a shipping and a billing address (sealed like kit addresses, AAD `team-address:<team>:<kind>`; admins read them on `/admin/teams`, audited as `team.address_viewed`) and downloads the DSGVO export (`GET /api/manager/team/{slug}/export`, audited as `team.data_export`: account, sessions, own audit entries, team, managers, rosters, fees, slots, proposals, chat, survey answers, warnings, addresses); a match's date page shows the league calendar of its period (other dated matches of the season, other matches' pending proposals, streamer windows). A season can limit the matches per day (`/admin/saisons`, default none): managers then can't propose or accept a date on a full day; admins still can in the Spielplan, and a proposal that becomes binding by default (§2.5) is not checked.
+- **Judge:** `/judge/matches` has the views Zu vergeben, Terminiert, Offen and Veröffentlicht over the whole season, with judge, streamer and stream link, and a way into every draft room before claiming; `/judge/verwarnungen` lists all warnings with who issued them (the newest 500); `/judge/versand` counts the matches judged to the end (a booster each).
+- **Draft room:** the match timer (40 minutes, then overtime by itself; start for a table, pause, resume, reset; judge and admins; `GET /api/public/match/{id}/timer`, `POST /api/room/{id}/timer`; polled, not part of the room's event log, so a room reset keeps it) and a Links panel for judge and admins. OBS: `/overlay/timer` and `/overlay/timer-zahl`, by `?match=<id>` (public) or a streamer's `#<secret>`.
+
+Not built, on purpose or for later:
+
+- Discord pings to a manager's personal account need a bot with DM rights; notifications stay mail plus webhooks.
+- Phases released one by one by the judge: the room keeps its time gates (S−60/−30/−10) with the judge's "Raum jetzt öffnen" and override.
+- A judge can still release a claim until the deck check starts (the old tool allowed no release at all).
+- Auto-assigning judges from their availability; the roster-registration notice on the start page (the onboarding checklist covers the roster); open-colours versus open-decklist as a season mode (`blind_mode`, open question 2).
 
 ### Phase 5: judges, casters, streamers
 1. ✅ Judges: `/judge` (availability, claimable matches, claim, warnings issued, shipping address for judge kits); `/judge-test#<token>` quiz with admin-defined questions and scoring.

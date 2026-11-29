@@ -79,6 +79,9 @@ function fake(answer: OverlayState | null = state) {
       calls.push({ url, body });
       if (url === "/api/overlay" && body?.secret === "geheim" && answer) return Response.json(answer);
       if (url === "/api/public/logos") return Response.json({ teams: {} });
+      if (url === "/api/public/match/127/timer") {
+        return Response.json({ matchId: 127, table: 2, durationMs: 2_400_000, elapsedMs: 600_000, running: false, overtime: false, serverNow: "2026-12-03T18:40:00.000Z" });
+      }
       return Response.json({ error: { code: "not_found", message: "Gibt es nicht" } }, { status: 404 });
     }),
   );
@@ -176,4 +179,26 @@ test("no active match says so", async () => {
   fake({ ...state, match: null, lore: [] });
   renderWithProviders(<App />, { route: "/overlay/lore#geheim" });
   expect(await screen.findByText("Kein Match aktiv")).toBeInTheDocument();
+});
+
+test("the timer overlay shows the judge's timer for a match, without any secret", async () => {
+  const calls = fake();
+  renderWithProviders(<App />, { route: "/overlay/timer?match=127" });
+  expect(await screen.findByRole("timer", { name: "Noch 30:00" })).toHaveTextContent("30:00");
+  expect(screen.getByText("Tisch 2")).toBeInTheDocument();
+  expect(calls.some((c) => c.url === "/api/overlay")).toBe(false);
+  expect(document.documentElement.dataset.overlay).toBe("");
+});
+
+test("the number-only timer is just the digits, and follows the streamer's active match", async () => {
+  fake();
+  renderWithProviders(<App />, { route: "/overlay/timer-zahl#geheim" });
+  expect(await screen.findByRole("timer")).toHaveTextContent("30:00");
+  expect(screen.queryByText("Tisch 2")).not.toBeInTheDocument();
+});
+
+test("a timer link for a match that doesn't exist says so", async () => {
+  fake();
+  renderWithProviders(<App />, { route: "/overlay/timer?match=5" });
+  expect(await screen.findByText("Overlay-Link ungültig")).toBeInTheDocument();
 });

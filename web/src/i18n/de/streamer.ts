@@ -175,7 +175,7 @@ export const streamer = {
   },
   overlay: {
     intro:
-      "Drei Seiten für OBS: Spielstand, Decks und Lore. Füge jede als Browserquelle mit 1920 × 1080 Pixeln hinzu; der Hintergrund ist durchsichtig. Sie zeigen dein aktives Match.",
+      "Seiten für OBS: Spielstand, Decks, Lore und der Match-Timer, den der Judge bedient. Füge jede als Browserquelle mit 1920 × 1080 Pixeln hinzu; der Hintergrund ist durchsichtig. Sie zeigen dein aktives Match.",
     linksTitle: "Overlay-Links",
     noSecret: "Du hast noch keine Overlay-Links.",
     hasSecret: "Deine Overlay-Links sind eingerichtet. Aus Sicherheitsgründen zeigen wir sie nur einmal; brauchst du sie neu, erzeug neue.",
@@ -185,7 +185,7 @@ export const streamer = {
     rotateHint: "Die bisherigen Links funktionieren danach nicht mehr. Du musst die Browserquellen in OBS neu eintragen.",
     created: "Neue Overlay-Links",
     once: "Nur jetzt sichtbar. Kopier sie gleich in OBS.",
-    urls: { scoreboard: "Spielstand", decks: "Decks", lore: "Lore" },
+    urls: { scoreboard: "Spielstand", decks: "Decks", lore: "Lore", timer: "Timer", timerNumber: "Timer, nur die Zahl" },
     copy: (name: string) => `${name}-Link kopieren`,
     copied: "Link kopiert",
     sizeHint: "Browserquelle: Breite 1920, Höhe 1080.",

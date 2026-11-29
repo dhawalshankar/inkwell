@@ -10,7 +10,7 @@ import { Button, Card, Dialog, DialogTrigger, EmptyState, Field, FormError, Quer
 import { ConfirmDialog } from "./admin/ConfirmDialog";
 import { onSubmit } from "./AuthCard";
 
-export type KitTexts = typeof de.judge.kit;
+export type KitTexts = Omit<typeof de.judge.kit, "compensationTitle" | "compensation">;
 
 type Props = {
   query: UseQueryResult<Kit>;
@@ -53,7 +53,9 @@ function status(kit: Kit, t: KitTexts) {
   return t.noAddress;
 }
 
-function AddressForm({ kit, save, remove, t }: Omit<Props, "query"> & { kit: Kit }) {
+// AddressForm is the form for one sealed address; the manager's shipping
+// and billing addresses use it too.
+export function AddressForm({ kit, save, remove, t }: Omit<Props, "query"> & { kit: Kit }) {
   const toast = useToast();
   const [form, setForm] = useState<Address>(kit.address ?? { name: "", street: "", extra: "", zip: "", city: "", country: t.defaultCountry });
   const set = (key: keyof Address) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));

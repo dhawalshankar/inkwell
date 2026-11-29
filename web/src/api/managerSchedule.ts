@@ -58,6 +58,17 @@ export type MatchSchedule = {
   ownSlots: ScheduleSlot[];
   opponentSlots: ScheduleSlot[];
   busy: { matchId: number; label: string; scheduledAt: string }[];
+  league: LeagueSlots;
+};
+
+// The league's calendar in the match's period: the season's other dated
+// matches (every division), dates other matches are still discussing, and
+// when streamers can. A day with perDay matches takes no more.
+export type LeagueSlots = {
+  perDay: number;
+  matches: { matchId: number; label: string; scheduledAt: string }[];
+  proposals: { matchId: number; label: string; startsAt: string }[];
+  streamers: { streamer: string; startsAt: string; endsAt: string }[];
 };
 
 export type ChatMessage = {

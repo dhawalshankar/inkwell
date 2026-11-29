@@ -53,6 +53,7 @@ const defaults: SeasonSettings = {
   kFactor: 32,
   eloIncludesPlayoffs: true,
   eloPrizes: [],
+  matchesPerDay: 0,
 };
 
 type Dialogs = { create: SeasonSettings; edit: AdminSeason; format: AdminSeason; delete: AdminSeason };
@@ -159,7 +160,7 @@ function SeasonTable({ seasons, dialog }: { seasons: AdminSeason[]; dialog: Dial
 }
 
 // The form keeps numbers as typed; they are checked on submit (and again by the API).
-type Form = Record<"name" | "startsOn" | "playoffDivisions" | "startElo" | "kFactor" | "prizes", string> & {
+type Form = Record<"name" | "startsOn" | "playoffDivisions" | "startElo" | "kFactor" | "prizes" | "matchesPerDay", string> & {
   directMoves: 1 | 2;
   eloIncludesPlayoffs: boolean;
   current: boolean;
@@ -174,10 +175,11 @@ const toForm = (s: SeasonSettings): Form => ({
   kFactor: String(s.kFactor),
   eloIncludesPlayoffs: s.eloIncludesPlayoffs,
   prizes: s.eloPrizes.join(", "),
+  matchesPerDay: String(s.matchesPerDay),
   current: false,
 });
 
-const seasonFields = ["name", "startsOn", "playoffDivisions", "startElo", "kFactor", "eloPrizes"];
+const seasonFields = ["name", "startsOn", "playoffDivisions", "startElo", "kFactor", "eloPrizes", "matchesPerDay"];
 
 // parsePrizes reads "25, 15, 10" (spaces and semicolons allowed); null if a part isn't a whole number.
 function parsePrizes(text: string): number[] | null {
@@ -210,6 +212,7 @@ function SeasonDialog({ season, initial, onDone }: { season?: AdminSeason; initi
       kFactor: Number(form.kFactor),
       eloIncludesPlayoffs: form.eloIncludesPlayoffs,
       eloPrizes: prizes,
+      matchesPerDay: Number(form.matchesPerDay),
     };
     const done = (title: string) => () => {
       toast({ title, tone: "success" });
@@ -298,6 +301,18 @@ function SeasonDialog({ season, initial, onDone }: { season?: AdminSeason; initi
             hint={t.prizesHint}
           />
         </fieldset>
+        <Field
+          label={t.matchesPerDayLabel}
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={20}
+          required
+          value={form.matchesPerDay}
+          error={fieldError(err, "matchesPerDay")}
+          onChange={(e) => set("matchesPerDay", e.target.value)}
+          hint={t.matchesPerDayHint}
+        />
         {!season && (
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={form.current} onChange={(e) => set("current", e.target.checked)} />

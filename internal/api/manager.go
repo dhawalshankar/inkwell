@@ -24,6 +24,7 @@ func (a *API) routeManager() {
 	a.routeManagerSchedule(manager)
 	a.routeManagerSurveys(manager)
 	a.routeManagerQuali(manager)
+	a.routeManagerData(manager)
 }
 
 var errTeamNotFound = NotFound("Team nicht gefunden.")
@@ -110,6 +111,12 @@ type managerMatchJSON struct {
 	HasResult    bool        `json:"hasResult"`
 	ScoreFor     *int        `json:"scoreFor"`
 	ScoreAgainst *int        `json:"scoreAgainst"`
+	// Who judges and streams it, and where to watch: the stream, and the
+	// recording once there is one.
+	Judge     *string `json:"judge"`
+	Streamer  *string `json:"streamer"`
+	StreamURL *string `json:"streamUrl"`
+	VodURL    *string `json:"vodUrl"`
 }
 
 type onboardingStepJSON struct {
@@ -180,8 +187,16 @@ func (a *API) writeManagerTeam(w http.ResponseWriter, r *http.Request, id int64)
 	for i, p := range d.Roster {
 		out.Roster[i] = managerRosterJSON{p.Slug, p.Name, p.Role}
 	}
+	var crew map[int64]store.MatchCrew
+	if d.Season != nil {
+		if crew, err = a.store.TeamMatchCrew(r.Context(), id, d.Season.ID); err != nil {
+			return err
+		}
+	}
 	for i, m := range d.Matches {
 		out.Matches[i] = toManagerMatch(m, t.Slug)
+		c := crew[m.ID]
+		out.Matches[i].Judge, out.Matches[i].Streamer, out.Matches[i].StreamURL, out.Matches[i].VodURL = c.Judge, c.Streamer, c.StreamURL, c.VodURL
 	}
 	for i, st := range d.Onboarding {
 		out.Onboarding[i] = onboardingStepJSON{st.Step, st.Done, st.Manual, st.DoneAt}

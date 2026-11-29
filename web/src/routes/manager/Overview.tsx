@@ -2,13 +2,15 @@ import { Check, Circle } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useManagerBilling, useManagerSurveys } from "../../api/managerSurveys";
+import { useTeamSchedule, type TeamSchedule } from "../../api/managerSchedule";
 import { useManagerTeam, useSetOnboarding, type ManagerMatch, type ManagerTeam, type OnboardingStep, type OnboardingStepName } from "../../api/manager";
 import type { FormResult } from "../../api/table";
 import { ResultBadge } from "../../features/ResultBadge";
 import { TeamCrest } from "../../features/TeamCrest";
 import { de } from "../../i18n/de";
 import { cn } from "../../lib/cn";
-import { formatMatchDate } from "../../lib/format";
+import { useNow } from "../../lib/countdown";
+import { formatDateTime, formatMatchDate } from "../../lib/format";
 import { formatEuro } from "../../lib/money";
 import { Badge, Card, CardBody, CardHeader, CardTitle, Query, Skeleton, useToast } from "../../ui";
 import { useManagerContext } from "./context";
@@ -22,15 +24,77 @@ export default function Overview() {
   return (
     <Query query={query} loading={<Skeleton className="h-64" />}>
       {(data) => (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2 xl:items-start">
-          <div className="flex flex-col gap-6">
-            <Checklist data={data} search={search} />
-            <Obligations slug={slug} search={search} />
+        <div className="flex flex-col gap-6">
+          <Deadline slug={slug} search={search} />
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2 xl:items-start">
+            <div className="flex flex-col gap-6">
+              <Checklist data={data} search={search} />
+              <Obligations slug={slug} search={search} />
+            </div>
+            <Matches data={data} />
           </div>
-          <Matches data={data} />
         </div>
       )}
     </Query>
+  );
+}
+
+type Undated = TeamSchedule["matches"][number] & { respondBy: string };
+
+// timeLeft is a span in its two largest units: "8 Stunden und 23 Minuten".
+export function timeLeft(ms: number) {
+  const d = t.deadline;
+  const minutes = Math.max(1, Math.ceil(ms / 60_000));
+  const parts = [
+    { n: Math.floor(minutes / 1440), text: d.days },
+    { n: Math.floor((minutes % 1440) / 60), text: d.hours },
+    { n: minutes % 60, text: d.minutes },
+  ];
+  const first = parts.findIndex((p) => p.n > 0);
+  return parts
+    .slice(first, first + 2)
+    .filter((p) => p.n > 0)
+    .map((p) => p.text(p.n))
+    .join(d.and);
+}
+
+// Deadline is the loud reminder on the start page: the match without a date
+// whose scheduling deadline comes first, and how long is left to fix it.
+function Deadline({ slug, search }: { slug: string; search: string }) {
+  const schedule = useTeamSchedule(slug).data;
+  const undated = (schedule?.matches ?? [])
+    .filter((m): m is Undated => !m.hasResult && m.scheduledAt === null && m.respondBy !== null)
+    .sort((a, b) => Date.parse(a.respondBy) - Date.parse(b.respondBy));
+  const now = useNow(undated.length > 0);
+  const next = undated[0];
+  if (!next) return null;
+  const left = Date.parse(next.respondBy) - now;
+  const d = t.deadline;
+  return (
+    <section aria-label={d.title} role="alert" className="flex flex-wrap items-center gap-4 rounded-2xl border-2 border-danger bg-surface p-5">
+      <div className="min-w-0 flex-1 basis-72">
+        <p className="label-caps text-danger">{d.title}</p>
+        <p className="font-display text-2xl leading-snug font-semibold text-danger sm:text-3xl">
+          {left > 0 ? d.left(timeLeft(left), next.opponent.name) : d.passed(next.opponent.name)}
+        </p>
+        <p className="mt-1 text-sm text-muted tabular-nums">
+          {[
+            next.matchdayNo !== null ? de.manager.schedule.matchday(next.matchdayNo) : null,
+            de.manager.schedule.respondBy(formatDateTime(next.respondBy) ?? ""),
+            next.status === "awaiting_us" ? d.awaitingUs : next.status === "proposed" ? d.proposed : d.open,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+        {undated.length > 1 && <p className="mt-1 text-sm text-muted">{d.more(undated.length - 1)}</p>}
+      </div>
+      <Link
+        to={`/manager/termine/${next.id}${search}`}
+        className="inline-flex min-h-11 items-center rounded-full bg-danger px-5 text-sm font-semibold text-danger-fg no-underline"
+      >
+        {d.toSchedule}
+      </Link>
+    </section>
   );
 }
 
@@ -214,12 +278,32 @@ function MatchList({ title, matches }: { title: string; matches: ManagerMatch[] 
       <h3 className="label-caps text-muted">{title}</h3>
       <ul className="flex flex-col gap-2">
         {matches.map((m) => (
-          <li key={m.id}>
+          <li key={m.id} className="flex flex-col gap-1">
             <MatchRow match={m} />
+            <Crew match={m} />
           </li>
         ))}
       </ul>
     </div>
+  );
+}
+
+// Crew names the judge and the streamer of a match and links where to watch
+// it: the stream, or after the match its recording on Twitch.
+function Crew({ match: m }: { match: ManagerMatch }) {
+  const link = m.hasResult ? (m.vodUrl ?? m.streamUrl) : m.streamUrl;
+  if (!m.judge && !m.streamer && !link) return null;
+  const what = m.hasResult ? t.matches.toVod : t.matches.toStream;
+  return (
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 text-xs text-muted">
+      {m.streamer && <span>{t.matches.streamer(m.streamer)}</span>}
+      {m.judge && <span>{t.matches.judge(m.judge)}</span>}
+      {link && (
+        <a href={link} target="_blank" rel="noreferrer" className="font-semibold" aria-label={t.matches.watchLabel(what, m.opponent.name)}>
+          {what}
+        </a>
+      )}
+    </p>
   );
 }
 

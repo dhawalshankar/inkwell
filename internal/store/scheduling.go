@@ -27,6 +27,7 @@ var (
 	ErrSlotPast         = errors.New("slot starts in the past")
 	ErrSlotTooLong      = errors.New("slot is too long")
 	ErrTooManySlots     = errors.New("team has too many slots")
+	ErrEveningFull      = errors.New("the league already plays its most matches that day")
 )
 
 const (
@@ -39,6 +40,45 @@ const (
 	MaxSlotLength       = 12 * time.Hour
 	knockoutSlotDays    = 30
 )
+
+// dayOf is the German calendar day t falls on, as from (inclusive) and to.
+func dayOf(t time.Time) (from, to time.Time) {
+	l := t.In(scheduleZone)
+	from = time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, scheduleZone)
+	return from, from.AddDate(0, 0, 1)
+}
+
+// matchesPerDay is the limit of the match's season (seasons.max_matches_per_day):
+// how many matches, over all divisions, managers may put on one day (German
+// time). 0 is no limit; admins set dates beyond it in the Spielplan.
+func matchesPerDay(ctx context.Context, q querier, matchID int64) (int, error) {
+	var n int
+	err := q.QueryRowContext(ctx, "SELECT se.max_matches_per_day FROM matches m JOIN seasons se ON se.id = m.season_id WHERE m.id = ?", matchID).Scan(&n)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNoMatch
+	}
+	return n, err
+}
+
+// checkDayFree is ErrEveningFull when the season limits its days and its
+// other matches already fill the day of start.
+func checkDayFree(ctx context.Context, q querier, matchID int64, start time.Time) error {
+	limit, err := matchesPerDay(ctx, q, matchID)
+	if err != nil || limit == 0 {
+		return err
+	}
+	from, to := dayOf(start)
+	var n int
+	err = q.QueryRowContext(ctx, `SELECT count(*) FROM matches o JOIN matches m ON m.id = ?1 AND o.season_id = m.season_id
+		WHERE o.id <> ?1 AND o.scheduled_at >= ?2 AND o.scheduled_at < ?3`, matchID, stamp(from), stamp(to)).Scan(&n)
+	if err != nil {
+		return err
+	}
+	if n >= limit {
+		return ErrEveningFull
+	}
+	return nil
+}
 
 type TimeWindow struct{ From, To time.Time }
 
@@ -203,6 +243,9 @@ func (s *Store) ProposeDate(ctx context.Context, teamID int64, m MatchRef, start
 		if n >= MaxPendingProposals {
 			return ErrTooManyProposals
 		}
+		if err := checkDayFree(ctx, tx, m.ID, startsAt); err != nil {
+			return err
+		}
 		start := stamp(startsAt)
 		if err := tx.QueryRowContext(ctx, `INSERT INTO schedule_proposals (match_id, team_id, starts_at, respond_by, created_at, created_by)
 			VALUES (?, ?, ?, ?, ?, ?) RETURNING id`, m.ID, teamID, start, stamp(RespondBy(m, startsAt)), stamp(now), by).Scan(&id); err != nil {
@@ -283,6 +326,9 @@ func (s *Store) AnswerProposal(ctx context.Context, teamID int64, m MatchRef, id
 		}
 		action := "schedule.decline"
 		if accept {
+			if err := checkDayFree(ctx, tx, m.ID, start); err != nil {
+				return err
+			}
 			action = "schedule.accept"
 			err = fix(ctx, tx, m.ID, id, p.startsAt, false, by, now)
 		} else {
@@ -472,6 +518,94 @@ type MatchSchedule struct {
 	OwnSlots      []ScheduleSlot
 	OpponentSlots []ScheduleSlot
 	Busy          []BusyMatch
+	League        LeagueSlots
+}
+
+// LeagueProposal is a date another match's teams are still talking about.
+type LeagueProposal struct {
+	MatchID      int64
+	Stage        string
+	MatchdayNo   *int
+	TeamA, TeamB string
+	StartsAt     string
+}
+
+// StreamerSlot is when a streamer said they can stream.
+type StreamerSlot struct {
+	Streamer         string
+	StartsAt, EndsAt string
+}
+
+// LeagueSlots is what the whole league has in a period: the season's dated
+// matches of every division, the dates other matches have proposed, and when
+// streamers can.
+type LeagueSlots struct {
+	// The season's limit of matches on a day; 0 is none.
+	PerDay    int
+	Matches   []BusyMatch
+	Proposals []LeagueProposal
+	Streamers []StreamerSlot
+}
+
+func leagueSlots(ctx context.Context, q querier, matchID int64, from, to time.Time) (LeagueSlots, error) {
+	l := LeagueSlots{Matches: []BusyMatch{}, Proposals: []LeagueProposal{}, Streamers: []StreamerSlot{}}
+	var err error
+	if l.PerDay, err = matchesPerDay(ctx, q, matchID); err != nil {
+		return l, err
+	}
+	matches, err := q.QueryContext(ctx, `SELECT o.id, o.stage, md.no, ta.name, tb.name, o.scheduled_at
+		FROM matches o JOIN matches m ON m.id = ?1 AND o.season_id = m.season_id
+		LEFT JOIN matchdays md ON md.id = o.matchday_id JOIN teams ta ON ta.id = o.team_a JOIN teams tb ON tb.id = o.team_b
+		WHERE o.id <> ?1 AND o.scheduled_at >= ?2 AND o.scheduled_at < ?3
+		ORDER BY o.scheduled_at, o.id`, matchID, stamp(from), stamp(to))
+	if err != nil {
+		return l, err
+	}
+	defer matches.Close()
+	for matches.Next() {
+		var b BusyMatch
+		if err := matches.Scan(&b.ID, &b.Stage, &b.MatchdayNo, &b.TeamA, &b.TeamB, &b.ScheduledAt); err != nil {
+			return l, err
+		}
+		l.Matches = append(l.Matches, b)
+	}
+	if err := matches.Err(); err != nil {
+		return l, err
+	}
+	proposals, err := q.QueryContext(ctx, `SELECT DISTINCT o.id, o.stage, md.no, ta.name, tb.name, p.starts_at
+		FROM schedule_proposals p JOIN matches o ON o.id = p.match_id JOIN matches m ON m.id = ?1 AND o.season_id = m.season_id
+		LEFT JOIN matchdays md ON md.id = o.matchday_id JOIN teams ta ON ta.id = o.team_a JOIN teams tb ON tb.id = o.team_b
+		WHERE o.id <> ?1 AND p.status = 'pending' AND p.starts_at >= ?2 AND p.starts_at < ?3
+		ORDER BY p.starts_at, o.id`, matchID, stamp(from), stamp(to))
+	if err != nil {
+		return l, err
+	}
+	defer proposals.Close()
+	for proposals.Next() {
+		var p LeagueProposal
+		if err := proposals.Scan(&p.MatchID, &p.Stage, &p.MatchdayNo, &p.TeamA, &p.TeamB, &p.StartsAt); err != nil {
+			return l, err
+		}
+		l.Proposals = append(l.Proposals, p)
+	}
+	if err := proposals.Err(); err != nil {
+		return l, err
+	}
+	streamers, err := q.QueryContext(ctx, `SELECT st.name, sl.starts_at, sl.ends_at FROM streamer_slots sl
+		JOIN streamers st ON st.id = sl.streamer_id
+		WHERE sl.ends_at > ?1 AND sl.starts_at < ?2 ORDER BY sl.starts_at, st.name COLLATE NOCASE LIMIT 200`, stamp(from), stamp(to))
+	if err != nil {
+		return l, err
+	}
+	defer streamers.Close()
+	for streamers.Next() {
+		var sl StreamerSlot
+		if err := streamers.Scan(&sl.Streamer, &sl.StartsAt, &sl.EndsAt); err != nil {
+			return l, err
+		}
+		l.Streamers = append(l.Streamers, sl)
+	}
+	return l, streamers.Err()
 }
 
 func (s *Store) MatchSchedule(ctx context.Context, teamID int64, m MatchRef, now time.Time) (*MatchSchedule, error) {
@@ -527,7 +661,11 @@ func (s *Store) MatchSchedule(ctx context.Context, teamID int64, m MatchRef, now
 		}
 		d.Busy = append(d.Busy, b)
 	}
-	return d, busy.Err()
+	if err := busy.Err(); err != nil {
+		return nil, err
+	}
+	d.League, err = leagueSlots(ctx, s.db, m.ID, from, to)
+	return d, err
 }
 
 // slots are the team's slots that overlap from–to.

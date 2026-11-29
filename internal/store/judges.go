@@ -35,6 +35,14 @@ type JudgeMatch struct {
 	TeamA, TeamB MatchTeam
 	HasResult    bool
 	Fits         bool
+	Published    bool
+	// The judge who claimed it, with the name the account goes by.
+	JudgeID   *int64
+	JudgeName *string
+	// The streamer of its stream and where it runs, as the public pages link it.
+	Streamer  *string
+	StreamURL *string
+	VodURL    *string
 }
 
 // CanRelease is whether the judge may still hand the match back: until the
@@ -53,11 +61,19 @@ func (m JudgeMatch) CanRelease(now time.Time) bool {
 const judgeMatchQuery = `
 	SELECT m.id, m.stage, md.no, (SELECT division FROM season_teams WHERE season_id = m.season_id AND team_id = m.team_a),
 	       m.scheduled_at, ta.id, ta.slug, ta.name, tb.id, tb.slug, tb.name, m.has_result,
-	       EXISTS (SELECT 1 FROM judge_slots s WHERE s.account_id = ?1 AND s.starts_at <= m.scheduled_at AND s.ends_at > m.scheduled_at)
+	       EXISTS (SELECT 1 FROM judge_slots s WHERE s.account_id = ?1 AND s.starts_at <= m.scheduled_at AND s.ends_at > m.scheduled_at),
+	       m.published, m.judge_id, nullif(ja.name, ''), st.name,
+	       coalesce(m.stream_url,
+	                CASE WHEN x.channel IN ('ltd1', 'ltd2') THEN (SELECT 'https://www.twitch.tv/' || login FROM twitch_channels WHERE channel = x.channel)
+	                     WHEN x.channel = 'own' AND st.public THEN coalesce(st.stream_url, st.twitch) END),
+	       m.vod_url
 	FROM matches m
 	LEFT JOIN matchdays md ON md.id = m.matchday_id
 	JOIN teams ta ON ta.id = m.team_a
-	JOIN teams tb ON tb.id = m.team_b`
+	JOIN teams tb ON tb.id = m.team_b
+	LEFT JOIN accounts ja ON ja.id = m.judge_id
+	LEFT JOIN streams x ON x.match_id = m.id
+	LEFT JOIN streamers st ON st.id = x.streamer_id`
 
 // JudgeMatches are the judge's own matches (from a week ago on, or without a
 // result yet; undated last) and the open ones they could claim, each by date.
@@ -74,6 +90,23 @@ func (s *Store) JudgeMatches(ctx context.Context, judgeID int64, now time.Time) 
 	return mine, open, err
 }
 
+// JudgeBoard is every match of the current season, by date and undated last,
+// with who judges and streams it, and how many of them the judge has judged
+// to the end: the league pays a booster for each.
+func (s *Store) JudgeBoard(ctx context.Context, judgeID int64) (all []JudgeMatch, judged int, err error) {
+	if all, err = judgeMatches(ctx, s.db, judgeMatchQuery+`
+		JOIN seasons se ON se.id = m.season_id AND se.is_current
+		ORDER BY m.scheduled_at NULLS LAST, m.id`, judgeID); err != nil {
+		return nil, 0, err
+	}
+	for _, m := range all {
+		if m.HasResult && m.JudgeID != nil && *m.JudgeID == judgeID {
+			judged++
+		}
+	}
+	return all, judged, nil
+}
+
 func judgeMatches(ctx context.Context, q querier, query string, args ...any) ([]JudgeMatch, error) {
 	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -84,7 +117,8 @@ func judgeMatches(ctx context.Context, q querier, query string, args ...any) ([]
 	for rows.Next() {
 		var m JudgeMatch
 		if err := rows.Scan(&m.ID, &m.Stage, &m.MatchdayNo, &m.Division, &m.ScheduledAt, &m.TeamA.ID, &m.TeamA.Slug, &m.TeamA.Name,
-			&m.TeamB.ID, &m.TeamB.Slug, &m.TeamB.Name, &m.HasResult, &m.Fits); err != nil {
+			&m.TeamB.ID, &m.TeamB.Slug, &m.TeamB.Name, &m.HasResult, &m.Fits,
+			&m.Published, &m.JudgeID, &m.JudgeName, &m.Streamer, &m.StreamURL, &m.VodURL); err != nil {
 			return nil, err
 		}
 		out = append(out, m)
@@ -171,15 +205,24 @@ type JudgeWarning struct {
 	Penalty      string
 	Note         string
 	RevokedAt    *string
+	// Who issued it: the account's name (nil once it is gone or unnamed) and
+	// whether that is the asking judge.
+	IssuedBy *string
+	Mine     bool
 }
 
-// JudgeWarnings are the warnings the account issued, newest first.
+// maxJudgeWarnings caps the list a judge gets; the admin's page has them all.
+const maxJudgeWarnings = 500
+
+// JudgeWarnings are the league's warnings over all seasons, newest first, so
+// every judge can see what a player or team was warned for before, and by whom.
 func (s *Store) JudgeWarnings(ctx context.Context, judgeID int64) ([]JudgeWarning, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT w.id, w.issued_at, w.match_id, t.id, t.slug, t.name, p.slug, p.name,
-		c.id, c.name, c.penalty, w.note, w.revoked_at
+		c.id, c.name, c.penalty, w.note, w.revoked_at, nullif(a.name, ''), coalesce(w.issued_by = ?1, 0)
 		FROM warnings w JOIN teams t ON t.id = w.team_id JOIN warning_categories c ON c.id = w.category_id
 		LEFT JOIN players p ON p.id = w.player_id
-		WHERE w.issued_by = ? ORDER BY w.issued_at DESC, w.id DESC`, judgeID)
+		LEFT JOIN accounts a ON a.id = w.issued_by
+		ORDER BY w.issued_at DESC, w.id DESC LIMIT ?2`, judgeID, maxJudgeWarnings)
 	if err != nil {
 		return nil, err
 	}
@@ -188,7 +231,7 @@ func (s *Store) JudgeWarnings(ctx context.Context, judgeID int64) ([]JudgeWarnin
 	for rows.Next() {
 		var w JudgeWarning
 		if err := rows.Scan(&w.ID, &w.IssuedAt, &w.MatchID, &w.Team.ID, &w.Team.Slug, &w.Team.Name, &w.PlayerSlug, &w.PlayerName,
-			&w.CategoryID, &w.CategoryName, &w.Penalty, &w.Note, &w.RevokedAt); err != nil {
+			&w.CategoryID, &w.CategoryName, &w.Penalty, &w.Note, &w.RevokedAt, &w.IssuedBy, &w.Mine); err != nil {
 			return nil, err
 		}
 		out = append(out, w)

@@ -35,7 +35,7 @@ export default function Overlay() {
   );
 }
 
-const urlKeys = ["scoreboard", "decks", "lore"] as const;
+const urlKeys = ["scoreboard", "decks", "lore", "timer", "timerNumber"] as const;
 
 function Links({ sel, hasSecret }: { sel: string; hasSecret: boolean }) {
   const rotate = useRotateOverlaySecret(sel);

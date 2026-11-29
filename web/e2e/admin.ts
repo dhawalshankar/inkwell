@@ -69,6 +69,7 @@ export const managerPages = [
   { path: "/manager/termine/132", title: de.manager.sections.schedule },
   { path: "/manager/umfragen", title: de.manager.sections.surveys },
   { path: "/manager/beitrag", title: de.manager.sections.billing },
+  { path: "/manager/versand", title: de.manager.sections.shipping },
 ];
 
 // testdata/demo/008_draft.sql: the judge of match 126, and the manager of its team B.
