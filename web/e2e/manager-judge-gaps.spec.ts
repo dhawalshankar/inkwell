@@ -8,18 +8,18 @@ import { adminState, judgeState, managerState } from "./admin";
 test.describe("judge", () => {
   test.use({ storageState: judgeState });
 
-  // 008_draft.sql: the demo judge has claimed match 126.
   test("the season's calendar names who judges each match and leads into every draft room", async ({ page }) => {
     const t = de.judge.open;
     await page.goto("/judge/matches");
     await page.getByRole("tab", { name: t.views.terminiert }).click();
     await expect(page).toHaveURL(/ansicht=terminiert$/);
     const board = page.getByRole("region", { name: t.views.terminiert });
-    const mine = board.getByRole("listitem").filter({ has: page.locator('a[href="/match/126"]') });
-    await expect(mine.getByText(t.judgedByMe)).toBeVisible();
-    // Matches nobody judges yet can be watched and claimed from here too.
+    // Other specs play and reset the demo judge's own match 126 on the same server,
+    // so this looks at matches they leave alone: nobody judges them yet, and each
+    // can be watched before it is claimed.
     const free = board.getByRole("listitem").filter({ hasText: t.noJudge }).first();
-    await expect(free.getByRole("link", { name: /ansehen$/ })).toBeVisible();
+    await expect(free.getByRole("link", { name: /ansehen$/ })).toHaveAttribute("href", /^\/match\/\d+$/);
+    await expect(free.getByText(/^(Stream: |Noch kein Streamer)/)).toBeVisible();
 
     await page.getByRole("tab", { name: t.views.veroeffentlicht }).click();
     await expect(page.getByRole("region", { name: t.views.veroeffentlicht }).getByRole("listitem").first()).toBeVisible();
