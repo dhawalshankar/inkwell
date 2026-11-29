@@ -15,12 +15,20 @@ import (
 // loggedIn creates an active account with roles and returns it with a session.
 func loggedIn(t *testing.T, s *store.Store, email string, roles ...string) (*store.Account, string) {
 	t.Helper()
+	return loggedInAt(t, s, time.Now(), email, roles...)
+}
+
+// loggedInAt is loggedIn at the fixture's time: a login clears the sessions
+// expired by then, so on a fixed-date fixture a login at the real time would
+// end the fixture's own sessions once that date is two weeks past.
+func loggedInAt(t *testing.T, s *store.Store, now time.Time, email string, roles ...string) (*store.Account, string) {
+	t.Helper()
 	ctx := context.Background()
-	invite, err := s.Invite(ctx, email, roles, nil, time.Now())
+	invite, err := s.Invite(ctx, email, roles, nil, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	acc, session, err := s.UseToken(ctx, store.TokenInvite, invite, "Name "+email, "hash", time.Now())
+	acc, session, err := s.UseToken(ctx, store.TokenInvite, invite, "Name "+email, "hash", now)
 	if err != nil {
 		t.Fatal(err)
 	}
