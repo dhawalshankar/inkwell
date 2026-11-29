@@ -457,3 +457,45 @@ test("a finished match shows no timer, not even to the judge", async () => {
   await screen.findByRole("region", { name: "Links" });
   expect(screen.queryByRole("region", { name: "Match-Timer" })).not.toBeInTheDocument();
 });
+
+test("the judge corrects a decklist during the deck check; a team gets no such button", async () => {
+  const user = userEvent.setup();
+  const checking = (role: "judge" | "team") =>
+    view({
+      viewer: role === "judge" ? { role, side: null, can: ["approve", "reject"] } : { role, side: "a", can: [] },
+      decks: { a: slots("a", [{ status: "approved", list: "4 Goofy - Ghost Huntr" }, {}, {}]), b: slots("b") },
+    });
+  const calls = stub({
+    "GET /api/room/7": checking("judge"),
+    "POST /api/room/7/decks/101/correct": (body: unknown) => {
+      const { list } = body as { list: string };
+      return view({
+        seq: 4,
+        viewer: { role: "judge", side: null, can: ["approve", "reject"] },
+        decks: { a: slots("a", [{ status: "pending", list }, {}, {}]), b: slots("b") },
+      });
+    },
+  });
+  const first = renderWithProviders(<DraftRoom matchId={7} />);
+  const deck = within(await screen.findByRole("group", { name: "Deck 1 von Glimmer Gang" }));
+  await user.click(deck.getByRole("button", { name: "Deck 1 von Glimmer Gang korrigieren" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Deck 1 von Glimmer Gang korrigieren" }));
+  const field = dialog.getByLabelText("Deckliste");
+  expect(field).toHaveValue("4 Goofy - Ghost Huntr");
+  // Nothing to save until the list differs.
+  expect(dialog.getByRole("button", { name: "Korrektur speichern" })).toBeDisabled();
+  await user.clear(field);
+  await user.type(field, "4 Goofy - Ghost Hunter");
+  await user.click(dialog.getByRole("button", { name: "Korrektur speichern" }));
+  await waitFor(() => expect(posts(calls).at(-1)).toEqual({ method: "POST", url: "/api/room/7/decks/101/correct", body: { list: "4 Goofy - Ghost Hunter" } }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  const after = within(screen.getByRole("group", { name: "Deck 1 von Glimmer Gang" }));
+  expect(after.getByText("Wartet auf Prüfung")).toBeInTheDocument();
+  expect(after.getByText("4 Goofy - Ghost Hunter")).toBeInTheDocument();
+  first.unmount();
+
+  stub({ "GET /api/room/7": checking("team") });
+  renderWithProviders(<DraftRoom matchId={7} />);
+  await screen.findByRole("group", { name: "Deck 1 von Glimmer Gang" });
+  expect(screen.queryByRole("button", { name: /korrigieren/ })).not.toBeInTheDocument();
+});

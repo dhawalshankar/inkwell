@@ -1,10 +1,10 @@
-import { Check, DoorOpen, FileDown, SkipForward, X } from "lucide-react";
+import { Check, DoorOpen, FileDown, Pencil, SkipForward, X } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
-import { roomPath, useApproveDeck, useOpenRoom, useOverride, useRejectDeck, type RoomSide, type RoomSlot, type RoomView, type SlotStatus } from "../../api/room";
+import { roomPath, useApproveDeck, useCorrectDeck, useOpenRoom, useOverride, useRejectDeck, type RoomSide, type RoomSlot, type RoomView, type SlotStatus } from "../../api/room";
 import { de } from "../../i18n/de";
 import { cn } from "../../lib/cn";
-import { Badge, Button, FormError, type BadgeTone } from "../../ui";
+import { Badge, Button, FormError, useToast, type BadgeTone } from "../../ui";
 import { ConfirmDialog } from "../admin/ConfirmDialog";
 import { DialogSwitch, useDialog } from "../admin/useDialog";
 import { InkPair } from "../InkPair";
@@ -15,7 +15,7 @@ const t = de.room.decks;
 
 const statusTone: Record<SlotStatus, BadgeTone> = { missing: "neutral", pending: "warning", approved: "success", rejected: "danger" };
 
-type Dialogs = { reject: { deck: number; label: string }; override: void; open: void };
+type Dialogs = { reject: { deck: number; label: string }; correct: { deck: number; label: string; list: string }; override: void; open: void };
 
 export function DeckCheck({ view }: { view: RoomView }) {
   const dialog = useDialog<Dialogs>();
@@ -50,6 +50,7 @@ export function DeckCheck({ view }: { view: RoomView }) {
             approving={approve.isPending}
             onApprove={(deck) => approve.mutate(deck)}
             onReject={(deck, label) => dialog.open("reject", { deck, label })}
+            onCorrect={(deck, label, list) => dialog.open("correct", { deck, label, list })}
           />
         ))}
       </div>
@@ -58,6 +59,7 @@ export function DeckCheck({ view }: { view: RoomView }) {
         dialog={dialog}
         views={{
           reject: ({ deck, label }) => <RejectDialog matchId={view.matchId} deck={deck} label={label} onDone={dialog.close} />,
+          correct: ({ deck, label, list }) => <CorrectDialog matchId={view.matchId} deck={deck} label={label} list={list} onDone={dialog.close} />,
           override: () => <OverrideDialog matchId={view.matchId} onDone={dialog.close} />,
           open: () => <OpenDialog matchId={view.matchId} onDone={dialog.close} />,
         }}
@@ -72,12 +74,14 @@ function TeamDecks({
   approving,
   onApprove,
   onReject,
+  onCorrect,
 }: {
   view: RoomView;
   side: RoomSide;
   approving: boolean;
   onApprove: (deck: number) => void;
   onReject: (deck: number, label: string) => void;
+  onCorrect: (deck: number, label: string, list: string) => void;
 }) {
   const team = view.teams[side];
   const own = view.viewer.side === side;
@@ -101,6 +105,7 @@ function TeamDecks({
             approving={approving}
             onApprove={onApprove}
             onReject={onReject}
+            onCorrect={onCorrect}
           />
         ))}
       </ul>
@@ -118,6 +123,7 @@ function SlotItem({
   approving,
   onApprove,
   onReject,
+  onCorrect,
 }: {
   view: RoomView;
   slot: RoomSlot;
@@ -128,8 +134,11 @@ function SlotItem({
   approving: boolean;
   onApprove: (deck: number) => void;
   onReject: (deck: number, label: string) => void;
+  onCorrect: (deck: number, label: string, list: string) => void;
 }) {
   const deck = slot.deck;
+  // The judge corrects a list they can read, until the seeding begins.
+  const list = official && view.roll.winner === null && view.phase !== "finished" ? slot.list : undefined;
   const opponentOfTeam = view.viewer.role === "team" && !own;
   return (
     <li>
@@ -176,6 +185,12 @@ function SlotItem({
                 {t.reject}
               </Button>
             )}
+            {deck !== undefined && list !== undefined && (
+              <Button variant="ghost" size="sm" aria-label={t.correctFor(label)} onClick={() => onCorrect(deck, label, list)}>
+                <Pencil />
+                {t.correct}
+              </Button>
+            )}
             {resubmit && slot.status === "rejected" && (
               <Button asChild variant="secondary" size="sm">
                 <Link to={resubmit}>{t.resubmit}</Link>
@@ -203,6 +218,36 @@ function RejectDialog({ matchId, deck, label, onDone }: { matchId: number; deck:
       onConfirm={() => reject.mutate({ deck, reason: reason.trim() }, { onSuccess: onDone })}
     >
       <TextArea label={t.reasonLabel} maxLength={500} required value={reason} onChange={(e) => setReason(e.target.value)} />
+    </ConfirmDialog>
+  );
+}
+
+function CorrectDialog({ matchId, deck, label, list, onDone }: { matchId: number; deck: number; label: string; list: string; onDone: () => void }) {
+  const correct = useCorrectDeck(matchId);
+  const toast = useToast();
+  const [text, setText] = useState(list);
+  return (
+    <ConfirmDialog
+      title={t.correctTitle(label)}
+      description={t.correctHint}
+      action={t.correctSave}
+      tone="primary"
+      pending={correct.isPending}
+      error={correct.error?.message}
+      disabled={text.trim() === "" || text.trim() === list.trim()}
+      onConfirm={() =>
+        correct.mutate(
+          { deck, list: text.trim() },
+          {
+            onSuccess: () => {
+              toast({ title: t.corrected, tone: "success" });
+              onDone();
+            },
+          },
+        )
+      }
+    >
+      <TextArea label={t.correctList} rows={14} required value={text} onChange={(e) => setText(e.target.value)} />
     </ConfirmDialog>
   );
 }

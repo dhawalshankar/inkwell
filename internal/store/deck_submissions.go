@@ -303,6 +303,48 @@ func deckResubmitted(ctx context.Context, tx *sql.Tx, w DeckWrite, id int64, by 
 		Payload: payload, At: w.At})
 }
 
+// CorrectDeck replaces the list of a deck the judge is checking: a typo or a
+// wrong count the team confirmed, fixed without sending the deck back. Who
+// plays it and when it was handed in stay, so a correction never makes a
+// deck late; the deck's check starts over, for the judge to approve what it
+// is now. Until the seeding begins, like a team's own resubmission.
+func (s *Store) CorrectDeck(ctx context.Context, matchID, deckID int64, inks, list string, forced bool, by *int64, now time.Time) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		var w DeckWrite
+		var approved, rejected, hasResult bool
+		err := tx.QueryRowContext(ctx, `SELECT d.team_id, d.slot, d.player_id, d.approved_at IS NOT NULL, d.rejected_at IS NOT NULL, m.has_result
+			FROM deck_submissions d JOIN matches m ON m.id = d.match_id WHERE d.id = ? AND d.match_id = ?`, deckID, matchID).
+			Scan(&w.TeamID, &w.Slot, &w.PlayerID, &approved, &rejected, &hasResult)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNoDeck
+		}
+		if err != nil {
+			return err
+		}
+		if hasResult {
+			return ErrDeckLocked
+		}
+		if seeded, err := roomSeeded(ctx, tx, matchID); err != nil {
+			return err
+		} else if seeded {
+			return ErrDeckSeeded
+		}
+		w.MatchID, w.Inks, w.At = matchID, inks, now
+		if _, err := tx.ExecContext(ctx, "UPDATE deck_submissions SET inks = ?, list = ?, "+clearReview+" WHERE id = ?", inks, list, deckID); err != nil {
+			return err
+		}
+		if approved || rejected {
+			if err := deckResubmitted(ctx, tx, w, deckID, by); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, markMatchEdited, matchID); err != nil {
+			return err
+		}
+		return deckAudit(ctx, tx, by, "deck.correct", matchID, w.TeamID, w.PlayerID, w.Slot, inks, forced)
+	})
+}
+
 // DeleteDeck empties a slot; open applies the manager rules at now. A deck a
 // table names stays.
 func (s *Store) DeleteDeck(ctx context.Context, matchID, teamID int64, slot int, open bool, now time.Time, by *int64) error {
