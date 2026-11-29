@@ -195,6 +195,7 @@ test("the number-only timer is just the digits, and follows the streamer's activ
   renderWithProviders(<App />, { route: "/overlay/timer-zahl#geheim" });
   expect(await screen.findByRole("timer")).toHaveTextContent("30:00");
   expect(screen.queryByText("Tisch 2")).not.toBeInTheDocument();
+  expect(vi.mocked(useRoom)).not.toHaveBeenCalled();
 });
 
 test("a timer link for a match that doesn't exist says so", async () => {

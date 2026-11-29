@@ -68,7 +68,8 @@ export type LeagueSlots = {
   perDay: number;
   matches: { matchId: number; label: string; scheduledAt: string }[];
   proposals: { matchId: number; label: string; startsAt: string }[];
-  streamers: { streamer: string; startsAt: string; endsAt: string }[];
+  // streamer is null for one without a public profile, who isn't named.
+  streamers: { streamer: string | null; startsAt: string; endsAt: string }[];
 };
 
 export type ChatMessage = {

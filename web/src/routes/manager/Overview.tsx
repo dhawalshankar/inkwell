@@ -59,7 +59,9 @@ export function timeLeft(ms: number) {
 }
 
 // Deadline is the loud reminder on the start page: the match without a date
-// whose scheduling deadline comes first, and how long is left to fix it.
+// whose scheduling deadline comes first, and how long is left to fix it. A
+// plain region, not an alert: its text changes every minute, and an alert
+// would be read out each time.
 function Deadline({ slug, search }: { slug: string; search: string }) {
   const schedule = useTeamSchedule(slug).data;
   const undated = (schedule?.matches ?? [])
@@ -71,7 +73,7 @@ function Deadline({ slug, search }: { slug: string; search: string }) {
   const left = Date.parse(next.respondBy) - now;
   const d = t.deadline;
   return (
-    <section aria-label={d.title} role="alert" className="flex flex-wrap items-center gap-4 rounded-2xl border-2 border-danger bg-surface p-5">
+    <section aria-label={d.title} className="flex flex-wrap items-center gap-4 rounded-2xl border-2 border-danger bg-surface p-5">
       <div className="min-w-0 flex-1 basis-72">
         <p className="label-caps text-danger">{d.title}</p>
         <p className="font-display text-2xl leading-snug font-semibold text-danger sm:text-3xl">

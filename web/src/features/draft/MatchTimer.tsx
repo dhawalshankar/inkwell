@@ -35,7 +35,7 @@ const whole = "match";
 
 // MatchTimer is the round timer in the draft room: everyone sees it once it
 // was started, the judge and admins also run it. After 40 minutes it goes on
-// as overtime by itself.
+// as overtime by itself; it ends with the match.
 export function MatchTimer({ view }: { view: RoomView }) {
   const official = view.viewer.role === "judge" || view.viewer.role === "admin";
   const query = useMatchTimer(view.matchId, roomPollMs);
@@ -45,7 +45,8 @@ export function MatchTimer({ view }: { view: RoomView }) {
   const timer = query.data;
   const clock = useTimerClock(timer, query.dataUpdatedAt);
   const used = timer !== undefined && (timer.running || timer.elapsedMs > 0);
-  if (!official && !used) return null;
+  // The server stops it with the match; a finished match shows none.
+  if (view.phase === "finished" || (!official && !used)) return null;
   const run = (action: TimerAction) =>
     command.mutate({ action, ...(action === "start" && table !== whole ? { table: Number(table) } : {}) }, { onError: (err) => toast({ title: err.message, tone: "danger" }) });
   const open = view.tables.filter((x) => !x.done);

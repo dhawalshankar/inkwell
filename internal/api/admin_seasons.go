@@ -118,7 +118,7 @@ type seasonRequest struct {
 	KFactor             *int    `json:"kFactor"`
 	EloIncludesPlayoffs *bool   `json:"eloIncludesPlayoffs"`
 	EloPrizes           []int   `json:"eloPrizes"`
-	// Optional; left out it is 0, no limit.
+	// Optional, for older clients: left out, an update keeps it and a new season has no limit.
 	MatchesPerDay *int `json:"matchesPerDay"`
 	// Create only: make the new season the current one.
 	Current bool `json:"current"`
@@ -135,13 +135,13 @@ func (req seasonRequest) settings() (store.SeasonSettings, error) {
 		Name: strings.TrimSpace(*req.Name), StartsOn: strings.TrimSpace(*req.StartsOn),
 		PlayoffDivisions: *req.PlayoffDivisions, DirectMoves: *req.DirectMoves,
 		StartElo: *req.StartElo, KFactor: *req.KFactor, EloIncludesPlayoffs: *req.EloIncludesPlayoffs,
-		EloPrizes: req.EloPrizes,
+		EloPrizes: req.EloPrizes, MatchesPerDay: store.KeepMatchesPerDay,
 	}
 	if req.MatchesPerDay != nil {
 		se.MatchesPerDay = *req.MatchesPerDay
 	}
 	switch {
-	case se.MatchesPerDay < 0 || se.MatchesPerDay > maxMatchesPerDay:
+	case req.MatchesPerDay != nil && (se.MatchesPerDay < 0 || se.MatchesPerDay > maxMatchesPerDay):
 		return se, BadRequest("Spiele pro Tag: 0 (keine Grenze) bis " + strconv.Itoa(maxMatchesPerDay) + ".").On("matchesPerDay")
 	case se.Name == "":
 		return se, BadRequest("Bitte gib der Saison einen Namen.").On("name")

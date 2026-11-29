@@ -30,9 +30,13 @@ type SeasonSettings struct {
 	KFactor             int
 	EloIncludesPlayoffs bool
 	EloPrizes           []int
-	// How many matches managers may put on one day; 0 is no limit.
+	// How many matches managers may put on one day; 0 is no limit. KeepMatchesPerDay
+	// in an update leaves it as it is (in a new season it is no limit).
 	MatchesPerDay int
 }
+
+// KeepMatchesPerDay is SeasonSettings.MatchesPerDay for "not given".
+const KeepMatchesPerDay = -1
 
 // SeasonAdmin is a season as the admin pages list it.
 type SeasonAdmin struct {
@@ -145,6 +149,9 @@ func auditSettings(se SeasonSettings) map[string]any {
 // CreateSeason adds a season; current makes it the current one, in place of
 // the season that was.
 func (s *Store) CreateSeason(ctx context.Context, se SeasonSettings, current bool, by *int64) (int64, error) {
+	if se.MatchesPerDay == KeepMatchesPerDay {
+		se.MatchesPerDay = 0
+	}
 	prizes, err := prizesValue(se.EloPrizes)
 	if err != nil {
 		return 0, err
@@ -194,6 +201,9 @@ func (s *Store) UpdateSeason(ctx context.Context, id int64, se SeasonSettings, b
 		}
 		if err := nameTaken(ctx, tx, se.Name, id); err != nil {
 			return err
+		}
+		if se.MatchesPerDay == KeepMatchesPerDay {
+			se.MatchesPerDay = old.MatchesPerDay
 		}
 		before, after := auditSettings(old.SeasonSettings), auditSettings(se)
 		before["name"], after["name"] = old.Name, se.Name

@@ -1,5 +1,5 @@
 import { Link, useSearchParams } from "react-router";
-import { useJudgeWarnings } from "../../api/judge";
+import { maxJudgeWarnings, useJudgeWarnings } from "../../api/judge";
 import { de } from "../../i18n/de";
 import { cn } from "../../lib/cn";
 import { formatDateTime } from "../../lib/format";
@@ -31,7 +31,9 @@ export default function Warnings() {
           return warnings.length === 0 ? (
             <EmptyState title={onlyMine ? t.noneMine : t.none} />
           ) : (
-            <Card>
+            <>
+              {all.length >= maxJudgeWarnings && <p className="text-sm text-muted">{t.cut(maxJudgeWarnings)}</p>}
+              <Card>
               <CardBody>
                 <ul className="flex flex-col divide-y divide-border">
                   {warnings.map((w) => (
@@ -55,7 +57,8 @@ export default function Warnings() {
                   ))}
                 </ul>
               </CardBody>
-            </Card>
+              </Card>
+            </>
           );
         }}
       </Query>

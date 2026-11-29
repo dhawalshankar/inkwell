@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ type timerResp struct {
 
 func TestMatchTimer(t *testing.T) {
 	f := roomAPI(t, "regular")
+	f.toPlaying(t)
 	now := roomKickoff
 	f.a.now = func() time.Time { return now }
 	const read, write = "/api/public/match/1/timer", "/api/room/1/timer"
@@ -37,7 +39,10 @@ func TestMatchTimer(t *testing.T) {
 		wantStatus(t, post(t, f.a, write, `{"action":"start"}`, who...), http.StatusForbidden, "forbidden")
 	}
 	wantStatus(t, post(t, f.a, write, `{"action":"explode"}`, f.judge...), http.StatusBadRequest, "bad_request")
-	wantStatus(t, post(t, f.a, write, `{"action":"start","table":12}`, f.judge...), http.StatusBadRequest, "bad_request")
+	// Only a table the match has: three are seated, a decider isn't.
+	for _, table := range []string{"0", "4", "12"} {
+		wantStatus(t, post(t, f.a, write, `{"action":"start","table":`+table+`}`, f.judge...), http.StatusBadRequest, "bad_request")
+	}
 	wantStatus(t, post(t, f.a, write, `{"action":"pause"}`, f.judge...), http.StatusConflict, "conflict")
 	wantStatus(t, post(t, f.a, write, `{"action":"resume"}`, f.judge...), http.StatusConflict, "conflict")
 
@@ -67,4 +72,36 @@ func TestMatchTimer(t *testing.T) {
 	if got := timer(); got.Running || got.ElapsedMs != 0 || got.Table != nil {
 		t.Fatalf("reset = %+v", got)
 	}
+
+	// A room reset takes a used timer back to zero.
+	wantStatus(t, post(t, f.a, write, `{"action":"start","table":1}`, f.judge...), http.StatusOK, "")
+	now = now.Add(5 * time.Minute)
+	wantStatus(t, post(t, f.a, "/api/room/1/reset", `{}`, f.admin...), http.StatusOK, "")
+	if got := timer(); got.Running || got.ElapsedMs != 0 {
+		t.Fatalf("after the room's reset = %+v", got)
+	}
+}
+
+// Finishing the match stops its timer, and it can't be started again.
+func TestMatchTimerStopsWithTheMatch(t *testing.T) {
+	f := roomAPI(t, "regular")
+	f.toPlaying(t)
+	now := roomKickoff
+	f.a.now = func() time.Time { return now }
+	const write = "/api/room/1/timer"
+	wantStatus(t, post(t, f.a, write, `{"action":"start"}`, f.judge...), http.StatusOK, "")
+	now = now.Add(20 * time.Minute)
+	for table := 1; table <= 3; table++ {
+		for game := 1; game <= 2; game++ {
+			roomPost(t, f, f.judge, "/games", fmt.Sprintf(`{"table":%d,"game":%d,"winner":"a"}`, table, game))
+		}
+	}
+	roomPost(t, f, f.judge, "/finish", `{}`)
+	now = now.Add(time.Hour)
+	got := decode[timerResp](t, get(t, f.a, "/api/public/match/1/timer").Body.Bytes())
+	if got.Running || got.ElapsedMs != 20*60*1000 {
+		t.Fatalf("after the finish = %+v", got)
+	}
+	wantStatus(t, post(t, f.a, write, `{"action":"resume"}`, f.judge...), http.StatusConflict, "conflict")
+	wantStatus(t, post(t, f.a, write, `{"action":"start"}`, f.judge...), http.StatusConflict, "conflict")
 }

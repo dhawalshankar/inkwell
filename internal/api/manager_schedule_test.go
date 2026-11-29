@@ -83,7 +83,7 @@ type scheduleDetail struct {
 			StartsAt string `json:"startsAt"`
 		} `json:"proposals"`
 		Streamers []struct {
-			Streamer string `json:"streamer"`
+			Streamer *string `json:"streamer"`
 		} `json:"streamers"`
 	} `json:"league"`
 }
@@ -106,14 +106,17 @@ func TestManagerLeagueSlotsAndFullDays(t *testing.T) {
 			(25, 1, 'regular', 1, 5, 4, NULL);
 		INSERT INTO schedule_proposals (match_id, team_id, starts_at, respond_by, created_at) VALUES
 			(25, 4, '2026-12-04T18:00:00Z', '2026-11-25T00:00:00Z', '2026-11-08T10:00:00Z');
-		INSERT INTO streamers (id, slug, name, created_at) VALUES (1, 'lumi', 'Lumi', '2026-11-01T00:00:00Z');
+		INSERT INTO streamers (id, slug, name, public, created_at) VALUES (1, 'lumi', 'Lumi', 1, '2026-11-01T00:00:00Z'),
+			(2, 'shy', 'Shy Streamer', 0, '2026-11-01T00:00:00Z');
 		INSERT INTO streamer_slots (streamer_id, starts_at, ends_at, created_at) VALUES
-			(1, '2026-12-03T17:00:00Z', '2026-12-03T22:00:00Z', '2026-11-08T10:00:00Z');`)
+			(1, '2026-12-03T17:00:00Z', '2026-12-03T22:00:00Z', '2026-11-08T10:00:00Z'),
+			(2, '2026-12-04T17:00:00Z', '2026-12-04T22:00:00Z', '2026-11-08T10:00:00Z');`)
 	rec := get(t, a, path, crows...)
 	wantStatus(t, rec, http.StatusOK, "")
 	d := decode[scheduleDetail](t, rec.Body.Bytes())
 	if d.League.PerDay != 2 || len(d.League.Matches) != 2 || len(d.League.Proposals) != 1 || d.League.Proposals[0].MatchID != 25 ||
-		len(d.League.Streamers) != 1 || d.League.Streamers[0].Streamer != "Lumi" {
+		len(d.League.Streamers) != 2 || d.League.Streamers[0].Streamer == nil || *d.League.Streamers[0].Streamer != "Lumi" ||
+		d.League.Streamers[1].Streamer != nil || strings.Contains(rec.Body.String(), "Shy") {
 		t.Fatalf("league slots = %s", rec.Body)
 	}
 	// 2.12. already has matches 23 and 24.

@@ -82,6 +82,7 @@ export const managerSchedule = {
     leagueProposed: "vorgeschlagen",
     leagueProposedHint: "Vorschläge anderer Teams: Der Tag kann wieder frei werden, verlasst euch aber nicht darauf.",
     streamersTitle: "Streamer können",
+    unnamedStreamer: "Streamer ohne öffentliches Profil",
     noStreamers: "Für den Zeitraum hat noch kein Streamer Zeitfenster eingetragen.",
     chatTitle: "Chat",
     chatIntro: "Für die Absprache beider Teams. Die Ligaleitung liest mit.",

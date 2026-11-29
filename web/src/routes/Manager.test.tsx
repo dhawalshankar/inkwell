@@ -242,11 +242,13 @@ test("the start page counts down, big and red, to the deadline of the match with
       schedule: [undated(141, "Kartenkobolde", "2026-11-30T23:00:00Z", "open"), undated(140, "Team Secret Rare", "2026-11-24T23:00:00Z", "proposed")],
     });
     render("/manager");
-    const alert = within(await screen.findByRole("alert"));
+    const alert = within(await screen.findByRole("region", { name: "Termin offen" }));
     expect(alert.getByText("Noch 8 Stunden und 23 Minuten, bis das Spiel gegen Team Secret Rare terminiert sein muss.")).toBeInTheDocument();
     expect(alert.getByText(/Spieltag 9 · Frist: .* · Euer Vorschlag ist noch unbeantwortet\./)).toBeInTheDocument();
     expect(alert.getByText("Ein weiteres Spiel hat auch noch keinen Termin.")).toBeInTheDocument();
     expect(alert.getByRole("link", { name: "Zum Termin" })).toHaveAttribute("href", "/manager/termine/140");
+    // It counts down every minute, so it must not be an alert a screen reader repeats.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   } finally {
     vi.useRealTimers();
   }
@@ -260,7 +262,7 @@ test("a passed deadline says so, and with every match dated there is no alert", 
   fakeManager();
   render("/manager");
   await screen.findByRole("region", { name: "Erste Schritte" });
-  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Termin offen" })).not.toBeInTheDocument();
 });
 
 test("matches name their streamer and judge and link the stream, played ones the recording", async () => {

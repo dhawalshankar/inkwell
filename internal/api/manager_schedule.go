@@ -144,9 +144,10 @@ type leagueProposalJSON struct {
 }
 
 type streamerSlotJSON struct {
-	Streamer string `json:"streamer"`
-	StartsAt string `json:"startsAt"`
-	EndsAt   string `json:"endsAt"`
+	// Null for a streamer without a public profile.
+	Streamer *string `json:"streamer"`
+	StartsAt string  `json:"startsAt"`
+	EndsAt   string  `json:"endsAt"`
 }
 
 // leagueSlotsJSON is the league's calendar around a match: every other dated

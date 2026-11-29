@@ -530,9 +530,10 @@ type LeagueProposal struct {
 	StartsAt     string
 }
 
-// StreamerSlot is when a streamer said they can stream.
+// StreamerSlot is when a streamer said they can stream. Streamer is nil for
+// one without a public profile, who isn't named to managers.
 type StreamerSlot struct {
-	Streamer         string
+	Streamer         *string
 	StartsAt, EndsAt string
 }
 
@@ -591,7 +592,7 @@ func leagueSlots(ctx context.Context, q querier, matchID int64, from, to time.Ti
 	if err := proposals.Err(); err != nil {
 		return l, err
 	}
-	streamers, err := q.QueryContext(ctx, `SELECT st.name, sl.starts_at, sl.ends_at FROM streamer_slots sl
+	streamers, err := q.QueryContext(ctx, `SELECT CASE WHEN st.public THEN st.name END, sl.starts_at, sl.ends_at FROM streamer_slots sl
 		JOIN streamers st ON st.id = sl.streamer_id
 		WHERE sl.ends_at > ?1 AND sl.starts_at < ?2 ORDER BY sl.starts_at, st.name COLLATE NOCASE LIMIT 200`, stamp(from), stamp(to))
 	if err != nil {

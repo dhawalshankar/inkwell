@@ -108,6 +108,12 @@ func TestAdminSeasonMatchesPerDay(t *testing.T) {
 	if got := decode[adminSeasonJSON](t, rec.Body.Bytes()); got.MatchesPerDay != 2 {
 		t.Fatalf("matchesPerDay = %d, want 2", got.MatchesPerDay)
 	}
+	// An update without the field keeps the limit.
+	rec = post(t, a, path, strings.Replace(season3, `"kFactor":32`, `"kFactor":24`, 1), c...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if got := decode[adminSeasonJSON](t, rec.Body.Bytes()); got.MatchesPerDay != 2 {
+		t.Fatalf("matchesPerDay = %d after an update without it, want 2", got.MatchesPerDay)
+	}
 	for _, bad := range []string{"-1", "21"} {
 		rec = post(t, a, path, with(bad), c...)
 		wantStatus(t, rec, http.StatusBadRequest, "bad_request")

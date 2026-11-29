@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"inkwell/internal/draft"
@@ -11,6 +12,7 @@ import (
 
 // The match timer: the judge (or an admin) runs it from the draft room;
 // everyone may read it, and the OBS browser source /overlay/timer polls it.
+// It stops when the match is finished and goes back to zero with a room reset.
 
 type timerJSON struct {
 	MatchID    int64 `json:"matchId"`
@@ -81,8 +83,17 @@ func (a *API) roomTimer(w http.ResponseWriter, r *http.Request) error {
 	default:
 		return BadRequest("Der Timer kennt nur Starten, Anhalten, Fortsetzen und Zurücksetzen.").On("action")
 	}
-	if req.Table != nil && (*req.Table < 1 || *req.Table > 9) {
-		return BadRequest("Diesen Tisch gibt es nicht.").On("table")
+	if req.Table != nil {
+		view, err := a.projectRoom(rm, actor.Viewer)
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(view.Tables, func(t draft.TableJSON) bool { return t.No == *req.Table }) {
+			return BadRequest("Diesen Tisch gibt es in dem Match (noch) nicht.").On("table")
+		}
+	}
+	if rm.Match.HasResult && (req.Action == "start" || req.Action == "resume") {
+		return Conflict("Das Match ist beendet; der Timer läuft nicht mehr.")
 	}
 	t, err := a.store.TimerCommand(r.Context(), rm.Match.ID, req.Action, req.Table, &acc.ID, a.now())
 	if errors.Is(err, store.ErrTimerState) {

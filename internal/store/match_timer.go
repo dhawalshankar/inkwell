@@ -62,6 +62,24 @@ func (s *Store) MatchTimer(ctx context.Context, matchID int64) (MatchTimer, erro
 	return matchTimer(ctx, s.db, matchID)
 }
 
+// StopTimer pauses the match's timer if it runs: for a finished match, whose
+// overlay would otherwise count overtime for ever.
+func (s *Store) StopTimer(ctx context.Context, matchID int64, by *int64, now time.Time) error {
+	_, err := s.TimerCommand(ctx, matchID, "pause", nil, by, now)
+	if errors.Is(err, ErrTimerState) {
+		return nil
+	}
+	return err
+}
+
+// ClearTimer puts a timer that was used back to zero, with the room's reset.
+func (s *Store) ClearTimer(ctx context.Context, matchID int64) error {
+	return s.writeAuth(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "DELETE FROM match_timers WHERE match_id = ?", matchID)
+		return err
+	})
+}
+
 // TimerCommand runs start (from zero, for table; a running one starts over),
 // pause, resume or reset on the match's timer. The timer is never part of a
 // cached response, so it doesn't bump the data version.
@@ -79,6 +97,7 @@ func (s *Store) TimerCommand(ctx context.Context, matchID int64, action string, 
 			if t.StartedAt == nil {
 				return ErrTimerState
 			}
+			// The table stays, so the answer still says what it ran for.
 			t.Elapsed, t.StartedAt = t.ElapsedAt(now), nil
 		case "resume":
 			if t.StartedAt != nil || t.Elapsed == 0 {

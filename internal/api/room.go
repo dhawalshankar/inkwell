@@ -336,6 +336,9 @@ func (a *API) roomMutation(build func(r *http.Request, rm draft.Room) (draft.Com
 		a.hub.Notify(rm.Match.ID)
 		if rm.Match.HasResult {
 			a.kickNotify()
+			if err := a.store.StopTimer(r.Context(), rm.Match.ID, &acc.ID, a.now()); err != nil {
+				return err
+			}
 		}
 		return a.writeRoom(w, rm, actor.Viewer)
 	})
@@ -358,6 +361,9 @@ func (a *API) roomReset(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err := a.store.ResetResult(r.Context(), rm.Match.ID, &acc.ID); err != nil {
 		return resultError(err)
+	}
+	if err := a.store.ClearTimer(r.Context(), rm.Match.ID); err != nil {
+		return err
 	}
 	a.hub.Notify(rm.Match.ID)
 	if rm, err = a.store.Room(r.Context(), rm.Match.ID); err != nil {

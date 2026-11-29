@@ -78,6 +78,7 @@ export const judge = {
     none: "Bisher wurde keine Verwarnung ausgesprochen.",
     noneMine: "Du hast noch keine Verwarnung ausgesprochen.",
     onlyMine: "Nur meine",
+    cut: (n: number) => `Das sind die ${n} neuesten Verwarnungen. Ältere stehen bei der Ligaleitung in der Verwaltung.`,
     issuedBy: (name: string | null) => `von ${name ?? "unbekannt"}`,
     issuedByMe: "von dir",
     wholeTeam: "ganzes Team",

@@ -35,6 +35,9 @@ export type JudgeSlot = { id: number; startsAt: string; endsAt: string; note: st
 
 export type NewJudgeSlot = { startsAt: string; endsAt: string; note?: string };
 
+// The server sends at most this many warnings, the newest.
+export const maxJudgeWarnings = 500;
+
 export type JudgeWarning = {
   id: number;
   issuedAt: string;

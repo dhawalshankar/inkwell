@@ -246,10 +246,12 @@ type JudgeSummary struct {
 	Status      string
 	Upcoming    int
 	LastMatchAt *string
-	Slots       int
-	HasAddress  bool
-	UpdatedAt   *string
-	ShippedAt   *string
+	// Matches of the current season judged to the end: a booster each.
+	Judged     int
+	Slots      int
+	HasAddress bool
+	UpdatedAt  *string
+	ShippedAt  *string
 }
 
 func (s *Store) Judges(ctx context.Context, now time.Time) ([]JudgeSummary, error) {
@@ -258,6 +260,8 @@ func (s *Store) Judges(ctx context.Context, now time.Time) ([]JudgeSummary, erro
 		       CASE WHEN a.disabled_at IS NOT NULL THEN 'disabled' WHEN a.password_hash IS NULL THEN 'pending' ELSE 'active' END,
 		       (SELECT count(*) FROM matches m WHERE m.judge_id = a.id AND m.scheduled_at > ?1 AND NOT m.has_result),
 		       (SELECT max(m.scheduled_at) FROM matches m WHERE m.judge_id = a.id AND m.scheduled_at <= ?1),
+		       (SELECT count(*) FROM matches m JOIN seasons se ON se.id = m.season_id AND se.is_current
+		        WHERE m.judge_id = a.id AND m.has_result),
 		       (SELECT count(*) FROM judge_slots s WHERE s.account_id = a.id AND s.ends_at > ?1),
 		       k.address IS NOT NULL, k.updated_at, k.shipped_at
 		FROM accounts a JOIN account_roles r ON r.account_id = a.id AND r.role = 'judge'
@@ -270,7 +274,7 @@ func (s *Store) Judges(ctx context.Context, now time.Time) ([]JudgeSummary, erro
 	out := []JudgeSummary{}
 	for rows.Next() {
 		var j JudgeSummary
-		if err := rows.Scan(&j.ID, &j.Name, &j.Email, &j.Status, &j.Upcoming, &j.LastMatchAt, &j.Slots,
+		if err := rows.Scan(&j.ID, &j.Name, &j.Email, &j.Status, &j.Upcoming, &j.LastMatchAt, &j.Judged, &j.Slots,
 			&j.HasAddress, &j.UpdatedAt, &j.ShippedAt); err != nil {
 			return nil, err
 		}

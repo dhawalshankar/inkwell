@@ -12,6 +12,7 @@ export const adminJudges = {
     status: { active: "Aktiv", pending: "Eingeladen", disabled: "Gesperrt" },
     upcoming: (n: number) => (n === 1 ? "1 anstehend" : `${n} anstehend`),
     lastMatch: (when: string) => `zuletzt ${when}`,
+    judged: (n: number) => `${n} betreut in dieser Saison (${n === 1 ? "1 Booster" : `${n} Booster`})`,
     noMatch: "noch keins",
     slots: (n: number) => (n === 1 ? "1 Zeitfenster" : `${n} Zeitfenster`),
     kit: { none: "Keine Adresse", address: "Adresse da", shipped: "Verschickt" },

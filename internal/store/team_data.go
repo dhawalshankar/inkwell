@@ -117,7 +117,8 @@ func (s *Store) RevealTeamAddresses(ctx context.Context, teamID int64, by *int64
 	return out, err
 }
 
-// MatchCrew is who judges and streams a match, and where to watch it.
+// MatchCrew is who judges and streams a match, and where to watch it. A
+// streamer without a public profile isn't named, as on the public pages.
 type MatchCrew struct {
 	Judge     *string
 	Streamer  *string
@@ -127,7 +128,7 @@ type MatchCrew struct {
 
 // TeamMatchCrew is the crew of the team's matches in a season, by match id.
 func (s *Store) TeamMatchCrew(ctx context.Context, teamID, seasonID int64) (map[int64]MatchCrew, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT m.id, nullif(ja.name, ''), st.name,
+	rows, err := s.db.QueryContext(ctx, `SELECT m.id, nullif(ja.name, ''), CASE WHEN st.public THEN st.name END,
 		coalesce(m.stream_url,
 		         CASE WHEN x.channel IN ('ltd1', 'ltd2') THEN (SELECT 'https://www.twitch.tv/' || login FROM twitch_channels WHERE channel = x.channel)
 		              WHEN x.channel = 'own' AND st.public THEN coalesce(st.stream_url, st.twitch) END),
@@ -195,7 +196,8 @@ type DataExport struct {
 }
 
 // ExportTeamData collects the export for the account and the team and
-// records that it was made. Other people's accounts appear only by name.
+// records that it was made. Other people's accounts appear only by name,
+// and nothing the team's managers can't see elsewhere is added.
 func (s *Store) ExportTeamData(ctx context.Context, accountID, teamID int64) (*DataExport, error) {
 	d := &DataExport{Sections: map[string][]map[string]any{}}
 	err := s.writeAuth(ctx, func(tx *sql.Tx) error {
@@ -215,7 +217,8 @@ func (s *Store) ExportTeamData(ctx context.Context, accountID, teamID int64) (*D
 			{"activity", `SELECT at, action, target, detail FROM audit_log WHERE account_id = ? ORDER BY id`, []any{accountID}},
 			{"team", `SELECT slug, name, short, discord, founded, logo_path IS NOT NULL AS hasLogo, edited_at AS editedAt
 				FROM teams WHERE id = ?`, []any{teamID}},
-			{"managers", `SELECT a.name, a.email, tm.added_at AS addedAt FROM team_managers tm JOIN accounts a ON a.id = tm.account_id
+			// The other managers by name only: their addresses are theirs.
+			{"managers", `SELECT a.name, tm.added_at AS addedAt FROM team_managers tm JOIN accounts a ON a.id = tm.account_id
 				WHERE tm.team_id = ? ORDER BY tm.added_at, a.id`, []any{teamID}},
 			{"seasons", `SELECT se.name AS season, st.division FROM season_teams st JOIN seasons se ON se.id = st.season_id
 				WHERE st.team_id = ? ORDER BY se.id`, []any{teamID}},
@@ -236,7 +239,8 @@ func (s *Store) ExportTeamData(ctx context.Context, accountID, teamID int64) (*D
 			{"surveyAnswers", `SELECT sv.title AS survey, r.answers, r.submitted_at AS submittedAt, nullif(a.name, '') AS submittedBy
 				FROM survey_responses r JOIN surveys sv ON sv.id = r.survey_id LEFT JOIN accounts a ON a.id = r.submitted_by
 				WHERE r.team_id = ? ORDER BY r.submitted_at`, []any{teamID}},
-			{"warnings", `SELECT w.issued_at AS issuedAt, p.name AS player, c.name AS category, c.penalty, w.note, w.revoked_at AS revokedAt
+			// Without the judge's note, which the team sees nowhere else either.
+			{"warnings", `SELECT w.issued_at AS issuedAt, p.name AS player, c.name AS category, c.penalty, w.revoked_at AS revokedAt
 				FROM warnings w JOIN warning_categories c ON c.id = w.category_id LEFT JOIN players p ON p.id = w.player_id
 				WHERE w.team_id = ? ORDER BY w.issued_at, w.id`, []any{teamID}},
 		}

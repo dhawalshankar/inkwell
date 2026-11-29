@@ -66,7 +66,10 @@ const detail = (): MatchSchedule => ({
       { matchId: 152, label: "Federkiele vs Nachtfalter · Spieltag 7", scheduledAt: "2026-12-04T18:00:00Z" },
     ],
     proposals: [{ matchId: 153, label: "Sternenstaub vs Runenrat · Spieltag 7", startsAt: "2026-12-04T19:30:00Z" }],
-    streamers: [{ streamer: "Lumi", startsAt: "2026-12-03T17:00:00Z", endsAt: "2026-12-03T22:00:00Z" }],
+    streamers: [
+      { streamer: "Lumi", startsAt: "2026-12-03T17:00:00Z", endsAt: "2026-12-03T22:00:00Z" },
+      { streamer: null, startsAt: "2026-12-05T13:00:00Z", endsAt: "2026-12-05T19:00:00Z" },
+    ],
   },
 });
 
@@ -262,6 +265,7 @@ test("the league calendar shows which day is taken, what others have proposed, a
   expect(friday.getByText(/Sternenstaub vs Runenrat/)).toBeInTheDocument();
   expect(league.getByText(/Der Tag kann wieder frei werden/)).toBeInTheDocument();
   expect(league.getByText("Do., 03.12., 18:00–23:00").closest("li")).toHaveTextContent("Lumi");
+  expect(league.getByText("Sa., 05.12., 14:00–20:00").closest("li")).toHaveTextContent("Streamer ohne öffentliches Profil");
 });
 
 test("without a limit on the season, the league calendar counts the day but calls none full", async () => {

@@ -18,6 +18,7 @@ const judges = (): AdminJudges => ({
       email: "jo@example.org",
       status: "active",
       upcoming: 2,
+      judged: 4,
       lastMatchAt: "2026-10-28T18:30:00Z",
       slots: 3,
       kit: { hasAddress: true, updatedAt: "2026-11-01T10:00:00Z", shippedAt: null },
@@ -28,6 +29,7 @@ const judges = (): AdminJudges => ({
       email: "neu@example.org",
       status: "pending",
       upcoming: 0,
+      judged: 0,
       lastMatchAt: null,
       slots: 0,
       kit: { hasAddress: false, updatedAt: null, shippedAt: null },
@@ -113,6 +115,7 @@ test("/admin/judges lists every judge with matches, windows and kit, under Perso
   const jo = (await screen.findByText("Jo Judge")).closest("tr")!;
   expect(within(jo).getByText("Aktiv")).toBeInTheDocument();
   expect(within(jo).getByText("2 anstehend")).toBeInTheDocument();
+  expect(within(jo).getByText("4 betreut in dieser Saison (4 Booster)")).toBeInTheDocument();
   expect(within(jo).getByText("zuletzt 28.10.2026, 19:30")).toBeInTheDocument();
   expect(within(jo).getByText("3 Zeitfenster")).toBeInTheDocument();
   expect(within(jo).getByText("Adresse da")).toBeInTheDocument();

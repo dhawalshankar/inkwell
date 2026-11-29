@@ -447,3 +447,13 @@ test("a stream the server refuses is reopened after a pause, and says so meanwhi
   act(() => FakeEventSource.last.open());
   expect(screen.queryByRole("status")).not.toBeInTheDocument();
 });
+
+test("a finished match shows no timer, not even to the judge", async () => {
+  stub({
+    "GET /api/room/7": view({ phase: "finished", viewer: { role: "judge", side: null, can: [] }, decks: { a: slots("a"), b: slots("b") } }),
+    "GET /api/public/match/7/timer": timer({ elapsedMs: 20 * 60_000 }),
+  });
+  renderWithProviders(<DraftRoom matchId={7} />);
+  await screen.findByRole("region", { name: "Links" });
+  expect(screen.queryByRole("region", { name: "Match-Timer" })).not.toBeInTheDocument();
+});

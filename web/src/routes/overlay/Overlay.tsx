@@ -73,7 +73,12 @@ export default function Overlay() {
         <Notice>{t.invalid}</Notice>
       ) : query.data ? (
         query.data.match ? (
-          <Live kind={kind} state={query.data} match={query.data.match} />
+          isTimer(kind) ? (
+            // Only the timer's own endpoint: no room stream for a few digits.
+            <TimerOverlay matchId={query.data.match.id} numberOnly={kind === "timer-zahl"} />
+          ) : (
+            <Live kind={kind} state={query.data} match={query.data.match} />
+          )
         ) : (
           <Notice>{t.noMatch}</Notice>
         )
@@ -91,7 +96,6 @@ type Match = NonNullable<OverlayState["match"]>;
 function Live({ kind, state, match }: { kind: Kind; state: OverlayState; match: Match }) {
   const { query } = useRoom(match.id);
   const view = query.data;
-  if (isTimer(kind)) return <TimerOverlay matchId={match.id} numberOnly={kind === "timer-zahl"} />;
   if (kind === "scoreboard") return <Scoreboard match={match} view={view} />;
   if (kind === "decks") return <Decks match={match} view={view} />;
   return <Lore match={match} view={view} lore={state.lore} />;

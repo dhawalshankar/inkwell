@@ -309,9 +309,9 @@ function League({ data }: { data: MatchSchedule }) {
           ) : (
             <ul className="flex flex-col gap-1">
               {league.streamers.map((s) => (
-                <li key={`${s.streamer}-${s.startsAt}`} className="text-sm">
+                <li key={`${s.streamer}-${s.startsAt}-${s.endsAt}`} className="text-sm">
                   <span className="font-medium tabular-nums">{slotText({ id: 0, startsAt: s.startsAt, endsAt: s.endsAt, note: null })}</span>
-                  <span className="break-words text-muted"> · {s.streamer}</span>
+                  <span className="break-words text-muted"> · {s.streamer ?? t.unnamedStreamer}</span>
                 </li>
               ))}
             </ul>
