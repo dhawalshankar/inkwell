@@ -58,6 +58,19 @@ const detail = (): MatchSchedule => ({
   ownSlots: [],
   opponentSlots: [{ id: 9, startsAt: "2026-12-03T17:00:00Z", endsAt: "2026-12-03T22:00:00Z", note: "Donnerstag" }],
   busy: [],
+  league: {
+    perDay: 2,
+    matches: [
+      { matchId: 150, label: "Lore Owls vs Kartenkobolde · Spieltag 7", scheduledAt: "2026-11-30T18:00:00Z" },
+      { matchId: 151, label: "Tintenfische Köln vs Funkenflug Hamburg · Spieltag 7", scheduledAt: "2026-11-30T19:30:00Z" },
+      { matchId: 152, label: "Federkiele vs Nachtfalter · Spieltag 7", scheduledAt: "2026-12-04T18:00:00Z" },
+    ],
+    proposals: [{ matchId: 153, label: "Sternenstaub vs Runenrat · Spieltag 7", startsAt: "2026-12-04T19:30:00Z" }],
+    streamers: [
+      { streamer: "Lumi", startsAt: "2026-12-03T17:00:00Z", endsAt: "2026-12-03T22:00:00Z" },
+      { streamer: null, startsAt: "2026-12-05T13:00:00Z", endsAt: "2026-12-05T19:00:00Z" },
+    ],
+  },
 });
 
 const message = (id: number, body: string, over: Partial<ChatMessage> = {}): ChatMessage => ({
@@ -237,4 +250,39 @@ test("the chat is polled every 15 seconds", async () => {
   expect(polls()).toBe(before);
   await vi.advanceTimersByTimeAsync(1_500);
   expect(polls()).toBe(before + 1);
+});
+
+test("the league calendar shows which day is taken, what others have proposed, and when streamers can", async () => {
+  fake();
+  render("/manager/termine/132");
+  const league = within(await screen.findByRole("region", { name: "Liga-Kalender" }));
+  const full = within(league.getByText("Montag, 30.11.").closest("li")!);
+  expect(full.getByText("Achtung, hier sind 2 von 2 Spielen terminiert")).toBeInTheDocument();
+  expect(full.getByText(/Lore Owls vs Kartenkobolde/)).toBeInTheDocument();
+  const friday = within(league.getByText("Freitag, 04.12.").closest("li")!);
+  expect(friday.getByText("1 von 2 terminiert")).toBeInTheDocument();
+  expect(friday.getByText("vorgeschlagen")).toBeInTheDocument();
+  expect(friday.getByText(/Sternenstaub vs Runenrat/)).toBeInTheDocument();
+  expect(league.getByText(/Der Tag kann wieder frei werden/)).toBeInTheDocument();
+  expect(league.getByText("Do., 03.12., 18:00–23:00").closest("li")).toHaveTextContent("Lumi");
+  expect(league.getByText("Sa., 05.12., 14:00–20:00").closest("li")).toHaveTextContent("Streamer ohne öffentliches Profil");
+});
+
+test("without a limit on the season, the league calendar counts the day but calls none full", async () => {
+  fake();
+  const original = globalThis.fetch;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const res = await original(url, init);
+      if (url !== "/api/manager/team/glimmer-gang/matches/132/schedule") return res;
+      const body = (await res.json()) as MatchSchedule;
+      return Response.json({ ...body, league: { ...body.league, perDay: 0 } });
+    }),
+  );
+  render("/manager/termine/132");
+  const league = within(await screen.findByRole("region", { name: "Liga-Kalender" }));
+  expect(within(league.getByText("Montag, 30.11.").closest("li")!).getByText("2 terminiert")).toBeInTheDocument();
+  expect(league.queryByText(/Achtung/)).not.toBeInTheDocument();
+  expect(league.getByText("Was in dem Zeitraum in der ganzen Liga ansteht, über alle Divisionen.")).toBeInTheDocument();
 });

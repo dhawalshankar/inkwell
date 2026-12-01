@@ -71,6 +71,7 @@ func New(s *store.Store, publicURL string) *API {
 	a.routeAdmin()
 	a.routeManager()
 	a.routeRoom()
+	a.routeMatchTimer()
 	a.routeJudge()
 	a.routeJudgeTest()
 	a.routeStreamer()

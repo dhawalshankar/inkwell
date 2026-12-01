@@ -79,6 +79,7 @@ const ManagerSchedule = lazyRoute(() => import("./routes/manager/Schedule"));
 const ManagerScheduleMatch = lazyRoute(() => import("./routes/manager/ScheduleMatch"));
 const ManagerSurveys = lazyRoute(() => import("./routes/manager/Surveys"));
 const ManagerBilling = lazyRoute(() => import("./routes/manager/Billing"));
+const ManagerShipping = lazyRoute(() => import("./routes/manager/Shipping"));
 const ManagerQuali = lazyRoute(() => import("./routes/manager/Quali"));
 
 const Qualifikation = lazyRoute(() => import("./routes/Qualifikation"));
@@ -193,6 +194,7 @@ export default function App() {
               <Route path="termine/:id" element={<ManagerScheduleMatch />} />
               <Route path="umfragen" element={<ManagerSurveys />} />
               <Route path="beitrag" element={<ManagerBilling />} />
+              <Route path="versand" element={<ManagerShipping />} />
               <Route path="quali" element={<ManagerQuali />} />
             </Route>
             <Route path="/judge" element={<JudgeLayout />}>

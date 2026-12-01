@@ -1,5 +1,5 @@
-import { Link } from "react-router";
-import { useJudgeWarnings } from "../../api/judge";
+import { Link, useSearchParams } from "react-router";
+import { maxJudgeWarnings, useJudgeWarnings } from "../../api/judge";
 import { de } from "../../i18n/de";
 import { cn } from "../../lib/cn";
 import { formatDateTime } from "../../lib/format";
@@ -7,18 +7,33 @@ import { Badge, Card, CardBody, EmptyState, Query, Skeleton } from "../../ui";
 
 const t = de.judge.warnings;
 
-// Warnings is /judge/verwarnungen: what the judge has issued, read-only.
+// Warnings is /judge/verwarnungen: every warning the league has on record and
+// who issued it, read-only; ?meine=1 keeps the judge's own.
 export default function Warnings() {
   const query = useJudgeWarnings();
+  const [params, setParams] = useSearchParams();
+  const onlyMine = params.get("meine") === "1";
   return (
     <div className="flex flex-col gap-6">
       <p className="max-w-prose text-sm text-muted">{t.intro}</p>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="size-5 shrink-0 accent-[var(--accent)]"
+          checked={onlyMine}
+          onChange={(e) => setParams(e.target.checked ? { meine: "1" } : {}, { replace: true })}
+        />
+        {t.onlyMine}
+      </label>
       <Query query={query} loading={<Skeleton className="h-64" />}>
-        {(warnings) =>
-          warnings.length === 0 ? (
-            <EmptyState title={t.none} />
+        {(all) => {
+          const warnings = onlyMine ? all.filter((w) => w.mine) : all;
+          return warnings.length === 0 ? (
+            <EmptyState title={onlyMine ? t.noneMine : t.none} />
           ) : (
-            <Card>
+            <>
+              {all.length >= maxJudgeWarnings && <p className="text-sm text-muted">{t.cut(maxJudgeWarnings)}</p>}
+              <Card>
               <CardBody>
                 <ul className="flex flex-col divide-y divide-border">
                   {warnings.map((w) => (
@@ -35,15 +50,17 @@ export default function Warnings() {
                       {w.note && <p className="text-sm break-words">{w.note}</p>}
                       <div className="flex flex-wrap items-center gap-3 text-xs text-muted tabular-nums">
                         <span>{t.issuedAt(formatDateTime(w.issuedAt) ?? "")}</span>
+                        <span>{w.mine ? t.issuedByMe : t.issuedBy(w.issuedBy)}</span>
                         {w.matchId !== null && <Link to={`/match/${w.matchId}`}>{t.toMatch}</Link>}
                       </div>
                     </li>
                   ))}
                 </ul>
               </CardBody>
-            </Card>
-          )
-        }
+              </Card>
+            </>
+          );
+        }}
       </Query>
     </div>
   );

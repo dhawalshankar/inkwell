@@ -8,9 +8,11 @@ import { ConfirmDialog } from "../admin/ConfirmDialog";
 import { DialogSwitch, useDialog } from "../admin/useDialog";
 import { DeckCheck } from "./DeckCheck";
 import { JudgeWarnings } from "./JudgeWarnings";
+import { MatchTimer } from "./MatchTimer";
 import { can } from "./parts";
 import { RollPanel } from "./RollPanel";
 import { RoomChat } from "./RoomChat";
+import { RoomLinks } from "./RoomLinks";
 import { Seeding } from "./Seeding";
 import { StepIndicator } from "./StepIndicator";
 import { TablesLive } from "./TablesLive";
@@ -127,6 +129,7 @@ function Room({ view, connection }: { view: RoomView; connection: RoomConnection
       {showDecks && <DeckCheck view={view} />}
       {rollPhases.includes(view.phase) && <RollPanel view={view} />}
       {pickPhases.includes(view.phase) && view.picks.round && <Seeding view={view} picks={view.picks} round={view.picks.round} />}
+      <MatchTimer view={view} />
       {view.tables.length > 0 && <TablesLive view={view} />}
       {(can(view, "chat") || can(view, "warn")) && (
         <div className="grid items-start gap-6 lg:grid-cols-2">
@@ -134,6 +137,7 @@ function Room({ view, connection }: { view: RoomView; connection: RoomConnection
           {can(view, "warn") && <JudgeWarnings view={view} />}
         </div>
       )}
+      {official && <RoomLinks view={view} />}
       {can(view, "reset") && (
         <div className="flex justify-end">
           <Button variant="ghost" size="sm" onClick={() => dialog.open("reset")}>

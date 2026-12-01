@@ -177,6 +177,10 @@ export const useApproveDeck = (id: number) => useRoomMutation(id, (path, deck: n
 export const useRejectDeck = (id: number) =>
   useRoomMutation(id, (path, v: { deck: number; reason: string }) => postJSON<RoomView>(`${path}/decks/${v.deck}/reject`, { reason: v.reason }));
 
+// The judge's correction of a list during the deck check; the deck waits for approval again.
+export const useCorrectDeck = (id: number) =>
+  useRoomMutation(id, (path, v: { deck: number; list: string }) => postJSON<RoomView>(`${path}/decks/${v.deck}/correct`, { list: v.list }));
+
 export const useOverride = (id: number) => useRoomMutation(id, (path, note: string) => postJSON<RoomView>(`${path}/override`, { note }));
 
 export const useRoll = (id: number) => useRoomMutation(id, (path, team: RoomSide | undefined) => postJSON<RoomView>(`${path}/roll`, team ? { team } : {}));

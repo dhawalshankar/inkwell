@@ -72,7 +72,7 @@ export type Compensation = {
   paidAt: string | null;
 };
 
-export type OverlaySecret = { secret: string; urls: { scoreboard: string; decks: string; lore: string } };
+export type OverlaySecret = { secret: string; urls: { scoreboard: string; decks: string; lore: string; timer: string; timerNumber: string } };
 
 export type LoreTable = { table: number; a: number; b: number };
 

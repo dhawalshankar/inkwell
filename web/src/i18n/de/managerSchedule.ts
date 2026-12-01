@@ -70,6 +70,20 @@ export const managerSchedule = {
     noOpponentSlots: "Keine Zeitfenster eingetragen.",
     manageSlots: "Zeitfenster verwalten",
     busyTitle: "Andere Spiele in dem Zeitraum",
+    leagueTitle: "Liga-Kalender",
+    leagueIntro: (perDay: number) =>
+      perDay > 0
+        ? `Was in dem Zeitraum in der ganzen Liga ansteht. Auf einen Tag passen höchstens ${perDay} Spiele; auf volle Tage könnt ihr nichts mehr vorschlagen.`
+        : "Was in dem Zeitraum in der ganzen Liga ansteht, über alle Divisionen.",
+    leagueEmpty: "In dem Zeitraum ist in der Liga noch nichts terminiert oder vorgeschlagen.",
+    leagueFull: (n: number, max: number) => `Achtung, hier sind ${n} von ${max} Spielen terminiert`,
+    leagueCount: (n: number, max: number) => (max > 0 ? `${n} von ${max} terminiert` : `${n} terminiert`),
+    leagueFixed: "terminiert",
+    leagueProposed: "vorgeschlagen",
+    leagueProposedHint: "Vorschläge anderer Teams: Der Tag kann wieder frei werden, verlasst euch aber nicht darauf.",
+    streamersTitle: "Streamer können",
+    unnamedStreamer: "Streamer ohne öffentliches Profil",
+    noStreamers: "Für den Zeitraum hat noch kein Streamer Zeitfenster eingetragen.",
     chatTitle: "Chat",
     chatIntro: "Für die Absprache beider Teams. Die Ligaleitung liest mit.",
     chatEmpty: "Noch keine Nachrichten.",

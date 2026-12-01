@@ -21,6 +21,11 @@ export type ManagerMatch = {
   hasResult: boolean;
   scoreFor: number | null;
   scoreAgainst: number | null;
+  // Who judges and streams it, and where to watch: the stream, and the recording once there is one.
+  judge: string | null;
+  streamer: string | null;
+  streamUrl: string | null;
+  vodUrl: string | null;
 };
 
 export type ManagerTeam = {

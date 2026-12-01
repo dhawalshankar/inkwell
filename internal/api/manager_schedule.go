@@ -45,6 +45,9 @@ func datesError(err error) error {
 		return Conflict("Die Frist für diesen Termin ist vorbei: Das andere Team braucht mindestens einen Tag zum Antworten, und Termine stehen 5 Tage vor dem Spieltag fest (Regelwerk §2.1).")
 	case errors.Is(err, store.ErrTooManyProposals):
 		return Conflict("Ihr habt schon " + strconv.Itoa(store.MaxPendingProposals) + " offene Vorschläge. Zieht einen zurück oder wartet auf die Antwort.")
+	case errors.Is(err, store.ErrEveningFull):
+		return Conflict("An dem Tag sind in der Liga schon so viele Spiele terminiert, wie auf einen Tag passen. " +
+			"Wählt einen anderen Tag; Ausnahmen trägt die Ligaleitung ein.").On("startsAt")
 	case errors.Is(err, store.ErrOwnProposal):
 		return Conflict("Euren eigenen Vorschlag nimmt das andere Team an oder lehnt ihn ab.")
 	case errors.Is(err, store.ErrNotProposer):
@@ -131,6 +134,30 @@ type datesDetailJSON struct {
 	OwnSlots      []slotJSON      `json:"ownSlots"`
 	OpponentSlots []slotJSON      `json:"opponentSlots"`
 	Busy          []busyMatchJSON `json:"busy"`
+	League        leagueSlotsJSON `json:"league"`
+}
+
+type leagueProposalJSON struct {
+	MatchID  int64  `json:"matchId"`
+	Label    string `json:"label"`
+	StartsAt string `json:"startsAt"`
+}
+
+type streamerSlotJSON struct {
+	// Null for a streamer without a public profile.
+	Streamer *string `json:"streamer"`
+	StartsAt string  `json:"startsAt"`
+	EndsAt   string  `json:"endsAt"`
+}
+
+// leagueSlotsJSON is the league's calendar around a match: every other dated
+// match of the season, the dates other matches are still discussing, and
+// when streamers can. A day with perDay matches takes no more (0: no limit).
+type leagueSlotsJSON struct {
+	PerDay    int                  `json:"perDay"`
+	Matches   []busyMatchJSON      `json:"matches"`
+	Proposals []leagueProposalJSON `json:"proposals"`
+	Streamers []streamerSlotJSON   `json:"streamers"`
 }
 
 func utc(t time.Time) string { return t.UTC().Format(time.RFC3339) }
@@ -256,6 +283,19 @@ func (a *API) writeMatchSchedule(w http.ResponseWriter, r *http.Request, teamID 
 	}
 	for i, b := range d.Busy {
 		out.Busy[i] = busyMatchJSON{b.ID, matchLabelOf(b.TeamA, b.TeamB, b.Stage, b.MatchdayNo), b.ScheduledAt}
+	}
+	out.League = leagueSlotsJSON{
+		PerDay: d.League.PerDay, Matches: make([]busyMatchJSON, len(d.League.Matches)),
+		Proposals: make([]leagueProposalJSON, len(d.League.Proposals)), Streamers: make([]streamerSlotJSON, len(d.League.Streamers)),
+	}
+	for i, b := range d.League.Matches {
+		out.League.Matches[i] = busyMatchJSON{b.ID, matchLabelOf(b.TeamA, b.TeamB, b.Stage, b.MatchdayNo), b.ScheduledAt}
+	}
+	for i, p := range d.League.Proposals {
+		out.League.Proposals[i] = leagueProposalJSON{p.MatchID, matchLabelOf(p.TeamA, p.TeamB, p.Stage, p.MatchdayNo), p.StartsAt}
+	}
+	for i, sl := range d.League.Streamers {
+		out.League.Streamers[i] = streamerSlotJSON{sl.Streamer, sl.StartsAt, sl.EndsAt}
 	}
 	writeJSON(w, out)
 	return nil

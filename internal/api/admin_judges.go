@@ -36,14 +36,16 @@ type adminKitJSON struct {
 }
 
 type adminJudgeJSON struct {
-	ID          int64        `json:"id"`
-	Name        string       `json:"name"`
-	Email       string       `json:"email"`
-	Status      string       `json:"status"`
-	Upcoming    int          `json:"upcoming"`
-	LastMatchAt *string      `json:"lastMatchAt"`
-	Slots       int          `json:"slots"`
-	Kit         adminKitJSON `json:"kit"`
+	ID          int64   `json:"id"`
+	Name        string  `json:"name"`
+	Email       string  `json:"email"`
+	Status      string  `json:"status"`
+	Upcoming    int     `json:"upcoming"`
+	LastMatchAt *string `json:"lastMatchAt"`
+	// Matches of the current season judged to the end, for the compensation.
+	Judged int          `json:"judged"`
+	Slots  int          `json:"slots"`
+	Kit    adminKitJSON `json:"kit"`
 }
 
 type adminJudgesJSON struct {
@@ -58,7 +60,7 @@ func (a *API) adminJudges(w http.ResponseWriter, r *http.Request) error {
 	}
 	out := adminJudgesJSON{KitEnabled: a.secrets != nil, Judges: make([]adminJudgeJSON, len(list))}
 	for i, j := range list {
-		out.Judges[i] = adminJudgeJSON{j.ID, j.Name, j.Email, j.Status, j.Upcoming, j.LastMatchAt, j.Slots,
+		out.Judges[i] = adminJudgeJSON{j.ID, j.Name, j.Email, j.Status, j.Upcoming, j.LastMatchAt, j.Judged, j.Slots,
 			adminKitJSON{j.HasAddress, j.UpdatedAt, j.ShippedAt}}
 	}
 	writeJSON(w, out)

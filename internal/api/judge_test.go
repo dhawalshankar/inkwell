@@ -13,8 +13,10 @@ import (
 )
 
 type judgeMatchesResp struct {
-	Mine []judgeMatchResp `json:"mine"`
-	Open []judgeMatchResp `json:"open"`
+	Mine   []judgeMatchResp `json:"mine"`
+	Open   []judgeMatchResp `json:"open"`
+	All    []judgeMatchResp `json:"all"`
+	Judged int              `json:"judged"`
 }
 
 type judgeMatchResp struct {
@@ -30,6 +32,57 @@ type judgeMatchResp struct {
 	HasResult  bool `json:"hasResult"`
 	Fits       bool `json:"fits"`
 	CanRelease bool `json:"canRelease"`
+	Published  bool `json:"published"`
+	Claimable  bool `json:"claimable"`
+	Judge      *struct {
+		Name *string `json:"name"`
+		Mine bool    `json:"mine"`
+	} `json:"judge"`
+	Streamer  *string `json:"streamer"`
+	StreamURL *string `json:"streamUrl"`
+}
+
+func (r judgeMatchesResp) inAll(id int64) *judgeMatchResp {
+	for i := range r.All {
+		if r.All[i].ID == id {
+			return &r.All[i]
+		}
+	}
+	return nil
+}
+
+// The board lists the whole season: who judges and streams what, which
+// matches are still to claim, and the judge's count for the compensation.
+func TestJudgeBoard(t *testing.T) {
+	a, s, judge, _, _ := judgeAPI(t)
+	list := judgeMatches(t, a, judge)
+	if len(list.All) <= len(list.Mine)+len(list.Open) {
+		t.Fatalf("board has %d matches, mine %d, open %d", len(list.All), len(list.Mine), len(list.Open))
+	}
+	if m := list.inAll(126); m == nil || m.Judge == nil || !m.Judge.Mine || m.Claimable {
+		t.Fatalf("own match 126 on the board = %+v", m)
+	}
+	if m := list.inAll(127); m == nil || m.Judge != nil || !m.Claimable {
+		t.Fatalf("open match 127 on the board = %+v", m)
+	}
+	if m := list.inAll(121); m == nil || !m.HasResult || !m.Published || m.Claimable {
+		t.Fatalf("played match 121 on the board = %+v", m)
+	}
+	streamed := false
+	for _, m := range list.All {
+		streamed = streamed || m.Streamer != nil
+	}
+	if !streamed {
+		t.Fatal("no match on the board names its streamer")
+	}
+	other, session := loggedInAt(t, s, judgeNow, "judge2@example.org", "judge")
+	exec(t, s, "UPDATE matches SET judge_id = "+strconv.FormatInt(other.ID, 10)+" WHERE id IN (121, 127)")
+	if got := judgeMatches(t, a, cookieOf(session)); got.Judged != 1 {
+		t.Fatalf("judged = %d, want 1 (121 is played, 127 isn't)", got.Judged)
+	}
+	if m := judgeMatches(t, a, judge).inAll(127); m.Judge == nil || m.Judge.Mine || m.Judge.Name == nil || m.Claimable {
+		t.Fatalf("match 127 claimed by another judge = %+v", m)
+	}
 }
 
 func (r judgeMatchesResp) find(id int64) (mine, open *judgeMatchResp) {
@@ -126,7 +179,7 @@ func TestJudgeClaim(t *testing.T) {
 		t.Fatalf("judge_claim audit = %+v", e)
 	}
 
-	_, other := loggedIn(t, s, "judge2@example.org", "judge")
+	_, other := loggedInAt(t, s, judgeNow, "judge2@example.org", "judge")
 	rec = post(t, a, "/api/judge/matches/127/claim", `{}`, cookieOf(other)...)
 	wantStatus(t, rec, http.StatusConflict, "conflict")
 	if !strings.Contains(rec.Body.String(), "Dieses Match hat schon einen Judge.") {
@@ -149,7 +202,7 @@ func TestJudgeRelease(t *testing.T) {
 		t.Fatal("no judge_release audit")
 	}
 
-	_, other := loggedIn(t, s, "judge2@example.org", "judge")
+	_, other := loggedInAt(t, s, judgeNow, "judge2@example.org", "judge")
 	wantStatus(t, post(t, a, "/api/judge/matches/126/release", `{}`, cookieOf(other)...), http.StatusNotFound, "not_found")
 
 	wantStatus(t, post(t, a, "/api/judge/matches/127/claim", `{}`, judge...), http.StatusOK, "")
@@ -235,7 +288,7 @@ func TestJudgeSlots(t *testing.T) {
 		t.Fatalf("match 128 in the new slot = %+v", open)
 	}
 
-	_, other := loggedIn(t, s, "judge2@example.org", "judge")
+	_, other := loggedInAt(t, s, judgeNow, "judge2@example.org", "judge")
 	path := "/api/judge/slots/" + strconv.FormatInt(created.ID, 10) + "/delete"
 	wantStatus(t, post(t, a, path, `{}`, cookieOf(other)...), http.StatusNotFound, "not_found")
 	rec = post(t, a, path, `{}`, judge...)
@@ -270,9 +323,15 @@ func TestJudgeWarnings(t *testing.T) {
 			Name  string `json:"name"`
 			Level string `json:"level"`
 		} `json:"category"`
-		Note string `json:"note"`
+		Note     string  `json:"note"`
+		IssuedBy *string `json:"issuedBy"`
+		Mine     bool    `json:"mine"`
 	}](t, rec.Body.Bytes())
-	if len(got) != 1 || got[0].Note != "Liste zu spät" || got[0].MatchID == nil || *got[0].MatchID != 126 ||
+	// Judges see the league's whole record, newest first, and who issued each.
+	if len(got) != 5 || !got[0].Mine || got[0].IssuedBy == nil || got[1].Mine {
+		t.Fatalf("all warnings = %s", rec.Body)
+	}
+	if got[0].Note != "Liste zu spät" || got[0].MatchID == nil || *got[0].MatchID != 126 ||
 		got[0].Team.Slug != "tintenfische-koeln" || got[0].Player != nil || got[0].Category.Name != "Deckliste" || got[0].Category.Level != "warning" {
 		t.Fatalf("judge's warnings = %s", rec.Body)
 	}

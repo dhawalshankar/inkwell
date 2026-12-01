@@ -72,6 +72,71 @@ type scheduleDetail struct {
 		MatchID int64  `json:"matchId"`
 		Label   string `json:"label"`
 	} `json:"busy"`
+	League struct {
+		PerDay  int `json:"perDay"`
+		Matches []struct {
+			MatchID     int64  `json:"matchId"`
+			ScheduledAt string `json:"scheduledAt"`
+		} `json:"matches"`
+		Proposals []struct {
+			MatchID  int64  `json:"matchId"`
+			StartsAt string `json:"startsAt"`
+		} `json:"proposals"`
+		Streamers []struct {
+			Streamer *string `json:"streamer"`
+		} `json:"streamers"`
+	} `json:"league"`
+}
+
+// A day takes two matches of the season, whatever the division; managers see
+// the league's dates, other matches' proposals and the streamers' windows.
+func TestManagerLeagueSlotsAndFullDays(t *testing.T) {
+	a, s, crows, bears := scheduleLeague(t)
+	const path = "/api/manager/team/crows/matches/20/schedule"
+	// Without a limit on the season, a day takes any number of matches.
+	if d := decode[scheduleDetail](t, get(t, a, path, crows...).Body.Bytes()); d.League.PerDay != 0 {
+		t.Fatalf("perDay = %d on a season without a limit", d.League.PerDay)
+	}
+	exec(t, s, `
+		UPDATE seasons SET max_matches_per_day = 2 WHERE id = 1;
+		INSERT INTO teams (id, slug, name) VALUES (4, 'owls', 'Ink Owls'), (5, 'foxes', 'Fen Foxes');
+		INSERT INTO season_teams (season_id, team_id, division) VALUES (1, 4, 2), (1, 5, 2);
+		INSERT INTO matches (id, season_id, stage, matchday_id, team_a, team_b, scheduled_at) VALUES
+			(24, 1, 'regular', 1, 4, 5, '2026-12-02T19:30:00Z'),
+			(25, 1, 'regular', 1, 5, 4, NULL);
+		INSERT INTO schedule_proposals (match_id, team_id, starts_at, respond_by, created_at) VALUES
+			(25, 4, '2026-12-04T18:00:00Z', '2026-11-25T00:00:00Z', '2026-11-08T10:00:00Z');
+		INSERT INTO streamers (id, slug, name, public, created_at) VALUES (1, 'lumi', 'Lumi', 1, '2026-11-01T00:00:00Z'),
+			(2, 'shy', 'Shy Streamer', 0, '2026-11-01T00:00:00Z');
+		INSERT INTO streamer_slots (streamer_id, starts_at, ends_at, created_at) VALUES
+			(1, '2026-12-03T17:00:00Z', '2026-12-03T22:00:00Z', '2026-11-08T10:00:00Z'),
+			(2, '2026-12-04T17:00:00Z', '2026-12-04T22:00:00Z', '2026-11-08T10:00:00Z');`)
+	rec := get(t, a, path, crows...)
+	wantStatus(t, rec, http.StatusOK, "")
+	d := decode[scheduleDetail](t, rec.Body.Bytes())
+	if d.League.PerDay != 2 || len(d.League.Matches) != 2 || len(d.League.Proposals) != 1 || d.League.Proposals[0].MatchID != 25 ||
+		len(d.League.Streamers) != 2 || d.League.Streamers[0].Streamer == nil || *d.League.Streamers[0].Streamer != "Lumi" ||
+		d.League.Streamers[1].Streamer != nil || strings.Contains(rec.Body.String(), "Shy") {
+		t.Fatalf("league slots = %s", rec.Body)
+	}
+	// 2.12. already has matches 23 and 24.
+	rec = post(t, a, path+"/propose", `{"startsAt":"2026-12-02T20:00"}`, crows...)
+	wantStatus(t, rec, http.StatusConflict, "conflict")
+	if !strings.Contains(rec.Body.String(), "so viele Spiele terminiert") || !strings.Contains(rec.Body.String(), `"field":"startsAt"`) {
+		t.Fatal(rec.Body)
+	}
+	// A day that fills up after the proposal can't be accepted any more.
+	rec = post(t, a, path+"/propose", `{"startsAt":"2026-12-05T18:00"}`, crows...)
+	wantStatus(t, rec, http.StatusOK, "")
+	id := decode[scheduleDetail](t, rec.Body.Bytes()).Proposals[0].ID
+	exec(t, s, "UPDATE matches SET scheduled_at = '2026-12-05T17:00:00Z' WHERE id IN (23, 24)")
+	accept := "/api/manager/team/bears/matches/20/schedule/" + strconv.FormatInt(id, 10) + "/accept"
+	wantStatus(t, post(t, a, accept, `{}`, bears...), http.StatusConflict, "conflict")
+	exec(t, s, "UPDATE matches SET scheduled_at = '2026-12-06T17:00:00Z' WHERE id = 24")
+	wantStatus(t, post(t, a, accept, `{}`, bears...), http.StatusOK, "")
+	// The limit is the season's: lifting it frees the full day again.
+	exec(t, s, "UPDATE seasons SET max_matches_per_day = 0 WHERE id = 1; UPDATE matches SET scheduled_at = NULL WHERE id = 20")
+	wantStatus(t, post(t, a, path+"/propose", `{"startsAt":"2026-12-02T20:00"}`, crows...), http.StatusOK, "")
 }
 
 func TestManagerProposeAndAccept(t *testing.T) {

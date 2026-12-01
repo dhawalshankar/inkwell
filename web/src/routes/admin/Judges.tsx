@@ -85,6 +85,7 @@ export default function Judges() {
                       </TD>
                       <TD align="left" wrap className="text-sm max-sm:hidden">
                         <div className="tabular-nums">{t.upcoming(j.upcoming)}</div>
+                        <div className="text-xs text-muted tabular-nums">{t.judged(j.judged)}</div>
                         <div className="text-xs text-muted tabular-nums">{j.lastMatchAt ? t.lastMatch(formatDateTime(j.lastMatchAt) ?? "") : t.noMatch}</div>
                       </TD>
                       <TD align="left" className="text-sm tabular-nums max-md:hidden">

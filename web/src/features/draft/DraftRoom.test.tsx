@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { MatchChat } from "../../api/managerSchedule";
 import type { RoomGame, RoomSlot, RoomTable, RoomView } from "../../api/room";
+import type { MatchTimer } from "../../api/timer";
 import { FakeEventSource, installEventSource } from "../../test/eventSource";
 import { renderWithProviders } from "../../test/render";
 import { DraftRoom } from "./DraftRoom";
@@ -303,7 +304,103 @@ test("while the league has stopped the live match, nobody can report, pick or fi
   expect(await screen.findByText("Die Ligaleitung hat das Live-Spiel angehalten.")).toBeInTheDocument();
   expect(screen.getByRole("group", { name: "Tisch 1" })).toBeInTheDocument();
   expect(screen.queryByRole("group", { name: /melden/ })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  // The timer and the links stay; nothing that changes the match does.
+  expect(within(screen.getByRole("region", { name: "Tische" })).queryByRole("button")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /abschließen|zusprechen|zurücknehmen/i })).not.toBeInTheDocument();
+});
+
+const timer = (over: Partial<MatchTimer> = {}): MatchTimer => ({
+  matchId: 7,
+  table: null,
+  durationMs: 40 * 60_000,
+  elapsedMs: 0,
+  running: false,
+  overtime: false,
+  serverNow: "2026-11-20T18:00:00.000Z",
+  ...over,
+});
+
+test("the judge runs the match timer; everyone else sees it only once it was started", async () => {
+  const user = userEvent.setup();
+  const playing = view({
+    phase: "playing",
+    viewer: { role: "judge", side: null, can: ["game"] },
+    decks: { a: slots("a"), b: slots("b") },
+    roll: { rounds: [{ a: 17, b: 4 }], winner: "a" },
+    tables: seated([[], [], []], [false, false, false], [false, false, false]),
+  });
+  let state = timer();
+  const calls = stub({
+    "GET /api/room/7": playing,
+    "GET /api/public/match/7/timer": () => state,
+    "POST /api/room/7/timer": (body: unknown) => {
+      const { action, table } = body as { action: string; table?: number };
+      if (action === "start") state = timer({ running: true, table: table ?? null });
+      if (action === "pause") state = { ...state, running: false, elapsedMs: 5 * 60_000 };
+      if (action === "reset") state = timer();
+      return state;
+    },
+  });
+  renderWithProviders(<DraftRoom matchId={7} />);
+  const panel = await screen.findByRole("region", { name: "Match-Timer" });
+  expect(within(panel).getByRole("timer")).toHaveTextContent("40:00");
+  expect(within(panel).queryByRole("button", { name: "Anhalten" })).not.toBeInTheDocument();
+
+  await user.click(within(panel).getByRole("combobox", { name: "Läuft für" }));
+  await user.click(await screen.findByRole("option", { name: "Tisch 2" }));
+  await user.click(within(panel).getByRole("button", { name: "Starten" }));
+  await waitFor(() => expect(posts(calls).at(-1)).toMatchObject({ url: "/api/room/7/timer", body: { action: "start", table: 2 } }));
+  expect(await within(panel).findByRole("button", { name: "Anhalten" })).toBeInTheDocument();
+  // In the select and, now that it runs for it, next to the title.
+  expect(within(panel).getAllByText("Tisch 2")).toHaveLength(2);
+
+  await user.click(within(panel).getByRole("button", { name: "Anhalten" }));
+  expect(await within(panel).findByText("Angehalten")).toBeInTheDocument();
+  expect(within(panel).getByRole("timer")).toHaveTextContent("35:00");
+  expect(within(panel).getByRole("button", { name: "Weiter" })).toBeInTheDocument();
+  await user.click(within(panel).getByRole("button", { name: "Zurücksetzen" }));
+  await waitFor(() => expect(within(panel).getByRole("timer")).toHaveTextContent("40:00"));
+});
+
+test("a team sees a started timer without its controls, in overtime counted up", async () => {
+  stub({
+    "GET /api/room/7": view({ phase: "playing", viewer: { role: "team", side: "a", can: [] }, decks: { a: slots("a"), b: slots("b") } }),
+    "GET /api/public/match/7/timer": timer({ table: 1, elapsedMs: 41 * 60_000 + 5000, overtime: true }),
+  });
+  renderWithProviders(<DraftRoom matchId={7} />);
+  const panel = await screen.findByRole("region", { name: "Match-Timer" });
+  expect(within(panel).getByRole("timer", { name: "Overtime seit 01:05" })).toHaveTextContent("+01:05");
+  expect(within(panel).getByText("Overtime")).toBeInTheDocument();
+  expect(within(panel).queryByRole("button")).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Links" })).not.toBeInTheDocument();
+});
+
+test("a spectator sees no timer panel before the judge starts it", async () => {
+  stub({ "GET /api/room/7": view(), "GET /api/public/match/7/timer": timer() });
+  renderWithProviders(<DraftRoom matchId={7} />);
+  await screen.findByRole("list", { name: "Ablauf" });
+  expect(screen.queryByRole("region", { name: "Match-Timer" })).not.toBeInTheDocument();
+});
+
+test("the judge finds the links to hand out: deck upload per team, the live view and the OBS timer sources", async () => {
+  const user = userEvent.setup();
+  const writeText = vi.fn(async () => undefined);
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  stub({ "GET /api/room/7": view({ viewer: { role: "judge", side: null, can: [] } }) });
+  renderWithProviders(<DraftRoom matchId={7} />);
+  const links = await screen.findByRole("region", { name: "Links" });
+  const origin = window.location.origin;
+  for (const url of [
+    `${origin}/manager/decks/7?team=glimmer-gang`,
+    `${origin}/manager/decks/7?team=funkenflug`,
+    `${origin}/match/7`,
+    `${origin}/overlay/timer?match=7`,
+    `${origin}/overlay/timer-zahl?match=7`,
+  ]) {
+    expect(within(links).getByText(url)).toBeInTheDocument();
+  }
+  await user.click(within(links).getByRole("button", { name: "Link kopieren: OBS-Browserquelle: Timer, nur die Zahl" }));
+  expect(writeText).toHaveBeenCalledWith(`${origin}/overlay/timer-zahl?match=7`);
 });
 
 test("a knockout still level after the last table is awarded to a team after confirming", async () => {
@@ -349,4 +446,56 @@ test("a stream the server refuses is reopened after a pause, and says so meanwhi
   expect(calls.filter((c) => c.url === "/api/room/7").length).toBeGreaterThanOrEqual(2);
   act(() => FakeEventSource.last.open());
   expect(screen.queryByRole("status")).not.toBeInTheDocument();
+});
+
+test("a finished match shows no timer, not even to the judge", async () => {
+  stub({
+    "GET /api/room/7": view({ phase: "finished", viewer: { role: "judge", side: null, can: [] }, decks: { a: slots("a"), b: slots("b") } }),
+    "GET /api/public/match/7/timer": timer({ elapsedMs: 20 * 60_000 }),
+  });
+  renderWithProviders(<DraftRoom matchId={7} />);
+  await screen.findByRole("region", { name: "Links" });
+  expect(screen.queryByRole("region", { name: "Match-Timer" })).not.toBeInTheDocument();
+});
+
+test("the judge corrects a decklist during the deck check; a team gets no such button", async () => {
+  const user = userEvent.setup();
+  const checking = (role: "judge" | "team") =>
+    view({
+      viewer: role === "judge" ? { role, side: null, can: ["approve", "reject"] } : { role, side: "a", can: [] },
+      decks: { a: slots("a", [{ status: "approved", list: "4 Goofy - Ghost Huntr" }, {}, {}]), b: slots("b") },
+    });
+  const calls = stub({
+    "GET /api/room/7": checking("judge"),
+    "POST /api/room/7/decks/101/correct": (body: unknown) => {
+      const { list } = body as { list: string };
+      return view({
+        seq: 4,
+        viewer: { role: "judge", side: null, can: ["approve", "reject"] },
+        decks: { a: slots("a", [{ status: "pending", list }, {}, {}]), b: slots("b") },
+      });
+    },
+  });
+  const first = renderWithProviders(<DraftRoom matchId={7} />);
+  const deck = within(await screen.findByRole("group", { name: "Deck 1 von Glimmer Gang" }));
+  await user.click(deck.getByRole("button", { name: "Deck 1 von Glimmer Gang korrigieren" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Deck 1 von Glimmer Gang korrigieren" }));
+  const field = dialog.getByLabelText("Deckliste");
+  expect(field).toHaveValue("4 Goofy - Ghost Huntr");
+  // Nothing to save until the list differs.
+  expect(dialog.getByRole("button", { name: "Korrektur speichern" })).toBeDisabled();
+  await user.clear(field);
+  await user.type(field, "4 Goofy - Ghost Hunter");
+  await user.click(dialog.getByRole("button", { name: "Korrektur speichern" }));
+  await waitFor(() => expect(posts(calls).at(-1)).toEqual({ method: "POST", url: "/api/room/7/decks/101/correct", body: { list: "4 Goofy - Ghost Hunter" } }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  const after = within(screen.getByRole("group", { name: "Deck 1 von Glimmer Gang" }));
+  expect(after.getByText("Wartet auf Prüfung")).toBeInTheDocument();
+  expect(after.getByText("4 Goofy - Ghost Hunter")).toBeInTheDocument();
+  first.unmount();
+
+  stub({ "GET /api/room/7": checking("team") });
+  renderWithProviders(<DraftRoom matchId={7} />);
+  await screen.findByRole("group", { name: "Deck 1 von Glimmer Gang" });
+  expect(screen.queryByRole("button", { name: /korrigieren/ })).not.toBeInTheDocument();
 });

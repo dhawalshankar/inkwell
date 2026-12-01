@@ -125,7 +125,7 @@ function fake({ roles = ["streamer"] as Role[], state = initial() } = {}) {
       if (url === "/api/streamer/overlay/secret") {
         s.me = { ...s.me, overlay: { hasSecret: true } };
         const base = "https://liga.example/overlay";
-        return json({ secret: "geheim", urls: { scoreboard: `${base}/scoreboard#geheim`, decks: `${base}/decks#geheim`, lore: `${base}/lore#geheim` } });
+        return json({ secret: "geheim", urls: { scoreboard: `${base}/scoreboard#geheim`, decks: `${base}/decks#geheim`, lore: `${base}/lore#geheim`, timer: `${base}/timer#geheim`, timerNumber: `${base}/timer-zahl#geheim` } });
       }
       if (url === "/api/streamer/matches/127/lore" && method === "GET") return json({ tables: s.lore });
       if (url === "/api/streamer/matches/127/lore") {
@@ -264,6 +264,7 @@ test("the overlay links are shown once after making them, and making new ones as
   expect(links.getByText("Du hast noch keine Overlay-Links.")).toBeInTheDocument();
   await user.click(links.getByRole("button", { name: "Overlay-Links erzeugen" }));
   expect(await links.findByLabelText("Spielstand")).toHaveValue("https://liga.example/overlay/scoreboard#geheim");
+  expect(links.getByLabelText("Timer, nur die Zahl")).toHaveValue("https://liga.example/overlay/timer-zahl#geheim");
   expect(links.getByLabelText("Decks")).toHaveValue("https://liga.example/overlay/decks#geheim");
   expect(links.getByLabelText("Lore")).toHaveValue("https://liga.example/overlay/lore#geheim");
   expect(links.getByRole("button", { name: "Spielstand-Link kopieren" })).toBeInTheDocument();

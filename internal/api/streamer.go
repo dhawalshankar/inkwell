@@ -406,6 +406,7 @@ func (a *API) streamerOverlaySecret(w http.ResponseWriter, r *http.Request) erro
 		URLs   map[string]string `json:"urls"`
 	}{secret, map[string]string{
 		"scoreboard": a.overlayURL("scoreboard", secret), "decks": a.overlayURL("decks", secret), "lore": a.overlayURL("lore", secret),
+		"timer": a.overlayURL("timer", secret), "timerNumber": a.overlayURL("timer-zahl", secret),
 	}})
 	return nil
 }

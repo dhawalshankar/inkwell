@@ -90,6 +90,39 @@ func TestAdminSeasonsCreateEditCurrentDelete(t *testing.T) {
 	}
 }
 
+// A season can limit how many matches managers put on one day; left out, it doesn't.
+func TestAdminSeasonMatchesPerDay(t *testing.T) {
+	a, s := newTestAPI(t)
+	_, session := loggedIn(t, s, "admin@example.org", "admin")
+	c := []string{"Cookie", cookie + "=" + session}
+	rec := post(t, a, "/api/admin/seasons", season3, c...)
+	wantStatus(t, rec, http.StatusOK, "")
+	created := decode[adminSeasonJSON](t, rec.Body.Bytes())
+	if created.MatchesPerDay != 0 {
+		t.Fatalf("matchesPerDay = %d without the field", created.MatchesPerDay)
+	}
+	path := fmt.Sprintf("/api/admin/seasons/%d", created.ID)
+	with := func(n string) string { return strings.Replace(season3, `"name"`, `"matchesPerDay":`+n+`,"name"`, 1) }
+	rec = post(t, a, path, with("2"), c...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if got := decode[adminSeasonJSON](t, rec.Body.Bytes()); got.MatchesPerDay != 2 {
+		t.Fatalf("matchesPerDay = %d, want 2", got.MatchesPerDay)
+	}
+	// An update without the field keeps the limit.
+	rec = post(t, a, path, strings.Replace(season3, `"kFactor":32`, `"kFactor":24`, 1), c...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if got := decode[adminSeasonJSON](t, rec.Body.Bytes()); got.MatchesPerDay != 2 {
+		t.Fatalf("matchesPerDay = %d after an update without it, want 2", got.MatchesPerDay)
+	}
+	for _, bad := range []string{"-1", "21"} {
+		rec = post(t, a, path, with(bad), c...)
+		wantStatus(t, rec, http.StatusBadRequest, "bad_request")
+		if !strings.Contains(rec.Body.String(), `"field":"matchesPerDay"`) {
+			t.Fatal(rec.Body)
+		}
+	}
+}
+
 func TestAdminSeasonValidation(t *testing.T) {
 	a, s := newTestAPI(t)
 	_, session := loggedIn(t, s, "admin@example.org", "admin")
