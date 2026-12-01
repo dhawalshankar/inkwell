@@ -6,7 +6,7 @@ require (
 	github.com/go-pdf/fpdf v0.9.0
 	golang.org/x/crypto v0.59.0
 	golang.org/x/image v0.48.0
-	modernc.org/sqlite v1.62.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (
