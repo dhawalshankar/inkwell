@@ -126,7 +126,7 @@ func TestJudgeClaim(t *testing.T) {
 		t.Fatalf("judge_claim audit = %+v", e)
 	}
 
-	_, other := loggedIn(t, s, "judge2@example.org", "judge")
+	_, other := loggedInAt(t, s, judgeNow, "judge2@example.org", "judge")
 	rec = post(t, a, "/api/judge/matches/127/claim", `{}`, cookieOf(other)...)
 	wantStatus(t, rec, http.StatusConflict, "conflict")
 	if !strings.Contains(rec.Body.String(), "Dieses Match hat schon einen Judge.") {
@@ -149,7 +149,7 @@ func TestJudgeRelease(t *testing.T) {
 		t.Fatal("no judge_release audit")
 	}
 
-	_, other := loggedIn(t, s, "judge2@example.org", "judge")
+	_, other := loggedInAt(t, s, judgeNow, "judge2@example.org", "judge")
 	wantStatus(t, post(t, a, "/api/judge/matches/126/release", `{}`, cookieOf(other)...), http.StatusNotFound, "not_found")
 
 	wantStatus(t, post(t, a, "/api/judge/matches/127/claim", `{}`, judge...), http.StatusOK, "")
@@ -235,7 +235,7 @@ func TestJudgeSlots(t *testing.T) {
 		t.Fatalf("match 128 in the new slot = %+v", open)
 	}
 
-	_, other := loggedIn(t, s, "judge2@example.org", "judge")
+	_, other := loggedInAt(t, s, judgeNow, "judge2@example.org", "judge")
 	path := "/api/judge/slots/" + strconv.FormatInt(created.ID, 10) + "/delete"
 	wantStatus(t, post(t, a, path, `{}`, cookieOf(other)...), http.StatusNotFound, "not_found")
 	rec = post(t, a, path, `{}`, judge...)
