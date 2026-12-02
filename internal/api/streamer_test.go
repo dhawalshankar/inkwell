@@ -286,7 +286,7 @@ func TestStreamerClaim(t *testing.T) {
 		t.Fatalf("claim audit = %+v", e)
 	}
 
-	_, other := loggedIn(t, s, "streamer2@example.org", "streamer")
+	_, other := loggedInAt(t, s, a.now(), "streamer2@example.org", "streamer")
 	rec = post(t, a, "/api/streamer/matches/128/claim", `{"channel":"ltd2"}`, cookieOf(other)...)
 	wantStatus(t, rec, http.StatusConflict, "conflict")
 	if !strings.Contains(rec.Body.String(), "schon einen Streamer") {
@@ -488,7 +488,7 @@ func TestStreamerOverlay(t *testing.T) {
 		t.Fatal(rec.Body)
 	}
 	wantStatus(t, post(t, a, "/api/streamer/matches/128/lore", `{"table":2,"a":21,"b":0}`, streamer...), http.StatusBadRequest, "bad_request")
-	_, other := loggedIn(t, s, "streamer2@example.org", "streamer")
+	_, other := loggedInAt(t, s, a.now(), "streamer2@example.org", "streamer")
 	wantStatus(t, post(t, a, "/api/streamer/matches/128/lore", `{"table":1,"a":1,"b":1}`, cookieOf(other)...), http.StatusNotFound, "not_found")
 	if o := decode[overlayResp](t, post(t, a, "/api/overlay", `{"secret":"inkwell-demo-overlay"}`).Body.Bytes()); o.Lore[1].A != 7 || o.Lore[1].B != 19 {
 		t.Fatalf("overlay lore = %+v", o.Lore)
