@@ -1,13 +1,23 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useLocation } from "react-router";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "../App";
 import type { Role } from "../api/auth";
 import type { CasterLink, Compensation, LoreTable, StreamerProfile, StreamMatch, StreamMatches } from "../api/streamer";
 import { renderWithProviders } from "../test/render";
 
-afterEach(() => vi.unstubAllGlobals());
+// The fixtures' dates are fixed and the tests check them as calendar text, while
+// the page decides from today what is upcoming: pin today before the earliest one.
+// Only Date is faked, so userEvent and waitFor keep their real timers.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-01T12:00:00Z"));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 type Call = { method: string; url: string; body: unknown };
 
