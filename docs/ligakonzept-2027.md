@@ -2,7 +2,7 @@
 
 Dec 15, 2026 · Dennis
 
-> Markdown version of `Final - Luminari-Teamliga-DACH_Ligakonzept_2027_Stand-2026-12-15.pdf` (12 pages). The text is unchanged; only the page breaks are gone, and the diagram in section 7 is the PDF's own image, with its labels transcribed below it.
+> Markdown version of the PDF `Final - Luminari-Teamliga-DACH_Ligakonzept_2027_Stand-2026-12-15.pdf` (12 pages; as received, before it was filed as `Ligakonzept-2027_Stand-2026-12-15.pdf`). The text is unchanged; only the page breaks are gone, and the diagram in section 7 is the PDF's own image, with its labels transcribed below it.
 
 ## 1. Ziel und Leitgedanken
 
@@ -142,15 +142,15 @@ Neun Kombinationen sind möglich; bei den drei Fällen mit gleich vielen Matchpu
 
 | Fall | Team 1 (S–U–N) | Team 2 (S–U–N) | Matchpunkte | Ausgang der Begegnung |
 | --- | --- | --- | --- | --- |
-| 1 | 4–0–0 | 0–0–4 | 4:0 | Sieg Team 1 |
-| 2 | 3–0–1 | 1–0–3 | 3:1 | Sieg Team 1 |
-| 3 | 2–0–2 | 2–0–2 | 2:2 | Spielverhältnis entscheidet, sonst unentschieden |
-| 4 | 3–1–0 | 0–1–3 | 3:0 | Sieg Team 1 |
-| 5 | 2–1–1 | 1–1–2 | 2:1 | Sieg Team 1 |
-| 6 | 2–2–0 | 0–2–2 | 2:0 | Sieg Team 1 |
-| 7 | 1–2–1 | 1–2–1 | 1:1 | Spielverhältnis entscheidet, sonst unentschieden |
-| 8 | 1–3–0 | 0–3–1 | 1:0 | Sieg Team 1 |
-| 9 | 0–4–0 | 0–4–0 | 0:0 | Spielverhältnis entscheidet, sonst unentschieden |
+| 1 | 4–0–0 | 0–0–4 | 4 : 0 | Sieg Team 1 |
+| 2 | 3–0–1 | 1–0–3 | 3 : 1 | Sieg Team 1 |
+| 3 | 2–0–2 | 2–0–2 | 2 : 2 | Spielverhältnis entscheidet, sonst unentschieden |
+| 4 | 3–1–0 | 0–1–3 | 3 : 0 | Sieg Team 1 |
+| 5 | 2–1–1 | 1–1–2 | 2 : 1 | Sieg Team 1 |
+| 6 | 2–2–0 | 0–2–2 | 2 : 0 | Sieg Team 1 |
+| 7 | 1–2–1 | 1–2–1 | 1 : 1 | Spielverhältnis entscheidet, sonst unentschieden |
+| 8 | 1–3–0 | 0–3–1 | 1 : 0 | Sieg Team 1 |
+| 9 | 0–4–0 | 0–4–0 | 0 : 0 | Spielverhältnis entscheidet, sonst unentschieden |
 
 S = Sieg, U = Unentschieden, N = Niederlage. Gewinnt Team 2, gilt dasselbe spiegelbildlich. Beispiel zu Fall 3: Team 1 gewinnt zwei Matches je 2:0 und verliert zwei Matches je 1:2. Damit steht das Spielverhältnis 6:4, und Team 1 gewinnt die Begegnung.
 
@@ -186,11 +186,11 @@ Zwischen zwei Ebenen wechseln je zwei Teams direkt und ein weiteres über die Re
 - **Liga 1 · 12 Teams:** Platz 1–4 spielen am Finalwochenende um den Meister. Platz 5–9 bleiben · Platz 10 spielt Relegation
 - Pfeil Liga 1 → Liga 2 (rot): Platz 11 und 12 steigen ab
 - Pfeil Liga 2 → Liga 1 (grün): Platz 1 und 2 steigen auf
-- **Relegation** (Pfeile von Liga 1 und Liga 2): Liga 1 Pl. 10 gegen Liga 2 Pl. 3. Sieger spielt in Liga 1
+- **Relegation** (gelbe Pfeile von Liga 1 und Liga 2): Liga 1 Pl. 10 gegen Liga 2 Pl. 3. Sieger spielt in Liga 1
 - **Liga 2 · 12 Teams:** Platz 3 spielt Relegation um den Aufstieg. Platz 4–9 bleiben · Platz 10 spielt Relegation
 - Pfeil Liga 2 → Qualifikationsturnier (rot): Platz 11 und 12 scheiden aus
 - Pfeil Qualifikationsturnier → Liga 2 (grün): Platz 1 und 2 rücken nach
-- **Relegation** (Pfeile von Liga 2 und Qualifikationsturnier): Liga 2 Pl. 10 gegen Quali Pl. 3. Sieger spielt in Liga 2
+- **Relegation** (gelbe Pfeile von Liga 2 und Qualifikationsturnier): Liga 2 Pl. 10 gegen Quali Pl. 3. Sieger spielt in Liga 2
 - **Qualifikationsturnier:** Einstieg für neue Teams · Platz 3 spielt Relegation
 
 </details>
