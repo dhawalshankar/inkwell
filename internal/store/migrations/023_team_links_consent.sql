@@ -21,3 +21,6 @@ ALTER TABLE streamers ADD COLUMN publish_consent_by INTEGER REFERENCES accounts(
 -- need no source ids of their own.
 ALTER TABLE tournaments ADD COLUMN source_id TEXT;
 CREATE UNIQUE INDEX tournaments_source_id ON tournaments(source_id) WHERE source_id IS NOT NULL;
+
+-- Whether a photo is public depends on the team of the player's latest roster.
+CREATE INDEX rosters_by_player ON rosters(player_id);
