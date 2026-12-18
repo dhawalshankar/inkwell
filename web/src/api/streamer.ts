@@ -23,6 +23,8 @@ export type StreamerProfile = StreamerLinks & {
   public: boolean;
   // Null until the streamer agreed to publish their photo, bio and links.
   consent: Consent | null;
+  // Only the streamer may agree; an admin may only withdraw.
+  canConsent: boolean;
   onboarding: OnboardingStep[];
   overlay: { hasSecret: boolean };
   // The streamer's own Twitch channel for the stream buttons; enabled while

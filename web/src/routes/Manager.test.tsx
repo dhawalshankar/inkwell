@@ -28,6 +28,7 @@ const body = (slug: string, name: string, over: Partial<ManagerTeam> = {}): Mana
     youtube: "",
     twitterX: "",
     consent: null,
+    canConsent: true,
   },
   season: { id: 3, name: "Saison 3" },
   division: 1,
@@ -99,7 +100,13 @@ type Fake = { refs?: ManagerTeamRef[]; roles?: Role[]; schedule?: TeamSchedule["
 function fakeManager({ refs = [{ slug: "glimmer-gang", name: "Glimmer Gang", logoUrl: null }], roles = ["manager"], schedule = [], addresses }: Fake = {}) {
   let stored = addresses ?? { enabled: true, shipping: { address: null, updatedAt: null }, billing: { address: null, updatedAt: null } };
   const calls: Call[] = [];
-  const teams = new Map(refs.map((r) => [r.slug, body(r.slug, r.name)]));
+  const teams = new Map(
+    refs.map((r) => {
+      const team = body(r.slug, r.name);
+      team.team.canConsent = roles.includes("manager");
+      return [r.slug, team] as const;
+    }),
+  );
   const json = (b: unknown, status = 200) => Response.json(b, { status });
   vi.stubGlobal(
     "fetch",
@@ -379,4 +386,12 @@ test("a manager gives and withdraws the team's consent to publish", async () => 
   await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Zurückziehen" }));
   expect(await card.findByText(/Noch keine Zustimmung/)).toBeInTheDocument();
   expect(calls.filter((c) => c.url === "/api/manager/team/glimmer-gang/consent").at(-1)?.body).toEqual({ consent: false });
+});
+
+test("an admin who doesn't manage the team can withdraw its consent but not give it", async () => {
+  fakeManager({ roles: ["admin"] });
+  render("/manager/profil?team=glimmer-gang");
+  expect(await screen.findByText(/Noch keine Zustimmung/)).toBeInTheDocument();
+  expect(screen.getByText("Zustimmen können nur die Manager des Teams selbst.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Zustimmen" })).not.toBeInTheDocument();
 });

@@ -14,6 +14,8 @@ export function ConsentCard({
   consent,
   missing,
   withdrawHint,
+  canConsent,
+  notOwner,
   onChange,
   pending,
   error,
@@ -22,6 +24,8 @@ export function ConsentCard({
   consent: Consent | null;
   missing: string;
   withdrawHint: string;
+  canConsent: boolean;
+  notOwner: string;
   onChange: (consent: boolean, onSuccess: () => void) => void;
   pending: boolean;
   error?: string;
@@ -42,10 +46,12 @@ export function ConsentCard({
             <Button variant="secondary" disabled={pending} onClick={() => setConfirming(true)}>
               {t.withdraw}
             </Button>
-          ) : (
+          ) : canConsent ? (
             <Button disabled={pending} aria-busy={pending || undefined} onClick={() => onChange(true, () => toast({ title: t.saved, tone: "success" }))}>
               {t.give}
             </Button>
+          ) : (
+            <p className="text-sm text-muted">{notOwner}</p>
           )}
         </div>
       </CardBody>

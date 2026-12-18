@@ -139,6 +139,8 @@ function TeamConsentCard({ data }: { data: ManagerTeam }) {
       consent={data.team.consent}
       missing={t.consentMissing}
       withdrawHint={t.consentWithdrawHint}
+      canConsent={data.team.canConsent}
+      notOwner={t.consentNotOwner}
       onChange={(consent, onSuccess) => set.mutate(consent, { onSuccess })}
       pending={set.isPending}
       error={set.error?.message}

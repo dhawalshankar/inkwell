@@ -117,6 +117,7 @@ export const manager = {
     consentIntro:
       "Mit eurer Zustimmung zeigt Inkwell öffentlich die Links und den Discord-Link des Teams und die Fotos eurer Spieler. Stimmt nur zu, wenn eure Spieler mit ihren Fotos einverstanden sind. Namen, Ergebnisse, Decklisten und das Logo sind immer öffentlich.",
     consentMissing: "Noch keine Zustimmung. Links, Discord und Spielerfotos sind gespeichert, aber nicht öffentlich.",
+    consentNotOwner: "Zustimmen können nur die Manager des Teams selbst.",
     consentWithdrawHint: "Links, Discord und Spielerfotos verschwinden dann sofort von den öffentlichen Seiten. Gespeichert bleiben sie.",
     saved: "Profil gespeichert",
     unsaved: "Nicht gespeichert",

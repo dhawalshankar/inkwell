@@ -107,6 +107,8 @@ function StreamerConsentCard({ profile, sel }: { profile: StreamerProfile; sel: 
       consent={profile.consent}
       missing={t.consentMissing}
       withdrawHint={t.consentWithdrawHint}
+      canConsent={profile.canConsent}
+      notOwner={t.consentNotOwner}
       onChange={(consent, onSuccess) => set.mutate(consent, { onSuccess })}
       pending={set.isPending}
       error={set.error?.message}
