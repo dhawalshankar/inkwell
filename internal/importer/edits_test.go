@@ -676,6 +676,7 @@ func TestApplyTeamLinksWithoutConsentAndNotOverAnEdit(t *testing.T) {
 	plan := testPlan()
 	plan.Teams[0].Homepage, plan.Teams[0].Twitch = ptr("https://amber-owls.example"), ptr("https://www.twitch.tv/owls")
 	plan.Teams[1].Instagram = ptr("https://www.instagram.com/foxes")
+	plan.Teams[0].HasLinks, plan.Teams[1].HasLinks = true, true
 	apply(t, db, plan)
 	const q = `SELECT source_id, homepage, instagram, twitch, youtube, twitter_x, publish_consent_at, publish_consent_by
 		FROM teams ORDER BY source_id`
@@ -686,7 +687,8 @@ func TestApplyTeamLinksWithoutConsentAndNotOverAnEdit(t *testing.T) {
 
 	db.adminWrite(t, "UPDATE teams SET publish_consent_at = '2026-12-01T10:00:00Z' WHERE source_id = 'team:1'")
 	foxes := db.id(t, "SELECT id FROM teams WHERE source_id = 'team:2'")
-	must(t, db.st.UpdateTeam(ctx, foxes, store.TeamSettings{Slug: "copper-foxes", Name: "Copper Foxes", Short: ptr("CF"), LogoScale: 1.2, Active: true, SortOrder: 2}, nil))
+	must(t, db.st.UpdateTeam(ctx, foxes, store.TeamSettings{Slug: "copper-foxes", Name: "Copper Foxes", Short: ptr("CF"), LogoScale: 1.2, Active: true, SortOrder: 2,
+		TeamLinks: store.TeamLinks{Instagram: ptr("https://www.instagram.com/foxes")}}, nil))
 	plan.Teams[0].Twitch, plan.Teams[0].YouTube = nil, ptr("https://www.youtube.com/@owls")
 	plan.Teams[1].Instagram, plan.Teams[1].TwitterX = ptr("https://www.instagram.com/foxes2"), ptr("https://x.com/foxes")
 	diff := apply(t, db, plan)
@@ -697,5 +699,23 @@ func TestApplyTeamLinksWithoutConsentAndNotOverAnEdit(t *testing.T) {
 	td := tableDiff(t, diff, "teams")
 	if keptCounts(td) != "+0 ~1 =0 −0 stale 0 kept 1" || fmt.Sprint(td.Changed[0].Columns) != "[{twitch https://www.twitch.tv/owls NULL} {youtube NULL https://www.youtube.com/@owls}]" {
 		t.Errorf("teams diff %s %+v", keptCounts(td), td.Changed)
+	}
+}
+
+func TestApplyLeavesTheLinksOfATeamWithoutAPage(t *testing.T) {
+	db := newTestDB(t)
+	plan := testPlan()
+	plan.Teams[0].HasLinks, plan.Teams[0].Instagram = true, ptr("https://www.instagram.com/owls")
+	apply(t, db, plan)
+	db.adminWrite(t, "UPDATE teams SET twitch = 'https://www.twitch.tv/foxes' WHERE source_id = 'team:2'")
+
+	plan = testPlan()
+	diff := apply(t, db, plan)
+	if got := db.query(t, "SELECT source_id, instagram, twitch FROM teams ORDER BY source_id"); got !=
+		"team:1|https://www.instagram.com/owls|NULL team:2|NULL|https://www.twitch.tv/foxes" {
+		t.Errorf("teams = %s", got)
+	}
+	if !diff.Empty() {
+		t.Errorf("re-import without pages:\n%s", diff)
 	}
 }

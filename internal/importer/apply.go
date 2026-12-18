@@ -335,10 +335,12 @@ func (w *writer) currentSeason() (id int64, passedOver map[string]string, err er
 
 func (w *writer) writeTeams() error {
 	for _, t := range w.plan.Teams {
-		cols := []string{"slug", "name", "short", "logo_scale", "active", "sort_order",
-			"homepage", "instagram", "twitch", "youtube", "twitter_x"}
-		vals := []any{t.Slug, t.Name, t.Short, t.LogoScale, t.Active, t.SortOrder,
-			t.Homepage, t.Instagram, t.Twitch, t.YouTube, t.TwitterX}
+		cols := []string{"slug", "name", "short", "logo_scale", "active", "sort_order"}
+		vals := []any{t.Slug, t.Name, t.Short, t.LogoScale, t.Active, t.SortOrder}
+		if t.HasLinks {
+			cols = append(cols, "homepage", "instagram", "twitch", "youtube", "twitter_x")
+			vals = append(vals, t.Homepage, t.Instagram, t.Twitch, t.YouTube, t.TwitterX)
+		}
 		if p, ok := w.paths[fileKey{FileLogo, t.SourceID}]; ok {
 			cols, vals = append(cols, "logo_path"), append(vals, p)
 		}

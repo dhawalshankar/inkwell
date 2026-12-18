@@ -358,8 +358,26 @@ func TestMapTeamLinks(t *testing.T) {
 			t.Errorf("%s links %v, want %v", id, got, want)
 		}
 	}
+	for id, want := range map[string]bool{"team:1": true, "team:3": true, "team:name:Paper Moths": false} {
+		if byID[id].HasLinks != want {
+			t.Errorf("%s has links %v", id, byID[id].HasLinks)
+		}
+	}
 	if !hasWarning(p, `team:2 instagram "@copper_foxes_fixture" not imported: not an https URL of at most 300 characters`) {
 		t.Errorf("warnings %q", p.Warnings)
+	}
+}
+
+func TestMapLeavesTheLinksOfATeamWhosePageIsMissing(t *testing.T) {
+	snap, _ := fetchFixture(t)
+	delete(snap.TeamPages, "amber-owls")
+	p, err := Map(snap, novaAlias, MapOptions{OldRulesThrough: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(p.Teams, func(tm TeamRow) bool { return tm.SourceID == "team:1" })
+	if p.Teams[i].HasLinks || p.Teams[i].Homepage != nil {
+		t.Errorf("team:1 = %+v", p.Teams[i])
 	}
 }
 

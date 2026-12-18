@@ -108,7 +108,8 @@ func (m *mapper) seasonTeam(season int64, team string, division int, qualifier b
 const maxTeamLink = 300
 
 // mapTeamLinks takes the links on the current season's team pages that are
-// https URLs, as Inkwell requires of them.
+// https URLs, as Inkwell requires of them. Teams without a page keep the links
+// they have here.
 func (m *mapper) mapTeamLinks() {
 	for _, slug := range slices.Sorted(maps.Keys(m.snap.TeamPages)) {
 		page := m.snap.TeamPages[slug]
@@ -120,6 +121,7 @@ func (m *mapper) mapTeamLinks() {
 			m.warn("the team page %s names no imported team, its links skipped", slug)
 			continue
 		}
+		row.HasLinks = true
 		s := page.Socials
 		for _, l := range []struct {
 			name string

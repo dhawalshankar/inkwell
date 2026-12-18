@@ -54,6 +54,8 @@ type TeamRow struct {
 	LogoScale float64
 	Active    bool
 	SortOrder int
+	// Whether the links are known: only a fetched team page has them.
+	HasLinks  bool
 	Homepage  *string
 	Instagram *string
 	Twitch    *string
