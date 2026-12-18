@@ -1,6 +1,12 @@
 package importer
 
-import "fmt"
+import (
+	"fmt"
+	"maps"
+	"net/url"
+	"slices"
+	"strings"
+)
 
 func (m *mapper) mapTeams() error {
 	for _, d := range sortedByKey(m.snap.MatchDetails) {
@@ -96,4 +102,55 @@ func (m *mapper) seasonTeam(season int64, team string, division int, qualifier b
 		m.warn("%s is in no table of season %d (%s), placed in division %d", team, season, why, division)
 	}
 	m.seasonTeams[key] = &SeasonTeamRow{SeasonID: season, TeamSourceID: team, Division: division, IsQualifier: qualifier}
+}
+
+// maxTeamLink is Inkwell's own limit for a team's links.
+const maxTeamLink = 300
+
+// mapTeamLinks takes the links on the current season's team pages that are
+// https URLs, as Inkwell requires of them.
+func (m *mapper) mapTeamLinks() {
+	for _, slug := range slices.Sorted(maps.Keys(m.snap.TeamPages)) {
+		page := m.snap.TeamPages[slug]
+		if page.Socials == nil {
+			continue
+		}
+		row := m.teams[page.Team.Name]
+		if row == nil {
+			m.warn("the team page %s names no imported team, its links skipped", slug)
+			continue
+		}
+		s := page.Socials
+		for _, l := range []struct {
+			name string
+			from *string
+			to   **string
+		}{
+			{"homepage", s.Homepage, &row.Homepage}, {"instagram", s.Instagram, &row.Instagram}, {"twitch", s.Twitch, &row.Twitch},
+			{"youtube", s.YouTube, &row.YouTube}, {"twitter", s.Twitter, &row.TwitterX},
+		} {
+			if l.from == nil {
+				continue
+			}
+			link, ok := teamLink(*l.from)
+			if !ok {
+				m.warn("%s %s %q not imported: not an https URL of at most %d characters", row.SourceID, l.name, *l.from, maxTeamLink)
+			}
+			*l.to = link
+		}
+	}
+}
+
+// teamLink is s trimmed, nil if that is empty; ok is false for anything but
+// an https URL of at most maxTeamLink bytes.
+func teamLink(s string) (link *string, ok bool) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return nil, true
+	}
+	u, err := url.Parse(s)
+	if len(s) > maxTeamLink || err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+		return nil, false
+	}
+	return &s, true
 }

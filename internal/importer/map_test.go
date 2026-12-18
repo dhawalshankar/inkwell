@@ -308,7 +308,7 @@ func TestMapTeams(t *testing.T) {
 			t.Errorf("demo team imported: %+v", tm)
 		}
 	}
-	if len(p.Teams) != 10 {
+	if len(p.Teams) != 11 {
 		t.Errorf("%d teams", len(p.Teams))
 	}
 	if m := byID["team:name:Paper Moths"]; m.Slug != "paper-moths" || m.Active || m.Short != nil {
@@ -336,6 +336,52 @@ func TestMapTeams(t *testing.T) {
 		if f.OwnerSourceID == "player:grey" || f.OwnerSourceID == "team:name:Paper Moths" {
 			t.Errorf("file %+v", f)
 		}
+	}
+}
+
+func TestMapTeamLinks(t *testing.T) {
+	p := mapFixture(t, novaAlias)
+	byID := map[string]TeamRow{}
+	for _, tm := range p.Teams {
+		byID[tm.SourceID] = tm
+	}
+	links := func(tm TeamRow) []any {
+		return []any{deref(tm.Homepage), deref(tm.Instagram), deref(tm.Twitch), deref(tm.YouTube), deref(tm.TwitterX)}
+	}
+	for id, want := range map[string][]any{
+		"team:1": {"https://amber-owls.example", "https://www.instagram.com/amber_owls_fixture",
+			"https://www.twitch.tv/amber_owls_fixture", nil, nil},
+		"team:2": {nil, nil, nil, "https://www.youtube.com/@copper_foxes_fixture", "https://x.com/copper_fixture"},
+		"team:3": {nil, nil, nil, nil, nil},
+	} {
+		if got := links(byID[id]); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s links %v, want %v", id, got, want)
+		}
+	}
+	if !hasWarning(p, `team:2 instagram "@copper_foxes_fixture" not imported: not an https URL of at most 300 characters`) {
+		t.Errorf("warnings %q", p.Warnings)
+	}
+}
+
+func TestTeamLinkAcceptsOnlyHTTPSURLs(t *testing.T) {
+	long := "https://example.org/" + strings.Repeat("a", 280)
+	for in, want := range map[string]any{
+		" https://example.org/team ": "https://example.org/team",
+		long:                         long,
+		long + "a":                   nil,
+		"http://example.org":         nil,
+		"https://":                   nil,
+		"https://user@example.org":   nil,
+		"example.org/team":           nil,
+		"javascript:alert(1)":        nil,
+	} {
+		got, ok := teamLink(in)
+		if deref(got) != want || ok != (want != nil) {
+			t.Errorf("teamLink(%q) = %v, %v", in, deref(got), ok)
+		}
+	}
+	if got, ok := teamLink("  "); got != nil || !ok {
+		t.Errorf("an empty link = %v, %v", deref(got), ok)
 	}
 }
 

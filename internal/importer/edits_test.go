@@ -669,3 +669,33 @@ func TestVerifyDowngradesOnlyWhatAMatchEditExplains(t *testing.T) {
 		t.Errorf("match 5's games %s after a forced import, want the admin's %s", got, edited)
 	}
 }
+
+func TestApplyTeamLinksWithoutConsentAndNotOverAnEdit(t *testing.T) {
+	ctx := context.Background()
+	db := newTestDB(t)
+	plan := testPlan()
+	plan.Teams[0].Homepage, plan.Teams[0].Twitch = ptr("https://amber-owls.example"), ptr("https://www.twitch.tv/owls")
+	plan.Teams[1].Instagram = ptr("https://www.instagram.com/foxes")
+	apply(t, db, plan)
+	const q = `SELECT source_id, homepage, instagram, twitch, youtube, twitter_x, publish_consent_at, publish_consent_by
+		FROM teams ORDER BY source_id`
+	if got := db.query(t, q); got != "team:1|https://amber-owls.example|NULL|https://www.twitch.tv/owls|NULL|NULL|NULL|NULL "+
+		"team:2|NULL|https://www.instagram.com/foxes|NULL|NULL|NULL|NULL|NULL" {
+		t.Errorf("teams = %s", got)
+	}
+
+	db.adminWrite(t, "UPDATE teams SET publish_consent_at = '2026-12-01T10:00:00Z' WHERE source_id = 'team:1'")
+	foxes := db.id(t, "SELECT id FROM teams WHERE source_id = 'team:2'")
+	must(t, db.st.UpdateTeam(ctx, foxes, store.TeamSettings{Slug: "copper-foxes", Name: "Copper Foxes", Short: ptr("CF"), LogoScale: 1.2, Active: true, SortOrder: 2}, nil))
+	plan.Teams[0].Twitch, plan.Teams[0].YouTube = nil, ptr("https://www.youtube.com/@owls")
+	plan.Teams[1].Instagram, plan.Teams[1].TwitterX = ptr("https://www.instagram.com/foxes2"), ptr("https://x.com/foxes")
+	diff := apply(t, db, plan)
+	if got := db.query(t, q); got != "team:1|https://amber-owls.example|NULL|NULL|https://www.youtube.com/@owls|NULL|2026-12-01T10:00:00Z|NULL "+
+		"team:2|NULL|https://www.instagram.com/foxes|NULL|NULL|NULL|NULL|NULL" {
+		t.Errorf("teams after the second import = %s", got)
+	}
+	td := tableDiff(t, diff, "teams")
+	if keptCounts(td) != "+0 ~1 =0 −0 stale 0 kept 1" || fmt.Sprint(td.Changed[0].Columns) != "[{twitch https://www.twitch.tv/owls NULL} {youtube NULL https://www.youtube.com/@owls}]" {
+		t.Errorf("teams diff %s %+v", keptCounts(td), td.Changed)
+	}
+}

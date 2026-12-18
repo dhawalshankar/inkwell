@@ -19,8 +19,9 @@ var ErrDemoDatabase = errors.New("the database holds the demo seed (meta.demo_se
 var errNoChange = errors.New("import changes nothing")
 
 // Apply writes plan into st in one transaction and reports what changed. Rows
-// are found again by source_id; an imported match's pairings and games and an
-// imported season's rosters are replaced; a player imported under a slug that
+// are found again by source_id; an imported match's pairings and games, an
+// imported season's rosters and an imported tournament's participants and
+// pairings are replaced; a player imported under a slug that
 // is now an alias is merged into the canonical player. Nothing else is
 // deleted. Rows an admin has changed (edited_at), and a team's roster in a
 // season an admin has changed (season_teams.roster_edited_at), are kept as
@@ -68,7 +69,7 @@ func Apply(ctx context.Context, st *store.Store, plan *Plan, sink FileSink, dry 
 		}
 		for _, step := range []func() error{w.writeSeasons, w.writeTeams, w.writeSeasonTeams, w.writePlayers,
 			w.writeRosters, w.writeMatchdays, w.writeMatches, w.writeDecks, w.writeTables, w.writeStreamers, w.writeStreams,
-			w.mergeAliases} {
+			w.writeTournaments, w.mergeAliases} {
 			if err := step(); err != nil {
 				return err
 			}
@@ -117,6 +118,9 @@ func checkUnique(plan *Plan) error {
 		add(r.SourceID)
 	}
 	for _, r := range plan.Streams {
+		add(r.SourceID)
+	}
+	for _, r := range plan.Tournaments {
 		add(r.SourceID)
 	}
 	if len(dup) > 0 {
@@ -331,8 +335,10 @@ func (w *writer) currentSeason() (id int64, passedOver map[string]string, err er
 
 func (w *writer) writeTeams() error {
 	for _, t := range w.plan.Teams {
-		cols := []string{"slug", "name", "short", "logo_scale", "active", "sort_order"}
-		vals := []any{t.Slug, t.Name, t.Short, t.LogoScale, t.Active, t.SortOrder}
+		cols := []string{"slug", "name", "short", "logo_scale", "active", "sort_order",
+			"homepage", "instagram", "twitch", "youtube", "twitter_x"}
+		vals := []any{t.Slug, t.Name, t.Short, t.LogoScale, t.Active, t.SortOrder,
+			t.Homepage, t.Instagram, t.Twitch, t.YouTube, t.TwitterX}
 		if p, ok := w.paths[fileKey{FileLogo, t.SourceID}]; ok {
 			cols, vals = append(cols, "logo_path"), append(vals, p)
 		}
@@ -876,6 +882,110 @@ func (w *writer) writeStreams() error {
 	return nil
 }
 
+const keptSettings = "settings differ from the original's"
+
+// writeTournaments writes the plan's tournaments and replaces their
+// participants, rounds and pairings, which can't be changed here once a
+// tournament is complete. The settings an admin can change (name, season,
+// start, visibility, rounds) are written only with a new tournament; one whose
+// settings differ from the plan's is reported as kept.
+func (w *writer) writeTournaments() error {
+	for _, t := range w.plan.Tournaments {
+		var id int64
+		err := w.tx.QueryRowContext(w.ctx, "SELECT id FROM tournaments WHERE source_id = ?", t.SourceID).Scan(&id)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			slug, err := w.freeTournamentSlug(t.Slug)
+			if err != nil {
+				return err
+			}
+			err = w.tx.QueryRowContext(w.ctx, `INSERT INTO tournaments (source_id, slug, name, season_id, starts_at, public,
+				rounds_total, status, created_at, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'complete', ?, ?) RETURNING id`,
+				t.SourceID, slug, t.Name, t.SeasonID, t.StartsAt, t.Public, t.RoundsTotal, t.StartsAt, t.FinishedAt).Scan(&id)
+			if err != nil {
+				return fmt.Errorf("tournaments %s: %w", t.SourceID, err)
+			}
+		case err != nil:
+			return err
+		default:
+			if err := w.exec("UPDATE tournaments SET status = 'complete', created_at = ?, finished_at = ? WHERE id = ?",
+				t.StartsAt, t.FinishedAt, id); err != nil {
+				return fmt.Errorf("tournaments %s: %w", t.SourceID, err)
+			}
+			var same bool
+			err := w.tx.QueryRowContext(w.ctx, `SELECT name = ? AND season_id IS ? AND starts_at IS ? AND public = ? AND rounds_total = ?
+				FROM tournaments WHERE id = ?`, t.Name, t.SeasonID, t.StartsAt, t.Public, t.RoundsTotal, id).Scan(&same)
+			if err != nil {
+				return err
+			}
+			if !same {
+				w.keep("tournaments", t.SourceID, keptSettings)
+			}
+		}
+		if err := w.replaceTournamentPlay(id, t); err != nil {
+			return fmt.Errorf("tournaments %s: %w", t.SourceID, err)
+		}
+	}
+	return nil
+}
+
+func (w *writer) replaceTournamentPlay(id int64, t TournamentRow) error {
+	for _, q := range []string{"DELETE FROM t_pairings WHERE tournament_id = ?", "DELETE FROM participants WHERE tournament_id = ?",
+		"DELETE FROM rounds WHERE tournament_id = ?"} {
+		if err := w.exec(q, id); err != nil {
+			return err
+		}
+	}
+	participants := map[string]int64{}
+	for _, p := range t.Participants {
+		team, err := w.team(p.TeamSourceID)
+		if err != nil {
+			return err
+		}
+		var dropped *string
+		if p.DroppedAfter != nil {
+			dropped = &t.StartsAt
+		}
+		var pid int64
+		if err := w.tx.QueryRowContext(w.ctx, `INSERT INTO participants (tournament_id, team_id, seed, dropped_at, dropped_after, created_at)
+			VALUES (?, ?, ?, ?, ?, ?) RETURNING id`, id, team, p.Seed, dropped, p.DroppedAfter, t.StartsAt).Scan(&pid); err != nil {
+			return fmt.Errorf("participant %s: %w", p.TeamSourceID, err)
+		}
+		participants[p.TeamSourceID] = pid
+	}
+	for no := 1; no <= t.Rounds; no++ {
+		if err := w.exec("INSERT INTO rounds (tournament_id, no, started_at) VALUES (?, ?, ?)", id, no, t.StartsAt); err != nil {
+			return err
+		}
+	}
+	for _, p := range t.Pairings {
+		var b *int64
+		if p.TeamBSourceID != nil {
+			pid := participants[*p.TeamBSourceID]
+			b = &pid
+		}
+		if err := w.exec(`INSERT INTO t_pairings (tournament_id, round_no, table_no, a_participant, b_participant, games_a, games_b,
+			intentional_draw, status, confirmed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?)`,
+			id, p.Round, p.TableNo, participants[p.TeamASourceID], b, p.GamesA, p.GamesB, p.IntentionalDraw, t.StartsAt); err != nil {
+			return fmt.Errorf("round %d %s: %w", p.Round, p.TeamASourceID, err)
+		}
+	}
+	return nil
+}
+
+// freeTournamentSlug is slug, or slug-2, -3, … if a tournament created here
+// has it.
+func (w *writer) freeTournamentSlug(slug string) (string, error) {
+	candidate := slug
+	for n := 2; ; n++ {
+		var taken bool
+		if err := w.tx.QueryRowContext(w.ctx, "SELECT EXISTS (SELECT 1 FROM tournaments WHERE slug = ?)", candidate).Scan(&taken); err != nil || !taken {
+			return candidate, err
+		}
+		candidate = fmt.Sprintf("%s-%d", slug, n)
+	}
+}
+
 // mergeAliases folds every imported player whose slug is now an alias into the
 // canonical player, then deletes it.
 func (w *writer) mergeAliases() error {
@@ -950,8 +1060,10 @@ var diffTables = []tableSpec{
 		"k_factor", "elo_includes_playoffs", "elo_prizes"},
 		`SELECT coalesce(source_id, 'seasons#' || id), name, id, name, starts_on, is_current, playoff_divisions,
 			direct_moves, start_elo, k_factor, elo_includes_playoffs, elo_prizes FROM seasons`},
-	{"teams", []string{"slug", "name", "short", "logo_path", "logo_scale", "active", "sort_order"},
-		`SELECT coalesce(source_id, 'teams#' || id), name, slug, name, short, logo_path, logo_scale, active, sort_order FROM teams`},
+	{"teams", []string{"slug", "name", "short", "logo_path", "logo_scale", "active", "sort_order",
+		"homepage", "instagram", "twitch", "youtube", "twitter_x"},
+		`SELECT coalesce(source_id, 'teams#' || id), name, slug, name, short, logo_path, logo_scale, active, sort_order,
+			homepage, instagram, twitch, youtube, twitter_x FROM teams`},
 	{"season_teams", []string{"division", "is_qualifier"},
 		`SELECT st.season_id || ' ' || coalesce(t.source_id, 'teams#' || t.id), t.name, st.division, st.is_qualifier
 			FROM season_teams st JOIN teams t ON t.id = st.team_id`},
@@ -986,6 +1098,19 @@ var diffTables = []tableSpec{
 			coalesce(m.source_id, m.id), st.slug, s.co_streamer, s.channel
 			FROM streams s JOIN streamers st ON st.id = s.streamer_id JOIN matches m ON m.id = s.match_id
 			JOIN teams ta ON ta.id = m.team_a JOIN teams tb ON tb.id = m.team_b`},
+	{"tournaments", []string{"slug", "name", "season_id", "status", "rounds_total", "public", "starts_at", "created_at",
+		"finished_at", "participants", "pairings"},
+		`SELECT coalesce(tn.source_id, 'tournaments#' || tn.id), tn.name, tn.slug, tn.name, tn.season_id, tn.status,
+			tn.rounds_total, tn.public, tn.starts_at, tn.created_at, tn.finished_at,
+			(SELECT group_concat(v, char(10)) FROM (SELECT p.seed || ' ' || t.slug || coalesce(' dropped after ' || p.dropped_after, '') AS v
+				FROM participants p JOIN teams t ON t.id = p.team_id WHERE p.tournament_id = tn.id ORDER BY p.seed, t.slug)),
+			(SELECT group_concat(v, char(10)) FROM (SELECT pr.round_no || '.' || coalesce(pr.table_no, 'bye') || ' ' || ta.slug
+					|| coalesce(' – ' || tb.slug, '') || ' ' || coalesce(pr.games_a || ':' || pr.games_b, '-')
+					|| iif(pr.intentional_draw, ' ID', '') || ' ' || pr.status AS v
+				FROM t_pairings pr JOIN participants pa ON pa.id = pr.a_participant JOIN teams ta ON ta.id = pa.team_id
+				LEFT JOIN participants pb ON pb.id = pr.b_participant LEFT JOIN teams tb ON tb.id = pb.team_id
+				WHERE pr.tournament_id = tn.id ORDER BY pr.round_no, pr.table_no IS NULL, pr.table_no, ta.slug))
+			FROM tournaments tn`},
 }
 
 type snapRow struct {
@@ -1137,6 +1262,9 @@ func planKeys(plan *Plan, teamKeys map[string]string) map[string]map[string]bool
 	}
 	for _, s := range plan.Streams {
 		add("streams", s.SourceID)
+	}
+	for _, t := range plan.Tournaments {
+		add("tournaments", t.SourceID)
 	}
 	return keys
 }
