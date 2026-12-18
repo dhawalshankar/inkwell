@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"testing"
+	"testing/fstest"
 )
 
 func names(t *testing.T, db *sql.DB, query string) []string {
@@ -43,6 +44,29 @@ func rowCounts(t *testing.T, db *sql.DB) map[string]int {
 	return out
 }
 
+// demoBefore is the demo seed without the files from number on, which need
+// columns of migrations after 020.
+func demoBefore(t *testing.T, number string) fs.FS {
+	t.Helper()
+	dir := os.DirFS("../../testdata/demo")
+	all, err := fs.Glob(dir, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := fstest.MapFS{}
+	for _, name := range all {
+		if name >= number {
+			continue
+		}
+		data, err := fs.ReadFile(dir, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[name] = &fstest.MapFile{Data: data}
+	}
+	return out
+}
+
 func TestForeignKeyMigration(t *testing.T) {
 	all, err := fs.Glob(migrations, "migrations/*.sql")
 	if err != nil {
@@ -63,7 +87,7 @@ func TestForeignKeyMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if _, err := s.SeedDemo(ctx, os.DirFS("../../testdata/demo")); err != nil {
+	if _, err := s.SeedDemo(ctx, demoBefore(t, "015")); err != nil {
 		t.Fatal(err)
 	}
 	var judged, recorded int

@@ -95,7 +95,7 @@ func newTeamRecord(r league.StandingRow) *teamRecord {
 		GameWins: r.GameWins, GameLosses: r.GameLosses}
 }
 
-// Always empty until teams can enter their links (Phase 3); kept for the original's shape.
+// The original's shape; empty until the team agreed to publish its links.
 type teamSocials struct {
 	Homepage  *string `json:"homepage"`
 	Instagram *string `json:"instagram"`
@@ -280,6 +280,7 @@ func (a *API) team(w http.ResponseWriter, r *http.Request) error {
 			Slug: p.Team.Slug, DivisionNo: p.Division},
 		Players: []rosterPlayer{}, Played: []teamMatch{}, Upcoming: []teamMatch{}, GeneratedAt: time.Now().UnixMilli(),
 		Active: p.Active, Founded: p.Founded, Discord: p.Discord, History: []teamSeasonRow{},
+		Socials: teamSocials{p.Links.Homepage, p.Links.Instagram, p.Links.Twitch, p.Links.YouTube, p.Links.TwitterX},
 	}
 	for _, e := range p.Roster {
 		resp.Players = append(resp.Players, rosterPlayer{Slug: e.Player.Slug, Name: e.Player.Name, Role: e.Role, ImageURL: photoURL(e.Player),

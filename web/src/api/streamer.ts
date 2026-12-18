@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getJSON, postFile, postJSON } from "./client";
 import type { Address, JudgeSlot, Kit, NewJudgeSlot, TeamRef } from "./judge";
+import type { Consent } from "./manager";
 import type { Stage } from "./matches";
 
 // The streamer dashboard (/streamer). Every call names the profile in
@@ -20,6 +21,8 @@ export type StreamerProfile = StreamerLinks & {
   photoUrl: string | null;
   discord: string;
   public: boolean;
+  // Null until the streamer agreed to publish their photo, bio and links.
+  consent: Consent | null;
   onboarding: OnboardingStep[];
   overlay: { hasSecret: boolean };
   // The streamer's own Twitch channel for the stream buttons; enabled while
@@ -111,6 +114,9 @@ export const streamerTwitchConnectURL = (sel: string) => `/api/streamer/twitch/c
 export const useDisconnectStreamerTwitch = (sel: string) => useProfileMutation(sel, (_: void, q) => postJSON<StreamerProfile>(`/api/streamer/twitch/disconnect${q}`, {}));
 
 export const useSaveStreamerProfile = (sel: string) => useProfileMutation(sel, (v: ProfileSettings, q) => postJSON<StreamerProfile>(`/api/streamer/profile${q}`, v));
+
+export const useSetStreamerConsent = (sel: string) =>
+  useProfileMutation(sel, (consent: boolean, q) => postJSON<StreamerProfile>(`/api/streamer/consent${q}`, { consent }));
 
 export const useUploadStreamerPhoto = (sel: string) => useProfileMutation(sel, (file: File, q) => postFile<StreamerProfile>(`/api/streamer/photo${q}`, file));
 

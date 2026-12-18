@@ -11,6 +11,7 @@ import { adminStreamers } from "./de/adminStreamers";
 import { adminIntegrations } from "./de/adminIntegrations";
 import { adminJobs } from "./de/adminJobs";
 import { auth } from "./de/auth";
+import { consent } from "./de/consent";
 import { contact } from "./de/contact";
 import { content } from "./de/content";
 import { decks } from "./de/decks";
@@ -39,4 +40,4 @@ import { quali } from "./de/quali";
 import { adminQuali } from "./de/adminQuali";
 import { managerQuali } from "./de/managerQuali";
 
-export const de = { ...shell, ...extras, ...content, ...contact, ...league, ...teams, ...players, ...decks, ...stats, ...quali, auth, room, judge, streamer, streams, caster, overlay, community, manager: { ...manager, ...managerDecks, ...managerSchedule, ...managerSurveys, ...managerQuali }, admin: { ...admin, ...adminTeams, ...adminSchedule, ...adminResults, ...adminPlayoffs, ...adminWarnings, ...adminContent, ...adminAnalytics, ...adminSeasonFormat, ...adminSurveys, ...adminJudges, ...adminStreamers, ...adminExtras, ...adminCommunity, ...adminQuali, ...adminJobs, ...adminIntegrations } };
+export const de = { ...shell, ...extras, ...content, ...contact, ...consent, ...league, ...teams, ...players, ...decks, ...stats, ...quali, auth, room, judge, streamer, streams, caster, overlay, community, manager: { ...manager, ...managerDecks, ...managerSchedule, ...managerSurveys, ...managerQuali }, admin: { ...admin, ...adminTeams, ...adminSchedule, ...adminResults, ...adminPlayoffs, ...adminWarnings, ...adminContent, ...adminAnalytics, ...adminSeasonFormat, ...adminSurveys, ...adminJudges, ...adminStreamers, ...adminExtras, ...adminCommunity, ...adminQuali, ...adminJobs, ...adminIntegrations } };

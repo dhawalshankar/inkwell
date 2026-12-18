@@ -308,16 +308,18 @@ type TPlayer struct {
 	Name      string
 	Nickname  *string
 	ImagePath *string
+	// ImagePath once public (see shownPhoto).
+	ShownPath *string
 	HasDeck   bool
 }
 
 func (s *Store) TournamentRoster(ctx context.Context, participantID int64) ([]TPlayer, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT p.id, p.slug, p.name, p.nickname, p.image_path,
-		       EXISTS (SELECT 1 FROM t_decks d WHERE d.participant_id = r.participant_id AND d.player_id = p.id)
-		FROM t_roster r JOIN players p ON p.id = r.player_id
-		WHERE r.participant_id = ? AND p.erased_at IS NULL
-		ORDER BY r.added_at, p.id`, participantID)
+		SELECT pl.id, pl.slug, pl.name, pl.nickname, pl.image_path, `+shownPhoto+`,
+		       EXISTS (SELECT 1 FROM t_decks d WHERE d.participant_id = r.participant_id AND d.player_id = pl.id)
+		FROM t_roster r JOIN players pl ON pl.id = r.player_id
+		WHERE r.participant_id = ? AND pl.erased_at IS NULL
+		ORDER BY r.added_at, pl.id`, participantID)
 	if err != nil {
 		return nil, err
 	}
@@ -325,7 +327,7 @@ func (s *Store) TournamentRoster(ctx context.Context, participantID int64) ([]TP
 	out := []TPlayer{}
 	for rows.Next() {
 		var p TPlayer
-		if err := rows.Scan(&p.ID, &p.Slug, &p.Name, &p.Nickname, &p.ImagePath, &p.HasDeck); err != nil {
+		if err := rows.Scan(&p.ID, &p.Slug, &p.Name, &p.Nickname, &p.ImagePath, &p.ShownPath, &p.HasDeck); err != nil {
 			return nil, err
 		}
 		out = append(out, p)

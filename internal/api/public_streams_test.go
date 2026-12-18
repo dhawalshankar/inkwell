@@ -122,7 +122,8 @@ func TestPublicStreamers(t *testing.T) {
 	if d := list.Streamers[0]; d.Streams != 2 || d.LtdStreams != 2 || d.PhotoURL != nil || d.Twitch == nil {
 		t.Fatalf("demo streamer = %+v", d)
 	}
-	if f := list.Streamers[1]; f.Streams != 1 || f.YouTube == nil || *f.YouTube != "https://www.youtube.com/@funkenfee" {
+	// Funkenfee hasn't agreed to show her bio and links.
+	if f := list.Streamers[1]; f.Streams != 1 || f.YouTube != nil || f.Bio != nil {
 		t.Fatalf("funkenfee = %+v", f)
 	}
 

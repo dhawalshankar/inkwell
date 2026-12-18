@@ -161,7 +161,12 @@ func TestManagerRosterPhoto(t *testing.T) {
 	if got.Players[1].Slug != "bo" || got.Players[1].PhotoURL == nil || !strings.HasPrefix(*got.Players[1].PhotoURL, "/media/players/bo?v=") {
 		t.Fatalf("players = %+v", got.Players)
 	}
-	if rec := get(t, a, "/media/players/bo"); rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/png" {
+	if rec := get(t, a, "/media/players/bo", c...); rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/png" {
+		t.Fatalf("photo for the manager = %d %s", rec.Code, rec.Header())
+	}
+	wantStatus(t, get(t, a, "/media/players/bo"), http.StatusNotFound, "")
+	wantStatus(t, post(t, a, "/api/manager/team/crows/consent", `{"consent":true}`, c...), http.StatusOK, "")
+	if rec := get(t, a, "/media/players/bo"); rec.Code != http.StatusOK {
 		t.Fatalf("public photo = %d %s", rec.Code, rec.Header())
 	}
 	wantStatus(t, post(t, a, "/api/manager/team/crows/roster/2/photo/delete", `{}`, c...), http.StatusOK, "")

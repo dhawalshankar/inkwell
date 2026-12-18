@@ -354,17 +354,6 @@ func (s *Store) ErasedPlayerSources(ctx context.Context) (map[string]bool, error
 	return out, rows.Err()
 }
 
-// ShownPhoto is the photo file of the player with this slug, relative to the
-// data directory; ok is false unless they have one.
-func (s *Store) ShownPhoto(ctx context.Context, slug string) (path string, ok bool, err error) {
-	var p sql.NullString
-	err = s.db.QueryRowContext(ctx, "SELECT "+shownPhoto+" FROM players pl WHERE slug = ?", slug).Scan(&p)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", false, nil
-	}
-	return p.String, p.Valid, err
-}
-
 // markRoster records that an admin changed the teams' rosters in the season,
 // which the importer then keeps.
 func markRoster(ctx context.Context, tx *sql.Tx, seasonID int64, teamIDs ...int64) error {

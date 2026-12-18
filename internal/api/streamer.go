@@ -20,6 +20,7 @@ func (a *API) routeStreamer() {
 	streamer := func(h handlerFunc) http.Handler { return a.authed("streamer", h) }
 	a.mux.Handle("GET /api/streamer/me", streamer(a.streamerMe))
 	a.mux.Handle("POST /api/streamer/profile", streamer(a.mutation(a.streamerSaveProfile)))
+	a.mux.Handle("POST /api/streamer/consent", streamer(a.mutation(a.streamerConsent)))
 	a.mux.Handle("POST /api/streamer/photo", streamer(a.upload(a.streamerUploadPhoto)))
 	a.mux.Handle("POST /api/streamer/photo/delete", streamer(a.mutation(a.streamerDeletePhoto)))
 	a.mux.Handle("POST /api/streamer/onboarding/{step}", streamer(a.mutation(a.streamerOnboarding)))
@@ -89,19 +90,21 @@ func (a *API) currentStreamer(r *http.Request) (store.Streamer, error) {
 }
 
 type streamerProfileJSON struct {
-	ID         int64                `json:"id"`
-	Slug       string               `json:"slug"`
-	Name       string               `json:"name"`
-	Bio        *string              `json:"bio"`
-	PhotoURL   *string              `json:"photoUrl"`
-	Twitch     *string              `json:"twitch"`
-	YouTube    *string              `json:"youtube"`
-	Instagram  *string              `json:"instagram"`
-	TwitterX   *string              `json:"twitterX"`
-	Facebook   *string              `json:"facebook"`
-	StreamURL  *string              `json:"streamUrl"`
-	Discord    *string              `json:"discord"`
-	Public     bool                 `json:"public"`
+	ID        int64   `json:"id"`
+	Slug      string  `json:"slug"`
+	Name      string  `json:"name"`
+	Bio       *string `json:"bio"`
+	PhotoURL  *string `json:"photoUrl"`
+	Twitch    *string `json:"twitch"`
+	YouTube   *string `json:"youtube"`
+	Instagram *string `json:"instagram"`
+	TwitterX  *string `json:"twitterX"`
+	Facebook  *string `json:"facebook"`
+	StreamURL *string `json:"streamUrl"`
+	Discord   *string `json:"discord"`
+	Public    bool    `json:"public"`
+	// Null until the streamer agreed to publish their photo, bio and links.
+	Consent    *consentJSON         `json:"consent"`
 	Onboarding []onboardingStepJSON `json:"onboarding"`
 	Overlay    struct {
 		HasSecret bool `json:"hasSecret"`
@@ -139,6 +142,9 @@ func (a *API) writeStreamerProfile(w http.ResponseWriter, r *http.Request, id in
 		YouTube: st.YouTube, Instagram: st.Instagram, TwitterX: st.TwitterX, Facebook: st.Facebook, StreamURL: st.StreamURL,
 		Discord: st.Discord, Public: st.Public, Onboarding: make([]onboardingStepJSON, len(store.StreamerSteps)),
 	}
+	if st.ConsentAt != nil {
+		out.Consent = &consentJSON{At: *st.ConsentAt}
+	}
 	out.Overlay.HasSecret = st.HasOverlay
 	out.TwitchConnection.Enabled = a.twitchEnabled(r.Context())
 	if tw, err := a.store.StreamerTwitch(r.Context(), id); err == nil {
@@ -157,6 +163,21 @@ func (a *API) writeStreamerProfile(w http.ResponseWriter, r *http.Request, id in
 	}
 	writeJSON(w, out)
 	return nil
+}
+
+func (a *API) streamerConsent(w http.ResponseWriter, r *http.Request) error {
+	st, err := a.currentStreamer(r)
+	if err != nil {
+		return err
+	}
+	consent, err := decodeConsent(r)
+	if err != nil {
+		return err
+	}
+	if err := a.store.SetStreamerConsent(r.Context(), st.ID, consent, &accountFrom(r).ID, a.now()); err != nil {
+		return streamerError(err)
+	}
+	return a.writeStreamerProfile(w, r, st.ID)
 }
 
 func (a *API) streamerMe(w http.ResponseWriter, r *http.Request) error {
@@ -207,18 +228,10 @@ func (req streamerProfileRequest) profile(was bool) (store.StreamerProfile, erro
 	case tooLong(p.Discord, maxDiscordName):
 		return p, BadRequest("Der Discord-Name ist zu lang (höchstens " + strconv.Itoa(maxDiscordName) + " Zeichen).").On("discord")
 	}
-	for _, l := range []struct {
-		v            *string
-		field, label string
-	}{
+	return p, checkLinks(maxStreamerLink, []linkField{
 		{p.Twitch, "twitch", "Twitch"}, {p.YouTube, "youtube", "YouTube"}, {p.Instagram, "instagram", "Instagram"},
 		{p.TwitterX, "twitterX", "X"}, {p.Facebook, "facebook", "Facebook"}, {p.StreamURL, "streamUrl", "Stream"},
-	} {
-		if l.v != nil && !isHTTPS(*l.v, maxStreamerLink) {
-			return p, BadRequest(fmt.Sprintf("Der %s-Link muss eine https-Adresse sein (höchstens %d Zeichen).", l.label, maxStreamerLink)).On(l.field)
-		}
-	}
-	return p, nil
+	})
 }
 
 func (a *API) streamerSaveProfile(w http.ResponseWriter, r *http.Request) error {

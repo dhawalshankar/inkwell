@@ -155,9 +155,10 @@ func TestAdminStreamers(t *testing.T) {
 	a.WithDataDir(t.TempDir())
 	rec = postImage(t, a, "/api/admin/streamers/2/photo", "image/png", pngBytes(t, 8, 8), admin...)
 	wantStatus(t, rec, http.StatusOK, "")
-	if get(t, a, "/media/streamers/funkenfee").Code != http.StatusOK {
+	if get(t, a, "/media/streamers/funkenfee", admin...).Code != http.StatusOK {
 		t.Fatal("photo not served")
 	}
+	wantStatus(t, get(t, a, "/media/streamers/funkenfee"), http.StatusNotFound, "")
 	wantStatus(t, post(t, a, "/api/admin/streamers/2/photo/delete", `{}`, admin...), http.StatusOK, "")
 }
 

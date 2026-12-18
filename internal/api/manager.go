@@ -16,6 +16,7 @@ func (a *API) routeManager() {
 	a.mux.Handle("GET /api/manager/teams", manager(a.managerTeams))
 	a.mux.Handle("GET /api/manager/team/{slug}", manager(a.managerTeam))
 	a.mux.Handle("POST /api/manager/team/{slug}/profile", manager(a.mutation(a.managerProfile)))
+	a.mux.Handle("POST /api/manager/team/{slug}/consent", manager(a.mutation(a.managerConsent)))
 	a.mux.Handle("POST /api/manager/team/{slug}/logo", manager(a.upload(a.managerUploadLogo)))
 	a.mux.Handle("POST /api/manager/team/{slug}/logo/delete", manager(a.mutation(a.managerDeleteLogo)))
 	a.mux.Handle("POST /api/manager/team/{slug}/onboarding/{step}", manager(a.mutation(a.managerOnboarding)))
@@ -87,6 +88,14 @@ type managerProfileJSON struct {
 	Founded   string  `json:"founded"`
 	LogoURL   *string `json:"logoUrl"`
 	LogoScale float64 `json:"logoScale"`
+	Homepage  string  `json:"homepage"`
+	Instagram string  `json:"instagram"`
+	Twitch    string  `json:"twitch"`
+	YouTube   string  `json:"youtube"`
+	TwitterX  string  `json:"twitterX"`
+	// Null until one of the team's managers agreed to publish the links,
+	// Discord and the players' photos.
+	Consent *consentJSON `json:"consent"`
 }
 
 type managerSeasonJSON struct {
@@ -174,12 +183,16 @@ func (a *API) writeManagerTeam(w http.ResponseWriter, r *http.Request, id int64)
 	out := managerDashboardJSON{
 		Team: managerProfileJSON{
 			Slug: t.Slug, Name: t.Name, Short: t.Short, Discord: deref(t.Discord), Founded: deref(t.Founded),
-			LogoURL: teamLogoURL(t.Slug, t.LogoPath), LogoScale: t.LogoScale,
+			LogoURL: teamLogoURL(t.Slug, t.LogoPath), LogoScale: t.LogoScale, Homepage: deref(t.Homepage), Instagram: deref(t.Instagram),
+			Twitch: deref(t.Twitch), YouTube: deref(t.YouTube), TwitterX: deref(t.TwitterX),
 		},
 		Division:   d.Division,
 		Roster:     make([]managerRosterJSON, len(d.Roster)),
 		Matches:    make([]managerMatchJSON, len(d.Matches)),
 		Onboarding: make([]onboardingStepJSON, len(d.Onboarding)),
+	}
+	if c := t.Consent; c != nil {
+		out.Team.Consent = &consentJSON{c.At, c.ByName}
 	}
 	if d.Season != nil {
 		out.Season = &managerSeasonJSON{d.Season.ID, d.Season.Name}
@@ -221,15 +234,44 @@ func (a *API) managerProfile(w http.ResponseWriter, r *http.Request) error {
 	var req struct {
 		Discord *string `json:"discord"`
 		Founded *string `json:"founded"`
+		teamLinksJSON
 	}
 	if err := decodeBody(r, &req); err != nil {
 		return err
 	}
-	discord, founded := optionalText(req.Discord), optionalText(req.Founded)
-	if err := checkTeamProfile(founded, discord); err != nil {
+	discord, founded, links := optionalText(req.Discord), optionalText(req.Founded), req.links()
+	if err := checkTeamProfile(founded, discord, links); err != nil {
 		return err
 	}
-	if err := a.store.UpdateTeamProfile(r.Context(), id, discord, founded, &accountFrom(r).ID); err != nil {
+	if err := a.store.UpdateTeamProfile(r.Context(), id, discord, founded, links, &accountFrom(r).ID); err != nil {
+		return teamError(err)
+	}
+	return a.writeManagerTeam(w, r, id)
+}
+
+func decodeConsent(r *http.Request) (bool, error) {
+	var req struct {
+		Consent *bool `json:"consent"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		return false, err
+	}
+	if req.Consent == nil {
+		return false, BadRequest("Es fehlt, ob du zustimmst.").On("consent")
+	}
+	return *req.Consent, nil
+}
+
+func (a *API) managerConsent(w http.ResponseWriter, r *http.Request) error {
+	id, err := a.managedTeam(r)
+	if err != nil {
+		return err
+	}
+	consent, err := decodeConsent(r)
+	if err != nil {
+		return err
+	}
+	if err := a.store.SetTeamConsent(r.Context(), id, consent, &accountFrom(r).ID, a.now()); err != nil {
 		return teamError(err)
 	}
 	return a.writeManagerTeam(w, r, id)

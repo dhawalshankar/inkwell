@@ -16,6 +16,7 @@ export const teams = {
     founded: (year: string) => `Gegründet ${year}`,
     archived: "Spielt in der aktuellen Saison nicht mit.",
     discord: "Discord",
+    links: { homepage: "Website", instagram: "Instagram", twitch: "Twitch", youtube: "YouTube", twitter: "X" },
     rank: "Platz",
     rankOf: (rank: number, teams: number) => `${rank}. von ${teams}`,
     points: "Punkte",

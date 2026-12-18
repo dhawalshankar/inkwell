@@ -20,6 +20,12 @@ type TeamSettings struct {
 	LogoScale float64
 	Active    bool
 	SortOrder int
+	TeamLinks
+}
+
+// TeamLinks are a team's own pages, public once the team agreed.
+type TeamLinks struct {
+	Homepage, Instagram, Twitch, YouTube, TwitterX *string
 }
 
 // TeamEntry is a team's place in one season.
@@ -45,6 +51,8 @@ type TeamAdmin struct {
 	// without either can be removed.
 	Players, Matches int
 	Managers         int
+	// Nil until one of the team's managers agreed to publish its data.
+	Consent *Consent
 }
 
 var (
@@ -59,6 +67,7 @@ var (
 
 const teamAdminQuery = `
 	SELECT t.id, t.slug, t.name, t.short, t.founded, t.discord, t.logo_scale, t.active, t.sort_order,
+	       t.homepage, t.instagram, t.twitch, t.youtube, t.twitter_x, ` + teamConsentColumns + `,
 	       t.logo_path, t.source_id IS NOT NULL,
 	       (SELECT count(*) FROM season_teams WHERE team_id = t.id),
 	       st.division, coalesce(st.is_qualifier, 0),
@@ -72,8 +81,11 @@ func scanTeamAdmin(row interface{ Scan(...any) error }) (TeamAdmin, error) {
 	var t TeamAdmin
 	var division sql.NullInt64
 	var qualifier bool
-	err := row.Scan(&t.ID, &t.Slug, &t.Name, &t.Short, &t.Founded, &t.Discord, &t.LogoScale, &t.Active, &t.SortOrder,
-		&t.LogoPath, &t.Imported, &t.Seasons, &division, &qualifier, &t.Players, &t.Matches, &t.Managers)
+	var consent consentScan
+	dest := append([]any{&t.ID, &t.Slug, &t.Name, &t.Short, &t.Founded, &t.Discord, &t.LogoScale, &t.Active, &t.SortOrder,
+		&t.Homepage, &t.Instagram, &t.Twitch, &t.YouTube, &t.TwitterX}, consent.dest()...)
+	err := row.Scan(append(dest, &t.LogoPath, &t.Imported, &t.Seasons, &division, &qualifier, &t.Players, &t.Matches, &t.Managers)...)
+	t.Consent = consent.consent()
 	if division.Valid {
 		t.Entry = &TeamEntry{int(division.Int64), qualifier}
 	}
@@ -176,6 +188,8 @@ func auditTeam(t TeamSettings) map[string]any {
 	return map[string]any{
 		"slug": t.Slug, "name": t.Name, "short": text(t.Short), "founded": text(t.Founded), "discord": text(t.Discord),
 		"logoScale": t.LogoScale, "active": t.Active, "sortOrder": t.SortOrder,
+		"homepage": text(t.Homepage), "instagram": text(t.Instagram), "twitch": text(t.Twitch), "youtube": text(t.YouTube),
+		"twitterX": text(t.TwitterX),
 	}
 }
 
@@ -186,8 +200,10 @@ func (s *Store) CreateTeam(ctx context.Context, t TeamSettings, by *int64) (int6
 		if err := teamTaken(ctx, tx, t, 0); err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, `INSERT INTO teams (slug, name, short, founded, discord, logo_scale, active, sort_order)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, t.Slug, t.Name, t.Short, t.Founded, t.Discord, t.LogoScale, t.Active, t.SortOrder)
+		res, err := tx.ExecContext(ctx, `INSERT INTO teams (slug, name, short, founded, discord, logo_scale, active, sort_order,
+			homepage, instagram, twitch, youtube, twitter_x)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.Slug, t.Name, t.Short, t.Founded, t.Discord, t.LogoScale, t.Active, t.SortOrder,
+			t.Homepage, t.Instagram, t.Twitch, t.YouTube, t.TwitterX)
 		if err != nil {
 			return err
 		}
@@ -214,8 +230,10 @@ func (s *Store) UpdateTeam(ctx context.Context, id int64, t TeamSettings, by *in
 			return nil
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE teams SET slug = ?, name = ?, short = ?, founded = ?, discord = ?,
-			logo_scale = ?, active = ?, sort_order = ?, edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`,
-			t.Slug, t.Name, t.Short, t.Founded, t.Discord, t.LogoScale, t.Active, t.SortOrder, id); err != nil {
+			logo_scale = ?, active = ?, sort_order = ?, homepage = ?, instagram = ?, twitch = ?, youtube = ?, twitter_x = ?,
+			edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`,
+			t.Slug, t.Name, t.Short, t.Founded, t.Discord, t.LogoScale, t.Active, t.SortOrder,
+			t.Homepage, t.Instagram, t.Twitch, t.YouTube, t.TwitterX, id); err != nil {
 			return err
 		}
 		return audit(ctx, tx, by, "team.update", t.Name, diff)

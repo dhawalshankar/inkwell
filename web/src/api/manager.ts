@@ -37,7 +37,9 @@ export type ManagerTeam = {
     founded: string;
     logoUrl: string | null;
     logoScale: number;
-  };
+    // Null until a manager agreed to publish the links, Discord and the players' photos.
+    consent: Consent | null;
+  } & TeamLinks;
   season: { id: number; name: string } | null;
   division: number | null;
   roster: { slug: string; name: string; role: RosterRole }[];
@@ -45,7 +47,13 @@ export type ManagerTeam = {
   onboarding: OnboardingStep[];
 };
 
-export type TeamProfile = { discord: string; founded: string };
+export const teamLinkKeys = ["homepage", "instagram", "twitch", "youtube", "twitterX"] as const;
+
+export type TeamLinks = Record<(typeof teamLinkKeys)[number], string>;
+
+export type Consent = { at: string; by: string | null };
+
+export type TeamProfile = TeamLinks & { discord: string; founded: string };
 
 const teamKey = (slug: string) => ["manager", "team", slug] as const;
 
@@ -79,6 +87,8 @@ function useTeamMutation<V>(slug: string, fn: (path: string, vars: V) => Promise
 }
 
 export const useSaveProfile = (slug: string) => useTeamMutation(slug, (path, v: TeamProfile) => postJSON<ManagerTeam>(`${path}/profile`, v));
+
+export const useSetTeamConsent = (slug: string) => useTeamMutation(slug, (path, consent: boolean) => postJSON<ManagerTeam>(`${path}/consent`, { consent }));
 
 export const useUploadTeamLogo = (slug: string) => useTeamMutation(slug, (path, file: File) => postFile<ManagerTeam>(`${path}/logo`, file));
 

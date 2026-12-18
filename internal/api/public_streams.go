@@ -11,7 +11,8 @@ import (
 
 // The public stream pages: the season's streams (/api/public/streams, in the
 // original's shape), the streamer team and a streamer's profile, and their
-// photos. Discord never shows here.
+// photos. Discord never shows here; photo, bio and links only once the
+// streamer agreed.
 
 func (a *API) routePublicStreams() {
 	a.mux.Handle("GET /api/public/streams", a.cached(handlerFunc(a.publicStreams)))
@@ -114,6 +115,9 @@ type publicStreamerJSON struct {
 }
 
 func toPublicStreamer(st store.Streamer, streams, ltd int) publicStreamerJSON {
+	if st.ConsentAt == nil {
+		return publicStreamerJSON{ID: st.ID, Name: st.Name, Slug: st.Slug, Streams: streams, LtdStreams: ltd}
+	}
 	return publicStreamerJSON{st.ID, st.Name, st.Slug, streamerPhotoURL(st.Slug, st.PhotoPath), st.Bio, st.Twitch, st.YouTube,
 		st.Instagram, st.TwitterX, st.Facebook, st.StreamURL, streams, ltd}
 }
@@ -179,10 +183,16 @@ func (a *API) publicStreamer(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// streamerPhoto serves GET /media/streamers/{slug} for public profiles; the
-// file name is a content hash, which pages add as ?v=.
+// streamerPhoto serves GET /media/streamers/{slug} for public profiles whose
+// streamer agreed, and to the streamer and admins. The file name is a content
+// hash, which pages add as ?v=; caches still revalidate, so a withdrawn
+// consent hides it at once.
 func (a *API) streamerPhoto(w http.ResponseWriter, r *http.Request) error {
-	rel, ok, err := a.store.StreamerPhoto(r.Context(), r.PathValue("slug"))
+	accountID, admin, err := a.viewer(r)
+	if err != nil {
+		return err
+	}
+	rel, public, ok, err := a.store.StreamerPhotoFor(r.Context(), r.PathValue("slug"), accountID, admin)
 	if err != nil {
 		return err
 	}
@@ -194,5 +204,8 @@ func (a *API) streamerPhoto(w http.ResponseWriter, r *http.Request) error {
 		http.NotFound(w, r)
 		return nil
 	}
-	return serveFile(w, r, full, rel, "public, max-age=300")
+	if !public {
+		return serveFile(w, r, full, rel, "private, no-store")
+	}
+	return serveFile(w, r, full, rel, "public, no-cache")
 }

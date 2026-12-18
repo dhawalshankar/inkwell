@@ -215,8 +215,10 @@ func (s *Store) ExportTeamData(ctx context.Context, accountID, teamID int64) (*D
 			{"sessions", `SELECT created_at AS createdAt, last_seen_at AS lastSeenAt, expires_at AS expiresAt
 				FROM sessions WHERE account_id = ? ORDER BY created_at`, []any{accountID}},
 			{"activity", `SELECT at, action, target, detail FROM audit_log WHERE account_id = ? ORDER BY id`, []any{accountID}},
-			{"team", `SELECT slug, name, short, discord, founded, logo_path IS NOT NULL AS hasLogo, edited_at AS editedAt
-				FROM teams WHERE id = ?`, []any{teamID}},
+			{"team", `SELECT t.slug, t.name, t.short, t.discord, t.founded, t.homepage, t.instagram, t.twitch, t.youtube, t.twitter_x AS twitterX,
+				t.logo_path IS NOT NULL AS hasLogo, t.edited_at AS editedAt, t.publish_consent_at AS publishConsentAt,
+				nullif(a.name, '') AS publishConsentBy
+				FROM teams t LEFT JOIN accounts a ON a.id = t.publish_consent_by WHERE t.id = ?`, []any{teamID}},
 			// The other managers by name only: their addresses are theirs.
 			{"managers", `SELECT a.name, tm.added_at AS addedAt FROM team_managers tm JOIN accounts a ON a.id = tm.account_id
 				WHERE tm.team_id = ? ORDER BY tm.added_at, a.id`, []any{teamID}},

@@ -142,7 +142,7 @@ func TestManagerDashboardAndOnboarding(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustExec(t, s, "INSERT INTO rosters (season_id, player_id, team_id, role) VALUES (2, 6, 1, 'player')")
-	if err := s.UpdateTeamProfile(ctx, 1, ptr("https://discord.example/crows"), ptr("2024"), nil); err != nil {
+	if err := s.UpdateTeamProfile(ctx, 1, ptr("https://discord.example/crows"), ptr("2024"), TeamLinks{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	path := "uploads/teams/abc.png"
