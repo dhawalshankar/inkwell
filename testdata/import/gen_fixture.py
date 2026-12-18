@@ -194,6 +194,68 @@ STREAMS = [
     (7, "2026-08-02", 29, None, "Paper Lantern", None, "ltd1", True),  # relegation
 ]
 
+# Teams' links on their pages; the original stores what the team typed, not only URLs.
+SOCIALS = {
+    "owls": {"homepage": "https://amber-owls.example", "instagram": "https://www.instagram.com/amber_owls_fixture",
+             "twitch": "  https://www.twitch.tv/amber_owls_fixture  ", "youtube": None, "twitter": None},
+    "foxes": {"homepage": None, "instagram": "@copper_foxes_fixture", "twitch": None,
+              "youtube": "https://www.youtube.com/@copper_foxes_fixture", "twitter": "https://x.com/copper_fixture"},
+}
+
+# --- qualifier --------------------------------------------------------------
+# The original's qualifier for the season after season 1, held the day before
+# season 1's relegation. Rust Ravens play only here; "Tide turtles" is Tide
+# Turtles spelled differently.
+QUALI_TEAMS = [  # participant id, name
+    (11, "Quill Quokkas"), (12, "Lantern Lynx"), (13, "Tide turtles"), (14, "Paper Moths"), (15, "Rust Ravens")]
+QUALI_DROPPED = {15}  # after round 2
+# round: [(pairing id, table, a, b, games a, games b, intentional draw)]; b None is a bye
+QUALI_ROUNDS = {
+    1: [(1, 1, 11, 12, 4, 2, False), (2, 2, 13, 14, 3, 3, False), (3, None, 15, None, 6, 0, False)],
+    2: [(4, 1, 11, 13, 2, 3, False), (5, 2, 15, 12, 0, 0, True), (6, None, 14, None, 6, 0, False)],
+    3: [(7, 1, 13, 12, 4, 2, False), (8, 2, 11, 14, 5, 1, False)],
+}
+QUALI_TIMER_ENDS = "2026-08-01T21:40"
+
+def quali_standings():
+    """The original's standings, computed as internal/swiss does."""
+    floor = 1 / 3
+    rec = {pid: dict(wins=0, losses=0, draws=0, byes=0, mp=0, pts=0, matches=0, gw=0, gp=0, opp=[]) for pid, _ in QUALI_TEAMS}
+    for pairings in QUALI_ROUNDS.values():
+        for _, _, a, b, ga, gb, _ in pairings:
+            if b is None:
+                rec[a]["wins"] += 1; rec[a]["byes"] += 1; rec[a]["mp"] += 3
+                continue
+            for me, other, won, lost in ((a, b, ga, gb), (b, a, gb, ga)):
+                r = rec[me]
+                pts = 3 if won > lost else 0 if won < lost else 1
+                r["wins" if won > lost else "losses" if won < lost else "draws"] += 1
+                r["mp"] += pts; r["pts"] += pts; r["matches"] += 1
+                r["gw"] += won; r["gp"] += won + lost; r["opp"].append(other)
+    mwp = lambda r: floor if r["matches"] == 0 else max(floor, r["pts"] / (3 * r["matches"]))
+    gwp = lambda r: floor if r["gp"] == 0 else max(floor, r["gw"] / r["gp"])
+    rows = []
+    for seed, (pid, name) in enumerate(QUALI_TEAMS, 1):
+        r = rec[pid]
+        n = len(r["opp"])
+        rows.append({"id": pid, "name": name, "seed": seed, "wins": r["wins"], "losses": r["losses"], "draws": r["draws"],
+                     "byes": r["byes"], "matchPoints": r["mp"],
+                     "omw": sum(mwp(rec[o]) for o in r["opp"]) / n if n else 0, "gw": gwp(r),
+                     "ogw": sum(gwp(rec[o]) for o in r["opp"]) / n if n else 0,
+                     "played": r["wins"] + r["losses"] + r["draws"], "dropped": pid in QUALI_DROPPED})
+    rows.sort(key=lambda s: (-s["matchPoints"], -round(s["omw"], 9), -round(s["gw"], 9), -round(s["ogw"], 9), s["seed"]))
+    for i, s in enumerate(rows, 1):
+        s["rank"] = i
+    return rows
+
+def quali_pairing(p):
+    pid, table, a, b, ga, gb, intentional = p
+    name = dict(QUALI_TEAMS)
+    outcome = "bye" if b is None else "a" if ga > gb else "b" if ga < gb else "draw"
+    return {"reportConflict": False, "id": pid, "table": table, "teamA": name[a], "aParticipantId": a,
+            "bParticipantId": b, "teamB": name.get(b), "aGameWins": ga, "bGameWins": gb, "intentionalDraw": intentional,
+            "resultStatus": "confirmed", "outcome": outcome, "matchId": None, "draftPhase": None, "spectator": None}
+
 def stream_entry(id, date, match_id, names, main, co, channel, vod):
     m = next((m for m in MATCHES if m["id"] == match_id), None)
     a, b = names or (tname(m["a"]), tname(m["b"]))
@@ -506,6 +568,7 @@ def main():
         md_event(1, 2, "2026-06-15", "2026-06-28"),
         md_event(1, 3, "2026-06-29", "2026-07-12"),
         league_event("2026-07-25", "Playoffs"),
+        league_event("2026-08-01", "Quali-Turnier"),
         league_event("2026-08-02", "Relegation"),
         league_event("2026-09-12", "Set 7", "external"),
         md_event(2, 1, "2026-10-12", "2026-10-25"),
@@ -573,6 +636,7 @@ def main():
             "team": dict(brief(t, 2), slug=tslug(t)), "season": 2,
             "captain": {"name": cap, "imageUrl": IMAGES[cap_slug]} if cap else None,
             "players": [{"slug": sl, "name": n, "role": None, "imageUrl": IMAGES[sl]} for sl, n in ps],
+            "socials": SOCIALS.get(t, {"homepage": None, "instagram": None, "twitch": None, "youtube": None, "twitter": None}),
             "generatedAt": GEN})
 
     write_file("/team-logo/owls", PNG)
@@ -583,5 +647,14 @@ def main():
     for s, _ in STREAMERS:
         write_file(f"/streamer-photo/{s['id']}", PNG)
     write("/api/public/streams", {"streams": [stream_entry(*s) for s in STREAMS]})
+
+    write("/api/public/tournament-current", {
+        "tournament": {"id": 4, "name": "Qualifikation S2", "slug": "qualifikation-s2", "status": "complete",
+                       "currentRound": len(QUALI_ROUNDS), "roundsTotal": len(QUALI_ROUNDS), "gamesPerMatch": 6,
+                       "publicVisible": True, "timerEndsAt": epoch_ms(QUALI_TIMER_ENDS), "decksPublished": True},
+        "standings": quali_standings(),
+        "rounds": [{"round": n, "status": "complete", "pairings": [quali_pairing(p) for p in ps]}
+                   for n, ps in QUALI_ROUNDS.items()],
+        "generatedAt": GEN})
 
 main()
