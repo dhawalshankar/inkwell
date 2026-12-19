@@ -65,6 +65,7 @@ function playoffs(divisions: PlayoffDivision[], relegation: Partial<AdminPlayoff
       outcome: null,
       ...relegation,
     },
+    championship: null,
   };
 }
 

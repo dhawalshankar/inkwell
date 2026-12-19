@@ -237,6 +237,9 @@ func pickKey(round string, table int) string {
 
 // Replay folds the room's events after its last reset into a State at now.
 func Replay(r Room, now time.Time) (State, error) {
+	if r.Match.Format != "" {
+		return State{Match: r.Match}, ErrFormat
+	}
 	s := State{Match: r.Match, room: r, now: now, decks: map[int64]Deck{}, sides: map[int64]string{},
 		reviews: map[int64]Review{}, picks: map[string]map[string]int64{}}
 	for _, d := range r.Decks {

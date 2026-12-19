@@ -237,3 +237,117 @@ test("shows the draft room for a match that isn't a recap", async () => {
   expect(await screen.findByRole("heading", { name: "Draft-Raum" })).toBeInTheDocument();
   expect(screen.queryByText(/Die Aufstellung und die Inks erscheinen/)).not.toBeInTheDocument();
 });
+
+test("shows the duel room, not the draft room, for a match in the 2027 format", async () => {
+  const duel = {
+    matchId: 7,
+    format: "dach2027",
+    seq: 1,
+    serverNow: "2027-02-15T17:05:00Z",
+    phase: "lineup",
+    gates: { lineups: null, reveal: null, checkIn: null, roll: null, start: null },
+    opened: false,
+    viewer: { role: "spectator", side: null, can: [] },
+    teams: { a: { name: "Ink Crows", slug: "ink-crows" }, b: { name: "Battle Bears", slug: "battle-bears" } },
+    lineups: { a: { submitted: false, players: null }, b: { submitted: false, players: null } },
+    checkedIn: { a: false, b: false },
+    blockers: [],
+    roll: { rounds: [], winner: null },
+    teamA: null,
+    nextSeat: null,
+    tables: [],
+    result: null,
+    log: [],
+  };
+  stubAPI({
+    "/api/public/match/7": detail({ mode: "preview", format: "dach2027", status: "scheduled", winner: null, scoreA: null, scoreB: null, tables: [], decks: { a: [], b: [] } }),
+    "/api/duel/7": duel,
+  });
+  renderMatch("/match/7");
+  expect(await screen.findByRole("heading", { name: "Matchraum" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Draft-Raum" })).not.toBeInTheDocument();
+});
+
+const dachTables: MatchTable[] = [
+  { ...tables[0], games: [{ gameNumber: 1, winner: "A", overtime: false, onPlay: null, awarded: false }, { gameNumber: 2, winner: "A", overtime: false, onPlay: null, awarded: false }], outcome: "A" },
+  {
+    tisch: 2,
+    isDecider: false,
+    a: side("Cem Cay", null, 1),
+    b: side("Dana Dorn", null, 0),
+    games: [{ gameNumber: 1, winner: "A", overtime: false, onPlay: null, awarded: false }],
+    hasResult: true,
+    outcome: "D",
+  },
+  {
+    tisch: 3,
+    isDecider: false,
+    a: side("Eva Eck", null, 0),
+    b: side("Finn Falk", null, 1),
+    games: [{ gameNumber: 1, winner: "B", overtime: false, onPlay: null, awarded: false }],
+    hasResult: true,
+    outcome: "A",
+    forfeit: "B",
+  },
+  {
+    tisch: 4,
+    isDecider: false,
+    a: side("Gil Gans", null, 0),
+    b: side("Hana Hof", null, 2),
+    games: [{ gameNumber: 1, winner: "B", overtime: false, onPlay: null, awarded: false }, { gameNumber: 2, winner: "B", overtime: false, onPlay: null, awarded: false }],
+    hasResult: true,
+    outcome: "B",
+  },
+];
+
+const dachResult = { revision: 1, decidedBy: "tables", noShow: null, tablesA: 2, tablesB: 1, tablesDrawn: 1, gamesA: 4, gamesB: 3, points: true, pointsA: 3, pointsB: 0 } as const;
+
+function dachDetail(extra: Partial<MatchDetail> = {}): MatchDetail {
+  return detail({ format: "dach2027", stage: "regular", stageLabel: null, isPlayoff: false, scoreA: 2, scoreB: 1, winner: "A", deciders: 0, tables: dachTables, dach: dachResult, decks: { a: [], b: [] }, ...extra });
+}
+
+test("shows a published duel's four Bo3s outside the room, with timed draws and conceded tables", async () => {
+  stubAPI({ "/api/public/match/7": dachDetail() });
+  const fetch = vi.mocked(globalThis.fetch);
+  renderMatch("/match/7");
+  expect(await screen.findByLabelText("Ergebnis")).toHaveTextContent("2:1");
+  expect(screen.getByText("Spiele 4:3 · 1 Remis · Punkte 3:0")).toBeInTheDocument();
+  const table2 = screen.getByRole("group", { name: "Tisch 2" });
+  expect(within(table2).getByText("Remis (Zeit)")).toBeInTheDocument();
+  expect(within(screen.getByRole("group", { name: "Tisch 3" })).getByText("Finn Falk hat aufgegeben")).toBeInTheDocument();
+  expect(screen.queryByText("Overtime")).not.toBeInTheDocument();
+  expect(screen.queryByText(/grünen Tisch/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Matchraum" })).not.toBeInTheDocument();
+  expect(fetch.mock.calls.some(([url]) => String(url).includes("/api/duel/"))).toBe(false);
+  expect(screen.getByRole("button", { name: "Spielraum anzeigen" })).toBeInTheDocument();
+});
+
+test("shows a duel no-show as 4:0 without inventing tables", async () => {
+  stubAPI({
+    "/api/public/match/7": dachDetail({ scoreA: 4, scoreB: 0, awarded: true, tables: [], dach: { ...dachResult, decidedBy: "no_show", noShow: "B", tablesA: 4, tablesB: 0, tablesDrawn: 0, gamesA: 8, gamesB: 0 } }),
+  });
+  renderMatch("/match/7");
+  expect(await screen.findByLabelText("Ergebnis")).toHaveTextContent("4:0");
+  expect(screen.getByText("Battle Bears ist nicht angetreten.")).toBeInTheDocument();
+  expect(screen.getByText("Gewertet 4:0 Matches und 8:0 Spiele, ohne Tische.")).toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Tische" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Nicht angetreten")).not.toBeInTheDocument();
+});
+
+test("shows the captains' Bo1 and a relegation duel awaiting the league's ruling", async () => {
+  const decider: MatchTable = { tisch: 5, isDecider: true, a: side("Anna Alt", null, 0), b: side("Bo Berg", null, 1), games: [{ gameNumber: 1, winner: "B", overtime: false, onPlay: null, awarded: false }], hasResult: true, outcome: "B" };
+  stubAPI({
+    "/api/public/match/7": dachDetail({ stage: "semi1", scoreA: 2, scoreB: 2, winner: "B", deciders: 1, tables: [...dachTables, decider], dach: { ...dachResult, decidedBy: "captain", tablesA: 2, tablesB: 2, points: false } }),
+  });
+  const { unmount } = renderMatch("/match/7");
+  expect(await screen.findByRole("group", { name: "Kapitäns-Bo1" })).toBeInTheDocument();
+  expect(screen.getByText("Battle Bears gewinnt das Kapitäns-Bo1")).toBeInTheDocument();
+  unmount();
+
+  stubAPI({
+    "/api/public/match/7": dachDetail({ stage: "div1_relegation", scoreA: 2, scoreB: 2, winner: null, dach: { ...dachResult, decidedBy: "pending_ruling", tablesA: 2, tablesB: 2, points: false } }),
+  });
+  renderMatch("/match/7");
+  expect(await screen.findByText(/Entscheidung der Ligaleitung steht noch aus/)).toBeInTheDocument();
+  expect(screen.queryByText(/Sieg für/)).not.toBeInTheDocument();
+});

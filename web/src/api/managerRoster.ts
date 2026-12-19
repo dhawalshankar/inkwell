@@ -17,6 +17,8 @@ export type ManagerRosterPlayer = {
 
 export type ManagerRoster = {
   season: { id: number; name: string } | null;
+  // "dach2027": the season's roster is kept through managerDachRoster instead.
+  format?: "legacy" | "dach2027";
   entered: boolean;
   // Regelwerk §1.2 (3): no additions or removals once the season runs.
   locked: boolean;

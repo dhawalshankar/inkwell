@@ -76,6 +76,11 @@ export type AdminResult = {
   roomSeated: boolean;
   // A semi the final and third place match were made from: its winner stays.
   followed: boolean;
+  // A dach2027 match's result comes from its duel room; here it can only be
+  // reopened, by its current revision.
+  format: "legacy" | "dach2027";
+  dachRevision: number | null;
+  dachCorrection: boolean;
 };
 
 export type ResultInput = { tables: ResultTable[]; scoreA: number | null; scoreB: number | null; complete: boolean };
@@ -123,3 +128,15 @@ export const usePublishResult = (id: number) =>
 export const useLiveResult = (id: number) => useResultMutation(id, (live: boolean) => postJSON<AdminResult>(`/api/admin/results/${id}/live`, { live }));
 
 export const useResetResult = (id: number) => useResultMutation(id, () => postJSON<AdminResult>(`/api/admin/results/${id}/reset`, {}));
+
+// After a refusal the editor shows the match as it stands, so a reopen names
+// the revision the admin has seen.
+export function useReopenResult(id: number) {
+  const client = useQueryClient();
+  const reopen = useResultMutation(id, (v: { revision: number; reason: string }) => postJSON<AdminResult>(`/api/admin/results/${id}/reopen`, v));
+  return {
+    ...reopen,
+    mutate: (v: { revision: number; reason: string }, onSuccess: () => void) =>
+      reopen.mutate(v, { onSuccess, onError: () => void client.invalidateQueries({ queryKey: resultKey(id) }) }),
+  };
+}

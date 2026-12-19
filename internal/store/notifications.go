@@ -123,13 +123,15 @@ func (s *Store) TeamManagers(ctx context.Context, teamIDs ...int64) (map[int64][
 
 // ProposalEvent is a date proposal made or decided since a time.
 type ProposalEvent struct {
-	ID, MatchID     int64
-	Match           string
-	Team, Opponent  MatchTeam
-	StartsAt        string
-	RespondBy       string
-	Status          string
-	ByDefault       bool
+	ID, MatchID    int64
+	Match          string
+	Team, Opponent MatchTeam
+	StartsAt       string
+	RespondBy      string
+	Status         string
+	ByDefault      bool
+	// The match is pinned to dach2027: an unanswered proposal lapses.
+	AgreementOnly   bool
 	CreatedAt       string
 	DecidedAt       *string
 	CreatedRecently bool
@@ -140,7 +142,7 @@ type ProposalEvent struct {
 // declined since then.
 func (s *Store) ProposalEvents(ctx context.Context, since time.Time) ([]ProposalEvent, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT p.id, p.match_id, p.team_id, t.slug, t.name, o.id, o.slug, o.name,
-			p.starts_at, p.respond_by, p.status, p.by_default, p.created_at, p.decided_at,
+			p.starts_at, p.respond_by, p.status, p.by_default, m.competition_format = 'dach2027', p.created_at, p.decided_at,
 			p.created_at >= ?1, coalesce(p.decided_at >= ?1 AND p.status IN ('accepted', 'declined'), 0)
 		FROM schedule_proposals p JOIN matches m ON m.id = p.match_id JOIN teams t ON t.id = p.team_id
 		JOIN teams o ON o.id = CASE WHEN p.team_id = m.team_a THEN m.team_b ELSE m.team_a END
@@ -153,7 +155,7 @@ func (s *Store) ProposalEvents(ctx context.Context, since time.Time) ([]Proposal
 	for rows.Next() {
 		var e ProposalEvent
 		if err := rows.Scan(&e.ID, &e.MatchID, &e.Team.ID, &e.Team.Slug, &e.Team.Name, &e.Opponent.ID, &e.Opponent.Slug, &e.Opponent.Name,
-			&e.StartsAt, &e.RespondBy, &e.Status, &e.ByDefault, &e.CreatedAt, &e.DecidedAt, &e.CreatedRecently, &e.DecidedRecently); err != nil {
+			&e.StartsAt, &e.RespondBy, &e.Status, &e.ByDefault, &e.AgreementOnly, &e.CreatedAt, &e.DecidedAt, &e.CreatedRecently, &e.DecidedRecently); err != nil {
 			rows.Close()
 			return nil, err
 		}

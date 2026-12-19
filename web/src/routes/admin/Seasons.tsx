@@ -5,8 +5,10 @@ import {
   useCreateSeason,
   useDeleteSeason,
   useMakeCurrent,
+  useSetCompetitionFormat,
   useUpdateSeason,
   type AdminSeason,
+  type CompetitionFormat,
   type SeasonSettings,
 } from "../../api/admin";
 import { useSetSeasonFormat, type CardSet, type SeasonFormat } from "../../api/adminSeasonFormat";
@@ -56,7 +58,9 @@ const defaults: SeasonSettings = {
   matchesPerDay: 0,
 };
 
-type Dialogs = { create: SeasonSettings; edit: AdminSeason; format: AdminSeason; delete: AdminSeason };
+type Dialogs = { create: SeasonSettings; edit: AdminSeason; format: AdminSeason; competition: AdminSeason; delete: AdminSeason };
+
+const competitionFormats: CompetitionFormat[] = ["legacy", "dach2027"];
 
 const inUse = (s: AdminSeason) => s.counts.teams + s.counts.matchdays + s.counts.matches + s.counts.news > 0;
 
@@ -88,6 +92,7 @@ export default function Seasons() {
                 create: (from) => <SeasonDialog initial={from} onDone={dialog.close} />,
                 edit: (season) => <SeasonDialog season={season} initial={season} onDone={dialog.close} />,
                 format: (season) => <FormatDialog season={season} sets={data.sets} onDone={dialog.close} />,
+                competition: (season) => <CompetitionDialog season={season} onDone={dialog.close} />,
                 delete: (season) => <DeleteDialog season={season} onDone={dialog.close} />,
               }}
             />
@@ -132,11 +137,17 @@ function SeasonTable({ seasons, dialog }: { seasons: AdminSeason[]; dialog: Dial
               </div>
               <div className="text-xs text-muted">{s.startsOn ? t.startsOn(formatDay(s.startsOn) ?? s.startsOn) : t.noStart}</div>
               <div className="mt-1 text-xs text-muted md:hidden">{t.rulesSummary(s.playoffDivisions, s.directMoves)}</div>
+              {s.competitionFormat !== "legacy" && (
+                <Badge tone="amethyst" className="mt-1 md:hidden">
+                  {t.competitionNames[s.competitionFormat]}
+                </Badge>
+              )}
             </TD>
             <TD align="left" wrap className="text-sm max-md:hidden">
               <div>{t.rulesSummary(s.playoffDivisions, s.directMoves)}</div>
               <div className="text-xs text-muted">{t.eloSummary(s.startElo, s.kFactor, s.eloIncludesPlayoffs)}</div>
               <div className="text-xs text-muted">{formatSummary(s.format)}</div>
+              <div className="text-xs text-muted">{t.competitionNames[s.competitionFormat]}</div>
             </TD>
             <TD align="left" wrap className="text-sm text-muted max-sm:hidden">
               {t.counts(s.counts)}
@@ -145,6 +156,7 @@ function SeasonTable({ seasons, dialog }: { seasons: AdminSeason[]; dialog: Dial
               <RowMenu label={common.actionsFor(s.name)}>
                 <DropdownMenuItem onSelect={() => dialog.open("edit", s)}>{common.edit}</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => dialog.open("format", s)}>{f.menu}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => dialog.open("competition", s)}>{t.competitionMenu}</DropdownMenuItem>
                 {!s.current && <DropdownMenuItem onSelect={() => current(s)}>{t.makeCurrent}</DropdownMenuItem>}
                 <DropdownMenuSeparator />
                 <DangerItem blocked={inUse(s) ? t.inUse : undefined} onSelect={() => dialog.open("delete", s)}>
@@ -164,6 +176,7 @@ type Form = Record<"name" | "startsOn" | "playoffDivisions" | "startElo" | "kFac
   directMoves: 1 | 2;
   eloIncludesPlayoffs: boolean;
   current: boolean;
+  competitionFormat: CompetitionFormat;
 };
 
 const toForm = (s: SeasonSettings): Form => ({
@@ -177,9 +190,10 @@ const toForm = (s: SeasonSettings): Form => ({
   prizes: s.eloPrizes.join(", "),
   matchesPerDay: String(s.matchesPerDay),
   current: false,
+  competitionFormat: "competitionFormat" in s ? (s as AdminSeason).competitionFormat : "legacy",
 });
 
-const seasonFields = ["name", "startsOn", "playoffDivisions", "startElo", "kFactor", "eloPrizes", "matchesPerDay"];
+const seasonFields = ["name", "startsOn", "playoffDivisions", "startElo", "kFactor", "eloPrizes", "matchesPerDay", "competitionFormat"];
 
 // parsePrizes reads "25, 15, 10" (spaces and semicolons allowed); null if a part isn't a whole number.
 function parsePrizes(text: string): number[] | null {
@@ -219,7 +233,7 @@ function SeasonDialog({ season, initial, onDone }: { season?: AdminSeason; initi
       onDone();
     };
     if (season) updateSeason.mutate({ id: season.id, ...settings }, { onSuccess: done(t.saved) });
-    else createSeason.mutate({ ...settings, current: form.current }, { onSuccess: done(t.created) });
+    else createSeason.mutate({ ...settings, current: form.current, competitionFormat: form.competitionFormat }, { onSuccess: done(t.created) });
   };
 
   return (
@@ -234,6 +248,18 @@ function SeasonDialog({ season, initial, onDone }: { season?: AdminSeason; initi
           <Field label={t.nameLabel} required maxLength={60} placeholder={t.namePlaceholder} value={form.name} error={fieldError(err, "name")} onChange={(e) => set("name", e.target.value)} />
           <Field label={t.startLabel} type="date" required value={form.startsOn} error={fieldError(err, "startsOn")} onChange={(e) => set("startsOn", e.target.value)} />
         </div>
+        {!season && (
+          <>
+            <Select
+              label={t.competitionLabel}
+              value={form.competitionFormat}
+              onValueChange={(v) => set("competitionFormat", v as CompetitionFormat)}
+              options={competitionFormats.map((c) => ({ value: c, label: t.competitionNames[c] }))}
+              className="w-full"
+            />
+            <p className="-mt-3 text-xs text-muted">{t.competitionHints[form.competitionFormat]}</p>
+          </>
+        )}
         <fieldset className="flex flex-col gap-4">
           <legend className="mb-1 text-sm font-semibold">{t.rulesLegend}</legend>
           <Field
@@ -416,6 +442,53 @@ function FormatDialog({ season, sets, onDone }: { season: AdminSeason; sets: Car
         <div className="flex justify-end gap-2">
           <DialogCancel>{common.cancel}</DialogCancel>
           <Button type="submit" disabled={save.isPending}>
+            {common.save}
+          </Button>
+        </div>
+      </form>
+    </DialogContent>
+  );
+}
+
+function CompetitionDialog({ season, onDone }: { season: AdminSeason; onDone: () => void }) {
+  const save = useSetCompetitionFormat();
+  const toast = useToast();
+  const [value, setValue] = useState<CompetitionFormat>(season.competitionFormat);
+  const submit = () =>
+    save.mutate(
+      { id: season.id, competitionFormat: value },
+      {
+        onSuccess: () => {
+          toast({ title: t.competitionSaved, tone: "success" });
+          onDone();
+        },
+      },
+    );
+  return (
+    <DialogContent title={t.competitionTitle(season.name)} description={t.competitionIntro} dirty={value !== season.competitionFormat}>
+      <form className="flex flex-col gap-4" onSubmit={onSubmit(submit)}>
+        <fieldset className="flex flex-col gap-3">
+          <legend className="sr-only">{t.competitionLabel}</legend>
+          {competitionFormats.map((c) => (
+            <label key={c} className="flex items-start gap-2 text-sm">
+              <input
+                type="radio"
+                name="competition-format"
+                className="mt-0.5 size-4 accent-[var(--accent)]"
+                checked={value === c}
+                onChange={() => setValue(c)}
+              />
+              <span>
+                <span className="font-medium">{t.competitionNames[c]}</span>
+                <span className="block text-xs text-muted">{t.competitionHints[c]}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <FormError>{save.error?.message}</FormError>
+        <div className="flex justify-end gap-2">
+          <DialogCancel>{common.cancel}</DialogCancel>
+          <Button type="submit" disabled={save.isPending || value === season.competitionFormat}>
             {common.save}
           </Button>
         </div>

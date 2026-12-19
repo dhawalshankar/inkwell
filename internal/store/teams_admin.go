@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 )
 
 // The admin's teams (Phase 2 step 3): a team's details and logo, and which
@@ -251,6 +252,11 @@ func (s *Store) DeleteTeam(ctx context.Context, id int64, by *int64) error {
 		if t.Seasons > 0 {
 			return ErrTeamInUse
 		}
+		if in, err := inTransition(ctx, tx, id); err != nil {
+			return err
+		} else if in {
+			return ErrTeamInTransition
+		}
 		// Decks belong to matches, which need a season entry, so none are left.
 		if _, err := tx.ExecContext(ctx, "DELETE FROM teams WHERE id = ?", id); err != nil {
 			return err
@@ -305,6 +311,9 @@ func (s *Store) SetTeamEntry(ctx context.Context, id, seasonID int64, e TeamEntr
 		if err != nil {
 			return err
 		}
+		if err := lockedByTransition(ctx, tx, seasonID); err != nil {
+			return err
+		}
 		t, err := teamAdmin(ctx, tx, id, seasonID)
 		if err != nil {
 			return err
@@ -314,6 +323,9 @@ func (s *Store) SetTeamEntry(ctx context.Context, id, seasonID int64, e TeamEntr
 			if _, err := tx.ExecContext(ctx, `INSERT INTO season_teams (season_id, team_id, division, is_qualifier, edited_at)
 				VALUES (?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))`,
 				seasonID, id, e.Division, e.IsQualifier); err != nil {
+				return err
+			}
+			if err := checkEntryManagers(ctx, tx, seasonID, id, t.Name, time.Now()); err != nil {
 				return err
 			}
 			return audit(ctx, tx, by, "team.entry.create", target, auditEntry(e))
@@ -338,6 +350,9 @@ func (s *Store) RemoveTeamEntry(ctx context.Context, id, seasonID int64, by *int
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		season, err := seasonName(ctx, tx, seasonID)
 		if err != nil {
+			return err
+		}
+		if err := lockedByTransition(ctx, tx, seasonID); err != nil {
 			return err
 		}
 		t, err := teamAdmin(ctx, tx, id, seasonID)

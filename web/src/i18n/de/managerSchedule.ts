@@ -2,6 +2,10 @@ export const managerSchedule = {
   schedule: {
     intro:
       "Hier findet ihr mit euren Gegnern Termine. Ein Termin steht spätestens 5 Tage vor dem Spieltag fest (Regelwerk §2.1). Bleibt ein Vorschlag bis zur Frist unbeantwortet, gilt er (§2.5).",
+    dachIntro:
+      "Saison 4: Einen Termin vereinbaren beide Teams im Spieltagsfenster und melden ihn bis Tag 7, dem Sonntag der ersten Fensterwoche (Ligakonzept §3.1). Ein unbeantworteter Vorschlag wird nie von selbst verbindlich, er verfällt an der Frist. Ohne Einigung legt die Ligaleitung den Termin fest. Verschobene Duelle könnt ihr in der Nachholwoche (15.–21.11.) nachholen; Spieltag, Spielberechtigung und Set bleiben die des ursprünglichen Spieltags (§6).",
+    provisional: "Vorläufige Regel",
+    provisionalHint: "Diese Terminregeln sind ein Vorschlag, den der Ligarat noch nicht beschlossen hat. Sie können sich noch ändern.",
     matchesTitle: "Spiele",
     noSeason: "Gerade läuft keine Saison.",
     noMatches: "Für euch sind noch keine Spiele angesetzt.",
@@ -13,6 +17,8 @@ export const managerSchedule = {
       awaiting_us: "Antwort nötig",
       fixed: "Termin steht",
       played: "Gespielt",
+      ruling: "Ligaleitung entscheidet",
+      postponed: "Verschoben",
     },
     respondBy: (when: string) => `Frist: ${when}`,
     noDate: "Noch kein Termin",
@@ -36,6 +42,12 @@ export const managerSchedule = {
     noWindow: "K.-o.-Spiel: Der Termin muss mindestens 5 Tage vorher feststehen.",
     fixedAt: (when: string) => `Termin: ${when}`,
     deadline: (when: string) => `Vorschläge beantworten bis ${when}`,
+    reportDeadline: (when: string) => `Termin vereinbaren bis ${when} (Tag 7 des Fensters)`,
+    agreementOnly: "Ein Termin gilt nur, wenn beide Teams zustimmen oder die Ligaleitung ihn festlegt. Unbeantwortete Vorschläge verfallen an ihrer Frist.",
+    awaitingRuling: "Die Meldefrist ist vorbei, ohne dass ihr euch geeinigt habt. Die Ligaleitung legt den Termin fest; schreibt ihr im Chat, wann ihr könnt.",
+    postponed: (range: string) =>
+      `Verschoben: Im Spieltagsfenster geht kein Termin mehr. Einigt euch auf einen Termin in der Nachholwoche (${range}). Spieltag, Spielberechtigung und Set bleiben die des ursprünglichen Spieltags. Bei Streit entscheidet die Ligaleitung.`,
+    postponedNoMakeup: "Verschoben: Im Spieltagsfenster geht kein Termin mehr, und es gibt keine Nachholwoche mehr. Den Termin legt die Ligaleitung fest.",
     proposalsTitle: "Vorschläge",
     noProposals: "Noch keine Vorschläge.",
     fromUs: "Unser Vorschlag",
@@ -48,6 +60,7 @@ export const managerSchedule = {
       withdrawn: "Zurückgezogen",
       superseded: "Hinfällig",
     },
+    lapsed: "Verfallen ohne Antwort",
     byDefault: "Verbindlich ohne Antwort",
     answerBy: (when: string) => `Antwort bis ${when}`,
     accept: "Annehmen",
@@ -61,8 +74,11 @@ export const managerSchedule = {
     proposeTitle: "Termin vorschlagen",
     proposeLabel: "Datum und Uhrzeit",
     proposeHint: "Deutsche Zeit. Höchstens 3 offene Vorschläge.",
+    proposeMakeupHint: "Deutsche Zeit, in der Nachholwoche. Höchstens 3 offene Vorschläge.",
     propose: "Vorschlagen",
     proposed: "Vorschlag gemacht.",
+    cantProposeDach:
+      "Neue Vorschläge gehen gerade nicht: Das Spiel ist gespielt, der Termin steht kurz bevor, die Meldefrist ist vorbei oder ihr habt schon 3 offene Vorschläge. Den Termin legt dann die Ligaleitung fest.",
     cantPropose: "Neue Vorschläge gehen gerade nicht: Das Spiel ist gespielt, der Termin steht kurz bevor, die Frist ist vorbei oder ihr habt schon 3 offene Vorschläge. Änderungen übernimmt dann die Ligaleitung.",
     availabilityTitle: "Verfügbarkeit",
     opponentSlots: (team: string) => `${team} kann`,

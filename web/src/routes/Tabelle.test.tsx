@@ -45,6 +45,7 @@ function table(division: number, rows: TableRow[], season = 2): TableResponse {
     seasonOptions: seasons,
     divisions: [1, 2],
     generatedAt: 0,
+    format: "legacy",
   };
 }
 
@@ -107,6 +108,20 @@ test("renders a division's standings with zones and form", async () => {
   }
   expect(screen.getByRole("tab", { name: "Division 1", selected: true })).toBeInTheDocument();
   expect(screen.getByRole("combobox", { name: "Saison" })).toHaveTextContent("Saison 2");
+});
+
+test("passes a dach2027 table's no-show policy to the standings", async () => {
+  const foxes = row(2, "Sly Foxes", { played: 1, wins: 0, draws: 0, losses: 1, points: 0, form: ["L"], noShows: 1, matchWins: 0, matchDraws: 0, matchLosses: 4, matchDiff: -4, gameDiff: -8, unresolved: false });
+  const crows = row(1, "Ink Crows", { played: 1, wins: 1, draws: 0, losses: 0, points: 3, form: ["W"], noShows: 0, matchWins: 4, matchDraws: 0, matchLosses: 0, matchDiff: 4, gameDiff: 8, unresolved: false });
+  stubAPI({
+    "/api/table/1": { ...table(1, [crows, foxes]), format: "dach2027", held: [], policy: { noShow: { matches: 4, games: 8, provisional: true } } },
+    "/api/public/postseason": postseason(),
+  });
+  renderWithProviders(<Tabelle />, { route: "/tabelle" });
+  const standings = await screen.findByRole("region", { name: "Division 1" });
+  expect(within(standings).getByText("Sly Foxes: einmal nicht angetreten, jeweils als 0:4 Matches und 0:8 Games gewertet.")).toBeInTheDocument();
+  expect(within(standings).getByText(/^Vorläufig:/)).toBeInTheDocument();
+  expect(within(within(standings).getByText("Ink Crows").closest("tr")!).getByText("4–0–0")).toBeInTheDocument();
 });
 
 test("switches divisions through the tabs and keeps it in the URL", async () => {

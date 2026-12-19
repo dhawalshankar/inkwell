@@ -41,8 +41,12 @@ function problemText(p: DeckProblem) {
       return t.problems.inks(n);
     case "not_legal":
       return t.problems.not_legal(card);
+    case "not_released":
+      return t.problems.not_released(card);
     case "banned":
       return t.problems.banned(card);
+    case "no_cutoff":
+      return t.problems.no_cutoff;
   }
 }
 

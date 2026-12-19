@@ -278,6 +278,8 @@ func isHTTPS(s string, n int) bool {
 	return err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil
 }
 
+const seasonTeamsPublishedMessage = "Die Teams dieser Saison stammen aus einem veröffentlichten Saisonübergang und bleiben, wie sie sind."
+
 func teamError(err error) error {
 	switch {
 	case errors.Is(err, store.ErrNoTeam):
@@ -288,10 +290,16 @@ func teamError(err error) error {
 		return Conflict("Ein anderes Team heißt schon so.").On("name")
 	case errors.Is(err, store.ErrTeamInUse):
 		return Conflict("Das Team spielt in einer Saison mit. Es bleibt.")
+	case errors.Is(err, store.ErrTeamInTransition):
+		return Conflict("Das Team steht in einem Saisonübergang: in der eingefrorenen Tabelle, der Quali-Platzierung oder einer Relegation. Es bleibt.")
+	case errors.Is(err, store.ErrSeasonTeamsPublished):
+		return Conflict(seasonTeamsPublishedMessage)
 	case errors.Is(err, store.ErrNoEntry):
 		return NotFound("Das Team spielt in dieser Saison nicht mit.")
 	case errors.Is(err, store.ErrEntryInUse):
 		return Conflict("Das Team hat in dieser Saison schon Spieler oder Spiele. Es bleibt dabei.")
+	case errors.Is(err, store.ErrEntryManagerConflict):
+		return entryManagerConflict(err)
 	case errors.Is(err, store.ErrDivisionInUse):
 		return Conflict("Das Team hat in dieser Saison schon Spiele. Seine Division bleibt.")
 	}

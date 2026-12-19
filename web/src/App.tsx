@@ -42,6 +42,9 @@ const AdminPlayers = lazyRoute(() => import("./routes/admin/Players"));
 const AdminSchedule = lazyRoute(() => import("./routes/admin/Schedule"));
 const AdminResults = lazyRoute(() => import("./routes/admin/Results"));
 const AdminPlayoffs = lazyRoute(() => import("./routes/admin/Playoffs"));
+const AdminTransition = lazyRoute(() => import("./routes/admin/Transition"));
+const AdminDuelConfirmations = lazyRoute(() => import("./routes/admin/DuelConfirmations"));
+const AdminDachRosters = lazyRoute(() => import("./routes/admin/DachRosters"));
 const AdminWarnings = lazyRoute(() => import("./routes/admin/Warnings"));
 const AdminPages = lazyRoute(() => import("./routes/admin/Pages"));
 const AdminNews = lazyRoute(() => import("./routes/admin/NewsAdmin"));
@@ -81,6 +84,9 @@ const ManagerSurveys = lazyRoute(() => import("./routes/manager/Surveys"));
 const ManagerBilling = lazyRoute(() => import("./routes/manager/Billing"));
 const ManagerShipping = lazyRoute(() => import("./routes/manager/Shipping"));
 const ManagerQuali = lazyRoute(() => import("./routes/manager/Quali"));
+const Stellvertretung = lazyRoute(() => import("./routes/Stellvertretung"));
+const StellvertretungStart = lazyRoute(() => import("./routes/Stellvertretung").then((m) => ({ default: m.StellvertretungStart })));
+const StellvertretungDeckMatch = lazyRoute(() => import("./routes/Stellvertretung").then((m) => ({ default: m.StellvertretungDeckMatch })));
 
 const Qualifikation = lazyRoute(() => import("./routes/Qualifikation"));
 const QualiAnmelden = lazyRoute(() => import("./routes/QualiAnmelden"));
@@ -181,6 +187,10 @@ export default function App() {
             <Route path="/quali-turnier/team/:name" element={<QualiTeam />} />
             <Route path="/login" element={<Login />} />
             <Route path="/konto" element={<Konto />} />
+            <Route path="/stellvertretung" element={<Stellvertretung />}>
+              <Route index element={<StellvertretungStart />} />
+              <Route path="decks/:id" element={<StellvertretungDeckMatch />} />
+            </Route>
             <Route path="/passwort-reset" element={<PasswordReset />} />
             <Route path="/account-signup" element={<Signup />} />
             <Route path="/manager-signup" element={<ManagerSignup />} />
@@ -228,6 +238,9 @@ export default function App() {
               <Route path="ergebnisse" element={<AdminResults />} />
               <Route path="ergebnisse/:id" element={<AdminResults />} />
               <Route path="playoffs" element={<AdminPlayoffs />} />
+              <Route path="uebergang" element={<AdminTransition />} />
+              <Route path="admin-bestaetigungen" element={<AdminDuelConfirmations />} />
+              <Route path="kader" element={<AdminDachRosters />} />
               <Route path="verwarnungen" element={<AdminWarnings />} />
               <Route path="seiten" element={<AdminPages />} />
               <Route path="news" element={<AdminNews />} />

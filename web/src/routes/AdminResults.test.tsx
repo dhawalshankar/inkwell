@@ -71,12 +71,19 @@ const match = (m: Partial<AdminResult> = {}): AdminResult => ({
   decks: { a: [{ id: 1, slot: 1, playerId: 1, player: "Ada", name: null, inks: "amber_steel" }], b: [] },
   roomSeated: false,
   followed: false,
+  format: "legacy",
+  dachRevision: null,
+  dachCorrection: false,
   ...m,
 });
 
 // fakeResults answers the auth and results API and records every call; a
 // save fails with saveError when one is given.
-function fakeResults({ saveError, initial }: { saveError?: { message: string; field: string }; initial?: Partial<AdminResult> } = {}) {
+function fakeResults({
+  saveError,
+  reopenError,
+  initial,
+}: { saveError?: { message: string; field: string }; reopenError?: { message: string; field: string }; initial?: Partial<AdminResult> } = {}) {
   const calls: Call[] = [];
   const current = match(initial);
   const list: AdminResults = {
@@ -107,6 +114,14 @@ function fakeResults({ saveError, initial }: { saveError?: { message: string; fi
       if (method === "GET" && path === "/api/admin/results/1") return json(current);
       if (method === "POST" && path === "/api/admin/results/1/live") {
         Object.assign(current, { isLive: body.live, published: body.live || current.hasResult ? current.published : false });
+        return json(current);
+      }
+      if (method === "POST" && path === "/api/admin/results/1/reopen") {
+        if (reopenError) {
+          Object.assign(current, { dachRevision: 2 });
+          return json({ error: { code: "conflict", ...reopenError } }, 409);
+        }
+        Object.assign(current, { hasResult: false, published: false, dachRevision: null, dachCorrection: false });
         return json(current);
       }
       if (method === "POST" && path === "/api/admin/results/1") {
@@ -227,6 +242,50 @@ test("a match the draft room holds, and a semi a final follows, say what the edi
   expect(screen.getByText(/deshalb bleibt der Sieger/)).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Weitere Aktionen" }));
   expect(await screen.findByRole("menuitem", { name: /^Ergebnis zurücksetzen/ })).toHaveAttribute("aria-disabled", "true");
+});
+
+const duel: Partial<AdminResult> = { format: "dach2027", hasResult: true, published: true, dachRevision: 1, season: { id: 4, name: "Saison 4" } };
+
+test("a duel's result is only reopened, with a reason and the revision the admin saw", async () => {
+  const calls = fakeResults({ initial: duel });
+  const user = userEvent.setup();
+  render("/admin/ergebnisse/1");
+  expect(await screen.findByText(/entsteht im Duell-Raum/)).toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Tisch 1" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Speichern" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Weitere Aktionen" })).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Ergebnis wieder öffnen" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Ergebnis (Stand 1) wieder öffnen?" }));
+  expect(dialog.getByRole("button", { name: "Wieder öffnen" })).toBeDisabled();
+  await user.type(dialog.getByLabelText("Grund"), "  Einspruch Team B ");
+  await user.click(dialog.getByRole("button", { name: "Wieder öffnen" }));
+
+  expect(await screen.findByText("Ergebnis wieder geöffnet")).toBeInTheDocument();
+  expect(calls.find((c) => c.method === "POST")).toEqual({
+    method: "POST",
+    url: "/api/admin/results/1/reopen",
+    body: { revision: 1, reason: "Einspruch Team B" },
+  });
+  await vi.waitFor(() => expect(screen.queryByRole("button", { name: "Ergebnis wieder öffnen" })).not.toBeInTheDocument());
+  expect(screen.getByText(/noch ist keins veröffentlicht/)).toBeInTheDocument();
+});
+
+test("a reopen refused as outdated shows why and reloads the match", async () => {
+  const calls = fakeResults({
+    initial: duel,
+    reopenError: { message: "Dieser Ergebnisstand ist nicht mehr der aktuelle. Lade die Seite neu.", field: "revision" },
+  });
+  const user = userEvent.setup();
+  render("/admin/ergebnisse/1");
+  await user.click(await screen.findByRole("button", { name: "Ergebnis wieder öffnen" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  await user.type(dialog.getByLabelText("Grund"), "Einspruch");
+  await user.click(dialog.getByRole("button", { name: "Wieder öffnen" }));
+  expect(await dialog.findByText(/nicht mehr der aktuelle/)).toBeInTheDocument();
+  expect(dialog.getByRole("button", { name: "Wieder öffnen" })).toBeDisabled();
+  await vi.waitFor(() => expect(calls.filter((c) => c.method === "GET" && c.url === "/api/admin/results/1")).toHaveLength(2));
+  expect(await screen.findByText("Stand 2")).toBeInTheDocument();
 });
 
 test("the running score and deciders follow the server's rules", () => {

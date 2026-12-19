@@ -66,5 +66,26 @@ export const stats = {
       included ? "Playoffs zählen mit, die Relegation nicht." : "Nur die reguläre Saison zählt, Playoffs und Relegation nicht.",
     prizes: (amounts: number[]) =>
       `Preise je Division für die Plätze 1 bis ${amounts.length}: ${amounts.map((a) => `${a} €`).join(", ")}.`,
+    bo3: {
+      intro: "Jedes einzelne Bo3 verändert die Wertung beider Spieler: Wer gegen Stärkere gewinnt, gewinnt mehr Punkte.",
+      games: ["Bo3", "Gewertete Bo3s"],
+      rules: (start: number, k: number) => [
+        `Alle starten in die Saison mit ${start} Punkten.`,
+        `Jedes bestätigte, zu Ende gespielte Bo3 zählt einmal: Die Wertung ändert sich um ${k} × (Ergebnis − Erwartung). Ein Sieg zählt 1, eine Niederlage 0, ein Remis nach Zeitablauf ½.`,
+        "Die Erwartung hängt vom Abstand der beiden Wertungen ab: 400 Punkte mehr bedeuten etwa zehnfache Gewinnchancen.",
+        "Einzelne Games, der Bo1 der Captains, Forfeits und Aufgaben zählen nicht, auch nicht nach Spielbeginn. Die Bo3s werden in der Reihenfolge gewertet, in der sie gespielt wurden.",
+      ],
+      events: "Es zählen Qualifikation, beide Relegationen, reguläre Saison, Halbfinals und Finale.",
+    },
+    qualifier: {
+      rated: (n: number) =>
+        `Die Bo3s ${n === 1 ? "der Qualifikation" : `der ${n} Qualifikationen`} zählen vorläufig mit, bis der Ligarat entscheidet.`,
+      missing: (n: number) =>
+        n > 0
+          ? `Die Wertung ist unvollständig: Für ${n === 1 ? "eine bestätigte Paarung" : `${n} bestätigte Paarungen`} der Qualifikation sind die Bo3s noch nicht erfasst. Bis dahin bleibt die ganze Qualifikation außen vor.`
+          : "Die Wertung ist unvollständig: Die Bo3s der Qualifikation sind noch nicht vollständig erfasst. Bis dahin bleibt die ganze Qualifikation außen vor.",
+      invalid:
+        "Die Wertung ist unvollständig: Die erfassten Bo3s der Qualifikation sind fehlerhaft und werden geprüft. Bis dahin bleibt die ganze Qualifikation außen vor.",
+    },
   },
 } as const;

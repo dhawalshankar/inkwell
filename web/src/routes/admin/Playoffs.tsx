@@ -19,6 +19,7 @@ import {
   type SeasonOutcome,
 } from "../../api/adminPlayoffs";
 import { fieldError, formError } from "../../api/client";
+import { ChampionshipCard, ChampionshipDialog, type ChampionshipStep } from "./PlayoffsChampionship";
 import { DangerItem, RowMenu } from "../../features/admin/AdminTable";
 import { ConfirmDialog } from "../../features/admin/ConfirmDialog";
 import { ImportedBadge } from "../../features/admin/Imported";
@@ -52,7 +53,7 @@ const common = de.admin;
 
 type Season = NonNullable<AdminPlayoffs["season"]>;
 
-type Dialogs = { seed: PlayoffDivision; schedule: AdminKnockout; delete: AdminKnockout; apply: Season };
+type Dialogs = { seed: PlayoffDivision; schedule: AdminKnockout; delete: AdminKnockout; apply: Season; championship: ChampionshipStep };
 
 const pairing = (k: AdminKnockout) => t.vs(k.teamA.name, k.teamB.name);
 
@@ -76,6 +77,10 @@ export default function Playoffs() {
             schedule: (k) => <ScheduleDialog match={k} onDone={dialog.close} />,
             delete: (k) => <DeleteDialog match={k} onDone={dialog.close} />,
             apply: (to) => <ApplyDialog season={season} to={to} onDone={dialog.close} />,
+            championship: (step) =>
+              query.data?.championship && (
+                <ChampionshipDialog season={season.id} step={step} championship={query.data.championship} onDone={dialog.close} />
+              ),
           }}
         />
       )}
@@ -87,11 +92,18 @@ function SeasonPlayoffs({ data, season, dialog }: { data: AdminPlayoffs; season:
   return (
     <>
       <SeasonPicker seasons={data.seasons} value={season.id} />
-      {data.divisions.length === 0 && <EmptyState title={t.noDivisions} />}
+      {data.championship && (
+        <ChampionshipCard
+          championship={data.championship}
+          onStep={(step) => dialog.open("championship", step)}
+          renderMatch={(k) => <KnockoutRow match={k} dialog={dialog} />}
+        />
+      )}
+      {!data.championship && data.divisions.length === 0 && <EmptyState title={t.noDivisions} />}
       {data.divisions.map((d) => (
         <DivisionCard key={d.division} season={season} division={d} dialog={dialog} />
       ))}
-      <RelegationCard season={season} relegation={data.relegation} dialog={dialog} />
+      {!data.championship && <RelegationCard season={season} relegation={data.relegation} dialog={dialog} />}
       {data.relegation.outcome && <OutcomeCard season={season} seasons={data.seasons} outcome={data.relegation.outcome} dialog={dialog} />}
     </>
   );

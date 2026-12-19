@@ -1,4 +1,4 @@
-import type { Move, TableRow } from "../api/table";
+import type { HeldDuel, Move, TableFormat, TablePolicy, TableRow } from "../api/table";
 import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
 import { Badge, Table, TD, TH, TR } from "../ui";
@@ -62,9 +62,28 @@ function DeductedPoints({ row }: { row: TableRow }) {
   );
 }
 
-export function StandingsTable({ rows }: { rows: TableRow[] }) {
+function signed(n: number) {
+  return n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0";
+}
+
+export function StandingsTable({
+  rows,
+  format = "legacy",
+  held = [],
+  policy,
+}: {
+  rows: TableRow[];
+  format?: TableFormat;
+  held?: HeldDuel[];
+  policy?: TablePolicy;
+}) {
+  const dach = format === "dach2027";
   const present = zoneOrder.filter((z) => rows.some((r) => zonesOf(r).includes(z)));
   const deducted = rows.filter((r) => r.pointDeduction > 0);
+  const noShowScore = dach ? (policy?.noShow ?? null) : null;
+  const noShows = rows.filter((r) => (r.noShows ?? 0) > 0);
+  const anyUnresolved = dach && rows.some((r) => r.unresolved);
+  const teamName = (slug: string) => rows.find((r) => r.slug === slug)?.team ?? slug;
   return (
     <>
       <Table>
@@ -86,9 +105,19 @@ export function StandingsTable({ rows }: { rows: TableRow[] }) {
             <TH className={wide}>
               <Abbr label={t.cols.losses} />
             </TH>
+            {dach && (
+              <>
+                <TH className={wide}>
+                  <Abbr label={t.cols.matches} />
+                </TH>
+                <TH>
+                  <Abbr label={t.cols.matchDiff} />
+                </TH>
+              </>
+            )}
             <TH className={wide}>{t.cols.games}</TH>
             <TH>
-              <Abbr label={t.cols.diff} />
+              <Abbr label={dach ? t.cols.gameDiff : t.cols.diff} />
             </TH>
             <TH>
               <Abbr label={t.cols.points} />
@@ -108,6 +137,12 @@ export function StandingsTable({ rows }: { rows: TableRow[] }) {
                   <ZoneStripe zones={zones} />
                   {zones.length > 0 && <span className="sr-only">{zones.map((z) => t.zones[z]).join(", ")}: </span>}
                   {r.rank}
+                  {dach && r.unresolved && (
+                    <span title={t.dach.unresolved} className="ml-0.5 text-overtime">
+                      <span aria-hidden>=</span>
+                      <span className="sr-only"> ({t.dach.unresolved})</span>
+                    </span>
+                  )}
                 </TD>
                 <TD align="left" wrap>
                   <span className="flex items-center gap-2.5 font-medium">
@@ -119,10 +154,18 @@ export function StandingsTable({ rows }: { rows: TableRow[] }) {
                 <TD className={wide}>{r.wins}</TD>
                 <TD className={wide}>{r.draws}</TD>
                 <TD className={wide}>{r.losses}</TD>
+                {dach && (
+                  <>
+                    <TD className={wide}>
+                      {r.matchWins ?? 0}–{r.matchDraws ?? 0}–{r.matchLosses ?? 0}
+                    </TD>
+                    <TD>{signed(r.matchDiff ?? 0)}</TD>
+                  </>
+                )}
                 <TD className={wide}>
                   {r.gameWins}:{r.gameLosses}
                 </TD>
-                <TD>{diff > 0 ? `+${diff}` : diff < 0 ? `−${-diff}` : "0"}</TD>
+                <TD>{signed(diff)}</TD>
                 <TD className="font-display text-base font-semibold">{r.pointDeduction > 0 ? <DeductedPoints row={r} /> : r.points}</TD>
                 <TD align="left" className={wide}>
                   <FormDots form={r.form} />
@@ -144,7 +187,24 @@ export function StandingsTable({ rows }: { rows: TableRow[] }) {
             {t.deductionNote(r.team, r.pointDeduction)}
           </span>
         ))}
-        <span className="basis-full">{t.tiebreak}</span>
+        {noShowScore && (
+          <>
+            {noShows.map((r) => (
+              <span key={`ns-${r.slug}`} className="basis-full">
+                {t.dach.noShowNote(r.team, r.noShows ?? 0, noShowScore.matches, noShowScore.games)}
+              </span>
+            ))}
+            {noShows.length > 0 && noShowScore.provisional && <span className="basis-full">{t.dach.provisional}</span>}
+          </>
+        )}
+        {anyUnresolved && <span className="basis-full">{t.dach.unresolvedNote}</span>}
+        {dach && held.length > 0 && (
+          <span className="basis-full">
+            {t.dach.held(held.length)}{" "}
+            {held.map((h) => `${teamName(h.teamA)} – ${teamName(h.teamB)} (${t.dach.heldReason[h.reason]})`).join(", ")}
+          </span>
+        )}
+        <span className="basis-full">{dach ? t.dach.tiebreak : t.tiebreak}</span>
       </div>
     </>
   );

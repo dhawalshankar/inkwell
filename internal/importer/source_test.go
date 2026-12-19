@@ -66,7 +66,7 @@ func TestHTTPSendsUserAgentAndSpacesRequests(t *testing.T) {
 		}
 	}
 	for i := 1; i < len(arrived); i++ {
-		if gap := arrived[i].Sub(arrived[i-1]); gap < 490*time.Millisecond {
+		if gap := arrived[i].Sub(arrived[i-1]); gap < requestSpacing {
 			t.Errorf("request %d came %v after the previous one", i, gap)
 		}
 	}
@@ -467,8 +467,36 @@ func TestHTTPSpacesRedirects(t *testing.T) {
 	if _, _, err := NewHTTP(srv.URL, "test").File(context.Background(), "/player-image/1"); err != nil {
 		t.Fatal(err)
 	}
-	if gap := arrived["/player-image/1.png"].Sub(arrived["/player-image/1"]); gap < 490*time.Millisecond {
+	if gap := arrived["/player-image/1.png"].Sub(arrived["/player-image/1"]); gap < requestSpacing {
 		t.Errorf("redirect followed after %v", gap)
+	}
+}
+
+func TestHTTPSpacesFromTheResponse(t *testing.T) {
+	const slow = 200 * time.Millisecond
+	var mu sync.Mutex
+	var arrived []time.Time
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		arrived = append(arrived, time.Now())
+		first := len(arrived) == 1
+		mu.Unlock()
+		if first {
+			time.Sleep(slow)
+		}
+		fmt.Fprint(w, `{}`)
+	}))
+	defer srv.Close()
+
+	h := newHTTP(t, srv.URL)
+	h.spacing = 100 * time.Millisecond
+	for range 2 {
+		if err := h.JSON(context.Background(), "/api/teams", new(any)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if gap := arrived[1].Sub(arrived[0]); gap < slow+h.spacing {
+		t.Errorf("second request came %v after the first, want at least %v", gap, slow+h.spacing)
 	}
 }
 
@@ -495,5 +523,41 @@ func TestRecordForgetsWhatIsGone(t *testing.T) {
 	}
 	if _, _, err := replay.File(ctx, "/player-image/9"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("replayed File err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestHTTPConcurrentSlowBody(t *testing.T) {
+	headers := make(chan struct{})
+	end := make(chan time.Time, 1)
+	next := make(chan time.Time, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/slow" {
+			w.(http.Flusher).Flush()
+			close(headers)
+			time.Sleep(150 * time.Millisecond)
+			end <- time.Now()
+		} else {
+			next <- time.Now()
+		}
+		fmt.Fprint(w, "{}")
+	}))
+	defer srv.Close()
+	h := newHTTP(t, srv.URL)
+	h.spacing = 50 * time.Millisecond
+	errs := make(chan error, 2)
+	go func() { errs <- h.JSON(context.Background(), "/slow", new(any)) }()
+	select {
+	case <-headers:
+	case err := <-errs:
+		t.Fatalf("first request ended before headers: %v", err)
+	}
+	go func() { errs <- h.JSON(context.Background(), "/next", new(any)) }()
+	for range 2 {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if gap := (<-next).Sub(<-end); gap < h.spacing {
+		t.Fatalf("gap after slow body: %v, want at least %v", gap, h.spacing)
 	}
 }

@@ -102,6 +102,10 @@ export type MatchTable = {
   b: TableSide;
   games: TableGame[];
   hasResult: boolean;
+  // A duel's table: "D" for a timed Bo3, drawn whatever its games say, and the
+  // side that conceded or forfeited it.
+  outcome?: Side | "D";
+  forfeit?: Side;
 };
 
 export type MatchDeck = {
@@ -121,6 +125,8 @@ export type MatchTeam = { name: string; slug: string; logoSlug: string | null };
 
 export type MatchDetail = {
   mode: "recap" | "live" | "preview";
+  // The competition format pinned to the match: "dach2027" plays in the duel room.
+  format?: string;
   id: number;
   teamA: MatchTeam;
   teamB: MatchTeam;
@@ -149,6 +155,23 @@ export type MatchDetail = {
   winner: Side | "D" | null;
   awarded: boolean;
   deciders: number;
+  // A duel's current published result; null before publication and while reopened.
+  dach?: DachResult | null;
+};
+
+export type DachResult = {
+  revision: number;
+  decidedBy: "tables" | "games" | "draw" | "no_show" | "captain" | "ruling" | "pending_ruling";
+  // For a no-show, tables and games are the league's no-show score.
+  noShow: Side | null;
+  tablesA: number;
+  tablesB: number;
+  tablesDrawn: number;
+  gamesA: number;
+  gamesB: number;
+  points: boolean;
+  pointsA: number;
+  pointsB: number;
 };
 
 export function useMatch(id: number | undefined) {

@@ -99,5 +99,20 @@ export const adminResults = {
     unsaved: "Ungespeicherte Änderungen",
     saved: "Ergebnis gespeichert",
     toPublic: "Zur Spielseite",
+
+    duel: {
+      room: "Zum Duell-Raum",
+      revision: (n: number, correction: boolean) => (correction ? `Stand ${n} · Korrektur der Ligaleitung` : `Stand ${n}`),
+      hint: "Dieses Spiel wird nach dem Ligakonzept 2027 gespielt. Sein Ergebnis entsteht im Duell-Raum, wo beide Teams es bestätigen. Hier kannst du es nur wieder öffnen, etwa nach einem Einspruch.",
+      noResult: "Dieses Spiel wird nach dem Ligakonzept 2027 gespielt. Sein Ergebnis entsteht im Duell-Raum; noch ist keins veröffentlicht.",
+      reopen: "Ergebnis wieder öffnen",
+      reopenTitle: (n: number) => `Ergebnis (Stand ${n}) wieder öffnen?`,
+      reopenHint:
+        "Das Ergebnis verschwindet aus Tabelle, Statistik und ELO, bis im Duell-Raum ein neuer Stand veröffentlicht ist. Beide Teams bestätigen ihn dort neu. Der bisherige Stand bleibt im Verlauf.",
+      reason: "Grund",
+      reasonHint: "Steht im Verlauf und im Aktivitätsprotokoll, nicht im öffentlichen Raum.",
+      reopenButton: "Wieder öffnen",
+      reopened: "Ergebnis wieder geöffnet",
+    },
   },
 };

@@ -11,6 +11,7 @@ import {
   type AdminSchedule,
   type MatchSettings,
   type PlannedMatch,
+  type RoundRobinCheck,
   type ScheduleMatch,
 } from "../../api/adminSchedule";
 import { fieldError, formError } from "../../api/client";
@@ -21,7 +22,7 @@ import { inSeason, SeasonPicker, useSeasonParam } from "../../features/admin/Sea
 import { DialogSwitch, useDialog, type DialogControl } from "../../features/admin/useDialog";
 import { onSubmit } from "../../features/AuthCard";
 import { de } from "../../i18n/de";
-import { formatDayRange, formatMatchDate } from "../../lib/format";
+import { formatDay, formatDayRange, formatMatchDate } from "../../lib/format";
 import {
   Badge,
   Button,
@@ -180,7 +181,7 @@ function MatchTable({ data, season, division, dialog }: { data: Data; season: Se
                 <TD align="left" wrap>
                   <div className="font-medium">{t.pairing(m.teamA.name, m.teamB.name)}</div>
                   <div className="text-xs text-muted sm:hidden">{date}</div>
-                  <MatchBadges match={m} />
+                  <MatchBadges match={m} reportBy={data.matchdays.find((md) => md.id === m.matchdayId)?.reportBy} />
                 </TD>
                 <TD align="left" className="text-sm max-sm:hidden">
                   {m.scheduledAt ? date : <span className="text-muted">{date}</span>}
@@ -225,8 +226,13 @@ function MatchTable({ data, season, division, dialog }: { data: Data; season: Se
   );
 }
 
-function MatchBadges({ match: m }: { match: ScheduleMatch }) {
+function MatchBadges({ match: m, reportBy }: { match: ScheduleMatch; reportBy?: string }) {
   const badges = [
+    m.dateOverdue && (
+      <Badge key="overdue" tone="warning" title={reportBy ? t.dateOverdueHint(formatDay(reportBy) ?? reportBy) : undefined}>
+        {t.dateOverdue}
+      </Badge>
+    ),
     m.published && <Badge key="published" tone="success">{t.published}</Badge>,
     m.hasResult && <Badge key="result" tone="accent">{t.result}</Badge>,
     m.isLive && <Badge key="live" tone="danger">{t.live}</Badge>,
@@ -550,6 +556,7 @@ function GenerateDialog({ data, season, initial, onDone }: { data: Data; season:
                 <PlannedList matches={plan.unplaced} />
               </div>
             )}
+            {plan.check && <RoundRobinCheckCard check={plan.check} />}
           </>
         )}
         <FormError>{apply.error?.message}</FormError>
@@ -557,11 +564,41 @@ function GenerateDialog({ data, season, initial, onDone }: { data: Data; season:
           <DialogClose asChild>
             <Button variant="secondary">{common.cancel}</Button>
           </DialogClose>
-          <Button onClick={save} disabled={!plan || preview.isFetching || apply.isPending || plan.matches.length === 0}>
+          <Button
+            onClick={save}
+            disabled={
+              !plan ||
+              preview.isFetching ||
+              apply.isPending ||
+              plan.matches.length === 0 ||
+              (plan.check !== null && (!plan.check.ok || plan.check.relegationPending))
+            }
+          >
             {t.apply}
           </Button>
         </div>
       </div>
     </DialogContent>
+  );
+}
+
+function RoundRobinCheckCard({ check: c }: { check: RoundRobinCheck }) {
+  return (
+    <Card className="flex flex-col gap-1 p-3 text-sm">
+      <p className="font-medium">{t.checkTitle}</p>
+      <p className={c.ok ? "text-success" : "text-danger"}>{c.ok ? t.checkOk : t.checkFailed}</p>
+      <ul className="text-xs text-muted">
+        <li>{t.checkPairs(c.pairs, c.wantPairs)}</li>
+        <li>{t.checkPerMatchday(c.perMatchday, c.wantPerMatchday)}</li>
+        <li>{t.checkAppearances(c.minAppearances, c.maxAppearances)}</li>
+        {c.repeats > 0 && <li>{t.checkRepeats(c.repeats)}</li>}
+        {c.elsewhere > 0 && <li>{t.checkElsewhere(c.elsewhere)}</li>}
+      </ul>
+      {c.relegationPending && (
+        <p role="alert" className="text-danger">
+          {t.relegationPending}
+        </p>
+      )}
+    </Card>
   );
 }

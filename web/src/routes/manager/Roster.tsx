@@ -49,6 +49,7 @@ import {
   type BadgeTone,
 } from "../../ui";
 import { useManagerContext } from "./context";
+import { DachRoster } from "./DachRoster";
 
 const t = de.manager.roster;
 
@@ -58,7 +59,8 @@ const roleTone: Record<RosterRole, BadgeTone> = { captain: "accent", player: "ne
 type Dialogs = { create: void; edit: number; photo: number; remove: number };
 
 // Roster is /manager/kader: the team's players this season, whom the manager
-// adds, edits and removes until the season runs (Regelwerk §1.2).
+// adds, edits and removes until the season runs (Regelwerk §1.2). A season
+// played under the 2027 concept has its own roster (DachRoster).
 export default function Roster() {
   const { slug } = useManagerContext();
   const query = useManagerRoster(slug);
@@ -67,7 +69,9 @@ export default function Roster() {
     <div className="flex flex-col gap-4">
       <Query query={query} loading={<Skeleton className="h-64" />}>
         {(data) =>
-          !data.season ? (
+          data.format === "dach2027" ? (
+            <DachRoster slug={slug} />
+          ) : !data.season ? (
             <EmptyState title={t.noSeason} />
           ) : !data.entered ? (
             <EmptyState title={t.notEntered} />

@@ -2,6 +2,7 @@ package decks
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -20,10 +21,24 @@ type Printing struct {
 
 // Format is a season's deck format. LegalSets nil: Lorcast's core legality
 // decides; else a card is legal if a printing of it is in one of the sets.
-// BannedCards are names, matched by Key.
+// BannedCards are names, matched by Key. ReleasedSets, when not nil, are the
+// main sets out at a dach2027 match's cutoff (Ligakonzept §4.1), and only a
+// printing in one of them makes a card legal. A promo is a variant of its
+// card (season-4.md, provisional): its own printing neither unlocks a card
+// with no released main printing nor holds back one that has one.
+// NoCutoff marks a dach2027 match whose cutoff isn't known: no deck is valid
+// for it until it is.
 type Format struct {
-	LegalSets   []string
-	BannedCards []string
+	LegalSets    []string
+	BannedCards  []string
+	ReleasedSets []string
+	NoCutoff     bool
+}
+
+// MainSet says whether a set code is a numbered main set rather than a promo.
+func MainSet(code string) bool {
+	n, err := strconv.Atoi(code)
+	return err == nil && n > 0 && strconv.Itoa(n) == code
 }
 
 type Problem struct {
@@ -92,6 +107,9 @@ func Validate(l List, cards map[string]Card, printings map[string][]Printing, f 
 		c.Problems = append(c.Problems, Problem{Code: "inks", Count: len(inks)})
 	}
 	c.Problems = append(c.Problems, legality...)
+	if f.NoCutoff {
+		c.Problems = append(c.Problems, Problem{Code: "no_cutoff"})
+	}
 	slices.Sort(inks)
 	c.Ink = strings.Join(inks, "_")
 	c.Valid = len(c.Problems) == 0
@@ -103,19 +121,30 @@ func illegal(key string, printings []Printing, f Format, banned map[string]bool)
 	if banned[key] {
 		return "banned"
 	}
-	legal := false
+	legal, later := false, false
 	for _, p := range printings {
-		if f.LegalSets == nil {
-			if p.Core == "banned" {
-				return "banned"
-			}
-			legal = legal || p.Core == "legal"
-		} else {
-			legal = legal || slices.Contains(f.LegalSets, p.Set)
+		if f.LegalSets == nil && p.Core == "banned" {
+			return "banned"
 		}
+		if f.ReleasedSets != nil && !MainSet(p.Set) {
+			continue
+		}
+		ok := false
+		if f.LegalSets == nil {
+			ok = p.Core == "legal"
+		} else {
+			ok = slices.Contains(f.LegalSets, p.Set)
+		}
+		if ok && f.ReleasedSets != nil && !slices.Contains(f.ReleasedSets, p.Set) {
+			ok, later = false, true
+		}
+		legal = legal || ok
 	}
-	if !legal {
-		return "not_legal"
+	switch {
+	case legal:
+		return ""
+	case later:
+		return "not_released"
 	}
-	return ""
+	return "not_legal"
 }

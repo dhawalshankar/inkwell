@@ -34,6 +34,7 @@ func (a *API) routeAdminPlayers(admin func(handlerFunc) http.Handler) {
 	a.mux.Handle("POST /api/admin/players/{id}/seasons/{season}/delete", admin(a.mutation(a.adminRemoveRoster)))
 	a.mux.Handle("POST /api/admin/seasons/{id}/rosters/copy", admin(a.mutation(a.adminCopyRosters)))
 	a.mux.Handle("GET /media/players/{slug}", handlerFunc(a.playerPhoto))
+	a.routeAdminPlayerAccounts(admin)
 }
 
 const (
@@ -210,6 +211,10 @@ func playerError(err error) error {
 		return NotFound("Kein solcher Spieler.")
 	case errors.Is(err, store.ErrPlayerSlugTaken):
 		return Conflict("Diese Adresse hat schon ein anderer Spieler, oder sie führt als alte Adresse zu einem.").On("slug")
+	case errors.Is(err, store.ErrPlayerRostered):
+		return Conflict("Wer in einem Kader der Saison 4 stand oder Vertretung war, bleibt in der Liste. Auf Wunsch lässt sich die Person anonymisieren.")
+	case errors.Is(err, store.ErrPlayerAccountHistory):
+		return Conflict("Mit dieser Person war ein Konto verknüpft oder ihr Alter wurde bestätigt. Sie bleibt in der Liste und lässt sich auf Wunsch anonymisieren.")
 	case errors.Is(err, store.ErrPlayerInUse):
 		return Conflict("Wer in einem Kader steht oder schon gespielt hat, bleibt in der Liste.")
 	case errors.Is(err, store.ErrPlayerErased):

@@ -25,8 +25,8 @@ const list: ManagerDeckMatches = {
   season: { id: 3, name: "Saison 3" },
   slots: 3,
   matches: [
-    { ...ref, id: 12, submitted: 1, opponentSubmitted: 0, deadline: "2026-11-20T17:00:00Z", editable: "full" },
-    { ...ref, id: 11, label: "Kartenkobolde vs Glimmer Gang · Spieltag 1", matchdayNo: 1, scheduledAt: "2026-10-01T18:00:00Z", hasResult: true, published: true, isA: false, opponent: { slug: "kartenkobolde", name: "Kartenkobolde" }, submitted: 3, opponentSubmitted: 3, deadline: "2026-10-01T17:00:00Z", editable: "none" },
+    { ...ref, id: 12, slots: 3, submitted: 1, opponentSubmitted: 0, deadline: "2026-11-20T17:00:00Z", editable: "full" },
+    { ...ref, id: 11, label: "Kartenkobolde vs Glimmer Gang · Spieltag 1", matchdayNo: 1, scheduledAt: "2026-10-01T18:00:00Z", hasResult: true, published: true, isA: false, opponent: { slug: "kartenkobolde", name: "Kartenkobolde" }, slots: 3, submitted: 3, opponentSubmitted: 3, deadline: "2026-10-01T17:00:00Z", editable: "none" },
   ],
 };
 
@@ -44,6 +44,7 @@ const anton: OwnDeck = {
   problems: [],
   list: "4 Goofy - Ghost Hunter",
   pdfUrl: "/api/manager/team/glimmer-gang/matches/12/decks/1/pdf",
+  eligible: true,
 };
 
 const decks = (over: Partial<ManagerDecks> = {}): ManagerDecks => ({
@@ -54,6 +55,8 @@ const decks = (over: Partial<ManagerDecks> = {}): ManagerDecks => ({
   editable: "full",
   revealed: false,
   canForce: false,
+  canEdit: true,
+  slots: 3,
   roster: [
     { id: 1, slug: "anton-wolf", name: "Anton Wolf" },
     { id: 2, slug: "bea-berg", name: "Bea Berg" },
@@ -221,4 +224,54 @@ test("a rejected deck shows the reason and can be handed in again", async () => 
   await user.click(own.getByRole("button", { name: "Neu einreichen" }));
   const dialog = within(await screen.findByRole("dialog", { name: "Deck 1 abgeben" }));
   expect(dialog.getByLabelText("Deckliste")).toHaveValue(anton.list);
+});
+
+test("a 2027 duel has four slots, the matchday's set, and flags a player no longer eligible", async () => {
+  fakeManager(
+    decks({
+      slots: 4,
+      format: { legalSets: null, bannedCards: [], setNo: 12 },
+      own: [{ ...anton, eligible: false, problems: [{ code: "not_released", card: "Isabela Madrigal - Kind Cultivator" }], valid: false }],
+    }),
+  );
+  render("/manager/decks/12");
+  const own = within(await screen.findByRole("region", { name: "Eure Decks" }));
+  expect(own.getByText("Deck 4")).toBeInTheDocument();
+  expect(own.getAllByRole("button", { name: "Deck abgeben" })).toHaveLength(3);
+  expect(own.getByText("Nicht spielberechtigt")).toBeInTheDocument();
+  expect(own.getByText("Erst ab einem späteren Set legal als dem dieses Spiels: Isabela Madrigal - Kind Cultivator")).toBeInTheDocument();
+  expect(screen.getByText(/Legal sind Karten bis Set 12, dem Set dieses Spieltags/)).toBeInTheDocument();
+  expect(screen.getByText("2 von 4 Decks abgegeben.")).toBeInTheDocument();
+});
+
+test("a 2027 final takes its set from the finals weekend's opening day", async () => {
+  fakeManager(decks({ slots: 4, format: { legalSets: null, bannedCards: [], setNo: 15, cutoff: "finals", cutoffDay: "2027-11-27" } }));
+  render("/manager/decks/12");
+  expect(await screen.findByText(/Legal sind Karten bis Set 15, dem Set zum Beginn des Finalwochenendes am 27\. November 2027/)).toBeInTheDocument();
+  expect(screen.getByText(/Promokarten zählen als die Karte selbst/)).toBeInTheDocument();
+});
+
+test("a 2027 duel without a known set says no deck is valid", async () => {
+  fakeManager(
+    decks({
+      slots: 4,
+      format: { legalSets: null, bannedCards: [], cutoff: "relegation", noCutoff: true },
+      own: [{ ...anton, problems: [{ code: "no_cutoff" }], valid: false }],
+    }),
+  );
+  render("/manager/decks/12");
+  const own = within(await screen.findByRole("region", { name: "Eure Decks" }));
+  expect(own.getByText("Für dieses Spiel steht noch nicht fest, welches Set gilt.")).toBeInTheDocument();
+  expect(screen.getByText(/Bis die Ligaleitung das klärt, ist kein Deck gültig/)).toBeInTheDocument();
+  expect(screen.queryByText(/Legal sind Karten bis Set/)).not.toBeInTheDocument();
+});
+
+test("without the lineup right the decks are read-only", async () => {
+  fakeManager(decks({ slots: 4, canEdit: false }));
+  render("/manager/decks/12");
+  const own = within(await screen.findByRole("region", { name: "Eure Decks" }));
+  expect(own.getByText("Anton Wolf")).toBeInTheDocument();
+  expect(own.queryByRole("button", { name: "Deck abgeben" })).not.toBeInTheDocument();
+  expect(own.queryByRole("button", { name: "Ändern" })).not.toBeInTheDocument();
+  expect(screen.getByText(/fehlt dir die Berechtigung für die Aufstellung/)).toBeInTheDocument();
 });

@@ -29,6 +29,7 @@ import { onSubmit } from "../../features/AuthCard";
 import { PlayerAvatar } from "../../features/PlayerAvatar";
 import { de } from "../../i18n/de";
 import { slugify } from "../../lib/slug";
+import { PlayerAccountDialog } from "./PlayerAccountDialog";
 import {
   Badge,
   Button,
@@ -68,6 +69,7 @@ type Dialogs = {
   roster: AdminPlayer;
   delete: AdminPlayer;
   erase: AdminPlayer;
+  account: AdminPlayer;
   copy: void;
 };
 
@@ -205,6 +207,7 @@ export default function Players() {
           delete: (player) => <DeleteDialog player={player} onDone={dialog.close} />,
           roster: (player) => season && query.data && <RosterDialog player={player} season={season} teams={query.data.teams} onDone={dialog.close} />,
           erase: (player) => <EraseDialog player={player} onDone={dialog.close} />,
+          account: (player) => <PlayerAccountDialog player={player} onDone={dialog.close} />,
           copy: () => season && <CopyDialog season={season} onDone={dialog.close} />,
         }}
       />
@@ -382,6 +385,7 @@ function PlayerMenu({ player, season, dialog }: { player: AdminPlayer; season: S
         <>
           <DropdownMenuItem onSelect={() => dialog.open("edit", player)}>{common.edit}</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => dialog.open("photo", player)}>{t.editPhoto}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => dialog.open("account", player)}>{de.admin.playerAccount.menu}</DropdownMenuItem>
         </>
       )}
       {season && (

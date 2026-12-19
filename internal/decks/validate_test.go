@@ -28,6 +28,10 @@ func validationCards() (map[string]Card, map[string][]Printing) {
 	add("Brooklyn", "Second in Command", "ruby", Printing{"10", "legal"})
 	add("Félix Madrigal", "Fun-Loving Family Man", "amber", Printing{"4", "not_legal"})
 	add("Hiram Flaversham", "Toymaker", "amber", Printing{"1", "banned"}, Printing{"9", "legal"})
+	add("Stitch", "Rock Star", "amber", Printing{"11", "legal"})
+	add("Elsa", "Early Promo", "amber", Printing{"P1", "legal"}, Printing{"12", "legal"})
+	add("Mulan", "Late Promo", "amber", Printing{"10", "legal"}, Printing{"P3", "legal"})
+	add("Gaston", "Banned Promo", "amber", Printing{"9", "legal"}, Printing{"P2", "banned"})
 	return cards, printings
 }
 
@@ -103,6 +107,31 @@ func TestValidate(t *testing.T) {
 		{"a set format ignores core bans", base("4 Hiram Flaversham - Toymaker"), Format{LegalSets: []string{"9", "10"}},
 			"", "amber_sapphire"},
 		{"empty", list(), core, "too_few; inks", ""},
+		{"a set released after the window opened", base("4 Stitch - Rock Star"), Format{ReleasedSets: []string{"9", "10"}},
+			"not_released Stitch - Rock Star", "amber_sapphire"},
+		{"a set released by the window opening", base("4 Stitch - Rock Star"), Format{ReleasedSets: []string{"10", "11"}},
+			"", "amber_sapphire"},
+		{"only a released printing makes a reprint legal", base("4 Develop Your Brain"), Format{ReleasedSets: []string{"1", "10"}},
+			"not_released Develop Your Brain", "amber_sapphire"},
+		{"a released set doesn't make a card core legal", base("4 Felix Madrigal - Fun-Loving Family Man"),
+			Format{ReleasedSets: []string{"4", "10"}}, "not_legal Félix Madrigal - Fun-Loving Family Man", "amber_sapphire"},
+		{"released sets narrow a set format", base("4 Stitch - Rock Star"),
+			Format{LegalSets: []string{"10", "11"}, ReleasedSets: []string{"10"}}, "not_released Stitch - Rock Star", "amber_sapphire"},
+		{"an early promo doesn't unlock a later main set's card", base("4 Elsa - Early Promo"),
+			Format{ReleasedSets: []string{"10", "11"}}, "not_released Elsa - Early Promo", "amber_sapphire"},
+		{"an early promo's card is legal once its main set is out", base("4 Elsa - Early Promo"),
+			Format{ReleasedSets: []string{"10", "11", "12"}}, "", "amber_sapphire"},
+		{"a late promo of a released card is legal", base("4 Mulan - Late Promo"),
+			Format{ReleasedSets: []string{"9", "10"}}, "", "amber_sapphire"},
+		{"a promo-only card has no main printing", list(line("4 Mad Hatter - Unruly Eccentric"), fill("ruby", 56)),
+			Format{ReleasedSets: []string{"9", "10"}}, "not_legal Mad Hatter - Unruly Eccentric", "emerald_ruby"},
+		{"a promo-only card in a set format", list(line("4 Mad Hatter - Unruly Eccentric"), fill("ruby", 56)),
+			Format{LegalSets: []string{"D23", "10"}, ReleasedSets: []string{"10"}}, "not_legal Mad Hatter - Unruly Eccentric", "emerald_ruby"},
+		{"a core ban on a promo printing bans the card", base("4 Gaston - Banned Promo"),
+			Format{ReleasedSets: []string{"9", "10"}}, "banned Gaston - Banned Promo", "amber_sapphire"},
+		{"a season ban holds with released sets", base("4 Mulan - Late Promo"),
+			Format{BannedCards: []string{"Mulan - Late Promo"}, ReleasedSets: []string{"9", "10"}}, "banned Mulan - Late Promo", "amber_sapphire"},
+		{"no known cutoff", base("4 sapphire filler - 7"), Format{NoCutoff: true}, "no_cutoff", "amber_sapphire"},
 	} {
 		got := Validate(c.list, cards, printings, c.format)
 		if p := codes(got); p != c.problems || got.Ink != c.ink || got.Valid != (c.problems == "") {
@@ -118,5 +147,13 @@ func TestValidateCards(t *testing.T) {
 	want := "[{Ariel - On Human Legs 4 true true} {Nobody 2 false false} {Félix Madrigal - Fun-Loving Family Man 3 true false}]"
 	if fmt.Sprint(got.Cards) != want || got.Total != 9 {
 		t.Errorf("cards %v, total %d", got.Cards, got.Total)
+	}
+}
+
+func TestMainSet(t *testing.T) {
+	for code, want := range map[string]bool{"1": true, "11": true, "0": false, "01": false, "P1": false, "D23": false, "": false, "-1": false} {
+		if MainSet(code) != want {
+			t.Errorf("MainSet(%q) = %v", code, !want)
+		}
 	}
 }

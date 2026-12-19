@@ -214,6 +214,8 @@ export const admin = {
       "season.update": "hat eine Saison geändert",
       "season.current": "hat die aktuelle Saison gewechselt",
       "season.delete": "hat eine Saison gelöscht",
+      "season.competition": "hat das Wettbewerbsformat einer Saison geändert",
+      "season.calendar": "hat den Saisonkalender angelegt",
       "matchday.create": "hat einen Spieltag angelegt",
       "matchday.update": "hat einen Spieltag geändert",
       "matchday.delete": "hat einen Spieltag gelöscht",
@@ -390,6 +392,7 @@ export const admin = {
       "tournament.deck_delete": "hat ein Turnierdeck gelöscht",
       "quali.approve": "hat eine Quali-Anmeldung angenommen",
       "quali.decline": "hat eine Quali-Anmeldung abgelehnt",
+      "quali.bo3s": "hat Einzelergebnisse einer Quali-Begegnung erfasst",
     } as Record<string, string>,
   },
   seasons: {
@@ -440,6 +443,17 @@ export const admin = {
     currentLabel: "Gleich zur aktuellen Saison machen",
     created: "Saison angelegt",
     saved: "Saison gespeichert",
+    competitionNames: { legacy: "Regelwerk bis Saison 3", dach2027: "Ligakonzept 2027 (DACH)" },
+    competitionHints: {
+      legacy: "Drei BO2-Paarungen je Begegnung, Table-Judges, Tabelle und Auf- und Abstieg wie in Saison 2 und 3.",
+      dach2027: "Zwei Ligen à 12 Teams, Einfachrunde über 11 Spieltage, vier BO3-Matches je Duell, Finale nur in Liga 1.",
+    },
+    competitionLabel: "Wettbewerbsformat",
+    competitionMenu: "Wettbewerbsformat …",
+    competitionTitle: (name: string) => `Wettbewerbsformat für ${name}`,
+    competitionIntro:
+      "Neue Spiele, Live-Räume und Turniere der Saison laufen nach diesem Format. Wechseln lässt es sich nur, solange in der Saison noch nichts gespielt wurde; ihre angelegten Spiele und Turniere wechseln mit.",
+    competitionSaved: "Wettbewerbsformat gespeichert",
   },
   matchdays: {
     intro:
@@ -486,6 +500,47 @@ export const admin = {
         ? `Der Kalender stimmt schon mit Saison ${original} der alten Seite überein.`
         : `Aus Saison ${original} der alten Seite: ${create} neu, ${update} geändert.`,
     imported: (create: number, update: number) => `Kalender übernommen: ${create} neu, ${update} geändert`,
+    reportBy: (day: string) => `Termin melden bis ${day}`,
+    extendedBy: (names: string) => `verlängert: ${names}`,
+    calendarButton: "Saisonkalender",
+    calendarTitle: (season: string) => `Saisonkalender für ${season}`,
+    calendarIntro:
+      "Legt die Spieltagsfenster aus Start, Fensterlänge und Terminen an: Jede Woche mit einem Event verlängert das Fenster, in das sie fällt. Termin melden bis ist der Sonntag der ersten Woche. Begonnene Spieltage behalten Start und Set, ein gewähltes Set bleibt, bis du es ersetzt. Vereinbarte Termine müssen in ihr Fenster oder die Nachholwoche passen.",
+    presetButton: "Kalender 2027 laden",
+    startLabel: "Start Spieltag 1 (Montag)",
+    countLabel: "Spieltage",
+    weeksLabel: "Wochen je Fenster",
+    eventsLegend: "Termine",
+    eventKinds: {
+      extension: "Verlängerung",
+      makeup: "Nachholwoche",
+      finals: "Finale",
+      qualifier: "Qualifikation",
+      relegation: "Relegation",
+    },
+    eventKindLabel: "Art",
+    eventNameLabel: "Name",
+    eventFromLabel: "Von",
+    eventToLabel: "Bis",
+    addEvent: "Termin hinzufügen",
+    removeEvent: (name: string) => `${name || "Termin"} entfernen`,
+    preview: "Vorschau",
+    weeks: (n: number) => (n === 1 ? "1 Woche" : `${n} Wochen`),
+    started: "begonnen",
+    calendarSummary: (create: number, update: number, eventsChanged: boolean) =>
+      create + update > 0
+        ? `${create} neu, ${update} geändert.`
+        : eventsChanged
+          ? "Die Spieltage bleiben, nur die Termine ändern sich."
+          : "Der Kalender stimmt schon.",
+    calendarApplied: (create: number, update: number) => `Kalender angelegt: ${create} neu, ${update} geändert`,
+    suggestedSet: (set: string) => `Der Kalender würde ${set} wählen.`,
+    overrideSetsLabel: "Sets der noch nicht begonnenen Spieltage durch die Sets des Kalenders ersetzen",
+    stranded: (teamA: string, teamB: string, at: string) => `${teamA} – ${teamB} am ${at} läge außerhalb des Fensters`,
+    strandedSummary: (n: number) =>
+      n === 1
+        ? "Ein vereinbarter Termin läge außerhalb seines Spieltags. Verlege das Spiel, bevor du den Kalender übernimmst."
+        : `${n} vereinbarte Termine lägen außerhalb ihres Spieltags. Verlege diese Spiele, bevor du den Kalender übernimmst.`,
   },
   teams: {
     intro:
