@@ -351,8 +351,11 @@ func TestMapTeamLinks(t *testing.T) {
 	for id, want := range map[string][]any{
 		"team:1": {"https://amber-owls.example", "https://www.instagram.com/amber_owls_fixture",
 			"https://www.twitch.tv/amber_owls_fixture", nil, nil},
-		"team:2": {nil, nil, nil, "https://www.youtube.com/@copper_foxes_fixture", "https://x.com/copper_fixture"},
+		"team:2": {nil, "https://www.instagram.com/copper_foxes_fixture", nil, "https://www.youtube.com/@copper_foxes_fixture",
+			"https://x.com/copper_fixture"},
 		"team:3": {nil, nil, nil, nil, nil},
+		"team:6": {nil, "https://www.instagram.com/glimmer.geese_fixture", "https://twitch.tv/geese_fixture",
+			"https://www.youtube.com/@GlimmerGeese", nil},
 	} {
 		if got := links(byID[id]); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s links %v, want %v", id, got, want)
@@ -363,8 +366,48 @@ func TestMapTeamLinks(t *testing.T) {
 			t.Errorf("%s has links %v", id, byID[id].HasLinks)
 		}
 	}
-	if !hasWarning(p, `team:2 instagram "@copper_foxes_fixture" not imported: not an https URL of at most 300 characters`) {
+	for _, w := range []string{
+		`team:6 homepage "glimmer-geese.example" not imported: not an https URL of at most 300 characters`,
+		`team:6 twitter "Glimmer Geese" not imported: neither a handle nor an https URL of at most 300 characters`,
+	} {
+		if !hasWarning(p, w) {
+			t.Errorf("warning %q missing: %q", w, p.Warnings)
+		}
+	}
+	if hasWarning(p, "team:2 instagram") {
 		t.Errorf("warnings %q", p.Warnings)
+	}
+}
+
+func TestSocialLinkTakesHandles(t *testing.T) {
+	for _, c := range []struct {
+		platform, in string
+		want         any
+	}{
+		{"instagram", "@ink.wells_1", "https://www.instagram.com/ink.wells_1"},
+		{"instagram", " inkwells ", "https://www.instagram.com/inkwells"},
+		{"instagram", "ink-wells", nil},
+		{"instagram", strings.Repeat("a", 31), nil},
+		{"twitch", "Ink_Wells", "https://www.twitch.tv/Ink_Wells"},
+		{"twitch", "ink.wells", nil},
+		{"youtube", "@InkWells", "https://www.youtube.com/@InkWells"},
+		{"youtube", "ink-wells.tv", "https://www.youtube.com/@ink-wells.tv"},
+		{"twitter", "@ink_wells", "https://x.com/ink_wells"},
+		{"twitter", strings.Repeat("a", 16), nil},
+		{"twitter", "ink wells", nil},
+		{"instagram", "http://instagram.com/inkwells", "https://instagram.com/inkwells"},
+		{"youtube", "http://www.youtube.com/@inkwells", "https://www.youtube.com/@inkwells"},
+		{"twitter", "http://twitter.com/inkwells", "https://twitter.com/inkwells"},
+		{"twitch", "http://example.org/inkwells", nil},
+		{"twitch", "instagram.com/inkwells", nil},
+		{"twitch", "https://www.twitch.tv/inkwells", "https://www.twitch.tv/inkwells"},
+		{"homepage", "inkwells", nil},
+		{"homepage", "http://inkwells.example", nil},
+	} {
+		got, ok := socialLink(c.platform, c.in)
+		if deref(got) != c.want || ok != (c.want != nil) {
+			t.Errorf("socialLink(%s, %q) = %v, %v", c.platform, c.in, deref(got), ok)
+		}
 	}
 }
 

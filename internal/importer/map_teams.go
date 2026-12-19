@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -108,7 +109,7 @@ func (m *mapper) seasonTeam(season int64, team string, division int, qualifier b
 const maxTeamLink = 300
 
 // mapTeamLinks takes the links on the current season's team pages that are
-// https URLs, as Inkwell requires of them. Teams without a page keep the links
+// https URLs, as Inkwell requires of them, or handles (socialLink). Teams without a page keep the links
 // they have here.
 func (m *mapper) mapTeamLinks() {
 	for _, slug := range slices.Sorted(maps.Keys(m.snap.TeamPages)) {
@@ -134,9 +135,13 @@ func (m *mapper) mapTeamLinks() {
 			if l.from == nil {
 				continue
 			}
-			link, ok := teamLink(*l.from)
-			if !ok {
+			link, ok := socialLink(l.name, *l.from)
+			switch {
+			case ok:
+			case l.name == "homepage":
 				m.warn("%s %s %q not imported: not an https URL of at most %d characters", row.SourceID, l.name, *l.from, maxTeamLink)
+			default:
+				m.warn("%s %s %q not imported: neither a handle nor an https URL of at most %d characters", row.SourceID, l.name, *l.from, maxTeamLink)
 			}
 			*l.to = link
 		}
@@ -155,4 +160,41 @@ func teamLink(s string) (link *string, ok bool) {
 		return nil, false
 	}
 	return &s, true
+}
+
+type socialPlatform struct {
+	handle *regexp.Regexp
+	prefix string
+	hosts  []string
+}
+
+// socialPlatforms' handles allow what the platforms allow.
+var socialPlatforms = map[string]socialPlatform{
+	"instagram": {regexp.MustCompile(`^[A-Za-z0-9._]{1,30}$`), "https://www.instagram.com/", []string{"instagram.com"}},
+	"twitch":    {regexp.MustCompile(`^[A-Za-z0-9_]{1,25}$`), "https://www.twitch.tv/", []string{"twitch.tv"}},
+	"youtube":   {regexp.MustCompile(`^[A-Za-z0-9._-]{3,30}$`), "https://www.youtube.com/@", []string{"youtube.com", "youtu.be"}},
+	"twitter":   {regexp.MustCompile(`^[A-Za-z0-9_]{1,15}$`), "https://x.com/", []string{"x.com", "twitter.com"}},
+}
+
+// socialLink is teamLink, except that on a known platform a bare handle
+// (with or without "@") becomes the platform's URL and an http URL on the
+// platform's host becomes https.
+func socialLink(platform, s string) (*string, bool) {
+	link, ok := teamLink(s)
+	p, known := socialPlatforms[platform]
+	if ok || !known {
+		return link, ok
+	}
+	s = strings.TrimSpace(s)
+	if h := strings.TrimPrefix(s, "@"); p.handle.MatchString(h) {
+		return teamLink(p.prefix + h)
+	}
+	if u, err := url.Parse(s); err == nil && u.Scheme == "http" {
+		host := strings.TrimPrefix(strings.TrimPrefix(strings.ToLower(u.Hostname()), "www."), "m.")
+		if slices.Contains(p.hosts, host) {
+			u.Scheme = "https"
+			return teamLink(u.String())
+		}
+	}
+	return nil, false
 }

@@ -200,6 +200,8 @@ SOCIALS = {
              "twitch": "  https://www.twitch.tv/amber_owls_fixture  ", "youtube": None, "twitter": None},
     "foxes": {"homepage": None, "instagram": "@copper_foxes_fixture", "twitch": None,
               "youtube": "https://www.youtube.com/@copper_foxes_fixture", "twitter": "https://x.com/copper_fixture"},
+    "geese": {"homepage": "glimmer-geese.example", "instagram": "glimmer.geese_fixture",
+              "twitch": "http://twitch.tv/geese_fixture", "youtube": "GlimmerGeese", "twitter": "Glimmer Geese"},
 }
 
 # --- qualifier --------------------------------------------------------------
