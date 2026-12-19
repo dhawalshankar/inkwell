@@ -162,6 +162,18 @@ jobs:
       - name: Install
         run: npm ci
 
+      - name: Check Playwright versions against the browser image
+        run: |
+          node <<'NODE'
+          const workflow = require('node:fs').readFileSync('../.gitea/workflows/ci.yml', 'utf8')
+          const [, imageVersion] = workflow.match(/image: mcr\.microsoft\.com\/playwright:v([\d.]+)-/)
+          for (const name of ['@playwright/test', 'playwright-core']) {
+            const { version } = require(name + '/package.json')
+            if (version !== imageVersion) {
+              throw new Error(name + ' ' + version + ' must match Playwright image ' + imageVersion)
+            }
+          }
+          NODE
       # Builds the SPA, then Playwright starts `go run .` with SEED=demo on a
       # fresh data directory (playwright.config.ts) and polls /healthz.
       - name: E2E
