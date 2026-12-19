@@ -1,14 +1,13 @@
--- Migration 023: consent to publish. Every demo team has agreed (Tintenfische
--- Köln through the demo manager, the others through the admin), so staging
--- still shows the players' photos; two teams have links of their own. The
--- demo streamer has agreed too, Funkenfee hasn't, so her profile shows the
--- hidden state.
+-- Migration 023: consent to publish. Every demo team has agreed, recorded as
+-- given by its first manager (NULL for teams without one: the demo has no
+-- account for them), so staging still shows the players' photos; two teams
+-- have links of their own. The demo streamer has agreed too, Funkenfee hasn't,
+-- so her profile shows the hidden state.
 UPDATE teams SET publish_consent_at = '2026-11-08T16:00:00Z',
-    publish_consent_by = (SELECT id FROM accounts WHERE email = 'admin@example.org')
+    publish_consent_by = (SELECT min(account_id) FROM team_managers WHERE team_id = teams.id)
 WHERE publish_consent_at IS NULL;
 
-UPDATE teams SET publish_consent_by = (SELECT id FROM accounts WHERE email = 'manager@example.org'),
-    homepage = 'https://tintenfische.example', instagram = 'https://instagram.example/tintenfische',
+UPDATE teams SET homepage = 'https://tintenfische.example', instagram = 'https://instagram.example/tintenfische',
     twitch = 'https://www.twitch.tv/tintenfische'
 WHERE slug = 'tintenfische-koeln';
 

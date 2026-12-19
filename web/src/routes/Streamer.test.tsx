@@ -58,6 +58,7 @@ const profile = (): StreamerProfile => ({
   discord: "demo#1",
   public: true,
   consent: null,
+  canConsent: true,
   onboarding: [
     { step: "profile", done: false, manual: false, doneAt: null },
     { step: "photo", done: false, manual: false, doneAt: null },
@@ -426,4 +427,13 @@ test("the streamer gives and withdraws consent to show photo, bio and links", as
   await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Zurückziehen" }));
   expect(await screen.findByText(/Noch keine Zustimmung/)).toBeInTheDocument();
   expect(posts(calls).filter((c) => c.url === "/api/streamer/consent").at(-1)?.body).toEqual({ consent: false });
+});
+
+test("an admin looking at a streamer's profile isn't offered to agree in their place", async () => {
+  const state = initial();
+  state.me = { ...state.me, canConsent: false };
+  fake({ state });
+  render("/streamer/profil");
+  expect(await screen.findByText("Zustimmen kann nur der Streamer selbst.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Zustimmen" })).not.toBeInTheDocument();
 });

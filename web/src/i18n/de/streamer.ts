@@ -161,6 +161,7 @@ export const streamer = {
     hidden: "Nicht öffentlich, bis du der Veröffentlichung zustimmst.",
     consentIntro: "Mit deiner Zustimmung zeigt die Streamer-Seite dein Foto, deinen Text und deine Links. Dein Name und deine Streams stehen immer dort.",
     consentMissing: "Noch keine Zustimmung. Foto, Text und Links sind gespeichert, aber nicht öffentlich.",
+    consentNotOwner: "Zustimmen kann nur der Streamer selbst.",
     consentWithdrawHint: "Foto, Text und Links verschwinden dann sofort von der Streamer-Seite. Gespeichert bleiben sie.",
     unsaved: "Nicht gespeichert",
     save: "Profil speichern",

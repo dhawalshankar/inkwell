@@ -91,7 +91,13 @@ func TestPlayerPhotoForManagersAndAdmins(t *testing.T) {
 	ctx := context.Background()
 	crows, _ := signUp(t, s, "crows@example.org", "manager")
 	bears, _ := signUp(t, s, "bears@example.org", "manager")
+	owls, _ := signUp(t, s, "owls@example.org", "manager")
 	mustExec(t, s, "INSERT INTO team_managers (team_id, account_id, added_at) VALUES (1, ?, '2026-01-01T00:00:00Z'), (2, ?, '2026-01-01T00:00:00Z')", crows.ID, bears.ID)
+	mustExec(t, s, `INSERT INTO teams (id, slug, name) VALUES (3, 'owls', 'Quali Owls');
+		INSERT INTO tournaments (id, slug, name, rounds_total, created_at) VALUES (1, 'quali', 'Quali', 3, '2026-09-01T00:00:00Z');
+		INSERT INTO participants (id, tournament_id, team_id, seed, created_at) VALUES (1, 1, 3, 1, '2026-09-01T00:00:00Z');
+		INSERT INTO t_roster (participant_id, player_id, added_at) VALUES (1, 3, '2026-09-01T00:00:00Z');
+		INSERT INTO team_managers (team_id, account_id, added_at) VALUES (3, ?, '2026-01-01T00:00:00Z')`, owls.ID)
 	cases := []struct {
 		slug    string
 		account int64
@@ -103,6 +109,8 @@ func TestPlayerPhotoForManagersAndAdmins(t *testing.T) {
 		{"bo", bears.ID, false, true},
 		{"bo", crows.ID, false, false},
 		{"cy", crows.ID, false, false},
+		{"cy", owls.ID, false, true},
+		{"ann", owls.ID, false, false},
 		{"cy", 0, true, true},
 		{"nobody", 0, true, false},
 	}

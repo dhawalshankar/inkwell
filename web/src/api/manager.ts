@@ -39,6 +39,8 @@ export type ManagerTeam = {
     logoScale: number;
     // Null until a manager agreed to publish the links, Discord and the players' photos.
     consent: Consent | null;
+    // Only the team's own managers may agree; an admin may only withdraw.
+    canConsent: boolean;
   } & TeamLinks;
   season: { id: number; name: string } | null;
   division: number | null;

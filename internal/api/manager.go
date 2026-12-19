@@ -28,7 +28,11 @@ func (a *API) routeManager() {
 	a.routeManagerData(manager)
 }
 
-var errTeamNotFound = NotFound("Team nicht gefunden.")
+var (
+	errTeamNotFound = NotFound("Team nicht gefunden.")
+	// DSGVO consent comes from the data's owner, so an admin can't give it.
+	errNotOwnConsent = Forbidden("Zustimmen kann nur, wen die Daten betreffen: die Manager des Teams oder der Streamer selbst.")
+)
 
 // managedTeam is the team in the path, if the account may manage it. A team
 // it may not manage is answered like one that doesn't exist.
@@ -96,6 +100,8 @@ type managerProfileJSON struct {
 	// Null until one of the team's managers agreed to publish the links,
 	// Discord and the players' photos.
 	Consent *consentJSON `json:"consent"`
+	// Only the team's own managers agree; admins may only withdraw.
+	CanConsent bool `json:"canConsent"`
 }
 
 type managerSeasonJSON struct {
@@ -194,6 +200,9 @@ func (a *API) writeManagerTeam(w http.ResponseWriter, r *http.Request, id int64)
 	if c := t.Consent; c != nil {
 		out.Team.Consent = &consentJSON{c.At, c.ByName}
 	}
+	if out.Team.CanConsent, err = a.store.ManagesTeam(r.Context(), accountFrom(r).ID, id); err != nil {
+		return err
+	}
 	if d.Season != nil {
 		out.Season = &managerSeasonJSON{d.Season.ID, d.Season.Name}
 	}
@@ -270,6 +279,13 @@ func (a *API) managerConsent(w http.ResponseWriter, r *http.Request) error {
 	consent, err := decodeConsent(r)
 	if err != nil {
 		return err
+	}
+	if consent {
+		if own, err := a.store.ManagesTeam(r.Context(), accountFrom(r).ID, id); err != nil {
+			return err
+		} else if !own {
+			return errNotOwnConsent
+		}
 	}
 	if err := a.store.SetTeamConsent(r.Context(), id, consent, &accountFrom(r).ID, a.now()); err != nil {
 		return teamError(err)

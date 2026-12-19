@@ -105,6 +105,7 @@ type streamerProfileJSON struct {
 	Public    bool    `json:"public"`
 	// Null until the streamer agreed to publish their photo, bio and links.
 	Consent    *consentJSON         `json:"consent"`
+	CanConsent bool                 `json:"canConsent"`
 	Onboarding []onboardingStepJSON `json:"onboarding"`
 	Overlay    struct {
 		HasSecret bool `json:"hasSecret"`
@@ -145,6 +146,7 @@ func (a *API) writeStreamerProfile(w http.ResponseWriter, r *http.Request, id in
 	if st.ConsentAt != nil {
 		out.Consent = &consentJSON{At: *st.ConsentAt}
 	}
+	out.CanConsent = ownsStreamer(r, st)
 	out.Overlay.HasSecret = st.HasOverlay
 	out.TwitchConnection.Enabled = a.twitchEnabled(r.Context())
 	if tw, err := a.store.StreamerTwitch(r.Context(), id); err == nil {
@@ -165,6 +167,10 @@ func (a *API) writeStreamerProfile(w http.ResponseWriter, r *http.Request, id in
 	return nil
 }
 
+func ownsStreamer(r *http.Request, st store.Streamer) bool {
+	return st.AccountID != nil && *st.AccountID == accountFrom(r).ID
+}
+
 func (a *API) streamerConsent(w http.ResponseWriter, r *http.Request) error {
 	st, err := a.currentStreamer(r)
 	if err != nil {
@@ -173,6 +179,9 @@ func (a *API) streamerConsent(w http.ResponseWriter, r *http.Request) error {
 	consent, err := decodeConsent(r)
 	if err != nil {
 		return err
+	}
+	if consent && !ownsStreamer(r, st) {
+		return errNotOwnConsent
 	}
 	if err := a.store.SetStreamerConsent(r.Context(), st.ID, consent, &accountFrom(r).ID, a.now()); err != nil {
 		return streamerError(err)

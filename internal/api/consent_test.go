@@ -116,8 +116,18 @@ func TestTeamConsentGatesLinksAndDiscord(t *testing.T) {
 		}
 	}
 
-	wantStatus(t, post(t, a, "/api/manager/team/bears/consent", `{"consent":true}`, ac...), http.StatusOK, "")
-	rec = post(t, a, "/api/manager/team/crows/consent", `{"consent":false}`, c...)
+	// Only the team's own managers agree; an admin may only withdraw.
+	if d := decode[managerDashboardJSON](t, get(t, a, "/api/manager/team/bears", ac...).Body.Bytes()); d.Team.CanConsent {
+		t.Fatal("admin offered to agree for bears")
+	}
+	if d := decode[managerDashboardJSON](t, get(t, a, "/api/manager/team/crows", c...).Body.Bytes()); !d.Team.CanConsent {
+		t.Fatal("crows' manager not offered to agree")
+	}
+	wantStatus(t, post(t, a, "/api/manager/team/bears/consent", `{"consent":true}`, ac...), http.StatusForbidden, "forbidden")
+	if got := sqlString(t, s, "SELECT publish_consent_at IS NULL FROM teams WHERE slug = 'bears'"); got != "1" {
+		t.Fatal("admin gave consent for bears")
+	}
+	rec = post(t, a, "/api/manager/team/crows/consent", `{"consent":false}`, ac...)
 	wantStatus(t, rec, http.StatusOK, "")
 	if d := decode[managerDashboardJSON](t, rec.Body.Bytes()); d.Team.Consent != nil {
 		t.Fatalf("withdrawn = %+v", d.Team.Consent)
@@ -229,9 +239,50 @@ func TestStreamerConsentGatesProfile(t *testing.T) {
 	}
 	wantStatus(t, get(t, a, "/media/streamers/demo-streamer"), http.StatusOK, "")
 
+	exec(t, s, "UPDATE streamers SET public = 0 WHERE slug = 'demo-streamer'")
+	wantStatus(t, get(t, a, "/media/streamers/demo-streamer"), http.StatusNotFound, "")
+	wantStatus(t, get(t, a, "/media/streamers/demo-streamer", streamer...), http.StatusOK, "")
+	exec(t, s, "UPDATE streamers SET public = 1 WHERE slug = 'demo-streamer'")
+
+	// An admin may hide the profile again, but not agree in the streamer's place.
+	pick := "/api/streamer/consent?streamer=demo-streamer"
+	wantStatus(t, post(t, a, pick, `{"consent":false}`, admin...), http.StatusOK, "")
+	if got := sqlString(t, s, "SELECT action FROM audit_log ORDER BY id DESC LIMIT 1"); got != "streamer.consent_withdraw" {
+		t.Fatalf("audit = %s", got)
+	}
+	wantStatus(t, post(t, a, pick, `{"consent":true}`, admin...), http.StatusForbidden, "forbidden")
+	if me := get(t, a, "/api/streamer/me?streamer=demo-streamer", admin...); !strings.Contains(me.Body.String(), `"canConsent":false`) {
+		t.Fatalf("admin's view = %s", me.Body)
+	}
+	if me := get(t, a, "/api/streamer/me", streamer...); !strings.Contains(me.Body.String(), `"canConsent":true`) {
+		t.Fatalf("streamer's view = %s", me.Body)
+	}
+	wantStatus(t, post(t, a, "/api/streamer/consent", `{"consent":true}`, streamer...), http.StatusOK, "")
 	wantStatus(t, post(t, a, "/api/streamer/consent", `{"consent":false}`, streamer...), http.StatusOK, "")
 	if got := sqlString(t, s, "SELECT action FROM audit_log ORDER BY id DESC LIMIT 1"); got != "streamer.consent_withdraw" {
 		t.Fatalf("audit = %s", got)
 	}
 	wantStatus(t, get(t, a, "/media/streamers/demo-streamer"), http.StatusNotFound, "")
+}
+
+func TestPublicListsHidePhotosWithoutConsent(t *testing.T) {
+	a, s, c := managerLeague(t)
+	exec(t, s, `UPDATE players SET image_path = 'private/players/ann.png' WHERE slug = 'ann';
+		INSERT INTO tournaments (id, slug, name, rounds_total, created_at) VALUES (1, 'quali', 'Quali', 3, '2026-09-01T00:00:00Z');
+		INSERT INTO participants (id, tournament_id, team_id, seed, created_at) VALUES (1, 1, 1, 1, '2026-09-01T00:00:00Z');
+		INSERT INTO t_roster (participant_id, player_id, added_at) VALUES (1, 1, '2026-09-01T00:00:00Z')`)
+	paths := []string{"/api/players/index", "/api/public/elo", "/api/public/tournament-current/team/crows"}
+	for _, path := range paths {
+		rec := get(t, a, path)
+		wantStatus(t, rec, http.StatusOK, "")
+		if !strings.Contains(rec.Body.String(), `"Ann"`) || strings.Contains(rec.Body.String(), "/media/players/ann") {
+			t.Fatalf("%s before consent: %s", path, rec.Body)
+		}
+	}
+	wantStatus(t, post(t, a, "/api/manager/team/crows/consent", `{"consent":true}`, c...), http.StatusOK, "")
+	for _, path := range paths {
+		if rec := get(t, a, path); !strings.Contains(rec.Body.String(), "/media/players/ann?v=ann") {
+			t.Fatalf("%s after consent: %s", path, rec.Body)
+		}
+	}
 }
