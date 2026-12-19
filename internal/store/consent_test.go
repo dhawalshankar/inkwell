@@ -156,3 +156,33 @@ func TestStreamerConsent(t *testing.T) {
 		t.Fatalf("audit = %q %v", actions, err)
 	}
 }
+
+// Cy plays only qualifiers: for bears in an older tournament, for owls in the
+// latest. Ann has a league roster (crows), so her owls entry doesn't count.
+func TestQualifierPhotoFollowsLatestTournamentTeam(t *testing.T) {
+	s := consentLeague(t)
+	ctx := context.Background()
+	mustExec(t, s, `INSERT INTO teams (id, slug, name) VALUES (3, 'owls', 'Quali Owls');
+		INSERT INTO tournaments (id, slug, name, starts_at, rounds_total, created_at) VALUES
+			(1, 'quali-1', 'Quali 1', '2025-08-01T10:00:00Z', 3, '2025-07-01T00:00:00Z'),
+			(2, 'quali-2', 'Quali 2', '2026-08-01T10:00:00Z', 3, '2026-07-01T00:00:00Z');
+		INSERT INTO participants (id, tournament_id, team_id, seed, created_at) VALUES
+			(1, 1, 2, 1, '2025-07-01T00:00:00Z'), (2, 2, 3, 1, '2026-07-01T00:00:00Z');
+		INSERT INTO t_roster (participant_id, player_id, added_at) VALUES
+			(1, 3, '2025-07-01T00:00:00Z'), (2, 3, '2026-07-01T00:00:00Z'), (2, 1, '2026-07-01T00:00:00Z')`)
+	if err := s.SetTeamConsent(ctx, 2, true, nil, t0); err != nil {
+		t.Fatal(err)
+	}
+	if shown(t, s, "cy") {
+		t.Fatal("cy shown by the older tournament's team")
+	}
+	if err := s.SetTeamConsent(ctx, 3, true, nil, t0); err != nil {
+		t.Fatal(err)
+	}
+	if !shown(t, s, "cy") {
+		t.Fatal("cy hidden after the latest tournament's team agreed")
+	}
+	if shown(t, s, "ann") {
+		t.Fatal("ann shown by her qualifier team, though crows haven't agreed")
+	}
+}

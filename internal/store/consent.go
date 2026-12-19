@@ -20,9 +20,13 @@ type Consent struct {
 }
 
 // photoTeam is the team whose consent covers the photo of players row pl: its
-// team in the current season, else in its latest season on a roster.
-const photoTeam = `(SELECT r.team_id FROM rosters r JOIN seasons se ON se.id = r.season_id WHERE r.player_id = pl.id
-	ORDER BY se.is_current DESC, coalesce(se.starts_on, '') DESC, se.id DESC LIMIT 1)`
+// league team in the current season, else in its latest season on a roster;
+// without any league roster, its team in the latest qualifier it played.
+const photoTeam = `coalesce(
+	(SELECT r.team_id FROM rosters r JOIN seasons se ON se.id = r.season_id WHERE r.player_id = pl.id
+	 ORDER BY se.is_current DESC, coalesce(se.starts_on, '') DESC, se.id DESC LIMIT 1),
+	(SELECT pa.team_id FROM t_roster tr JOIN participants pa ON pa.id = tr.participant_id JOIN tournaments tn ON tn.id = pa.tournament_id
+	 WHERE tr.player_id = pl.id ORDER BY coalesce(tn.starts_at, tn.created_at) DESC, tn.id DESC LIMIT 1))`
 
 // shownPhoto is the photo a public page shows of players row pl.
 const shownPhoto = `(CASE WHEN EXISTS (SELECT 1 FROM teams ct WHERE ct.id = ` + photoTeam + ` AND ct.publish_consent_at IS NOT NULL)

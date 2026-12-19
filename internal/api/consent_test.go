@@ -268,9 +268,14 @@ func TestStreamerConsentGatesProfile(t *testing.T) {
 func TestPublicListsHidePhotosWithoutConsent(t *testing.T) {
 	a, s, c := managerLeague(t)
 	exec(t, s, `UPDATE players SET image_path = 'private/players/ann.png' WHERE slug = 'ann';
+		INSERT INTO players (id, slug, name, image_path) VALUES (9, 'zed', 'Zed', 'private/players/zed.png');
 		INSERT INTO tournaments (id, slug, name, rounds_total, created_at) VALUES (1, 'quali', 'Quali', 3, '2026-09-01T00:00:00Z');
 		INSERT INTO participants (id, tournament_id, team_id, seed, created_at) VALUES (1, 1, 1, 1, '2026-09-01T00:00:00Z');
-		INSERT INTO t_roster (participant_id, player_id, added_at) VALUES (1, 1, '2026-09-01T00:00:00Z')`)
+		INSERT INTO t_roster (participant_id, player_id, added_at) VALUES (1, 1, '2026-09-01T00:00:00Z'), (1, 9, '2026-09-01T00:00:00Z')`)
+	quali := "/api/public/tournament-current/team/crows"
+	if rec := get(t, a, quali); !strings.Contains(rec.Body.String(), `"Zed"`) || strings.Contains(rec.Body.String(), "/media/players/zed") {
+		t.Fatalf("qualifier-only player before consent: %s", rec.Body)
+	}
 	paths := []string{"/api/players/index", "/api/public/elo", "/api/public/tournament-current/team/crows"}
 	for _, path := range paths {
 		rec := get(t, a, path)
@@ -284,5 +289,8 @@ func TestPublicListsHidePhotosWithoutConsent(t *testing.T) {
 		if rec := get(t, a, path); !strings.Contains(rec.Body.String(), "/media/players/ann?v=ann") {
 			t.Fatalf("%s after consent: %s", path, rec.Body)
 		}
+	}
+	if rec := get(t, a, quali); !strings.Contains(rec.Body.String(), "/media/players/zed?v=zed") {
+		t.Fatalf("qualifier-only player after consent: %s", rec.Body)
 	}
 }
