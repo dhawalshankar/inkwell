@@ -187,6 +187,7 @@ var excluded = map[string]string{
 	"team_deputies":            "accounts",
 	"player_accounts":          "accounts",
 	"player_attestations":      "attestations",
+	"player_photo_consents":    "accounts; photos are dropped",
 	"duel_admin_confirmations": "accounts and free text",
 }
 

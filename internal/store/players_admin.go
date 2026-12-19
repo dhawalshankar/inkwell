@@ -32,7 +32,8 @@ type PlayerAdmin struct {
 	ID int64
 	PlayerSettings
 	// Relative to the data directory, e.g. "private/players/<hash>.jpg".
-	ImagePath *string
+	ImagePath    *string
+	PhotoConsent bool
 	// Imported from the original site; a later import run updates the details
 	// and the photo, each until an admin has changed it.
 	Imported bool
@@ -66,7 +67,7 @@ var (
 )
 
 const playerAdminQuery = `
-	SELECT p.id, p.slug, p.name, p.nickname, p.discord, p.image_path, p.source_id IS NOT NULL, p.erased_at IS NOT NULL,
+	SELECT p.id, p.slug, p.name, p.nickname, p.discord, p.image_path, EXISTS (SELECT 1 FROM player_photo_consents pc WHERE pc.player_id = p.id), p.source_id IS NOT NULL, p.erased_at IS NOT NULL,
 	       coalesce((SELECT group_concat(alias, ' ') FROM (SELECT alias FROM player_aliases WHERE slug = p.slug ORDER BY alias)), ''),
 	       (SELECT count(*) FROM rosters WHERE player_id = p.id),
 	       (SELECT count(*) FROM pairings WHERE p.id IN (player_a, player_b)),
@@ -86,7 +87,7 @@ func scanPlayerAdmin(row interface{ Scan(...any) error }) (PlayerAdmin, error) {
 	var teamID sql.NullInt64
 	var team, role sql.NullString
 	var seasonDecks int
-	err := row.Scan(&p.ID, &p.Slug, &p.Name, &p.Nickname, &p.Discord, &p.ImagePath, &p.Imported, &p.Erased,
+	err := row.Scan(&p.ID, &p.Slug, &p.Name, &p.Nickname, &p.Discord, &p.ImagePath, &p.PhotoConsent, &p.Imported, &p.Erased,
 		&aliases, &p.Seasons, &p.Games, &p.Decks, &teamID, &team, &role, &p.SeasonGames, &seasonDecks)
 	p.SeasonPlayed = p.SeasonGames + seasonDecks
 	p.Aliases = strings.Fields(aliases)
@@ -344,6 +345,9 @@ func (s *Store) ErasePlayer(ctx context.Context, id int64, by *int64) (photo *st
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM player_aliases WHERE slug = ?", p.Slug); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM player_photo_consents WHERE player_id = ?", id); err != nil {
 			return err
 		}
 		// Entries name the player as they were called then; roster entries as

@@ -136,7 +136,7 @@ test("an open eligibility needs a matchday and a reason", async () => {
       pending: [
         {
           team: { slug: "ducks", name: "Team ducks" },
-          member: { id: 9, membershipId: 31, slug: "p9", name: "Person 9", kind: "transfer", joinedAt: "2027-03-10T12:00:00Z", effective: null, ruling: null, leftAt: null },
+          member: { id: 9, membershipId: 31, slug: "p9", name: "Person 9", kind: "transfer", joinedAt: "2027-03-10T12:00:00Z", effective: null, ruling: null, leftAt: null, photoUrl: null, photoConsent: false },
         },
       ],
       transfers: [

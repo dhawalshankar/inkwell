@@ -315,7 +315,7 @@ export type AdminTeam = TeamSettings & {
   matches: number;
   // Accounts managing the team, invites not yet taken up included.
   managers: number;
-  // Null until one of its managers agreed to publish the links, Discord and the players' photos.
+  // Null until one of its managers agreed to publish the links and Discord.
   consent: Consent | null;
 };
 
@@ -386,6 +386,7 @@ export type AdminPlayer = PlayerSettings & {
   id: number;
   // The photo's file name, which changes with the file; null without a photo.
   photo: string | null;
+  photoConsent: boolean;
   imported: boolean;
   // Old addresses that lead to this player.
   aliases: string[];
@@ -438,6 +439,11 @@ export const useErasePlayer = () => useSeasonMutation((id: number) => postJSON<A
 
 export const useUploadPhoto = () =>
   useSeasonMutation((v: { id: number; file: File }) => postFile<AdminPlayer>(`/api/admin/players/${v.id}/photo`, v.file));
+
+export const usePhotoConsent = () =>
+  useSeasonMutation((v: { id: number; consent: boolean }) =>
+    postJSON<AdminPlayer>(`/api/admin/players/${v.id}/photo-consent`, { consent: v.consent, over16: v.consent }),
+  );
 
 export const useDeletePhoto = () => useSeasonMutation((id: number) => postJSON<AdminPlayer>(`/api/admin/players/${id}/photo/delete`, {}));
 

@@ -37,7 +37,7 @@ export type ManagerTeam = {
     founded: string;
     logoUrl: string | null;
     logoScale: number;
-    // Null until a manager agreed to publish the links, Discord and the players' photos.
+    // Null until a manager agreed to publish the links and Discord.
     consent: Consent | null;
     // Only the team's own managers may agree; an admin may only withdraw.
     canConsent: boolean;

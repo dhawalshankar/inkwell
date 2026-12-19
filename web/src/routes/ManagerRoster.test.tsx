@@ -16,6 +16,7 @@ const member = (id: number, slug: string, name: string, over: Partial<ManagerRos
   nickname: null,
   discord: null,
   photoUrl: null,
+  photoConsent: false,
   role: "player",
   played: false,
   canRemove: true,

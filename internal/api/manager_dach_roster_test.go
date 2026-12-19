@@ -212,3 +212,30 @@ func TestManagerDACHRosterKeepsLegacyApart(t *testing.T) {
 		t.Fatalf("legacy season format = %q", got.Format)
 	}
 }
+
+func TestManagerDACHPhotoConsent(t *testing.T) {
+	f := dachRosterAPI(t)
+	exec(t, f.s, "UPDATE players SET image_path = 'private/players/p9.png' WHERE id = 9")
+	const consent = `{"consent":true,"over16":true}`
+	const path = "/api/manager/team/badgers/dach-roster/9/photo-consent"
+	wantStatus(t, post(t, f.a, "/api/manager/team/crows/dach-roster/9/photo-consent", consent, f.manager...), http.StatusNotFound, "not_found")
+	wantStatus(t, post(t, f.a, path, consent, f.manager...), http.StatusNotFound, "not_found")
+	wantStatus(t, post(t, f.a, path, `{"consent":true}`, f.rival...), http.StatusBadRequest, "bad_request")
+	if got := sqlString(t, f.s, "SELECT count(*) FROM player_photo_consents"); got != "0" {
+		t.Fatalf("consents = %s", got)
+	}
+	wantStatus(t, post(t, f.a, "/api/manager/team/badgers/roster/9/photo-consent", consent, f.rival...), http.StatusNotFound, "not_found")
+	rec := post(t, f.a, path, consent, f.rival...)
+	wantStatus(t, rec, http.StatusOK, "")
+	got := decode[dachRosterResponse](t, rec.Body.Bytes())
+	if len(got.Active) != 1 || !got.Active[0].PhotoConsent || got.Active[0].PhotoURL == nil {
+		t.Fatalf("active = %+v", got.Active)
+	}
+	if !strings.Contains(get(t, f.a, "/api/player/p9").Body.String(), "/media/players/p9?v=p9") {
+		t.Fatal("photo not public after the consent")
+	}
+	wantStatus(t, post(t, f.a, path, `{"consent":false}`, f.rival...), http.StatusOK, "")
+	if strings.Contains(get(t, f.a, "/api/player/p9").Body.String(), "/media/players/p9") {
+		t.Fatal("photo public after the withdrawal")
+	}
+}
