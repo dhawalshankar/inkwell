@@ -26,7 +26,7 @@ const photoTeam = `coalesce(
 	(SELECT r.team_id FROM rosters r JOIN seasons se ON se.id = r.season_id WHERE r.player_id = pl.id
 	 ORDER BY se.is_current DESC, coalesce(se.starts_on, '') DESC, se.id DESC LIMIT 1),
 	(SELECT pa.team_id FROM t_roster tr JOIN participants pa ON pa.id = tr.participant_id JOIN tournaments tn ON tn.id = pa.tournament_id
-	 WHERE tr.player_id = pl.id ORDER BY coalesce(tn.starts_at, tn.created_at) DESC, tn.id DESC LIMIT 1))`
+	 WHERE tr.player_id = pl.id ORDER BY coalesce(tn.starts_at, tn.created_at) DESC, tn.id DESC, pa.id DESC LIMIT 1))`
 
 // shownPhoto is the photo a public page shows of players row pl.
 const shownPhoto = `(CASE WHEN EXISTS (SELECT 1 FROM teams ct WHERE ct.id = ` + photoTeam + ` AND ct.publish_consent_at IS NOT NULL)
@@ -109,7 +109,8 @@ func (s *Store) SetStreamerConsent(ctx context.Context, streamerID int64, consen
 // PlayerPhotoFor is the photo file of the player with this slug, relative to
 // the data directory, if accountID (0: nobody logged in) may see it: everyone
 // once it is public, else admins, the managers of the team whose consent it
-// waits for and those of a tournament team the player plays for. ok is false
+// waits for and those of a team the player plays for in a qualifier that isn't
+// over (they upload its photos). ok is false
 // if there is no such photo or the account may not see it.
 func (s *Store) PlayerPhotoFor(ctx context.Context, slug string, accountID int64, admin bool) (path string, public, ok bool, err error) {
 	var p sql.NullString
@@ -117,7 +118,8 @@ func (s *Store) PlayerPhotoFor(ctx context.Context, slug string, accountID int64
 	err = s.db.QueryRowContext(ctx, `
 		SELECT pl.image_path, `+shownPhoto+` IS NOT NULL,
 		       ?3 OR EXISTS (SELECT 1 FROM team_managers tm WHERE tm.account_id = ?2 AND (tm.team_id = `+photoTeam+`
-		             OR tm.team_id IN (SELECT pa.team_id FROM t_roster tr JOIN participants pa ON pa.id = tr.participant_id WHERE tr.player_id = pl.id)))
+		             OR tm.team_id IN (SELECT pa.team_id FROM t_roster tr JOIN participants pa ON pa.id = tr.participant_id
+		                JOIN tournaments tn ON tn.id = pa.tournament_id WHERE tr.player_id = pl.id AND tn.status <> 'complete')))
 		FROM players pl WHERE pl.slug = ?1`, slug, accountID, admin).Scan(&p, &public, &managed)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && !p.Valid {
 		return "", false, false, nil

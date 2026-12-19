@@ -124,6 +124,15 @@ func TestTeamConsentGatesLinksAndDiscord(t *testing.T) {
 		t.Fatal("crows' manager not offered to agree")
 	}
 	wantStatus(t, post(t, a, "/api/manager/team/bears/consent", `{"consent":true}`, ac...), http.StatusForbidden, "forbidden")
+	// An admin who is one of the team's managers (an audited step) may agree.
+	_, manAdmin := loggedIn(t, s, "admin2@example.org", "admin")
+	exec(t, s, "INSERT INTO team_managers (team_id, account_id, added_at) SELECT 2, id, '2026-01-01T00:00:00Z' FROM accounts WHERE email = 'admin2@example.org'")
+	ma := []string{"Cookie", cookie + "=" + manAdmin}
+	if d := decode[managerDashboardJSON](t, get(t, a, "/api/manager/team/bears", ma...).Body.Bytes()); !d.Team.CanConsent {
+		t.Fatal("admin managing bears not offered to agree")
+	}
+	wantStatus(t, post(t, a, "/api/manager/team/bears/consent", `{"consent":true}`, ma...), http.StatusOK, "")
+	wantStatus(t, post(t, a, "/api/manager/team/bears/consent", `{"consent":false}`, ma...), http.StatusOK, "")
 	if got := sqlString(t, s, "SELECT publish_consent_at IS NULL FROM teams WHERE slug = 'bears'"); got != "1" {
 		t.Fatal("admin gave consent for bears")
 	}

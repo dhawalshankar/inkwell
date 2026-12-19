@@ -186,3 +186,45 @@ func TestQualifierPhotoFollowsLatestTournamentTeam(t *testing.T) {
 		t.Fatal("ann shown by her qualifier team, though crows haven't agreed")
 	}
 }
+
+func TestFinishedQualifierGivesManagersNoLookAtHiddenPhotos(t *testing.T) {
+	s := consentLeague(t)
+	ctx := context.Background()
+	owls, _ := signUp(t, s, "owls@example.org", "manager")
+	mustExec(t, s, `INSERT INTO teams (id, slug, name) VALUES (3, 'owls', 'Quali Owls');
+		INSERT INTO tournaments (id, slug, name, rounds_total, status, created_at) VALUES (1, 'quali', 'Quali', 3, 'running', '2026-07-01T00:00:00Z');
+		INSERT INTO participants (id, tournament_id, team_id, seed, created_at) VALUES (1, 1, 3, 1, '2026-07-01T00:00:00Z');
+		INSERT INTO t_roster (participant_id, player_id, added_at) VALUES (1, 1, '2026-07-01T00:00:00Z');
+		INSERT INTO team_managers (team_id, account_id, added_at) VALUES (3, ?, '2026-01-01T00:00:00Z')`, owls.ID)
+	if _, _, ok, err := s.PlayerPhotoFor(ctx, "ann", owls.ID, false); err != nil || !ok {
+		t.Fatalf("running qualifier: %v %v", ok, err)
+	}
+	mustExec(t, s, "UPDATE tournaments SET status = 'complete' WHERE id = 1")
+	if _, _, ok, err := s.PlayerPhotoFor(ctx, "ann", owls.ID, false); err != nil || ok {
+		t.Fatalf("finished qualifier: %v %v", ok, err)
+	}
+}
+
+// Without start times the tournaments order by creation, not by id.
+func TestQualifierPhotoOrdersUndatedTournamentsByCreation(t *testing.T) {
+	s := consentLeague(t)
+	ctx := context.Background()
+	mustExec(t, s, `INSERT INTO teams (id, slug, name) VALUES (3, 'owls', 'Quali Owls');
+		INSERT INTO tournaments (id, slug, name, rounds_total, created_at) VALUES
+			(1, 'quali-new', 'Neu', 3, '2026-07-01T00:00:00Z'), (2, 'quali-old', 'Alt', 3, '2025-07-01T00:00:00Z');
+		INSERT INTO participants (id, tournament_id, team_id, seed, created_at) VALUES
+			(1, 1, 3, 1, '2026-07-01T00:00:00Z'), (2, 2, 2, 1, '2025-07-01T00:00:00Z');
+		INSERT INTO t_roster (participant_id, player_id, added_at) VALUES (1, 3, '2026-07-01T00:00:00Z'), (2, 3, '2025-07-01T00:00:00Z')`)
+	if err := s.SetTeamConsent(ctx, 2, true, nil, t0); err != nil {
+		t.Fatal(err)
+	}
+	if shown(t, s, "cy") {
+		t.Fatal("cy follows the older tournament's team")
+	}
+	if err := s.SetTeamConsent(ctx, 3, true, nil, t0); err != nil {
+		t.Fatal(err)
+	}
+	if !shown(t, s, "cy") {
+		t.Fatal("cy doesn't follow the newer tournament's team")
+	}
+}
