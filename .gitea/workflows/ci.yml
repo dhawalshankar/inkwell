@@ -128,7 +128,8 @@ jobs:
       # The same Go as the go job's image. The toolchain module from the Go proxy
       # is the release go itself installs on a toolchain switch; unlike the
       # go.dev tarball it can be hashed offline from a local module cache.
-      # Zip entries carry no file modes, hence the chmod.
+      # Zip entries carry no file modes, hence the chmod. Perl unpacks it: the
+      # Playwright image has neither unzip nor, since v1.66, python3.
       - name: Install Go
         working-directory: .
         env:
@@ -138,7 +139,21 @@ jobs:
           set -eu
           curl -fsSL -o /tmp/go.zip "https://proxy.golang.org/golang.org/toolchain/@v/${GO_TOOLCHAIN}.zip"
           echo "${GO_SHA256}  /tmp/go.zip" | sha256sum -c -
-          python3 -m zipfile -e /tmp/go.zip /tmp/go
+          perl -MIO::Uncompress::Unzip=\$UnzipError -MFile::Path=make_path -MFile::Basename=dirname -e '
+            my ($zip, $dest) = @ARGV;
+            my $u = IO::Uncompress::Unzip->new($zip) or die "$UnzipError\n";
+            for (my $more = 1; $more > 0; $more = $u->nextStream) {
+              my $name = $u->getHeaderInfo->{Name};
+              die "unsafe path $name\n" if $name =~ m{^/|(^|/)\.\.(/|$)};
+              next if $name =~ m{/$};
+              make_path(dirname("$dest/$name"));
+              open(my $out, ">", "$dest/$name") or die "$dest/$name: $!\n";
+              binmode $out;
+              my ($buf, $n);
+              print $out $buf while ($n = $u->read($buf)) > 0;
+              die "$UnzipError\n" if $n < 0;
+              close $out or die "$!\n";
+            }' /tmp/go.zip /tmp/go
           goroot="/tmp/go/golang.org/toolchain@${GO_TOOLCHAIN}"
           chmod +x "$goroot"/bin/* "$goroot"/pkg/tool/*/*
           echo "$goroot/bin" >> "$GITHUB_PATH"
