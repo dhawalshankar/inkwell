@@ -176,25 +176,35 @@ var socialPlatforms = map[string]socialPlatform{
 	"twitter":   {regexp.MustCompile(`^[A-Za-z0-9_]{1,15}$`), "https://x.com/", []string{"x.com", "twitter.com"}},
 }
 
-// socialLink is teamLink, except that on a known platform a bare handle
-// (with or without "@") becomes the platform's URL and an http URL on the
-// platform's host becomes https.
+var handleChar = regexp.MustCompile(`[A-Za-z0-9]`)
+
+// socialLink is teamLink, except that on a known platform only a URL on the
+// platform's own host counts, an http one becoming https, and a bare handle
+// (with or without "@") becomes the platform's URL.
 func socialLink(platform, s string) (*string, bool) {
-	link, ok := teamLink(s)
 	p, known := socialPlatforms[platform]
-	if ok || !known {
-		return link, ok
+	if !known {
+		return teamLink(s)
 	}
 	s = strings.TrimSpace(s)
-	if h := strings.TrimPrefix(s, "@"); p.handle.MatchString(h) {
+	if s == "" {
+		return nil, true
+	}
+	if h := strings.TrimPrefix(s, "@"); p.handle.MatchString(h) && handleChar.MatchString(h) {
 		return teamLink(p.prefix + h)
 	}
-	if u, err := url.Parse(s); err == nil && u.Scheme == "http" {
-		host := strings.TrimPrefix(strings.TrimPrefix(strings.ToLower(u.Hostname()), "www."), "m.")
-		if slices.Contains(p.hosts, host) {
-			u.Scheme = "https"
-			return teamLink(u.String())
-		}
+	u, err := url.Parse(s)
+	if err != nil || u.User != nil || u.Scheme != "https" && u.Scheme != "http" {
+		return nil, false
 	}
-	return nil, false
+	host := strings.ToLower(u.Hostname())
+	host = strings.TrimPrefix(host, "www.")
+	host = strings.TrimPrefix(host, "m.")
+	if !slices.Contains(p.hosts, host) {
+		return nil, false
+	}
+	if u.Scheme == "http" {
+		u.Scheme, u.Host = "https", u.Hostname()
+	}
+	return teamLink(u.String())
 }

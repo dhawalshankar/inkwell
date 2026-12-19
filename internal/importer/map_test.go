@@ -401,11 +401,25 @@ func TestSocialLinkTakesHandles(t *testing.T) {
 		{"twitch", "http://example.org/inkwells", nil},
 		{"twitch", "instagram.com/inkwells", nil},
 		{"twitch", "https://www.twitch.tv/inkwells", "https://www.twitch.tv/inkwells"},
+		{"instagram", "https://evil.example/login", nil},
+		{"instagram", "https://instagram.com.evil.example/inkwells", nil},
+		{"instagram", "http://instagram.com.evil.example/inkwells", nil},
+		{"instagram", "https://user@instagram.com/inkwells", nil},
+		{"instagram", "http://user@instagram.com/inkwells", nil},
+		{"instagram", "https://WWW.Instagram.COM/inkwells", "https://WWW.Instagram.COM/inkwells"},
+		{"twitter", "javascript:alert(1)", nil},
+		{"instagram", "@tintenfäss", nil},
+		{"twitch", "http://www.twitch.tv:8080/inkwells", "https://www.twitch.tv/inkwells"},
+		{"instagram", ".", nil},
+		{"instagram", "@..", nil},
+		{"twitter", "__", nil},
+		{"youtube", "-.-", nil},
+		{"instagram", "", nil},
 		{"homepage", "inkwells", nil},
 		{"homepage", "http://inkwells.example", nil},
 	} {
 		got, ok := socialLink(c.platform, c.in)
-		if deref(got) != c.want || ok != (c.want != nil) {
+		if deref(got) != c.want || ok != (c.want != nil || strings.TrimSpace(c.in) == "") {
 			t.Errorf("socialLink(%s, %q) = %v, %v", c.platform, c.in, deref(got), ok)
 		}
 	}
