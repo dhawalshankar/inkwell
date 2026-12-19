@@ -327,6 +327,9 @@ func divisionTarget(season string, division int) string {
 // against 3, the higher seed as team A. Only missing semis are created.
 func (s *Store) SeedPlayoffs(ctx context.Context, se Season, division int, by *int64) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
+		if err := refuseDachPlayoffs(ctx, tx, se.ID); err != nil {
+			return err
+		}
 		d, err := s.playoffDivision(ctx, tx, se, division)
 		if err != nil {
 			return err
@@ -360,6 +363,9 @@ func (s *Store) SeedPlayoffs(ctx context.Context, se Season, division int, by *i
 // team as team A as in the demo seed. Only missing ones are created.
 func (s *Store) AdvancePlayoffs(ctx context.Context, se Season, division int, by *int64) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
+		if err := refuseDachPlayoffs(ctx, tx, se.ID); err != nil {
+			return err
+		}
 		d, err := s.playoffDivision(ctx, tx, se, division)
 		if err != nil {
 			return err
@@ -397,6 +403,9 @@ func (s *Store) AdvancePlayoffs(ctx context.Context, se Season, division int, by
 // RelegationQualifier Division 2's spot (team A) with the qualifier team.
 func (s *Store) CreateRelegation(ctx context.Context, se Season, kind string, by *int64) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
+		if err := refuseTransitionRelegation(ctx, tx, se.ID); err != nil {
+			return err
+		}
 		ps, err := s.postseasonAdmin(ctx, tx, se)
 		if err != nil {
 			return err
@@ -505,6 +514,9 @@ func (s *Store) ScheduleKnockout(ctx context.Context, id int64, at *string, by *
 		if dateText(k.ScheduledAt) == dateText(at) {
 			return nil
 		}
+		if err := checkChampionshipDay(ctx, tx, id, at); err != nil {
+			return err
+		}
 		season, err := seasonName(ctx, tx, seasonID)
 		if err != nil {
 			return err
@@ -529,6 +541,9 @@ func (s *Store) DeleteKnockout(ctx context.Context, id int64, by *int64) error {
 		if err != nil {
 			return err
 		}
+		if handled, err := deleteChampionshipMatch(ctx, tx, k, seasonID, by); handled || err != nil {
+			return err
+		}
 		all, err := knockoutsAdmin(ctx, tx, "m.season_id = ?", seasonID)
 		if err != nil {
 			return err
@@ -546,6 +561,12 @@ func (s *Store) DeleteKnockout(ctx context.Context, id int64, by *int64) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM matches WHERE id = ?", id); err != nil {
 			return err
 		}
-		return audit(ctx, tx, by, "playoffs.delete", knockoutTarget(season, k), nil)
+		var detail map[string]any
+		if released, err := releaseFixtureEntries(ctx, tx, seasonID); err != nil {
+			return err
+		} else if len(released) > 0 {
+			detail = map[string]any{"released": released}
+		}
+		return audit(ctx, tx, by, "playoffs.delete", knockoutTarget(season, k), detail)
 	})
 }

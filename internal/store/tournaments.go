@@ -51,13 +51,18 @@ type Tournament struct {
 	ID   int64
 	Slug string
 	TournamentSettings
-	SeasonName   *string
-	Status       string
-	CurrentRound int
-	CreatedAt    string
-	FinishedAt   *string
-	Participants int
-	Pending      int
+	SeasonName *string
+	// The season whose ELO the individual Bo3s count toward, apart from
+	// SeasonID, the season whose qualifier relegation the tournament decides.
+	RatingSeasonID   *int64
+	RatingSeasonName *string
+	Format           string
+	Status           string
+	CurrentRound     int
+	CreatedAt        string
+	FinishedAt       *string
+	Participants     int
+	Pending          int
 }
 
 // RegistrationOpenAt says whether teams can register at now.
@@ -77,14 +82,15 @@ const tournamentQuery = `
 	       t.public, t.rounds_total, t.round_minutes, t.info, t.status, t.created_at, t.finished_at,
 	       coalesce((SELECT max(no) FROM rounds WHERE tournament_id = t.id), 0),
 	       (SELECT count(*) FROM participants WHERE tournament_id = t.id),
-	       (SELECT count(*) FROM quali_registrations WHERE tournament_id = t.id AND status = 'pending')
-	FROM tournaments t LEFT JOIN seasons s ON s.id = t.season_id`
+	       (SELECT count(*) FROM quali_registrations WHERE tournament_id = t.id AND status = 'pending'),
+	       t.rating_season_id, rs.name, coalesce(t.competition_format, 'legacy')
+	FROM tournaments t LEFT JOIN seasons s ON s.id = t.season_id LEFT JOIN seasons rs ON rs.id = t.rating_season_id`
 
 func scanTournament(row interface{ Scan(...any) error }) (Tournament, error) {
 	var t Tournament
 	err := row.Scan(&t.ID, &t.Slug, &t.SeasonID, &t.SeasonName, &t.Name, &t.StartsAt, &t.RegistrationUntil,
 		&t.RegistrationOpen, &t.Public, &t.RoundsTotal, &t.RoundMinutes, &t.Info, &t.Status, &t.CreatedAt,
-		&t.FinishedAt, &t.CurrentRound, &t.Participants, &t.Pending)
+		&t.FinishedAt, &t.CurrentRound, &t.Participants, &t.Pending, &t.RatingSeasonID, &t.RatingSeasonName, &t.Format)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, ErrNoTournament
 	}

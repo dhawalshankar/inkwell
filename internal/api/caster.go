@@ -280,15 +280,21 @@ func (a *API) briefing(ctx context.Context, id int64) (briefingJSON, error) {
 		return briefingJSON{}, err
 	}
 	now := a.now()
-	st, err := draft.Replay(rm, now)
-	if err != nil {
-		return briefingJSON{}, err
+	phase, decks := "", []briefingDeckJSON{}
+	// A duel's lineups follow its own reveal (/api/duel); the legacy deck
+	// briefing would show them before it.
+	if rm.Match.Format == "" {
+		st, err := draft.Replay(rm, now)
+		if err != nil {
+			return briefingJSON{}, err
+		}
+		phase, decks = st.Phase, briefingDecks(rm, st, m, now)
 	}
 	out := briefingJSON{
 		Match: briefingMatchJSON{ID: m.ID, Stage: m.Stage, Division: &m.Division, ScheduledAt: m.ScheduledAt,
-			StreamURL: m.StreamURL, Phase: st.Phase},
+			StreamURL: m.StreamURL, Phase: phase},
 		Teams: []briefingTeamJSON{}, HeadToHead: []headToHeadJSON{},
-		Decks: briefingDecks(rm, st, m, now),
+		Decks: decks,
 	}
 	if m.MatchdayNo != nil {
 		md := "Spieltag " + strconv.Itoa(*m.MatchdayNo)

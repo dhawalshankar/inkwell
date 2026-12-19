@@ -216,3 +216,62 @@ test("an empty season says so", async () => {
   renderWithProviders(<Ranking />, { route: "/ranking" });
   expect(await screen.findByText("Noch keine Saison angelegt.")).toBeInTheDocument();
 });
+
+const dachElo: EloResponse = {
+  ...elo,
+  prizes: [],
+  format: "dach2027",
+  ratingMethod: "bo3",
+  qualifier: { status: "rated", provisional: true, tournaments: 1, missingPairings: [] },
+  divisions: [
+    elo.divisions[0],
+    {
+      division: "Qualifikation",
+      divisionNo: 0,
+      players: [player(1, "Quinn Quali", 1010, { divisionNo: 0, games: 1, wins: 1, losses: 0, teamName: "Ducks", teamSlug: "ducks" })],
+    },
+  ],
+};
+
+test("a dach2027 season counts Bo3s and says the qualifier counts provisionally", async () => {
+  stubAPI({ "/api/public/elo": dachElo });
+  const user = userEvent.setup();
+  renderWithProviders(
+    <>
+      <Ranking />
+      <Search />
+    </>,
+    { route: "/ranking" },
+  );
+  const table = await screen.findByRole("table", { name: "Division 1" });
+  expect(within(table).getByTitle("Gewertete Bo3s")).toHaveTextContent("Bo3");
+  expect(screen.getByText(/Jedes einzelne Bo3 verändert/)).toBeInTheDocument();
+  expect(screen.getByText("Die Bo3s der Qualifikation zählen vorläufig mit, bis der Ligarat entscheidet.")).toBeInTheDocument();
+  expect(screen.getByText(/Forfeits und Aufgaben zählen nicht/)).toBeInTheDocument();
+  expect(screen.getByText("Es zählen Qualifikation, beide Relegationen, reguläre Saison, Halbfinals und Finale.")).toBeInTheDocument();
+  expect(screen.queryByText(/Relegation nicht/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("tab", { name: "Qualifikation" }));
+  expect(screen.getByTestId("search")).toHaveTextContent("division=0");
+  expect(within(await screen.findByRole("table", { name: "Qualifikation" })).getByText("Quinn Quali")).toBeInTheDocument();
+});
+
+test("a dach2027 season without every qualifier Bo3 warns that the ratings are incomplete", async () => {
+  stubAPI({
+    "/api/public/elo": { ...dachElo, qualifier: { status: "missing", provisional: true, tournaments: 1, missingPairings: [3, 4] } },
+  });
+  renderWithProviders(<Ranking />, { route: "/ranking" });
+  expect(await screen.findByRole("status")).toHaveTextContent(
+    "Die Wertung ist unvollständig: Für 2 bestätigte Paarungen der Qualifikation sind die Bo3s noch nicht erfasst.",
+  );
+  expect(screen.queryByText(/zählen vorläufig mit/)).not.toBeInTheDocument();
+});
+
+test("a legacy season keeps counting games", async () => {
+  stubAPI({ "/api/public/elo": elo });
+  renderWithProviders(<Ranking />, { route: "/ranking" });
+  const table = await screen.findByRole("table", { name: "Division 1" });
+  expect(within(table).getByTitle("Gespielte Games")).toHaveTextContent("Games");
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+});

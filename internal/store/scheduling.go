@@ -6,11 +6,20 @@ import (
 	"errors"
 	"strconv"
 	"time"
+
+	"inkwell/internal/league"
 )
 
 // Managers agree match dates here (Regelwerk §2.1, §2.5): a team proposes, the
 // other accepts or declines, and a proposal left unanswered at its deadline
 // becomes binding. Teams also list when they can play.
+//
+// A match pinned to dach2027 never binds by default (season-4.md, provisional
+// pending the league council): its date needs both teams' agreement or a
+// league ruling, so an unanswered proposal lapses at its deadline. Dates in
+// its window are agreed by the window's reporting day (Ligakonzept §3.1), and
+// a postponed match may be agreed into the season's makeup week (§6), keeping
+// its matchday and so its eligibility and set.
 
 var (
 	ErrMatchPlayed      = errors.New("match has a result")
@@ -28,6 +37,10 @@ var (
 	ErrSlotTooLong      = errors.New("slot is too long")
 	ErrTooManySlots     = errors.New("team has too many slots")
 	ErrEveningFull      = errors.New("the league already plays its most matches that day")
+	ErrReportDeadline   = errors.New("the matchday's reporting deadline passed")
+	ErrMakeupNotAllowed = errors.New("only a postponed match is dated in the makeup week")
+
+	errNoDefaultBinding = errors.New("a dach2027 match never binds a proposal by default")
 )
 
 const (
@@ -100,9 +113,55 @@ func ScheduleWindow(m MatchRef) *TimeWindow {
 	return &TimeWindow{from, to.AddDate(0, 0, 1)}
 }
 
+// DACHSchedulingProvisional marks the dach2027 scheduling rules as the
+// stakeholders' proposal the league council hasn't sanctioned yet.
+const DACHSchedulingProvisional = true
+
+// AgreementOnly is whether the match's date needs both teams or the league:
+// it is pinned to dach2027, where no proposal binds by default.
+func AgreementOnly(m MatchRef) bool { return m.Format == league.FormatDACH2027 }
+
+func (w TimeWindow) holds(t time.Time) bool { return !t.Before(w.From) && t.Before(w.To) }
+
+// reportDeadline is when a dach2027 regular match's date must be agreed: the
+// end of its window's reporting day in German time, by default the window's
+// seventh day.
+func reportDeadline(m MatchRef) *time.Time {
+	w := ScheduleWindow(m)
+	if w == nil || !AgreementOnly(m) {
+		return nil
+	}
+	day := w.From.AddDate(0, 0, 6)
+	if m.MatchdayReportBy != nil {
+		if d, err := time.ParseInLocation(time.DateOnly, *m.MatchdayReportBy, scheduleZone); err == nil {
+			day = d
+		}
+	}
+	by := day.AddDate(0, 0, 1)
+	return &by
+}
+
+// Postponed is whether a dach2027 regular match, unplayed, can no longer be
+// dated in its window, which leaves it the makeup week.
+func Postponed(m MatchRef, now time.Time) bool {
+	w := ScheduleWindow(m)
+	return AgreementOnly(m) && w != nil && !m.HasResult && !m.IsLive && !w.To.After(now.Add(ScheduleLead))
+}
+
+// AwaitingRuling is whether a dach2027 regular match's reporting deadline
+// passed without a date while its window still could take one: the league
+// sets it (Ligakonzept §3.1).
+func AwaitingRuling(m MatchRef, now time.Time) bool {
+	by := reportDeadline(m)
+	return by != nil && !m.HasResult && !m.IsLive && m.ScheduledAt == nil && !now.Before(*by) && !Postponed(m, now)
+}
+
 // matchRespondBy is the deadline of every proposal for a match with a window:
-// five days before its matchday starts.
+// five days before its matchday starts, or its reporting deadline in dach2027.
 func matchRespondBy(m MatchRef) *time.Time {
+	if AgreementOnly(m) {
+		return reportDeadline(m)
+	}
 	w := ScheduleWindow(m)
 	if w == nil {
 		return nil
@@ -113,54 +172,143 @@ func matchRespondBy(m MatchRef) *time.Time {
 
 // RespondBy is when a proposal to play at startsAt must be answered.
 func RespondBy(m MatchRef, startsAt time.Time) time.Time {
+	if AgreementOnly(m) {
+		if w := ScheduleWindow(m); w != nil && w.holds(startsAt) {
+			return *reportDeadline(m)
+		}
+		return startsAt.Add(-ScheduleLead)
+	}
 	if by := matchRespondBy(m); by != nil {
 		return *by
 	}
 	return startsAt.Add(-ScheduleLead)
 }
 
-func fixedSoon(scheduledAt *string, now time.Time) bool {
-	if scheduledAt == nil {
+// answerTime is the least time a proposal leaves to answer it. Without
+// binding by default, dach2027 needs none.
+func answerTime(m MatchRef) time.Duration {
+	if AgreementOnly(m) {
+		return 0
+	}
+	return AnswerTime
+}
+
+func deadlineError(m MatchRef, start time.Time) error {
+	if w := ScheduleWindow(m); AgreementOnly(m) && w != nil && w.holds(start) {
+		return ErrReportDeadline
+	}
+	return ErrDeadlinePassed
+}
+
+func fixedSoon(m MatchRef, now time.Time) bool {
+	if m.ScheduledAt == nil {
 		return false
 	}
-	at, err := time.Parse(time.RFC3339, *scheduledAt)
-	return err == nil && at.Before(now.Add(ScheduleLead))
+	at, err := time.Parse(time.RFC3339, *m.ScheduledAt)
+	if err != nil {
+		return false
+	}
+	// A date that passed unplayed doesn't hold a postponed match.
+	if Postponed(m, now) && !at.After(now) {
+		return false
+	}
+	return at.Before(now.Add(ScheduleLead))
+}
+
+// makeupWeeks are the makeup weeks of a dach2027 match's season, from the
+// first day's start to the last day's end in German time.
+func makeupWeeks(ctx context.Context, q querier, m MatchRef) ([]TimeWindow, error) {
+	if !AgreementOnly(m) || ScheduleWindow(m) == nil {
+		return nil, nil
+	}
+	ranges, err := seasonMakeups(ctx, q, m.SeasonID)
+	if err != nil {
+		return nil, err
+	}
+	var out []TimeWindow
+	for _, r := range ranges {
+		from, err1 := time.ParseInLocation(time.DateOnly, r[0], scheduleZone)
+		to, err2 := time.ParseInLocation(time.DateOnly, r[1], scheduleZone)
+		if err1 == nil && err2 == nil {
+			out = append(out, TimeWindow{from, to.AddDate(0, 0, 1)})
+		}
+	}
+	return out, nil
+}
+
+// makeupFor is the first makeup week after the match's window.
+func makeupFor(m MatchRef, weeks []TimeWindow) *TimeWindow {
+	w := ScheduleWindow(m)
+	if w == nil || !AgreementOnly(m) {
+		return nil
+	}
+	var best *TimeWindow
+	for i := range weeks {
+		if !weeks[i].From.Before(w.To) && (best == nil || weeks[i].From.Before(best.From)) {
+			best = &weeks[i]
+		}
+	}
+	return best
+}
+
+// checkDate is whether start fits the match's window, or as a postponed
+// match the makeup week.
+func checkDate(m MatchRef, start, now time.Time, weeks []TimeWindow) error {
+	w := ScheduleWindow(m)
+	if w == nil || w.holds(start) {
+		return nil
+	}
+	if mk := makeupFor(m, weeks); mk != nil && mk.holds(start) {
+		if Postponed(m, now) {
+			return nil
+		}
+		return ErrMakeupNotAllowed
+	}
+	return ErrOutsideWindow
 }
 
 // CanPropose is whether the team, with pending proposals of its own open,
-// may propose some date for the match now.
-func CanPropose(m MatchRef, now time.Time, pending int) bool {
-	if m.HasResult || m.IsLive || fixedSoon(m.ScheduledAt, now) || pending >= MaxPendingProposals {
+// may propose some date for the match now; weeks are the season's makeup
+// weeks (MatchSchedule).
+func CanPropose(m MatchRef, now time.Time, pending int, weeks []TimeWindow) bool {
+	if m.HasResult || m.IsLive || fixedSoon(m, now) || pending >= MaxPendingProposals {
 		return false
 	}
 	w := ScheduleWindow(m)
 	if w == nil {
 		return true
 	}
-	return now.Before(RespondBy(m, w.From).Add(-AnswerTime)) && w.To.After(now.Add(ScheduleLead))
+	if now.Before(RespondBy(m, w.From).Add(-answerTime(m))) && w.To.After(now.Add(ScheduleLead)) {
+		return true
+	}
+	mk := makeupFor(m, weeks)
+	return mk != nil && Postponed(m, now) && mk.To.After(now.Add(ScheduleLead))
 }
 
-func checkProposal(m MatchRef, start, now time.Time) error {
-	switch w := ScheduleWindow(m); {
+func checkProposal(m MatchRef, start, now time.Time, weeks []TimeWindow) error {
+	switch {
 	case m.HasResult || m.IsLive:
 		return ErrMatchPlayed
-	case fixedSoon(m.ScheduledAt, now):
+	case fixedSoon(m, now):
 		return ErrMatchFixed
-	case w != nil && (start.Before(w.From) || !start.Before(w.To)):
-		return ErrOutsideWindow
+	}
+	if err := checkDate(m, start, now, weeks); err != nil {
+		return err
+	}
+	switch {
 	case start.Before(now.Add(ScheduleLead)):
 		return ErrTooSoon
-	case !now.Before(RespondBy(m, start).Add(-AnswerTime)):
-		return ErrDeadlinePassed
+	case !now.Before(RespondBy(m, start).Add(-answerTime(m))):
+		return deadlineError(m, start)
 	}
 	return nil
 }
 
 // refresh reloads what may have changed about a match since m was read.
 func refresh(ctx context.Context, tx *sql.Tx, m *MatchRef) error {
-	err := tx.QueryRowContext(ctx, `SELECT m.scheduled_at, m.has_result, m.is_live, m.stage, md.date_from, md.date_to
+	err := tx.QueryRowContext(ctx, `SELECT m.season_id, m.scheduled_at, m.has_result, m.is_live, m.stage, md.date_from, md.date_to, `+matchFormatColumns+`
 		FROM matches m LEFT JOIN matchdays md ON md.id = m.matchday_id WHERE m.id = ?`, m.ID).
-		Scan(&m.ScheduledAt, &m.HasResult, &m.IsLive, &m.Stage, &m.MatchdayFrom, &m.MatchdayTo)
+		Scan(&m.SeasonID, &m.ScheduledAt, &m.HasResult, &m.IsLive, &m.Stage, &m.MatchdayFrom, &m.MatchdayTo, &m.Format, &m.MatchdayReportBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNoMatch
 	}
@@ -233,7 +381,11 @@ func (s *Store) ProposeDate(ctx context.Context, teamID int64, m MatchRef, start
 		if err := refresh(ctx, tx, &m); err != nil {
 			return err
 		}
-		if err := checkProposal(m, startsAt, now); err != nil {
+		weeks, err := makeupWeeks(ctx, tx, m)
+		if err != nil {
+			return err
+		}
+		if err := checkProposal(m, startsAt, now, weeks); err != nil {
 			return err
 		}
 		n, err := pendingOf(ctx, tx, m.ID, teamID)
@@ -281,6 +433,15 @@ func decide(ctx context.Context, tx *sql.Tx, id int64, status string, byDefault 
 // fix makes a proposal the match's date, superseding the match's other
 // pending proposals.
 func fix(ctx context.Context, tx *sql.Tx, matchID, id int64, startsAt string, byDefault bool, by *int64, now time.Time) error {
+	if byDefault {
+		f, err := matchCompetitionFormat(ctx, tx, matchID)
+		if err != nil {
+			return err
+		}
+		if f == league.FormatDACH2027 {
+			return errNoDefaultBinding
+		}
+	}
 	if err := decide(ctx, tx, id, "accepted", byDefault, by, now); err != nil {
 		return err
 	}
@@ -312,17 +473,23 @@ func (s *Store) AnswerProposal(ctx context.Context, teamID int64, m MatchRef, id
 		if err != nil {
 			return err
 		}
-		switch w := ScheduleWindow(m); {
+		weeks, err := makeupWeeks(ctx, tx, m)
+		if err != nil {
+			return err
+		}
+		switch {
 		case p.teamID == teamID:
 			return ErrOwnProposal
 		case p.status != "pending":
 			return ErrNotPending
 		case m.HasResult || m.IsLive:
 			return ErrMatchPlayed
-		case w != nil && (start.Before(w.From) || !start.Before(w.To)):
-			return ErrOutsideWindow
-		case !now.Before(RespondBy(m, start)):
-			return ErrDeadlinePassed
+		}
+		if err := checkDate(m, start, now, weeks); err != nil {
+			return err
+		}
+		if !now.Before(RespondBy(m, start)) {
+			return deadlineError(m, start)
 		}
 		action := "schedule.decline"
 		if accept {
@@ -364,7 +531,9 @@ func (s *Store) WithdrawProposal(ctx context.Context, teamID int64, m MatchRef, 
 // BindDueProposals makes proposals nobody answered by their deadline binding
 // (§2.5 (1)): per match, the earliest made of those due is accepted, the
 // others are superseded. Due proposals of a match that was played, or whose
-// date has passed, are superseded too. It returns how many matches got a date.
+// date has passed, are superseded too. A dach2027 match's due proposals lapse
+// (superseded, audited as schedule.lapse) instead of binding. It returns how
+// many matches got a date.
 func (s *Store) BindDueProposals(ctx context.Context, now time.Time) (int, error) {
 	ids, err := s.bindDue(ctx, 0, now)
 	return len(ids), err
@@ -426,10 +595,15 @@ func (s *Store) bindDue(ctx context.Context, matchID int64, now time.Time) ([]in
 
 // bindMatch judges the match's pending proposals by its current matchday,
 // which may have moved since they were made: ones that no longer fit are
-// superseded, and the earliest made of those now due is bound.
+// superseded, and the earliest made of those now due is bound, or in
+// dach2027 every one due lapses.
 func bindMatch(ctx context.Context, tx *sql.Tx, matchID int64, now time.Time) (bool, error) {
 	m := MatchRef{ID: matchID}
 	if err := refresh(ctx, tx, &m); err != nil {
+		return false, err
+	}
+	weeks, err := makeupWeeks(ctx, tx, m)
+	if err != nil {
 		return false, err
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT p.id, p.starts_at, t.name FROM schedule_proposals p JOIN teams t ON t.id = p.team_id
@@ -454,22 +628,32 @@ func bindMatch(ctx context.Context, tx *sql.Tx, matchID int64, now time.Time) (b
 	if err := rows.Err(); err != nil {
 		return false, err
 	}
-	w := ScheduleWindow(m)
 	var misfits []int64
+	var lapsed []pending
 	for _, p := range list {
 		start, err := time.Parse(time.RFC3339, p.start)
 		if err != nil {
 			return false, err
 		}
-		if m.HasResult || m.IsLive || !start.After(now) || w != nil && (start.Before(w.From) || !start.Before(w.To)) {
+		if m.HasResult || m.IsLive || !start.After(now) || checkDate(m, start, now, weeks) != nil {
 			misfits = append(misfits, p.id)
 			continue
 		}
 		if !now.Before(RespondBy(m, start)) {
+			if AgreementOnly(m) {
+				lapsed = append(lapsed, p)
+				continue
+			}
 			if err := fix(ctx, tx, matchID, p.id, p.start, true, nil, now); err != nil {
 				return false, err
 			}
 			return true, auditSchedule(ctx, tx, nil, "schedule.default", matchID, p.team, p.start)
+		}
+	}
+	for _, p := range lapsed {
+		misfits = append(misfits, p.id)
+		if err := auditSchedule(ctx, tx, nil, "schedule.lapse", matchID, p.team, p.start); err != nil {
+			return false, err
 		}
 	}
 	for _, id := range misfits {
@@ -512,13 +696,19 @@ type BusyMatch struct {
 type MatchSchedule struct {
 	Window *TimeWindow
 	// Nil for a match without a window, whose proposals each have their own.
-	RespondBy     *time.Time
-	CanPropose    bool
-	Proposals     []ScheduleProposal
-	OwnSlots      []ScheduleSlot
-	OpponentSlots []ScheduleSlot
-	Busy          []BusyMatch
-	League        LeagueSlots
+	RespondBy  *time.Time
+	CanPropose bool
+	// dach2027 (provisional): no proposal binds by default; a postponed
+	// match may be dated in Makeup; AwaitingRuling as AwaitingRuling says.
+	AgreementOnly  bool
+	Postponed      bool
+	Makeup         *TimeWindow
+	AwaitingRuling bool
+	Proposals      []ScheduleProposal
+	OwnSlots       []ScheduleSlot
+	OpponentSlots  []ScheduleSlot
+	Busy           []BusyMatch
+	League         LeagueSlots
 }
 
 // LeagueProposal is a date another match's teams are still talking about.
@@ -610,12 +800,21 @@ func leagueSlots(ctx context.Context, q querier, matchID int64, from, to time.Ti
 }
 
 func (s *Store) MatchSchedule(ctx context.Context, teamID int64, m MatchRef, now time.Time) (*MatchSchedule, error) {
-	d := &MatchSchedule{Window: ScheduleWindow(m), RespondBy: matchRespondBy(m), Proposals: []ScheduleProposal{}, Busy: []BusyMatch{}}
+	d := &MatchSchedule{Window: ScheduleWindow(m), RespondBy: matchRespondBy(m), Proposals: []ScheduleProposal{}, Busy: []BusyMatch{},
+		AgreementOnly: AgreementOnly(m), Postponed: Postponed(m, now), AwaitingRuling: AwaitingRuling(m, now)}
 	pending, err := pendingOf(ctx, s.db, m.ID, teamID)
 	if err != nil {
 		return nil, err
 	}
-	d.CanPropose = CanPropose(m, now, pending)
+	weeks, err := makeupWeeks(ctx, s.db, m)
+	if err != nil {
+		return nil, err
+	}
+	d.CanPropose = CanPropose(m, now, pending, weeks)
+	if d.Postponed {
+		d.RespondBy = nil
+		d.Makeup = makeupFor(m, weeks)
+	}
 	rows, err := s.db.QueryContext(ctx, `SELECT p.id, p.team_id, p.starts_at, p.respond_by, p.status, p.by_default, p.created_at,
 		nullif(a.name, ''), p.decided_at
 		FROM schedule_proposals p LEFT JOIN accounts a ON a.id = p.created_by
@@ -635,7 +834,10 @@ func (s *Store) MatchSchedule(ctx context.Context, teamID int64, m MatchRef, now
 		return nil, err
 	}
 	from, to := now, now.AddDate(0, 0, knockoutSlotDays)
-	if d.Window != nil {
+	switch {
+	case d.Makeup != nil:
+		from, to = d.Makeup.From, d.Makeup.To
+	case d.Window != nil:
 		from, to = d.Window.From, d.Window.To
 	}
 	if from.Before(now) {
@@ -760,7 +962,7 @@ func (s *Store) TeamSchedule(ctx context.Context, teamID, seasonID int64) ([]Tea
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT m.id, m.season_id, m.stage, md.no, md.date_from, md.date_to,
 		       ta.id, ta.slug, ta.name, tb.id, tb.slug, tb.name,
-		       m.scheduled_at, m.published, m.has_result, m.is_live,
+		       m.scheduled_at, m.published, m.has_result, m.is_live, `+matchFormatColumns+`,
 		       (SELECT count(*) FROM schedule_proposals p WHERE p.match_id = m.id AND p.status = 'pending' AND p.team_id = ?1),
 		       (SELECT count(*) FROM schedule_proposals p WHERE p.match_id = m.id AND p.status = 'pending' AND p.team_id <> ?1)
 		FROM matches m
@@ -778,7 +980,7 @@ func (s *Store) TeamSchedule(ctx context.Context, teamID, seasonID int64) ([]Tea
 		var m TeamScheduleMatch
 		if err := rows.Scan(&m.ID, &m.SeasonID, &m.Stage, &m.MatchdayNo, &m.MatchdayFrom, &m.MatchdayTo,
 			&m.TeamA.ID, &m.TeamA.Slug, &m.TeamA.Name, &m.TeamB.ID, &m.TeamB.Slug, &m.TeamB.Name,
-			&m.ScheduledAt, &m.Published, &m.HasResult, &m.IsLive, &m.PendingOwn, &m.PendingOpponent); err != nil {
+			&m.ScheduledAt, &m.Published, &m.HasResult, &m.IsLive, &m.Format, &m.MatchdayReportBy, &m.PendingOwn, &m.PendingOpponent); err != nil {
 			return nil, err
 		}
 		m.IsA = m.TeamA.ID == teamID

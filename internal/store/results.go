@@ -98,6 +98,13 @@ type ResultMatch struct {
 	// A semi whose division already has its final or third place match,
 	// which were made from its winner.
 	Followed bool
+	// The competition format the match is pinned to. A dach2027 match's
+	// result comes only from its duel room and ReopenDachResult.
+	Format string
+	// The current dach2027 revision (0 without one) and whether it is an
+	// admin's correction.
+	DachRevision   int
+	DachCorrection bool
 }
 
 // Knockout is a match that needs a winner and may have deciders.
@@ -125,6 +132,9 @@ type ResultRow struct {
 
 var (
 	ErrNoResultMatch = errors.New("no such match")
+	// The legacy result editor never writes a dach2027 match: its room
+	// publishes the result, an admin reopens it.
+	ErrDachResultInRoom = errors.New("a dach2027 match's result is kept by its duel room")
 	// Publishing needs a result or a live match.
 	ErrPublishWithoutResult = errors.New("nothing to publish")
 	ErrLiveWithResult       = errors.New("a match with a result can't be live")
@@ -387,7 +397,8 @@ func resultMatch(ctx context.Context, q querier, id int64) (*ResultMatch, error)
 	err := q.QueryRowContext(ctx, `
 		SELECT m.season_id, se.name, m.stage, m.matchday_id, sa.division, m.scheduled_at,
 		       ta.id, ta.slug, ta.name, tb.id, tb.slug, tb.name,
-		       m.published, m.has_result, m.is_live, m.source_id IS NOT NULL, m.score_a, m.score_b
+		       m.published, m.has_result, m.is_live, m.source_id IS NOT NULL, m.score_a, m.score_b,
+		       coalesce(m.competition_format, 'legacy')
 		FROM matches m
 		JOIN seasons se ON se.id = m.season_id
 		JOIN season_teams sa ON sa.season_id = m.season_id AND sa.team_id = m.team_a
@@ -395,7 +406,7 @@ func resultMatch(ctx context.Context, q querier, id int64) (*ResultMatch, error)
 		JOIN teams tb ON tb.id = m.team_b
 		WHERE m.id = ?`, id).Scan(&m.SeasonID, &m.SeasonName, &m.Stage, &mdID, &m.Division, &m.ScheduledAt,
 		&m.A.ID, &m.A.Slug, &m.A.Name, &m.B.ID, &m.B.Slug, &m.B.Name,
-		&m.Published, &m.HasResult, &m.IsLive, &m.Imported, &m.ScoreA, &m.ScoreB)
+		&m.Published, &m.HasResult, &m.IsLive, &m.Imported, &m.ScoreA, &m.ScoreB, &m.Format)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNoResultMatch
 	}
@@ -421,6 +432,15 @@ func resultMatch(ctx context.Context, q querier, id int64) (*ResultMatch, error)
 		if side.s.Decks, err = resultDecks(ctx, q, id, side.s.ID); err != nil {
 			return nil, err
 		}
+	}
+	if m.Format == string(league.FormatDACH2027) {
+		var source string
+		err := q.QueryRowContext(ctx, "SELECT revision, source FROM dach_results WHERE match_id = ? AND superseded_at IS NULL", id).
+			Scan(&m.DachRevision, &source)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+		m.DachCorrection = source == string(DachFromAdmin)
 	}
 	if m.Tables, err = resultTables(ctx, q, id); err != nil {
 		return nil, err
@@ -586,6 +606,9 @@ func (s *Store) SaveResult(ctx context.Context, id int64, r Result, by *int64) e
 		if err != nil {
 			return err
 		}
+		if err := m.legacyOnly(); err != nil {
+			return err
+		}
 		if e := m.Check(r); e != nil {
 			return e
 		}
@@ -603,6 +626,9 @@ func (s *Store) SaveResult(ctx context.Context, id int64, r Result, by *int64) e
 // RecordedAt, if set, says who recorded it and when instead of by and now.
 func saveResult(ctx context.Context, tx *sql.Tx, m *ResultMatch, r Result, by *int64) error {
 	id := m.ID
+	if err := m.legacyOnly(); err != nil {
+		return err
+	}
 	if e := m.Check(r); e != nil {
 		return e
 	}
@@ -681,12 +707,22 @@ func sameGame(a, b ResultGame) bool {
 		(a.AOnPlay == nil) == (b.AOnPlay == nil) && (a.AOnPlay == nil || *a.AOnPlay == *b.AOnPlay)
 }
 
+func (m *ResultMatch) legacyOnly() error {
+	if m.Format == string(league.FormatDACH2027) {
+		return fmt.Errorf("%w: match %d", ErrDachResultInRoom, m.ID)
+	}
+	return nil
+}
+
 // resultChange runs change on the match in a transaction unless it is a no-op
 // (change returns "" as the action).
 func (s *Store) resultChange(ctx context.Context, id int64, by *int64, detail map[string]any, change func(m *ResultMatch) (action, set string, err error)) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		m, err := resultMatch(ctx, tx, id)
 		if err != nil {
+			return err
+		}
+		if err := m.legacyOnly(); err != nil {
 			return err
 		}
 		action, set, err := change(m)
@@ -749,6 +785,9 @@ func (s *Store) ResetResult(ctx context.Context, id int64, by *int64) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		m, err := resultMatch(ctx, tx, id)
 		if err != nil {
+			return err
+		}
+		if err := m.legacyOnly(); err != nil {
 			return err
 		}
 		if err := m.checkEdit(nil); err != nil {

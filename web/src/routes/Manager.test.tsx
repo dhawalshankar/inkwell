@@ -92,6 +92,8 @@ const undated = (id: number, team: string, respondBy: string, status: "open" | "
   scheduledAt: null,
   window: null,
   respondBy,
+  agreementOnly: false,
+  provisional: false,
   status,
 });
 

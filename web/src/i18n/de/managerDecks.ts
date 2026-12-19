@@ -2,6 +2,8 @@ export const managerDecks = {
   decks: {
     intro:
       "Pro Spiel gebt ihr drei Decks ab, eins pro Person. Sie gehen bis 60 Minuten vor Beginn an die Ligaleitung (Regelwerk §3.2). Euer Gegner sieht 30 Minuten vorher nur die Tintenfarben, die ganzen Listen erst nach dem Spiel.",
+    introDach:
+      "Pro Spiel gebt ihr vier Decks ab, eins pro Person, für Spielberechtigte des Spieltags. Sie gehen bis 60 Minuten vor Beginn an die Ligaleitung. Euer Gegner sieht 30 Minuten vorher nur die Tintenfarben, die ganzen Listen erst nach dem Spiel.",
     noSeason: "Gerade läuft keine Saison.",
     noMatches: "Euer Team hat in dieser Saison noch keine Spiele.",
     upcoming: "Anstehend",
@@ -27,6 +29,16 @@ export const managerDecks = {
     formatCore: "Format: Kernformat (Lorcast)",
     formatSets: (sets: string) => `Format: Sets ${sets}`,
     formatBanned: (cards: string) => `Zusätzlich gebannt: ${cards}`,
+    formatSetNo: (n: number) =>
+      `Legal sind Karten bis Set ${n}, dem Set dieses Spieltags. Ein verlegtes Spiel behält das Set seines ursprünglichen Spieltags.`,
+    formatSetNoEvent: (n: number, event: "relegation" | "finals", day: string) =>
+      `Legal sind Karten bis Set ${n}, dem Set zum Beginn ${event === "relegation" ? "der Relegation" : "des Finalwochenendes"} am ${day}, unabhängig vom Spieltermin.`,
+    formatPromos: "Promokarten zählen als die Karte selbst: legal, sobald sie in einem erlaubten Set erschienen ist.",
+    formatNoCutoff:
+      "Für dieses Spiel steht nicht fest, welches Set gilt (es fehlt ein Set des Spieltags, das Datum der Veranstaltung oder ein Erscheinungsdatum). Bis die Ligaleitung das klärt, ist kein Deck gültig.",
+    readOnly: "Du kannst die Decks ansehen, aber nicht ändern: Dafür fehlt dir die Berechtigung für die Aufstellung dieses Teams.",
+    ineligible: "Nicht spielberechtigt",
+    ineligibleHint: "Diese Person ist für dieses Spiel nicht mehr spielberechtigt. Ersetzt das Deck durch eines einer spielberechtigten Person.",
     ownTitle: "Eure Decks",
     slot: (n: number) => `Deck ${n}`,
     empty: "Noch kein Deck",
@@ -54,6 +66,7 @@ export const managerDecks = {
     player: "Wer spielt das Deck?",
     pickPlayer: "Person wählen",
     noRoster: "Im Kader dieser Saison steht noch niemand.",
+    noEligible: "Für dieses Spiel ist niemand aus dem Kader spielberechtigt. Neue Personen spielen erst ab dem Spieltag nach ihrer Meldung, auch in verlegten Spielen.",
     name: "Deckname (optional)",
     list: "Deckliste",
     checking: "Wird geprüft …",
@@ -64,7 +77,9 @@ export const managerDecks = {
       too_many_copies: (card: string, n: number) => `${n}× ${card}, höchstens 4 erlaubt`,
       inks: (n: number) => (n === 0 ? "Keine Tintenfarbe erkannt" : `${n} Tintenfarben, höchstens 2 erlaubt`),
       not_legal: (card: string) => `Nicht im Format der Saison: ${card}`,
+      not_released: (card: string) => `Erst ab einem späteren Set legal als dem dieses Spiels: ${card}`,
       banned: (card: string) => `Gebannt: ${card}`,
+      no_cutoff: "Für dieses Spiel steht noch nicht fest, welches Set gilt.",
     },
     force: "Trotzdem speichern",
     forceHint: "Nur für Admins, etwa für Karten mit eigener Kopienregel.",

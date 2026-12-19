@@ -1,4 +1,4 @@
-import { CalendarPlus, FileUp } from "lucide-react";
+import { CalendarCog, CalendarPlus, FileUp } from "lucide-react";
 import { useState } from "react";
 import {
   useAdminMatchdays,
@@ -21,7 +21,8 @@ import { SeasonPicker, useSeasonParam } from "../../features/admin/SeasonPicker"
 import { DialogSwitch, useDialog, type DialogControl } from "../../features/admin/useDialog";
 import { onSubmit } from "../../features/AuthCard";
 import { de } from "../../i18n/de";
-import { formatDayRange } from "../../lib/format";
+import { formatDay, formatDayRange } from "../../lib/format";
+import { CalendarDialog } from "./SeasonCalendar";
 import {
   Badge,
   Button,
@@ -48,7 +49,7 @@ const common = de.admin;
 
 type Sets = AdminMatchdays["sets"];
 
-type Dialogs = { create: MatchdaySettings; edit: AdminMatchday; delete: AdminMatchday; import: void };
+type Dialogs = { create: MatchdaySettings; edit: AdminMatchday; delete: AdminMatchday; import: void; calendar: void };
 
 const DAY = 86_400_000;
 const addDays = (day: string, n: number) => new Date(Date.parse(day) + n * DAY).toISOString().slice(0, 10);
@@ -85,6 +86,10 @@ export default function Matchdays() {
               <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                 <SeasonPicker seasons={data.seasons} value={data.season.id} />
                 <div className="flex flex-wrap gap-2">
+                  <Button variant="secondary" onClick={() => dialog.open("calendar")}>
+                    <CalendarCog />
+                    {t.calendarButton}
+                  </Button>
                   <Button variant="secondary" onClick={() => dialog.open("import")}>
                     <FileUp />
                     {t.importButton}
@@ -108,6 +113,7 @@ export default function Matchdays() {
             edit: (md) => <MatchdayDialog season={season.id} sets={data.sets} matchday={md} initial={md} onDone={dialog.close} />,
             delete: (md) => <DeleteDialog matchday={md} onDone={dialog.close} />,
             import: () => <ImportDialog season={season} sets={data.sets} onDone={dialog.close} />,
+            calendar: () => <CalendarDialog season={season} sets={data.sets} onDone={dialog.close} />,
           }}
         />
       )}
@@ -144,6 +150,10 @@ function MatchdayTable({ data, dialog }: { data: AdminMatchdays; dialog: DialogC
             </TD>
             <TD align="left" wrap className="text-sm">
               {formatDayRange(md.dateFrom || null, md.dateTo || null) ?? "–"}
+              {md.reportBy && <div className="text-xs text-muted">{t.reportBy(formatDay(md.reportBy) ?? md.reportBy)}</div>}
+              {md.extensions.length > 0 && (
+                <div className="text-xs text-muted">{t.extendedBy([...new Set(md.extensions.map((x) => x.name))].join(", "))}</div>
+              )}
             </TD>
             <TD align="left" wrap className="text-sm max-sm:hidden">
               {setLabel(md.setNo, data.sets)}

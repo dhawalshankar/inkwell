@@ -25,6 +25,13 @@ export type EloPlayer = {
 
 export type EloDivision = { division: string; divisionNo: number; players: EloPlayer[] };
 
+export type EloQualifier = {
+  status: "none" | "rated" | "missing" | "invalid";
+  provisional: boolean;
+  tournaments: number;
+  missingPairings: number[];
+};
+
 export type EloResponse = {
   season: number | null;
   currentSeason: number | null;
@@ -37,6 +44,10 @@ export type EloResponse = {
   divisions: EloDivision[];
   seasonOptions: SeasonOption[];
   generatedAt: number;
+  // Set for a dach2027 season only.
+  format?: "dach2027";
+  ratingMethod?: "bo3";
+  qualifier?: EloQualifier;
 };
 
 export function useElo(season?: number) {

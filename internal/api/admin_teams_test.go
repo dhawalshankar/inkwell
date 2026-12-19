@@ -308,3 +308,21 @@ func TestUploadTouchesAReusedFile(t *testing.T) {
 		t.Fatalf("reused file not touched: %v %v", err, info.ModTime())
 	}
 }
+
+func TestAdminTeamEntryRefusesSharedDACHManager(t *testing.T) {
+	a, s, _, c := teamSeason(t)
+	exec(t, s, `INSERT INTO seasons (id, name, starts_on, competition_format) VALUES (4, 'Saison 4', '2027-02-15', 'dach2027');
+		INSERT INTO teams (id, slug, name) VALUES (1, 'a', 'A'), (2, 'b', 'B');
+		INSERT INTO accounts (id, email, name, password_hash) VALUES (50, 'm@example.org', 'M', 'x');
+		INSERT INTO account_roles (account_id, role) VALUES (50, 'manager');
+		INSERT INTO team_managers (team_id, account_id, added_at) VALUES (1, 50, '2027-01-01T00:00:00Z'), (2, 50, '2027-01-01T00:00:00Z')`)
+	body := `{"division":1,"qualifier":false}`
+
+	wantStatus(t, post(t, a, "/api/admin/teams/1/seasons/4", body, c...), http.StatusOK, "")
+	rec := post(t, a, "/api/admin/teams/2/seasons/4", body, c...)
+	wantStatus(t, rec, http.StatusConflict, "conflict")
+	if !strings.Contains(rec.Body.String(), "Manager von B ") {
+		t.Errorf("message: %s", rec.Body.String())
+	}
+	wantStatus(t, post(t, a, "/api/admin/teams/2/seasons/1", body, c...), http.StatusOK, "")
+}

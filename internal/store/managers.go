@@ -85,6 +85,9 @@ func addManager(ctx context.Context, tx *sql.Tx, teamID int64, email string, by 
 		if linked && a.HasRole("manager") {
 			return Manager{}, "", ErrAlreadyManager
 		}
+		if err := dachManagerConflict(ctx, tx, teamID, id, now); err != nil {
+			return Manager{}, "", err
+		}
 	}
 	id, token, err := grantRole(ctx, tx, a, email, "manager", by, now)
 	if err != nil {

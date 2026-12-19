@@ -225,6 +225,11 @@ type matchTable struct {
 	B         tableSide   `json:"b"`
 	Games     []tableGame `json:"games"`
 	HasResult bool        `json:"hasResult"`
+
+	// dach2027 only: "A", "B" or "D" for a timed Bo3, which is drawn whatever
+	// its games say, and the side that conceded or forfeited the table.
+	Outcome string  `json:"outcome,omitempty"`
+	Forfeit *string `json:"forfeit,omitempty"`
 }
 
 // The original also has imageUrl, the deck as an image.
@@ -272,6 +277,11 @@ type matchDetailResponse struct {
 	Winner   *string `json:"winner"`
 	Awarded  bool    `json:"awarded"`
 	Deciders int     `json:"deciders"`
+	// "dach2027" for a duel, whose room is /api/duel/{id}; "" for legacy.
+	Format string `json:"format,omitempty"`
+	// A duel's current published result, null before publication, while
+	// reopened and for legacy matches.
+	Dach *matchDachResult `json:"dach,omitempty"`
 }
 
 func newMatchTeam(t league.Team) matchTeam {
@@ -344,6 +354,7 @@ func newMatchDetail(m *store.MatchDetail, matchDecks []store.Deck) matchDetailRe
 		Status:      status(m.MatchSummary), Stage: m.Stage, StageLabel: stageLabel(m.Stage), Season: m.SeasonID,
 		SeasonName: m.SeasonName, DivisionNo: m.Division, Matchday: m.Matchday, ScheduledAt: m.ScheduledAt,
 		VodURL: m.VodURL, Featured: m.Featured, Awarded: m.Awarded && m.Published, Deciders: m.Deciders,
+		Format: m.Format,
 	}
 	switch {
 	case m.IsLive:
@@ -366,6 +377,9 @@ func newMatchDetail(m *store.MatchDetail, matchDecks []store.Deck) matchDetailRe
 	}
 	for _, t := range m.Tables {
 		resp.Tables = append(resp.Tables, newMatchTable(t, m.Final()))
+	}
+	if m.Format == string(league.FormatDACH2027) {
+		applyDach(&resp, m, league.DefaultDACH2027Policy())
 	}
 	for _, d := range matchDecks {
 		side := "b"
@@ -412,7 +426,13 @@ func (a *API) MatchTitle(r *http.Request, id int64) (title, description string, 
 		parts = append(parts, "Spieltag "+strconv.Itoa(*m.MatchdayNo))
 	}
 	parts = append(parts, divisionLabel(m.Division))
-	if m.Final() {
+	if m.Format == string(league.FormatDACH2027) {
+		resp := matchDetailResponse{}
+		applyDach(&resp, m, league.DefaultDACH2027Policy())
+		if resp.ScoreA != nil {
+			parts = append(parts, "Endstand "+strconv.Itoa(*resp.ScoreA)+":"+strconv.Itoa(*resp.ScoreB))
+		}
+	} else if m.Final() {
 		parts = append(parts, "Endstand "+strconv.Itoa(m.GamesA)+":"+strconv.Itoa(m.GamesB))
 	}
 	return title, strings.Join(parts, ", ") + ".", true, nil

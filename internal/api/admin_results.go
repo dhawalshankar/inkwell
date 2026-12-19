@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"inkwell/internal/store"
 )
@@ -20,6 +22,7 @@ func (a *API) routeAdminResults(admin func(handlerFunc) http.Handler) {
 	a.mux.Handle("POST /api/admin/results/{id}/publish", admin(a.mutation(a.adminPublishResult)))
 	a.mux.Handle("POST /api/admin/results/{id}/live", admin(a.mutation(a.adminLiveResult)))
 	a.mux.Handle("POST /api/admin/results/{id}/reset", admin(a.mutation(a.adminResetResult)))
+	a.mux.Handle("POST /api/admin/results/{id}/reopen", admin(a.mutation(a.adminReopenDachResult)))
 }
 
 type resultTeamJSON struct {
@@ -224,6 +227,12 @@ type adminResultResponse struct {
 	RoomSeated bool `json:"roomSeated"`
 	// A semi the final and third place match were made from: its winner stays.
 	Followed bool `json:"followed"`
+	// "legacy" or "dach2027". A dach2027 match is edited only in its duel
+	// room; here an admin can only reopen its current revision.
+	Format string `json:"format"`
+	// The current dach2027 revision, null without one.
+	DachRevision   *int `json:"dachRevision"`
+	DachCorrection bool `json:"dachCorrection"`
 }
 
 type resultSeason struct {
@@ -249,7 +258,10 @@ func toAdminResult(m *store.ResultMatch) adminResultResponse {
 		Matchday: m.Matchday, Division: m.Division, ScheduledAt: m.ScheduledAt,
 		Published: m.Published, HasResult: m.HasResult, IsLive: m.IsLive, Imported: m.Imported, ScoreA: m.ScoreA, ScoreB: m.ScoreB,
 		Tables: make([]resultTableJSON, len(m.Tables)), Decks: map[string][]resultDeckJSON{},
-		RoomSeated: m.RoomSeated, Followed: m.Followed,
+		RoomSeated: m.RoomSeated, Followed: m.Followed, Format: m.Format, DachCorrection: m.DachCorrection,
+	}
+	if m.DachRevision > 0 {
+		out.DachRevision = &m.DachRevision
 	}
 	out.TeamA, out.Decks["a"] = toResultSide(m.A)
 	out.TeamB, out.Decks["b"] = toResultSide(m.B)
@@ -298,6 +310,15 @@ func resultError(err error) error {
 		return Conflict("Das Match hat schon ein Ergebnis und kann nicht mehr live sein.")
 	case errors.Is(err, store.ErrRoomHoldsGames):
 		return Conflict("Die Spiele dieses Matches laufen im Draft-Raum. Korrigiere sie dort, schließ das Match hier mit einem vollständigen Ergebnis ab oder setz es zurück.").On("complete")
+	case errors.Is(err, store.ErrDachResultInRoom):
+		return &Error{Status: http.StatusConflict, Code: "dach_result_in_room",
+			Message: "Dieses Spiel wird nach dem Format 2027 gespielt. Sein Ergebnis entsteht im Duell-Raum; hier kannst du es nur wieder öffnen."}
+	case errors.Is(err, store.ErrNotDACHMatch):
+		return Conflict("Nur Ergebnisse aus dem Format 2027 werden wieder geöffnet. Dieses Spiel bearbeitest du hier direkt.")
+	case errors.Is(err, store.ErrDachStaleRevision):
+		return Conflict("Dieser Ergebnisstand ist nicht mehr der aktuelle. Lade die Seite neu.").On("revision")
+	case errors.Is(err, store.ErrNotAdmin):
+		return Forbidden("Nur die Ligaleitung öffnet ein Ergebnis wieder.")
 	case errors.Is(err, store.ErrSemiFollowed):
 		return Conflict("Finale und Spiel um Platz 3 sind schon aus diesem Halbfinale angesetzt. Lösch sie unter Playoffs, bevor du den Sieger änderst.")
 	}
@@ -412,5 +433,42 @@ func (a *API) adminResetResult(w http.ResponseWriter, r *http.Request) error {
 		return resultError(err)
 	}
 	a.hub.Notify(id)
+	return a.writeAdminResult(w, r, id)
+}
+
+const maxReopenReason = 1000
+
+// adminReopenDachResult withdraws a dach2027 match's current revision, which
+// the request names, so its room can publish a new one; an admin's correction
+// keeps the room locked until then.
+func (a *API) adminReopenDachResult(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathResultMatch(r)
+	if err != nil {
+		return err
+	}
+	var req struct {
+		Revision int    `json:"revision"`
+		Reason   string `json:"reason"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		return err
+	}
+	reason := strings.TrimSpace(req.Reason)
+	switch {
+	case req.Revision < 1:
+		return BadRequest("Welcher Ergebnisstand soll wieder geöffnet werden?").On("revision")
+	case reason == "":
+		return BadRequest("Bitte gib einen Grund an.").On("reason")
+	case utf8.RuneCountInString(reason) > maxReopenReason:
+		return BadRequest("Der Grund ist zu lang (höchstens " + strconv.Itoa(maxReopenReason) + " Zeichen).").On("reason")
+	}
+	if err := a.store.ReopenDachResult(r.Context(), id, req.Revision, reason, &accountFrom(r).ID); err != nil {
+		if errors.Is(err, store.ErrUnknownMatch) {
+			return NotFound("Kein solches Spiel.")
+		}
+		return resultError(err)
+	}
+	a.hub.Notify(id)
+	a.kickNotify()
 	return a.writeAdminResult(w, r, id)
 }

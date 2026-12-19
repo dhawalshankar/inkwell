@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import { useChangePassword, useLogout, useMe } from "../api/auth";
+import { useDeputyTeams } from "../api/managerDachDeputies";
 import { onSubmit, usePasswordPair } from "../features/AuthCard";
 import { de } from "../i18n/de";
+import { managerDachDeputies } from "../i18n/de/managerDachDeputies";
 import { useTitle } from "../lib/useTitle";
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Field, FormError, Skeleton, useToast } from "../ui";
 
@@ -15,6 +17,7 @@ export default function Konto() {
   const logout = useLogout();
   const navigate = useNavigate();
   const toast = useToast();
+  const deputyTeams = useDeputyTeams(!!account && !account.roles.includes("admin"));
 
   if (isPending) return <Skeleton className="h-64" />;
   if (!account) return logout.isSuccess ? <Navigate to="/" replace /> : <Navigate to="/login?next=/konto" replace />;
@@ -50,6 +53,11 @@ export default function Konto() {
             {account.roles.includes("manager") && (
               <Button asChild variant={account.roles.includes("admin") ? "secondary" : undefined}>
                 <Link to="/manager">{de.manager.toManager}</Link>
+              </Button>
+            )}
+            {(deputyTeams.data?.length ?? 0) > 0 && (
+              <Button asChild variant={account.roles.length > 0 ? "secondary" : undefined}>
+                <Link to="/stellvertretung">{managerDachDeputies.page.toPage}</Link>
               </Button>
             )}
             {account.roles.includes("judge") && (

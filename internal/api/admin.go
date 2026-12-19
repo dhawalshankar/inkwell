@@ -52,6 +52,10 @@ func (a *API) routeAdmin() {
 	a.routeAdminCommunity(admin)
 	a.routeAdminIntegrations(admin)
 	a.routeAdminQuali(admin)
+	a.routeAdminQualiBo3s(admin)
+	a.routeAdminTransitions(admin)
+	a.routeAdminDuelConfirmations(admin)
+	a.routeAdminDACHRosters(admin)
 }
 
 // Account states as the admin pages show them.

@@ -122,6 +122,28 @@ type tableRow struct {
 	Move       league.Move     `json:"move"`
 	// Already taken off Points; 0 without a deduction.
 	PointDeduction int `json:"pointDeduction"`
+	*DachColumns
+}
+
+// DachColumns are the extra columns of a dach2027 table, where wins, draws and
+// losses count duels and a match is one of a duel's four tables.
+type DachColumns struct {
+	MatchWins   int  `json:"matchWins"`
+	MatchDraws  int  `json:"matchDraws"`
+	MatchLosses int  `json:"matchLosses"`
+	MatchDiff   int  `json:"matchDiff"`
+	GameDiff    int  `json:"gameDiff"`
+	NoShows     int  `json:"noShows"`
+	Unresolved  bool `json:"unresolved"`
+}
+
+// heldDuel is a published duel the table leaves out until the league decides
+// how it counts.
+type heldDuel struct {
+	MatchID int64                `json:"matchId"`
+	TeamA   string               `json:"teamA"`
+	TeamB   string               `json:"teamB"`
+	Reason  store.DachHeldReason `json:"reason"`
 }
 
 type tableResponse struct {
@@ -134,6 +156,22 @@ type tableResponse struct {
 	SeasonOptions []store.Season `json:"seasonOptions"`
 	Divisions     []int          `json:"divisions"`
 	GeneratedAt   int64          `json:"generatedAt"`
+	Format        string         `json:"format"`
+	Held          []heldDuel     `json:"held,omitempty"`
+	Policy        *tablePolicy   `json:"policy,omitempty"`
+}
+
+// tablePolicy is how a dach2027 table counts what the official rules leave open.
+type tablePolicy struct {
+	// nil while the league has not decided.
+	NoShow *noShowPolicy `json:"noShow"`
+}
+
+type noShowPolicy struct {
+	Matches int `json:"matches"`
+	Games   int `json:"games"`
+	// A stakeholder decision the league council has not sanctioned yet (season-4.md).
+	Provisional bool `json:"provisional"`
 }
 
 func (a *API) table(w http.ResponseWriter, r *http.Request) error {
@@ -155,10 +193,18 @@ func (a *API) table(w http.ResponseWriter, r *http.Request) error {
 		SeasonOptions: sc.all,
 		Divisions:     []int{},
 		GeneratedAt:   time.Now().UnixMilli(),
+		Format:        "legacy",
 	}
 	if sc.selected == nil {
 		writeJSON(w, resp)
 		return nil
+	}
+	format, err := a.store.SeasonCompetitionFormat(r.Context(), sc.selected.ID)
+	if err != nil {
+		return err
+	}
+	if format == league.FormatDACH2027 {
+		return a.dachTable(w, r, resp, sc.selected.ID)
 	}
 	tables, err := a.store.Standings(r.Context(), sc.selected.ID)
 	if err != nil {
@@ -191,4 +237,78 @@ func (a *API) table(w http.ResponseWriter, r *http.Request) error {
 	}
 	writeJSON(w, resp)
 	return nil
+}
+
+func (a *API) dachTable(w http.ResponseWriter, r *http.Request, resp tableResponse, seasonID int64) error {
+	resp.Format = string(league.FormatDACH2027)
+	policy := league.DefaultDACH2027Policy()
+	resp.Policy = &tablePolicy{}
+	if n := policy.NoShow; n != nil {
+		resp.Policy.NoShow = &noShowPolicy{Matches: n.Tables, Games: n.Games, Provisional: true}
+	}
+	tables, held, err := a.store.DachStandings(r.Context(), seasonID, policy)
+	if err != nil {
+		return err
+	}
+	if len(tables) == 0 {
+		writeJSON(w, resp)
+		return nil
+	}
+	division := resp.DivisionNo
+	lowest := tables[len(tables)-1].Division
+	var rows []league.DuelRow
+	for _, t := range tables {
+		resp.Divisions = append(resp.Divisions, t.Division)
+		if t.Division == division {
+			rows = t.Rows
+		}
+	}
+	if rows == nil {
+		return NotFound("Diese Division gibt es in der Saison nicht")
+	}
+	zones := dachZones(rows, division, lowest)
+	for i, row := range rows {
+		resp.Rows = append(resp.Rows, tableRow{
+			Team: row.Team.Name, Slug: row.Team.Slug,
+			Played: row.Played, Wins: row.Wins, Draws: row.Draws, Losses: row.Losses,
+			GameWins: row.GameWins, GameLosses: row.GameLosses, Points: row.Points,
+			Rank: row.Rank, LogoSlug: logoSlug(row.Team), Form: row.Form,
+			Playoffs: zones[i].Playoffs, Move: zones[i].Move, PointDeduction: row.PointDeduction,
+			DachColumns: &DachColumns{
+				MatchWins: row.TableWins, MatchDraws: row.TableDraws, MatchLosses: row.TableLosses,
+				MatchDiff: row.MatchDiff(), GameDiff: row.GameDiff(), NoShows: row.NoShows,
+				// Teams that have not played yet are level by default, not a case for the league.
+				Unresolved: row.Unresolved && row.Played > 0,
+			},
+		})
+	}
+	resp.Held = []heldDuel{}
+	for _, h := range held {
+		if h.Division == division {
+			resp.Held = append(resp.Held, heldDuel{MatchID: h.MatchID, TeamA: h.TeamA, TeamB: h.TeamB, Reason: h.Reason})
+		}
+	}
+	writeJSON(w, resp)
+	return nil
+}
+
+// dachZones labels each row's position, but a group sharing an unresolved rank
+// gets no zone when its positions fall into different zones: their order inside
+// the group is only by name.
+func dachZones(rows []league.DuelRow, division, lowest int) []league.Zone {
+	zones := make([]league.Zone, len(rows))
+	for i := range rows {
+		zones[i] = league.DACH2027Rules.Zone(division, lowest, i+1, len(rows))
+	}
+	for start := 0; start < len(rows); {
+		end := start + 1
+		for end < len(rows) && rows[start].Unresolved && rows[end].Unresolved && rows[end].Rank == rows[start].Rank {
+			end++
+		}
+		if slices.ContainsFunc(zones[start:end], func(z league.Zone) bool { return z != zones[start] }) {
+			clear(zones[start:end])
+		}
+		start = end
+	}
+	return zones
 }

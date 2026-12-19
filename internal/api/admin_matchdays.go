@@ -42,10 +42,18 @@ type adminMatchdayJSON struct {
 	SetNo    *int   `json:"setNo"`
 	Imported bool   `json:"imported"`
 	Matches  int    `json:"matches"`
+	// From a laid-out calendar: the reporting deadline ("" if none) and the
+	// event weeks the window was extended by.
+	ReportBy   string                    `json:"reportBy"`
+	Extensions []store.CalendarExtension `json:"extensions"`
 }
 
 func toAdminMatchday(md store.MatchdayAdmin) adminMatchdayJSON {
-	return adminMatchdayJSON{md.ID, md.No, md.DateFrom, md.DateTo, md.SetNo, md.Imported, md.Matches}
+	ext := md.Extensions
+	if ext == nil {
+		ext = []store.CalendarExtension{}
+	}
+	return adminMatchdayJSON{md.ID, md.No, md.DateFrom, md.DateTo, md.SetNo, md.Imported, md.Matches, md.ReportBy, ext}
 }
 
 type setJSON struct {
@@ -138,7 +146,12 @@ func checkMatchday(md store.MatchdaySettings) (field, msg string) {
 
 func matchdayError(err error) error {
 	var cal *store.CalendarError
+	var stranded *store.StrandedError
 	switch {
+	case errors.As(err, &stranded):
+		return Conflict(strandedMessage(stranded.Matches))
+	case errors.Is(err, store.ErrNotWeekWindow):
+		return BadRequest("Ein Spieltag läuft hier über ganze Wochen, von einem Montag bis zu einem Sonntag.").On("dateFrom")
 	case errors.As(err, &cal) && cal.Overlap:
 		return Conflict(fmt.Sprintf("Spieltag %d und Spieltag %d überschneiden sich.", cal.A, cal.B))
 	case errors.As(err, &cal):
@@ -151,6 +164,24 @@ func matchdayError(err error) error {
 		return Conflict("Auf diesem Spieltag gibt es schon Spiele. Er bleibt.")
 	}
 	return seasonError(err)
+}
+
+// strandedMessage names the matches whose agreed date a change would leave
+// outside their matchday, the first few by name.
+func strandedMessage(list []store.StrandedMatch) string {
+	const shown = 3
+	names := make([]string, 0, shown)
+	for i, m := range list {
+		if i == shown {
+			break
+		}
+		names = append(names, fmt.Sprintf("%s – %s (Spieltag %d)", m.TeamA, m.TeamB, m.Matchday))
+	}
+	more := ""
+	if len(list) > shown {
+		more = fmt.Sprintf(" und %d weitere", len(list)-shown)
+	}
+	return fmt.Sprintf("Vereinbarte Termine lägen dann außerhalb ihres Spieltags: %s%s. Verlege erst diese Spiele.", strings.Join(names, ", "), more)
 }
 
 func (a *API) writeAdminMatchday(w http.ResponseWriter, r *http.Request, id int64) error {

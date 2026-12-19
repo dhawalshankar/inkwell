@@ -98,8 +98,8 @@ func TestProposeDateRules(t *testing.T) {
 	if _, err := s.ProposeDate(ctx, 2, ref(t, s, 2, 20), matchdayOne, nil, schedNow); err != nil {
 		t.Fatalf("the other team's: %v", err)
 	}
-	if !CanPropose(m, schedNow, MaxPendingProposals-1) || CanPropose(m, schedNow, MaxPendingProposals) ||
-		CanPropose(m, time.Date(2026, 11, 24, 0, 0, 0, 0, time.UTC), 0) {
+	if !CanPropose(m, schedNow, MaxPendingProposals-1, nil) || CanPropose(m, schedNow, MaxPendingProposals, nil) ||
+		CanPropose(m, time.Date(2026, 11, 24, 0, 0, 0, 0, time.UTC), 0, nil) {
 		t.Fatal("CanPropose")
 	}
 

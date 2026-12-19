@@ -54,7 +54,8 @@ func CleanupJob(st *store.Store) Job {
 
 // ScheduleJob makes unanswered date proposals binding at their deadline
 // (store.BindDueProposals) every five minutes; bound gets the matches that
-// got their date, so their draft rooms and notifications follow.
+// got their date, so their draft rooms and notifications follow. Proposals of
+// dach2027 matches lapse instead.
 func ScheduleJob(st *store.Store, bound func(matchIDs []int64)) Job {
 	return Job{Name: "schedule", Every: scheduleEvery, Run: func(ctx context.Context, now time.Time) (string, error) {
 		ids, err := st.BindDueProposalMatches(ctx, now)

@@ -1,8 +1,10 @@
 import { ArrowLeft, FileDown } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { ApiError } from "../api/client";
-import { useMatch, type MatchDeck, type MatchDetail, type MatchTable, type Side, type TableGame, type TableSide } from "../api/matches";
+import { useMatch, type MatchDeck, type DachResult, type MatchDetail, type MatchTable, type Side, type TableGame, type TableSide } from "../api/matches";
 import { DraftRoom } from "../features/draft/DraftRoom";
+import { DuelRoom } from "../features/duel/DuelRoom";
 import { ExternalLink } from "../features/ExternalLink";
 import { InkPair } from "../features/InkPair";
 import { PlayerLink, TeamLink } from "../features/NameLink";
@@ -13,10 +15,11 @@ import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
 import { formatLongMatchDate } from "../lib/format";
 import { useTitle } from "../lib/useTitle";
-import { Badge, Card, CardBody, EmptyState, ErrorState, Skeleton } from "../ui";
+import { Badge, Button, Card, CardBody, EmptyState, ErrorState, Skeleton } from "../ui";
 
 const t = de.match;
 const s = de.status;
+const td = de.matchDach;
 
 function BackLink() {
   return (
@@ -68,8 +71,8 @@ function Scoreboard({ m }: { m: MatchDetail }) {
       </div>
       <div className="mt-5 flex flex-col items-center gap-2 text-center text-sm">
         {m.winner && <p className="font-medium">{m.winner === "D" ? t.drawResult : t.winner(m.winner === "A" ? m.teamA.name : m.teamB.name)}</p>}
-        {m.awarded && <p className="text-muted">{t.awardedResult}</p>}
-        {m.deciders > 0 && <Badge tone="amethyst">{s.decider(m.deciders)}</Badge>}
+        {m.dach ? <DachSummary m={m} d={m.dach} /> : m.awarded && <p className="text-muted">{t.awardedResult}</p>}
+        {m.deciders > 0 && !m.dach && <Badge tone="amethyst">{s.decider(m.deciders)}</Badge>}
         <p className="text-muted tabular-nums">{date ?? s.noDate}</p>
         {(m.streamUrl || m.vodUrl) && (
           <div className="mt-1 flex flex-wrap justify-center gap-2">
@@ -80,6 +83,30 @@ function Scoreboard({ m }: { m: MatchDetail }) {
         )}
       </div>
     </section>
+  );
+}
+
+function DachSummary({ m, d }: { m: MatchDetail; d: DachResult }) {
+  const team = (side: Side) => (side === "A" ? m.teamA.name : m.teamB.name);
+  const lines: string[] = [];
+  if (d.noShow) {
+    lines.push(td.noShow(team(d.noShow)));
+    lines.push(m.scoreA === null ? td.noShowOpen : td.noShowScore(Math.max(d.tablesA, d.tablesB), Math.max(d.gamesA, d.gamesB)));
+  } else {
+    lines.push([td.games(d.gamesA, d.gamesB), d.tablesDrawn > 0 && td.drawn(d.tablesDrawn), d.points && td.points(d.pointsA, d.pointsB)].filter(Boolean).join(" · "));
+  }
+  if (d.decidedBy === "games") lines.push(td.byGames);
+  if (d.decidedBy === "captain" && (m.winner === "A" || m.winner === "B")) lines.push(td.byCaptain(team(m.winner)));
+  if (d.decidedBy === "ruling") lines.push(td.byRuling);
+  if (d.decidedBy === "pending_ruling") lines.push(td.pendingRuling);
+  return (
+    <>
+      {lines.map((l) => (
+        <p key={l} className="text-muted tabular-nums">
+          {l}
+        </p>
+      ))}
+    </>
   );
 }
 
@@ -139,9 +166,10 @@ function PlayerSide({ ts, won, align }: { ts: TableSide; won: boolean; align: "l
 
 function TableCard({ table, m }: { table: MatchTable; m: MatchDetail }) {
   const games = table.isDecider ? 1 : Math.max(2, table.games.length);
-  const title = table.isDecider ? t.decider(table.tisch) : t.table(table.tisch);
+  const title = table.isDecider ? (m.dach ? td.captainDecider : t.decider(table.tisch)) : t.table(table.tisch);
   const names = { A: table.a.player ?? m.teamA.name, B: table.b.player ?? m.teamB.name };
-  const decided = table.hasResult && table.a.wins !== table.b.wins;
+  const won = (side: Side) =>
+    table.outcome ? table.outcome === side : table.hasResult && table.a.wins !== table.b.wins && (side === "A") === table.a.wins > table.b.wins;
   const running = m.isLive && !table.hasResult;
   return (
     <li>
@@ -150,9 +178,11 @@ function TableCard({ table, m }: { table: MatchTable; m: MatchDetail }) {
           <span className={cn("label-caps", table.isDecider ? "text-ink-amethyst" : "text-muted")}>{title}</span>
           {running && <span className="label-caps text-accent">{t.playing}</span>}
           {!table.hasResult && !m.isLive && <span className="text-xs text-muted">{t.notPlayed}</span>}
+          {table.outcome === "D" && <Badge tone="neutral">{td.timedDraw}</Badge>}
+          {table.forfeit && <span className="text-xs text-muted">{td.forfeit(names[table.forfeit])}</span>}
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 sm:gap-5">
-          <PlayerSide ts={table.a} won={decided && table.a.wins > table.b.wins} align="left" />
+          <PlayerSide ts={table.a} won={won("A")} align="left" />
           <div className="flex flex-col items-center gap-2">
             <span className="font-display text-3xl leading-none font-semibold tabular-nums">
               {table.a.wins}:{table.b.wins}
@@ -163,14 +193,14 @@ function TableCard({ table, m }: { table: MatchTable; m: MatchDetail }) {
               ))}
             </span>
           </div>
-          <PlayerSide ts={table.b} won={decided && table.b.wins > table.a.wins} align="right" />
+          <PlayerSide ts={table.b} won={won("B")} align="right" />
         </div>
       </div>
     </li>
   );
 }
 
-function Legend() {
+function Legend({ duel }: { duel: boolean }) {
   const pill = (cls: string, dot?: boolean) => (
     <span aria-hidden className={cn("flex h-3 w-7 overflow-hidden rounded-full border border-border", cls)}>
       <span className="flex flex-1 items-center justify-center bg-win">{dot && <span className="size-1 rounded-full bg-win-soft" />}</span>
@@ -182,10 +212,14 @@ function Legend() {
     <p className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 pt-1 text-xs text-muted">
       <span className="inline-flex items-center gap-1.5">{pill("")} {t.legend.won}</span>
       <span className="inline-flex items-center gap-1.5">{pill("", true)} {t.legend.started}</span>
-      <span className="inline-flex items-center gap-1.5">{pill("ring-2 ring-overtime ring-offset-1 ring-offset-bg")} {t.legend.overtime}</span>
-      <span className="inline-flex items-center gap-1.5">
-        <span aria-hidden className="h-3 w-7 rounded-full border border-border bg-draw-soft" /> {t.legend.draw}
-      </span>
+      {!duel && (
+        <>
+          <span className="inline-flex items-center gap-1.5">{pill("ring-2 ring-overtime ring-offset-1 ring-offset-bg")} {t.legend.overtime}</span>
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden className="h-3 w-7 rounded-full border border-border bg-draw-soft" /> {t.legend.draw}
+          </span>
+        </>
+      )}
     </p>
   );
 }
@@ -215,7 +249,7 @@ function Tables({ m }: { m: MatchDetail }) {
           <TableCard key={table.tisch} table={table} m={m} />
         ))}
       </ol>
-      <Legend />
+      <Legend duel={!!m.dach} />
     </section>
   );
 }
@@ -265,8 +299,26 @@ function MatchView({ m }: { m: MatchDetail }) {
       <BackLink />
       <h1 className="sr-only">{t.title(m.teamA.name, m.teamB.name)}</h1>
       <Scoreboard m={m} />
-      {m.mode === "recap" ? body : <DraftRoom matchId={m.id} fallback={body} />}
+      {m.format === "dach2027" ? <DuelPage m={m} body={body} /> : m.mode === "recap" ? body : <DraftRoom matchId={m.id} fallback={body} />}
     </>
+  );
+}
+
+// A published duel shows its official result; the room, with its controls
+// (corrections after publication withdraw the result), stays one click away.
+function DuelPage({ m, body }: { m: MatchDetail; body: ReactNode }) {
+  const [room, setRoom] = useState(false);
+  if (m.mode !== "recap") return <DuelRoom matchId={m.id} fallback={body} />;
+  return (
+    <div className="flex flex-col gap-8">
+      {body}
+      <div className="flex justify-center">
+        <Button variant="secondary" size="sm" aria-expanded={room} onClick={() => setRoom(!room)}>
+          {room ? td.hideRoom : td.showRoom}
+        </Button>
+      </div>
+      {room && <DuelRoom matchId={m.id} />}
+    </div>
   );
 }
 

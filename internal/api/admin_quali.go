@@ -24,6 +24,7 @@ func (a *API) routeAdminQuali(admin func(handlerFunc) http.Handler) {
 	a.mux.Handle("POST /api/admin/quali/{id}/timer", admin(a.mutation(a.adminRoundTimer)))
 	a.mux.Handle("POST /api/admin/quali/{id}/pairings", admin(a.mutation(a.adminReplacePairings)))
 	a.mux.Handle("POST /api/admin/quali/{id}/finish", admin(a.mutation(a.adminFinishTournament)))
+	a.mux.Handle("POST /api/admin/quali/{id}/rating-season", admin(a.mutation(a.adminSetRatingSeason)))
 	a.mux.Handle("POST /api/admin/quali/registrations/{id}/approve", admin(a.mutation(a.adminApproveRegistration)))
 	a.mux.Handle("POST /api/admin/quali/registrations/{id}/decline", admin(a.mutation(a.adminDeclineRegistration)))
 	a.mux.Handle("POST /api/admin/quali/participants/{id}/checkin", admin(a.mutation(a.adminCheckIn)))
@@ -37,6 +38,9 @@ type adminTournamentJSON struct {
 	Name              string  `json:"name"`
 	SeasonID          *int64  `json:"seasonId"`
 	SeasonName        *string `json:"seasonName"`
+	RatingSeasonID    *int64  `json:"ratingSeasonId"`
+	RatingSeasonName  *string `json:"ratingSeasonName"`
+	Format            string  `json:"format"`
 	StartsAt          *string `json:"startsAt"`
 	RegistrationUntil *string `json:"registrationUntil"`
 	RegistrationOpen  bool    `json:"registrationOpen"`
@@ -54,7 +58,8 @@ type adminTournamentJSON struct {
 
 func toAdminTournament(t store.Tournament) adminTournamentJSON {
 	return adminTournamentJSON{
-		ID: t.ID, Slug: t.Slug, Name: t.Name, SeasonID: t.SeasonID, SeasonName: t.SeasonName, StartsAt: t.StartsAt,
+		ID: t.ID, Slug: t.Slug, Name: t.Name, SeasonID: t.SeasonID, SeasonName: t.SeasonName,
+		RatingSeasonID: t.RatingSeasonID, RatingSeasonName: t.RatingSeasonName, Format: t.Format, StartsAt: t.StartsAt,
 		RegistrationUntil: t.RegistrationUntil, RegistrationOpen: t.RegistrationOpen, Public: t.Public,
 		RoundsTotal: t.RoundsTotal, RoundMinutes: t.RoundMinutes, Info: deref(t.Info), Status: t.Status,
 		CurrentRound: t.CurrentRound, Participants: t.Participants, Pending: t.Pending, CreatedAt: t.CreatedAt,
@@ -125,6 +130,7 @@ type adminTournamentDetailJSON struct {
 	Rounds        []adminRoundJSON        `json:"rounds"`
 	Standings     []standingJSON          `json:"standings"`
 	Registrations []adminRegistrationJSON `json:"registrations"`
+	Rating        adminRatingJSON         `json:"rating"`
 	Conflicts     int                     `json:"conflicts"`
 	// Whether the next round can be paired now, and why not.
 	CanStartRound bool    `json:"canStartRound"`
@@ -149,8 +155,12 @@ func (a *API) writeAdminTournament(w http.ResponseWriter, r *http.Request, id in
 	if err != nil {
 		return err
 	}
+	rating, err := a.store.TournamentRatingSeason(ctx, id)
+	if err != nil {
+		return err
+	}
 	out := adminTournamentDetailJSON{
-		Tournament: toAdminTournament(st.Tournament), Participants: make([]adminParticipantJSON, len(st.Participants)),
+		Tournament: toAdminTournament(st.Tournament), Rating: toAdminRating(rating), Participants: make([]adminParticipantJSON, len(st.Participants)),
 		Rounds: make([]adminRoundJSON, len(st.Rounds)), Standings: toStandings(st), Registrations: make([]adminRegistrationJSON, len(regs)),
 	}
 	present := 0

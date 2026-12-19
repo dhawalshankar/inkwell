@@ -10,7 +10,8 @@ export type ScheduleWindow = { from: string; to: string };
 
 export type ScheduleSlot = { id: number; startsAt: string; endsAt: string; note: string | null };
 
-export type ScheduleStatus = "open" | "proposed" | "awaiting_us" | "fixed" | "played";
+// ruling and postponed only for Season 4 (dach2027) matches.
+export type ScheduleStatus = "open" | "proposed" | "awaiting_us" | "fixed" | "played" | "ruling" | "postponed";
 
 export type ScheduleMatch = {
   id: number;
@@ -23,8 +24,12 @@ export type ScheduleMatch = {
   scheduledAt: string | null;
   window: ScheduleWindow | null;
   // When the other team must have answered; null for knockout matches,
-  // whose proposals each have their own.
+  // whose proposals each have their own. In Season 4 the reporting deadline.
   respondBy: string | null;
+  // Season 4 (dach2027): no proposal binds by default, a date needs both
+  // teams or the league. provisional while the league council hasn't decided.
+  agreementOnly: boolean;
+  provisional: boolean;
 };
 
 export type TeamSchedule = {
@@ -59,6 +64,11 @@ export type MatchSchedule = {
   opponentSlots: ScheduleSlot[];
   busy: { matchId: number; label: string; scheduledAt: string }[];
   league: LeagueSlots;
+  // Season 4: the window can't take a date any more; makeup is the week left.
+  postponed: boolean;
+  makeup: ScheduleWindow | null;
+  // Season 4: the reporting deadline passed undated, the league sets the date.
+  awaitingRuling: boolean;
 };
 
 // The league's calendar in the match's period: the season's other dated

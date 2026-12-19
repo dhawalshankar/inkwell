@@ -352,3 +352,19 @@ func TestNotifyPicksTheWebhookPerPurpose(t *testing.T) {
 		t.Fatalf("%d results posts, last %v", rh.calls.Load(), rh.last.Load())
 	}
 }
+
+func TestNotifyDACHProposalSaysItLapses(t *testing.T) {
+	s, _ := league(t)
+	m := &fakeMail{}
+	n := &Notifier{Store: s, Mail: m, PublicURL: "https://liga.example"}
+	run(t, n, t0)
+	exec(t, s, `UPDATE matches SET competition_format = 'dach2027' WHERE id = 20;
+		INSERT INTO schedule_proposals (match_id, team_id, starts_at, respond_by, created_at) VALUES (20, 1, '2026-12-03T18:00:00Z', '2026-11-24T23:00:00Z', ?)`,
+		t0.Add(time.Minute).Format(time.RFC3339))
+	run(t, n, t0.Add(2*time.Minute))
+	sent := m.take()
+	if len(sent) != 1 || !strings.Contains(sent[0].body, "verfällt er; ohne Einigung legt die Ligaleitung den Termin fest") ||
+		!strings.Contains(sent[0].body, "vorläufige Regel") || strings.Contains(sent[0].body, "wird er verbindlich") {
+		t.Fatalf("mails %+v", sent)
+	}
+}

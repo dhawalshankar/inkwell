@@ -286,9 +286,14 @@ func (n *Notifier) proposals(ctx context.Context, now, since time.Time) ([]messa
 		id := strconv.FormatInt(e.ID, 10)
 		path := "/manager/termine/" + strconv.FormatInt(e.MatchID, 10)
 		if e.CreatedRecently {
+			unanswered := "Bleibt er bis dahin unbeantwortet, wird er verbindlich."
+			if e.AgreementOnly {
+				unanswered = "Bleibt er bis dahin unbeantwortet, verfällt er; ohne Einigung legt die Ligaleitung den Termin fest " +
+					"(vorläufige Regel, vom Ligarat noch nicht beschlossen)."
+			}
 			body := fmt.Sprintf("%s schlägt für das Match %s diesen Termin vor:\n\n%s\n\n"+
-				"Bitte nimm ihn an oder lehne ihn ab, spätestens am %s. Bleibt er bis dahin unbeantwortet, wird er verbindlich.\n\n%s\n",
-				e.Team.Name, e.Match, germanTime(e.StartsAt), germanTime(e.RespondBy), n.link(path, e.Opponent.Slug))
+				"Bitte nimm ihn an oder lehne ihn ab, spätestens am %s. %s\n\n%s\n",
+				e.Team.Name, e.Match, germanTime(e.StartsAt), germanTime(e.RespondBy), unanswered, n.link(path, e.Opponent.Slug))
 			out = append(out, mailTo("proposal.created:"+id, managers[e.Opponent.ID], "Inkwell: neuer Terminvorschlag", body)...)
 		}
 		if !e.DecidedRecently {

@@ -24,7 +24,7 @@ import { cn } from "../../lib/cn";
 import { dayInBerlin, formatDateTime, formatDayRange, formatLongMatchDate, formatMatchDate } from "../../lib/format";
 import { Badge, Button, Dialog, Field, FormError, Query, Skeleton, useToast, type BadgeTone } from "../../ui";
 import { useManagerContext } from "./context";
-import { Panel, slotText } from "./scheduleParts";
+import { Panel, ProvisionalNote, slotText } from "./scheduleParts";
 
 const t = de.manager.schedule;
 
@@ -65,26 +65,47 @@ export default function ScheduleMatch() {
   );
 }
 
-function windowRange(data: MatchSchedule) {
-  if (!data.window) return null;
-  const to = new Date(Date.parse(data.window.to) - 1);
-  return formatDayRange(dayInBerlin(new Date(data.window.from)), dayInBerlin(to));
+function dayRange(w: MatchSchedule["window"]) {
+  if (!w) return null;
+  const to = new Date(Date.parse(w.to) - 1);
+  return formatDayRange(dayInBerlin(new Date(w.from)), dayInBerlin(to));
 }
+
+// A Season 4 proposal superseded at or after its deadline lapsed unanswered.
+const lapsed = (data: MatchSchedule, p: Proposal) =>
+  data.match.agreementOnly && p.status === "superseded" && p.decidedAt !== null && p.decidedAt >= p.respondBy;
 
 function Summary({ data }: { data: MatchSchedule }) {
   const m = data.match;
-  const range = windowRange(data);
+  const range = dayRange(data.window);
+  const makeup = dayRange(data.makeup);
   return (
     <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-border bg-surface p-4">
       <TeamCrest slug={m.opponent.slug} name={m.opponent.name} className="size-12" />
       <div className="min-w-0 flex-1">
         <h2 className="text-xl break-words">{m.label}</h2>
         <p className="text-sm text-muted tabular-nums">{range ? t.window(range) : t.noWindow}</p>
-        {data.respondBy && !data.scheduledAt && <p className="text-sm text-muted tabular-nums">{t.deadline(formatDateTime(data.respondBy) ?? "")}</p>}
+        {data.respondBy && !data.scheduledAt && !data.awaitingRuling && (
+          <p className="text-sm text-muted tabular-nums">
+            {(m.agreementOnly ? t.reportDeadline : t.deadline)(formatDateTime(data.respondBy) ?? "")}
+          </p>
+        )}
       </div>
       <p className={cn("w-full text-sm font-medium tabular-nums sm:w-auto sm:shrink-0 sm:text-right", !data.scheduledAt && "text-muted")}>
         {data.scheduledAt ? t.fixedAt(formatMatchDate(data.scheduledAt) ?? "") : t.noDate}
       </p>
+      {m.agreementOnly && !m.hasResult && (
+        <div className="flex w-full flex-col gap-2 border-t border-border pt-3 text-sm">
+          {data.postponed ? (
+            <p className="text-warning">{makeup ? t.postponed(makeup) : t.postponedNoMakeup}</p>
+          ) : data.awaitingRuling ? (
+            <p className="text-warning">{t.awaitingRuling}</p>
+          ) : (
+            <p className="text-muted">{t.agreementOnly}</p>
+          )}
+          {m.provisional && <ProvisionalNote />}
+        </div>
+      )}
     </div>
   );
 }
@@ -110,6 +131,7 @@ function Proposals({ slug, data }: { slug: string; data: MatchSchedule }) {
         onError: (err) => action !== "accept" && toast({ title: err.message, tone: "danger" }),
       },
     );
+  const range = data.postponed && data.makeup ? data.makeup : data.window;
   const submit = () =>
     propose.mutate(startsAt, {
       onSuccess: () => {
@@ -134,7 +156,9 @@ function Proposals({ slug, data }: { slug: string; data: MatchSchedule }) {
                   {p.status === "pending" && <p className="text-xs text-muted tabular-nums">{t.answerBy(formatDateTime(p.respondBy) ?? "")}</p>}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone={proposalTone[p.status]}>{p.byDefault ? t.byDefault : t.proposalStatus[p.status]}</Badge>
+                  <Badge tone={proposalTone[p.status]}>
+                    {p.byDefault ? t.byDefault : lapsed(data, p) ? t.lapsed : t.proposalStatus[p.status]}
+                  </Badge>
                   {p.status === "pending" && !p.mine && (
                     <>
                       <Button size="sm" disabled={answer.isPending} onClick={() => setAccepting(p)}>
@@ -162,9 +186,9 @@ function Proposals({ slug, data }: { slug: string; data: MatchSchedule }) {
               label={t.proposeLabel}
               type="datetime-local"
               required
-              hint={t.proposeHint}
-              min={data.window ? berlinLocal(data.window.from) : undefined}
-              max={data.window ? berlinLocal(new Date(Date.parse(data.window.to) - 60_000).toISOString()) : undefined}
+              hint={range === data.makeup ? t.proposeMakeupHint : t.proposeHint}
+              min={range ? berlinLocal(range.from) : undefined}
+              max={range ? berlinLocal(new Date(Date.parse(range.to) - 60_000).toISOString()) : undefined}
               value={startsAt}
               error={fieldError(propose.error, "startsAt")}
               onChange={(e) => setStartsAt(e.target.value)}
@@ -177,7 +201,9 @@ function Proposals({ slug, data }: { slug: string; data: MatchSchedule }) {
             </div>
           </form>
         ) : (
-          !data.scheduledAt && <p className="border-t border-border pt-4 text-sm text-muted">{t.cantPropose}</p>
+          !data.scheduledAt && (
+            <p className="border-t border-border pt-4 text-sm text-muted">{data.match.agreementOnly ? t.cantProposeDach : t.cantPropose}</p>
+          )
         )}
       </div>
       <Dialog open={accepting !== null} onOpenChange={(open) => !open && setAccepting(null)}>

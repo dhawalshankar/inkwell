@@ -24,6 +24,8 @@ const match = {
   scheduledAt: null,
   window: { from: "2026-11-29T23:00:00Z", to: "2026-12-13T23:00:00Z" },
   respondBy: "2026-11-24T23:00:00Z",
+  agreementOnly: false,
+  provisional: false,
 };
 
 const list = (): TeamSchedule => ({
@@ -71,6 +73,9 @@ const detail = (): MatchSchedule => ({
       { streamer: null, startsAt: "2026-12-05T13:00:00Z", endsAt: "2026-12-05T19:00:00Z" },
     ],
   },
+  postponed: false,
+  makeup: null,
+  awaitingRuling: false,
 });
 
 const message = (id: number, body: string, over: Partial<ChatMessage> = {}): ChatMessage => ({
@@ -285,4 +290,94 @@ test("without a limit on the season, the league calendar counts the day but call
   expect(within(league.getByText("Montag, 30.11.").closest("li")!).getByText("2 terminiert")).toBeInTheDocument();
   expect(league.queryByText(/Achtung/)).not.toBeInTheDocument();
   expect(league.getByText("Was in dem Zeitraum in der ganzen Liga ansteht, über alle Divisionen.")).toBeInTheDocument();
+});
+
+// overrideJSON passes fake()'s answers through, changing the one for url.
+function overrideJSON<T>(url: string, change: (body: T) => T) {
+  const original = globalThis.fetch;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (u: string, init?: RequestInit) => {
+      const res = await original(u, init);
+      if (u !== url) return res;
+      return Response.json(change((await res.json()) as T));
+    }),
+  );
+}
+
+const dach = { ...match, agreementOnly: true, provisional: true, window: { from: "2027-10-24T22:00:00Z", to: "2027-11-14T23:00:00Z" } };
+
+test("a Season 4 list explains agreement-only dates, marks them provisional and shows league rulings and postponements", async () => {
+  fake();
+  overrideJSON<TeamSchedule>("/api/manager/team/glimmer-gang/schedule", (body) => ({
+    ...body,
+    season: { id: 4, name: "Saison 4" },
+    matches: [
+      { ...dach, respondBy: "2027-10-31T23:00:00Z", status: "ruling" },
+      { ...dach, id: 141, opponent: { slug: "kartenkobolde", name: "Kartenkobolde" }, respondBy: null, status: "postponed" },
+    ],
+  }));
+  render("/manager/termine");
+  expect(await screen.findByText(/wird nie von selbst verbindlich/)).toBeInTheDocument();
+  expect(screen.getByText("Vorläufige Regel")).toBeInTheDocument();
+  expect(screen.getByText(/der Ligarat noch nicht beschlossen/)).toBeInTheDocument();
+  const matches = within(screen.getByRole("region", { name: "Spiele" }));
+  const ruling = within(matches.getByRole("link", { name: /Mondlicht Mainz/ }));
+  expect(ruling.getByText("Ligaleitung entscheidet")).toBeInTheDocument();
+  expect(ruling.queryByText(/Frist/)).not.toBeInTheDocument();
+  expect(within(matches.getByRole("link", { name: /Kartenkobolde/ })).getByText("Verschoben")).toBeInTheDocument();
+});
+
+test("a postponed Season 4 match is proposed in the makeup week, and a lapsed proposal says so", async () => {
+  fake();
+  overrideJSON<MatchSchedule>("/api/manager/team/glimmer-gang/matches/132/schedule", (body) => ({
+    ...body,
+    match: { ...dach, respondBy: null },
+    window: dach.window,
+    respondBy: null,
+    postponed: true,
+    makeup: { from: "2027-11-14T23:00:00Z", to: "2027-11-21T23:00:00Z" },
+    proposals: [
+      { ...body.proposals[0], startsAt: "2027-11-03T18:00:00Z", respondBy: "2027-10-31T23:00:00Z", status: "superseded", decidedAt: "2027-10-31T23:05:00Z" },
+    ],
+  }));
+  render("/manager/termine/132");
+  expect(await screen.findByText(/Einigt euch auf einen Termin in der Nachholwoche \(15\.11\.–21\.11\.2027\)/)).toBeInTheDocument();
+  expect(screen.getByText("Vorläufige Regel")).toBeInTheDocument();
+  expect(screen.queryByText(/Termin vereinbaren bis/)).not.toBeInTheDocument();
+  const proposals = within(screen.getByRole("region", { name: "Vorschläge" }));
+  expect(proposals.getByText("Verfallen ohne Antwort")).toBeInTheDocument();
+  const field = proposals.getByLabelText("Datum und Uhrzeit");
+  expect(field).toHaveAttribute("min", "2027-11-15T00:00");
+  expect(field).toHaveAttribute("max", "2027-11-21T23:59");
+  expect(proposals.getByText(/in der Nachholwoche\. Höchstens 3/)).toBeInTheDocument();
+});
+
+function dachDetail(ruling: boolean) {
+  overrideJSON<MatchSchedule>("/api/manager/team/glimmer-gang/matches/132/schedule", (body) => ({
+    ...body,
+    match: { ...dach, respondBy: "2027-10-31T23:00:00Z" },
+    window: dach.window,
+    respondBy: "2027-10-31T23:00:00Z",
+    proposals: [],
+    canPropose: !ruling,
+    awaitingRuling: ruling,
+  }));
+}
+
+test("a Season 4 match shows its reporting deadline and that a date needs both teams", async () => {
+  fake();
+  dachDetail(false);
+  render("/manager/termine/132");
+  expect(await screen.findByText("Termin vereinbaren bis 01.11.2027, 00:00 (Tag 7 des Fensters)")).toBeInTheDocument();
+  expect(screen.getByText(/Ein Termin gilt nur, wenn beide Teams zustimmen/)).toBeInTheDocument();
+});
+
+test("after the reporting deadline a Season 4 match waits for the league", async () => {
+  fake();
+  dachDetail(true);
+  render("/manager/termine/132");
+  expect(await screen.findByText(/Die Ligaleitung legt den Termin fest/)).toBeInTheDocument();
+  expect(screen.queryByText(/Termin vereinbaren bis/)).not.toBeInTheDocument();
+  expect(screen.getByText(/die Meldefrist ist vorbei/)).toBeInTheDocument();
 });

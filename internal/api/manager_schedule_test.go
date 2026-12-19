@@ -293,3 +293,113 @@ func TestManagerScheduleStatuses(t *testing.T) {
 		t.Fatalf("bears = %v", got)
 	}
 }
+
+// dachScheduleLeague turns scheduleLeague's season into Saison 4 (dach2027):
+// match 20 on matchday 11 (25.10.–14.11.2027, reported by 31.10.) and the
+// makeup week 15.–21.11.
+func dachScheduleLeague(t *testing.T) (a *API, s *store.Store, crows, bears []string) {
+	t.Helper()
+	a, s, crows, bears = scheduleLeague(t)
+	exec(t, s, `
+		UPDATE seasons SET competition_format = 'dach2027', starts_on = '2027-02-15' WHERE id = 1;
+		UPDATE matches SET competition_format = 'dach2027' WHERE season_id = 1;
+		UPDATE matchdays SET no = 11, date_from = '2027-10-25', date_to = '2027-11-14', report_by = '2027-10-31' WHERE id = 1;
+		UPDATE matches SET scheduled_at = NULL WHERE id = 23;
+		INSERT INTO season_events (season_id, kind, name, date_from, date_to) VALUES (1, 'makeup', 'Nachholwoche', '2027-11-15', '2027-11-21');`)
+	keepSessions(t, s)
+	return a, s, crows, bears
+}
+
+// keepSessions keeps the test sessions valid once the clock jumps into 2027.
+func keepSessions(t *testing.T, s *store.Store) {
+	t.Helper()
+	exec(t, s, "UPDATE sessions SET last_seen_at = '2027-12-31T00:00:00Z', expires_at = '2099-01-01T00:00:00Z'")
+}
+
+type dachScheduleDetail struct {
+	Match struct {
+		AgreementOnly bool    `json:"agreementOnly"`
+		Provisional   bool    `json:"provisional"`
+		RespondBy     *string `json:"respondBy"`
+	} `json:"match"`
+	RespondBy      *string `json:"respondBy"`
+	ScheduledAt    *string `json:"scheduledAt"`
+	CanPropose     bool    `json:"canPropose"`
+	Postponed      bool    `json:"postponed"`
+	AwaitingRuling bool    `json:"awaitingRuling"`
+	Makeup         *struct {
+		From string `json:"from"`
+		To   string `json:"to"`
+	} `json:"makeup"`
+	Proposals []struct {
+		ID        int64  `json:"id"`
+		Status    string `json:"status"`
+		ByDefault bool   `json:"byDefault"`
+	} `json:"proposals"`
+}
+
+func TestManagerDACHScheduleNeedsAgreement(t *testing.T) {
+	a, s, crows, bears := dachScheduleLeague(t)
+	const path = "/api/manager/team/crows/matches/20/schedule"
+	now := time.Date(2027, 10, 20, 12, 0, 0, 0, time.UTC)
+	a.now = func() time.Time { return now }
+	rec := post(t, a, path+"/propose", `{"startsAt":"2027-11-03T19:00"}`, crows...)
+	wantStatus(t, rec, http.StatusOK, "")
+	d := decode[dachScheduleDetail](t, rec.Body.Bytes())
+	if !d.Match.AgreementOnly || !d.Match.Provisional || d.RespondBy == nil || *d.RespondBy != "2027-10-31T23:00:00Z" {
+		t.Fatalf("detail = %s", rec.Body)
+	}
+
+	// Reading the schedule after the deadline lets the proposal lapse, never binds it.
+	now = time.Date(2027, 10, 31, 23, 0, 0, 0, time.UTC)
+	keepSessions(t, s)
+	rec = get(t, a, "/api/manager/team/bears/matches/20/schedule", bears...)
+	wantStatus(t, rec, http.StatusOK, "")
+	d = decode[dachScheduleDetail](t, rec.Body.Bytes())
+	if d.ScheduledAt != nil || len(d.Proposals) != 1 || d.Proposals[0].Status != "superseded" || d.Proposals[0].ByDefault ||
+		!d.AwaitingRuling || d.CanPropose {
+		t.Fatalf("after the deadline = %s", rec.Body)
+	}
+	rec = post(t, a, path+"/propose", `{"startsAt":"2027-11-10T19:00"}`, crows...)
+	wantStatus(t, rec, http.StatusConflict, "conflict")
+	if !strings.Contains(rec.Body.String(), "Meldefrist") {
+		t.Fatal(rec.Body)
+	}
+	list := get(t, a, "/api/manager/team/crows/schedule", crows...)
+	if !strings.Contains(list.Body.String(), `"status":"ruling"`) {
+		t.Fatalf("list = %s", list.Body)
+	}
+
+	// Once the window can't take it, the match is postponed into the makeup week.
+	now = time.Date(2027, 11, 10, 12, 0, 0, 0, time.UTC)
+	keepSessions(t, s)
+	rec = get(t, a, path, crows...)
+	d = decode[dachScheduleDetail](t, rec.Body.Bytes())
+	if !d.Postponed || d.Makeup == nil || d.Makeup.From != "2027-11-14T23:00:00Z" || d.Makeup.To != "2027-11-21T23:00:00Z" ||
+		!d.CanPropose || d.RespondBy != nil || d.Match.RespondBy != nil {
+		t.Fatalf("postponed = %s", rec.Body)
+	}
+	if list := get(t, a, "/api/manager/team/crows/schedule", crows...); !strings.Contains(list.Body.String(), `"status":"postponed"`) {
+		t.Fatalf("list = %s", list.Body)
+	}
+	rec = post(t, a, path+"/propose", `{"startsAt":"2027-11-22T19:00"}`, crows...)
+	wantStatus(t, rec, http.StatusConflict, "conflict")
+	rec = post(t, a, path+"/propose", `{"startsAt":"2027-11-18T19:00"}`, crows...)
+	wantStatus(t, rec, http.StatusOK, "")
+	id := decode[dachScheduleDetail](t, rec.Body.Bytes()).Proposals[0].ID
+	rec = post(t, a, "/api/manager/team/bears/matches/20/schedule/"+strconv.FormatInt(id, 10)+"/accept", `{}`, bears...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if d := decode[dachScheduleDetail](t, rec.Body.Bytes()); d.ScheduledAt == nil || *d.ScheduledAt != "2027-11-18T18:00:00Z" {
+		t.Fatalf("accepted = %s", rec.Body)
+	}
+}
+
+func TestManagerDACHMakeupWeekOnlyForPostponed(t *testing.T) {
+	a, _, crows, _ := dachScheduleLeague(t)
+	a.now = func() time.Time { return time.Date(2027, 10, 20, 12, 0, 0, 0, time.UTC) }
+	rec := post(t, a, "/api/manager/team/crows/matches/20/schedule/propose", `{"startsAt":"2027-11-18T19:00"}`, crows...)
+	wantStatus(t, rec, http.StatusConflict, "conflict")
+	if !strings.Contains(rec.Body.String(), "Nachholwoche") || !strings.Contains(rec.Body.String(), `"field":"startsAt"`) {
+		t.Fatal(rec.Body)
+	}
+}

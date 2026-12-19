@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"inkwell/internal/league"
 	"inkwell/internal/store"
 )
 
@@ -28,7 +29,9 @@ type managerRosterPlayerJSON struct {
 }
 
 type managerRosterResponse struct {
-	Season            *managerSeasonJSON        `json:"season"`
+	Season *managerSeasonJSON `json:"season"`
+	// "dach2027": the season's roster lives at /dach-roster instead.
+	Format            string                    `json:"format"`
 	Entered           bool                      `json:"entered"`
 	Locked            bool                      `json:"locked"`
 	LockedSince       *string                   `json:"lockedSince"`
@@ -99,6 +102,14 @@ func (a *API) writeManagerRoster(w http.ResponseWriter, r *http.Request, teamID 
 	}
 	if ro.Season != nil {
 		out.Season = &managerSeasonJSON{ro.Season.ID, ro.Season.Name}
+		f, err := a.store.SeasonCompetitionFormat(r.Context(), ro.Season.ID)
+		if err != nil {
+			return err
+		}
+		out.Format = "legacy"
+		if f == league.FormatDACH2027 {
+			out.Format = string(f)
+		}
 	}
 	for i, p := range ro.Players {
 		out.Players[i] = managerRosterPlayerJSON{
@@ -108,6 +119,23 @@ func (a *API) writeManagerRoster(w http.ResponseWriter, r *http.Request, teamID 
 		}
 	}
 	writeJSON(w, out)
+	return nil
+}
+
+// legacyRosterWrite refuses a change to the legacy roster in a dach2027
+// season, whose roster only the /dach-roster endpoints keep.
+func (a *API) legacyRosterWrite(r *http.Request) error {
+	season, ok, err := a.store.CurrentSeason(r.Context())
+	if err != nil || !ok {
+		return err
+	}
+	f, err := a.store.SeasonCompetitionFormat(r.Context(), season.ID)
+	if err != nil {
+		return err
+	}
+	if f == league.FormatDACH2027 {
+		return Conflict("In dieser Saison gilt der Kader nach dem Ligakonzept 2027.")
+	}
 	return nil
 }
 
@@ -176,6 +204,9 @@ func (a *API) managerCreateRosterPlayer(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		return err
 	}
+	if err := a.legacyRosterWrite(r); err != nil {
+		return err
+	}
 	var req rosterPlayerRequest
 	if err := decodeBody(r, &req); err != nil {
 		return err
@@ -193,6 +224,9 @@ func (a *API) managerCreateRosterPlayer(w http.ResponseWriter, r *http.Request) 
 func (a *API) managerAddRosterPlayer(w http.ResponseWriter, r *http.Request) error {
 	teamID, err := a.managedTeam(r)
 	if err != nil {
+		return err
+	}
+	if err := a.legacyRosterWrite(r); err != nil {
 		return err
 	}
 	var req struct {
@@ -251,6 +285,9 @@ func (a *API) managerUpdateRosterPlayer(w http.ResponseWriter, r *http.Request) 
 func (a *API) managerRemoveRosterPlayer(w http.ResponseWriter, r *http.Request) error {
 	teamID, playerID, err := a.rosterPlayer(r)
 	if err != nil {
+		return err
+	}
+	if err := a.legacyRosterWrite(r); err != nil {
 		return err
 	}
 	if err := a.store.RemoveRosterPlayer(r.Context(), teamID, playerID, a.now(), &accountFrom(r).ID); err != nil {
