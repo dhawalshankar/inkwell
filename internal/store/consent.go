@@ -7,10 +7,11 @@ import (
 	"time"
 )
 
-// Consent to publish personal data (migration 023): a team's links, Discord
-// and its players' photos are public only once one of its managers agreed; a
-// streamer's photo, bio and links once the streamer did. Names, results,
-// decklists and logos are public regardless.
+// Consent to publish personal data: a team's links and Discord are public
+// only once one of its managers agreed (migration 023); a streamer's photo,
+// bio and links once the streamer did; a player's photo once the player's own
+// consent is recorded (migration 037). Names, results, decklists and logos
+// are public regardless.
 
 type Consent struct {
 	At string
@@ -19,7 +20,7 @@ type Consent struct {
 	ByName, ByEmail *string
 }
 
-// photoTeam is the team whose consent covers the photo of players row pl: its
+// photoTeam is the team whose managers keep the photo of players row pl: its
 // league team in the current season, else in its latest season on a roster;
 // without any league roster, its team in the latest qualifier it played.
 const photoTeam = `coalesce(
@@ -29,8 +30,21 @@ const photoTeam = `coalesce(
 	 WHERE tr.player_id = pl.id ORDER BY coalesce(tn.starts_at, tn.created_at) DESC, tn.id DESC, pa.id DESC LIMIT 1))`
 
 // shownPhoto is the photo a public page shows of players row pl.
-const shownPhoto = `(CASE WHEN EXISTS (SELECT 1 FROM teams ct WHERE ct.id = ` + photoTeam + ` AND ct.publish_consent_at IS NOT NULL)
-	THEN pl.image_path END)`
+const shownPhoto = `(CASE WHEN EXISTS (SELECT 1 FROM player_photo_consents pc WHERE pc.player_id = pl.id) THEN pl.image_path END)`
+
+// Whether player ?2 is on team ?1 in the current season: on its legacy
+// roster, or in a running dach2027 membership.
+const (
+	onLegacyRoster = `EXISTS (SELECT 1 FROM rosters r JOIN seasons se ON se.id = r.season_id
+		WHERE se.is_current AND r.team_id = ?1 AND r.player_id = ?2)`
+	onDACHRoster = `EXISTS (SELECT 1 FROM roster_memberships rm JOIN seasons se ON se.id = rm.season_id
+		WHERE se.is_current AND rm.team_id = ?1 AND rm.player_id = ?2 AND rm.left_at IS NULL)`
+)
+
+// dachTeams are the teams with players row pl in a running membership of the
+// current season.
+const dachTeams = `(SELECT rm.team_id FROM roster_memberships rm JOIN seasons se ON se.id = rm.season_id
+	WHERE se.is_current AND rm.player_id = pl.id AND rm.left_at IS NULL)`
 
 // teamConsentColumns are teams row t's consent, scanned by consentScan.
 const teamConsentColumns = `t.publish_consent_at, t.publish_consent_by,
@@ -106,11 +120,66 @@ func (s *Store) SetStreamerConsent(ctx context.Context, streamerID int64, consen
 	})
 }
 
+// SetPlayerPhotoConsent records (at now, by by) or withdraws a player's
+// consent to their photo being public. Whoever records it states that the
+// player is 16 or older and agreed. Recording it again keeps the first time.
+func (s *Store) SetPlayerPhotoConsent(ctx context.Context, playerID int64, consent bool, by *int64, now time.Time) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		return setPlayerPhotoConsent(ctx, tx, playerID, consent, by, now)
+	})
+}
+
+// SetTeamPlayerPhotoConsent is SetPlayerPhotoConsent for a player on the
+// team in the current season (ErrNoRoster otherwise): in a running dach2027
+// membership if dach, else on the legacy roster. The two stay apart because
+// their routes check different rights.
+func (s *Store) SetTeamPlayerPhotoConsent(ctx context.Context, teamID, playerID int64, dach, consent bool, by *int64, now time.Time) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		on := onLegacyRoster
+		if dach {
+			on = onDACHRoster
+		}
+		var member bool
+		if err := tx.QueryRowContext(ctx, "SELECT "+on, teamID, playerID).Scan(&member); err != nil {
+			return err
+		}
+		if !member {
+			return ErrNoRoster
+		}
+		return setPlayerPhotoConsent(ctx, tx, playerID, consent, by, now)
+	})
+}
+
+func setPlayerPhotoConsent(ctx context.Context, tx *sql.Tx, playerID int64, consent bool, by *int64, now time.Time) error {
+	p, err := playerAdmin(ctx, tx, playerID, 0)
+	if err != nil {
+		return err
+	}
+	if p.Erased {
+		return ErrPlayerErased
+	}
+	var r sql.Result
+	if consent {
+		r, err = tx.ExecContext(ctx, `INSERT INTO player_photo_consents (player_id, consented_at, recorded_by)
+			VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, playerID, stamp(now), by)
+	} else {
+		r, err = tx.ExecContext(ctx, "DELETE FROM player_photo_consents WHERE player_id = ?", playerID)
+	}
+	if err != nil {
+		return err
+	}
+	if n, err := r.RowsAffected(); err != nil || n == 0 {
+		return err
+	}
+	return auditPlayerEntry(ctx, tx, by, &playerID, consentAction("player.photo", consent), p.Name, nil)
+}
+
 // PlayerPhotoFor is the photo file of the player with this slug, relative to
 // the data directory, if accountID (0: nobody logged in) may see it: everyone
-// once it is public, else admins, the managers of the team whose consent it
-// waits for and those of a team the player plays for in a qualifier that isn't
-// over (they upload its photos). ok is false
+// once it is public, else admins, the managers of the team that keeps it,
+// the managers and deputies of a team with the player on its running
+// dach2027 roster and the managers of a team the player plays for in a
+// qualifier that isn't over (they upload its photos). ok is false
 // if there is no such photo or the account may not see it.
 func (s *Store) PlayerPhotoFor(ctx context.Context, slug string, accountID int64, admin bool) (path string, public, ok bool, err error) {
 	var p sql.NullString
@@ -118,8 +187,11 @@ func (s *Store) PlayerPhotoFor(ctx context.Context, slug string, accountID int64
 	err = s.db.QueryRowContext(ctx, `
 		SELECT pl.image_path, `+shownPhoto+` IS NOT NULL,
 		       ?3 OR EXISTS (SELECT 1 FROM team_managers tm WHERE tm.account_id = ?2 AND (tm.team_id = `+photoTeam+`
+		             OR tm.team_id IN `+dachTeams+`
 		             OR tm.team_id IN (SELECT pa.team_id FROM t_roster tr JOIN participants pa ON pa.id = tr.participant_id
 		                JOIN tournaments tn ON tn.id = pa.tournament_id WHERE tr.player_id = pl.id AND tn.status <> 'complete')))
+		       OR EXISTS (SELECT 1 FROM team_deputies td JOIN seasons se ON se.id = td.season_id
+		             WHERE se.is_current AND td.account_id = ?2 AND td.revoked_at IS NULL AND td.team_id IN `+dachTeams+`)
 		FROM players pl WHERE pl.slug = ?1`, slug, accountID, admin).Scan(&p, &public, &managed)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && !p.Valid {
 		return "", false, false, nil

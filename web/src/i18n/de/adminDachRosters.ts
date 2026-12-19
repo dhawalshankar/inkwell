@@ -68,7 +68,7 @@ export const adminDachRosters = {
     departingLabel: "Wer geht dafür?",
     departingPlaceholder: "Person wählen",
     departingHint: (max: number) => `Der Kader des aufnehmenden Teams ist voll (höchstens ${max}): Eine Person muss im selben Zug gehen (§9).`,
-    attest: (name: string) => `Ich bestätige, dass ${name} mindestens 13 Jahre alt ist (Ligakonzept §2).`,
+    attest: (name: string) => `Ich bestätige, dass ${name} mindestens 13 Jahre alt ist (Ligakonzept §2) und dass bei unter 16-Jährigen die Eltern der Teilnahme zugestimmt haben.`,
     submitTransfer: "Wechsel eintragen",
     transferred: (name: string, team: string) => `${name} wechselt zu ${team}`,
 

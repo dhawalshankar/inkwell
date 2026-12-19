@@ -30,6 +30,7 @@ func (a *API) routeAdminPlayers(admin func(handlerFunc) http.Handler) {
 	a.mux.Handle("GET /api/admin/players/{id}/photo", admin(a.adminPhoto))
 	a.mux.Handle("POST /api/admin/players/{id}/photo", admin(a.upload(a.adminUploadPhoto)))
 	a.mux.Handle("POST /api/admin/players/{id}/photo/delete", admin(a.mutation(a.adminDeletePhoto)))
+	a.mux.Handle("POST /api/admin/players/{id}/photo-consent", admin(a.mutation(a.adminPhotoConsent)))
 	a.mux.Handle("POST /api/admin/players/{id}/seasons/{season}", admin(a.mutation(a.adminSetRoster)))
 	a.mux.Handle("POST /api/admin/players/{id}/seasons/{season}/delete", admin(a.mutation(a.adminRemoveRoster)))
 	a.mux.Handle("POST /api/admin/seasons/{id}/rosters/copy", admin(a.mutation(a.adminCopyRosters)))
@@ -55,10 +56,11 @@ type adminPlayerJSON struct {
 	Nickname *string `json:"nickname"`
 	Discord  *string `json:"discord"`
 	// The photo's file name, which changes with the file; null without a photo.
-	Photo    *string  `json:"photo"`
-	Imported bool     `json:"imported"`
-	Aliases  []string `json:"aliases"`
-	Erased   bool     `json:"erased"`
+	Photo        *string  `json:"photo"`
+	PhotoConsent bool     `json:"photoConsent"`
+	Imported     bool     `json:"imported"`
+	Aliases      []string `json:"aliases"`
+	Erased       bool     `json:"erased"`
 	// Rosters in any season, tables played and decks submitted; a player with
 	// none can be deleted.
 	Seasons int `json:"seasons"`
@@ -81,7 +83,7 @@ type rosterJSON struct {
 
 func toAdminPlayer(p store.PlayerAdmin) adminPlayerJSON {
 	out := adminPlayerJSON{
-		ID: p.ID, Slug: p.Slug, Name: p.Name, Nickname: p.Nickname, Discord: p.Discord,
+		ID: p.ID, Slug: p.Slug, Name: p.Name, Nickname: p.Nickname, Discord: p.Discord, PhotoConsent: p.PhotoConsent,
 		Imported: p.Imported, Aliases: p.Aliases, Erased: p.Erased, Seasons: p.Seasons, Games: p.Games, Decks: p.Decks,
 		SeasonGames: p.SeasonGames, SeasonPlayed: p.SeasonPlayed,
 	}
@@ -355,8 +357,8 @@ func photoURL(p store.Player) *string {
 	return &u
 }
 
-// playerPhoto serves GET /media/players/{slug}: to everyone once the team
-// agreed, before that only to admins and the team's managers (see
+// playerPhoto serves GET /media/players/{slug}: to everyone once the player's
+// consent is recorded, before that only to admins and the team's managers (see
 // store.PlayerPhotoFor). Caches revalidate every time, so a removed or
 // withdrawn photo is gone at once.
 func (a *API) playerPhoto(w http.ResponseWriter, r *http.Request) error {
@@ -501,4 +503,19 @@ func (a *API) adminCopyRosters(w http.ResponseWriter, r *http.Request) error {
 		Skipped int `json:"skipped"`
 	}{res.Copied, res.Skipped})
 	return nil
+}
+
+func (a *API) adminPhotoConsent(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathPlayer(r)
+	if err != nil {
+		return err
+	}
+	consent, err := decodePhotoConsent(r)
+	if err != nil {
+		return err
+	}
+	if err := a.store.SetPlayerPhotoConsent(r.Context(), id, consent, &accountFrom(r).ID, a.now()); err != nil {
+		return playerError(err)
+	}
+	return a.writeAdminPlayer(w, r, id, 0)
 }

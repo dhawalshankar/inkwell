@@ -44,6 +44,8 @@ type DACHMember struct {
 	Effective              *int
 	Ruling                 *string
 	LeftAt                 *string
+	ImagePath              *string
+	PhotoConsent           bool
 }
 
 type DACHRoster struct {
@@ -217,12 +219,13 @@ func (s *Store) AuthorizeDACH(ctx context.Context, accountID, seasonID, teamID i
 	return authorizeDACH(ctx, s.db, &accountID, seasonID, teamID, now, can(p))
 }
 
-const memberColumns = `m.id, m.player_id, p.slug, p.name, m.kind, m.joined_at, m.effective_matchday, m.ruling, m.left_at`
+const memberColumns = `m.id, m.player_id, p.slug, p.name, m.kind, m.joined_at, m.effective_matchday, m.ruling, m.left_at,
+	p.image_path, EXISTS (SELECT 1 FROM player_photo_consents pc WHERE pc.player_id = p.id)`
 
 func scanMember(row interface{ Scan(...any) error }) (DACHMember, error) {
 	var m DACHMember
 	var effective sql.NullInt64
-	err := row.Scan(&m.MembershipID, &m.PlayerID, &m.Slug, &m.Name, &m.Kind, &m.JoinedAt, &effective, &m.Ruling, &m.LeftAt)
+	err := row.Scan(&m.MembershipID, &m.PlayerID, &m.Slug, &m.Name, &m.Kind, &m.JoinedAt, &effective, &m.Ruling, &m.LeftAt, &m.ImagePath, &m.PhotoConsent)
 	if effective.Valid {
 		n := int(effective.Int64)
 		m.Effective = &n

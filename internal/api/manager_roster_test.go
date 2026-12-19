@@ -165,7 +165,11 @@ func TestManagerRosterPhoto(t *testing.T) {
 		t.Fatalf("photo for the manager = %d %s", rec.Code, rec.Header())
 	}
 	wantStatus(t, get(t, a, "/media/players/bo"), http.StatusNotFound, "")
-	wantStatus(t, post(t, a, "/api/manager/team/crows/consent", `{"consent":true}`, c...), http.StatusOK, "")
+	rec = post(t, a, "/api/manager/team/crows/roster/2/photo-consent", `{"consent":true,"over16":true}`, c...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if got := decode[managerRosterResponse](t, rec.Body.Bytes()); !got.Players[1].PhotoConsent {
+		t.Fatalf("consent not reported: %+v", got.Players)
+	}
 	if rec := get(t, a, "/media/players/bo"); rec.Code != http.StatusOK {
 		t.Fatalf("public photo = %d %s", rec.Code, rec.Header())
 	}

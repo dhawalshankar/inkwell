@@ -17,6 +17,7 @@ const mira: AdminPlayer = {
   nickname: null,
   discord: null,
   photo: null,
+  photoConsent: false,
   imported: false,
   aliases: [],
   erased: false,

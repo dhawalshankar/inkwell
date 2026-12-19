@@ -6,6 +6,7 @@ import {
   useCopyRosters,
   useCreatePlayer,
   useDeletePhoto,
+  usePhotoConsent,
   useDeletePlayer,
   useErasePlayer,
   useRemoveRoster,
@@ -26,6 +27,7 @@ import { SeasonPicker, useSeasonParam } from "../../features/admin/SeasonPicker"
 import { DialogSwitch, useDialog, type DialogControl } from "../../features/admin/useDialog";
 import { ImageField, useImagePick } from "../../features/admin/ImageField";
 import { onSubmit } from "../../features/AuthCard";
+import { PhotoConsent } from "../../features/PhotoConsent";
 import { PlayerAvatar } from "../../features/PlayerAvatar";
 import { de } from "../../i18n/de";
 import { slugify } from "../../lib/slug";
@@ -506,6 +508,7 @@ function PlayerDialog({ player, onDone }: { player?: AdminPlayer; onDone: () => 
 function PhotoDialog({ player }: { player: AdminPlayer }) {
   const upload = useUploadPhoto();
   const remove = useDeletePhoto();
+  const consent = usePhotoConsent();
   const toast = useToast();
   const image = useImagePick();
   // A new input after each upload, so it doesn't still show the uploaded file.
@@ -558,6 +561,15 @@ function PhotoDialog({ player }: { player: AdminPlayer }) {
           </Button>
         </div>
       </form>
+      {!player.erased && (
+        <PhotoConsent
+          name={player.name}
+          consent={player.photoConsent}
+          pending={consent.isPending}
+          error={consent.error?.message}
+          onChange={(value, onSuccess) => consent.mutate({ id: player.id, consent: value }, { onSuccess })}
+        />
+      )}
       <Dialog open={confirming} onOpenChange={setConfirming}>
         {confirming && (
           <ConfirmDialog

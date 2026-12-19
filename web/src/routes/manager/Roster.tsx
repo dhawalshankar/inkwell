@@ -8,6 +8,7 @@ import {
   useDeleteRosterPhoto,
   useManagerRoster,
   useRemoveRosterPlayer,
+  useRosterPhotoConsent,
   useRosterCandidates,
   useUpdateRosterPlayer,
   useUploadRosterPhoto,
@@ -22,6 +23,7 @@ import { ImageField, useImagePick } from "../../features/admin/ImageField";
 import { DialogSwitch, useDialog, type DialogControl } from "../../features/admin/useDialog";
 import { onSubmit } from "../../features/AuthCard";
 import { PlayerLink } from "../../features/NameLink";
+import { PhotoConsent } from "../../features/PhotoConsent";
 import { PlayerAvatar } from "../../features/PlayerAvatar";
 import { de } from "../../i18n/de";
 import { formatDay } from "../../lib/format";
@@ -317,6 +319,7 @@ function PlayerDialog({ slug, data, player, onDone }: { slug: string; data: Mana
 function PhotoDialog({ slug, player }: { slug: string; player: ManagerRosterPlayer }) {
   const upload = useUploadRosterPhoto(slug);
   const remove = useDeleteRosterPhoto(slug);
+  const consent = useRosterPhotoConsent(slug);
   const toast = useToast();
   const image = useImagePick();
   // A new input after each upload, so it doesn't still show the uploaded file.
@@ -368,6 +371,13 @@ function PhotoDialog({ slug, player }: { slug: string; player: ManagerRosterPlay
           </Button>
         </div>
       </form>
+      <PhotoConsent
+        name={player.name}
+        consent={player.photoConsent}
+        pending={consent.isPending}
+        error={consent.error?.message}
+        onChange={(value, onSuccess) => consent.mutate({ id: player.id, consent: value }, { onSuccess })}
+      />
       <Dialog open={confirming} onOpenChange={setConfirming}>
         {confirming && (
           <ConfirmDialog

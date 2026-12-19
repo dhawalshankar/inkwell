@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"testing"
+	"time"
 )
 
 // Ann plays for crows this season, Eve played for crows last season only,
@@ -32,27 +34,39 @@ func shown(t *testing.T, s *Store, slug string) bool {
 	return ok && public
 }
 
-func TestPlayerPhotoFollowsTeamConsent(t *testing.T) {
+func TestPlayerPhotoFollowsOwnConsent(t *testing.T) {
 	s := consentLeague(t)
 	ctx := context.Background()
 	admin, _ := signUp(t, s, "admin@example.org", "admin")
+	if err := s.SetTeamConsent(ctx, 1, true, &admin.ID, t0); err != nil {
+		t.Fatal(err)
+	}
 	for _, slug := range []string{"ann", "bo", "cy", "eve"} {
 		if shown(t, s, slug) {
-			t.Fatalf("%s shown before any consent", slug)
+			t.Fatalf("%s shown by the team's consent alone", slug)
 		}
 	}
 
 	before, _ := s.DataVersion(ctx)
-	if err := s.SetTeamConsent(ctx, 1, true, &admin.ID, t0); err != nil {
+	if err := s.SetPlayerPhotoConsent(ctx, 1, true, &admin.ID, t0); err != nil {
 		t.Fatal(err)
 	}
 	if after, _ := s.DataVersion(ctx); after <= before {
 		t.Fatalf("data_version %d -> %d", before, after)
 	}
-	want := map[string]bool{"ann": true, "eve": true, "bo": false, "cy": false}
+	if err := s.SetPlayerPhotoConsent(ctx, 1, true, nil, t0.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	var at string
+	var by sql.NullInt64
+	if err := s.db.QueryRow("SELECT consented_at, recorded_by FROM player_photo_consents WHERE player_id = 1").Scan(&at, &by); err != nil ||
+		at != stamp(t0) || by.Int64 != admin.ID {
+		t.Fatalf("consent = %q %v %v", at, by, err)
+	}
+	want := map[string]bool{"ann": true, "eve": false, "bo": false, "cy": false}
 	for slug, w := range want {
 		if got := shown(t, s, slug); got != w {
-			t.Fatalf("crows consented: %s shown = %v, want %v", slug, got, w)
+			t.Fatalf("ann consented: %s shown = %v, want %v", slug, got, w)
 		}
 	}
 	p, err := s.TeamProfile(ctx, "crows")
@@ -60,29 +74,74 @@ func TestPlayerPhotoFollowsTeamConsent(t *testing.T) {
 		t.Fatalf("team page photo = %+v %v", p, err)
 	}
 
-	if err := s.SetTeamConsent(ctx, 2, true, &admin.ID, t0); err != nil {
-		t.Fatal(err)
-	}
 	if err := s.SetTeamConsent(ctx, 1, false, &admin.ID, t0); err != nil {
 		t.Fatal(err)
 	}
-	want = map[string]bool{"ann": false, "eve": false, "bo": true, "cy": false}
-	for slug, w := range want {
-		if got := shown(t, s, slug); got != w {
-			t.Fatalf("only bears consented: %s shown = %v, want %v", slug, got, w)
-		}
+	if !shown(t, s, "ann") {
+		t.Fatal("ann hidden by the team's withdrawal")
 	}
-	var at, by sql.NullString
-	if err := s.db.QueryRow("SELECT publish_consent_at, publish_consent_by FROM teams WHERE id = 1").Scan(&at, &by); err != nil || at.Valid || by.Valid {
-		t.Fatalf("withdrawn consent = %v %v %v", at, by, err)
+	if err := s.SetPlayerPhotoConsent(ctx, 1, false, &admin.ID, t0); err != nil {
+		t.Fatal(err)
 	}
-	if err := s.db.QueryRow("SELECT publish_consent_at FROM teams WHERE id = 2").Scan(&at); err != nil || at.String != stamp(t0) {
-		t.Fatalf("consent at = %v %v", at, err)
+	if shown(t, s, "ann") {
+		t.Fatal("ann shown after her withdrawal")
 	}
 	var actions string
-	if err := s.db.QueryRow("SELECT group_concat(action, ' ') FROM (SELECT action FROM audit_log WHERE action LIKE 'team.consent%' ORDER BY id)").Scan(&actions); err != nil ||
-		actions != "team.consent team.consent team.consent_withdraw" {
+	if err := s.db.QueryRow("SELECT group_concat(action, ' ') FROM (SELECT action FROM audit_log WHERE action LIKE 'player.photo.%' ORDER BY id)").Scan(&actions); err != nil ||
+		actions != "player.photo.consent player.photo.consent_withdraw" {
 		t.Fatalf("audit = %q %v", actions, err)
+	}
+}
+
+// Managers record the consent only for players on their team in the current
+// season, on the legacy roster or in a running dach2027 membership.
+func TestTeamPlayerPhotoConsentNeedsCurrentTeam(t *testing.T) {
+	s := consentLeague(t)
+	ctx := context.Background()
+	for _, c := range []struct {
+		team, player int64
+		ok           bool
+	}{{1, 1, true}, {1, 2, false}, {2, 2, true}, {1, 4, false}, {1, 3, false}} {
+		err := s.SetTeamPlayerPhotoConsent(ctx, c.team, c.player, false, true, nil, t0)
+		if c.ok && err != nil || !c.ok && !errors.Is(err, ErrNoRoster) {
+			t.Fatalf("team %d player %d: %v", c.team, c.player, err)
+		}
+	}
+	mustExec(t, s, `INSERT INTO roster_memberships (season_id, team_id, player_id, kind, joined_at, effective_matchday)
+		VALUES (2, 1, 3, 'initial', '2026-09-01T00:00:00Z', 0), (2, 1, 4, 'initial', '2026-09-01T00:00:00Z', 0);
+		UPDATE roster_memberships SET left_at = '2026-10-01T00:00:00Z' WHERE player_id = 4`)
+	if err := s.SetTeamPlayerPhotoConsent(ctx, 1, 3, false, true, nil, t0); !errors.Is(err, ErrNoRoster) {
+		t.Fatalf("dach2027 membership by the legacy path: %v", err)
+	}
+	if err := s.SetTeamPlayerPhotoConsent(ctx, 1, 1, true, true, nil, t0); !errors.Is(err, ErrNoRoster) {
+		t.Fatalf("legacy roster by the dach2027 path: %v", err)
+	}
+	if err := s.SetTeamPlayerPhotoConsent(ctx, 1, 3, true, true, nil, t0); err != nil {
+		t.Fatalf("running membership: %v", err)
+	}
+	if err := s.SetTeamPlayerPhotoConsent(ctx, 1, 4, true, true, nil, t0); !errors.Is(err, ErrNoRoster) {
+		t.Fatalf("ended membership: %v", err)
+	}
+	if !shown(t, s, "cy") || shown(t, s, "eve") {
+		t.Fatal("cy hidden or eve shown")
+	}
+}
+
+func TestErasingAPlayerDropsThePhotoConsent(t *testing.T) {
+	s := consentLeague(t)
+	ctx := context.Background()
+	if err := s.SetPlayerPhotoConsent(ctx, 1, true, nil, t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ErasePlayer(ctx, 1, nil); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := s.db.QueryRow("SELECT count(*) FROM player_photo_consents").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("consents left = %d %v", n, err)
+	}
+	if err := s.SetPlayerPhotoConsent(ctx, 1, true, nil, t0); !errors.Is(err, ErrPlayerErased) {
+		t.Fatalf("consent for an erased player: %v", err)
 	}
 }
 
@@ -159,31 +218,37 @@ func TestStreamerConsent(t *testing.T) {
 
 // Cy plays only qualifiers: for bears in an older tournament, for owls in the
 // latest. Ann has a league roster (crows), so her owls entry doesn't count.
-func TestQualifierPhotoFollowsLatestTournamentTeam(t *testing.T) {
+// Both tournaments are over, so only the team that keeps the photo sees it.
+func TestQualifierPhotoIsKeptByLatestTournamentTeam(t *testing.T) {
 	s := consentLeague(t)
 	ctx := context.Background()
+	bears, _ := signUp(t, s, "bears@example.org", "manager")
+	owls, _ := signUp(t, s, "owls@example.org", "manager")
 	mustExec(t, s, `INSERT INTO teams (id, slug, name) VALUES (3, 'owls', 'Quali Owls');
-		INSERT INTO tournaments (id, slug, name, starts_at, rounds_total, created_at) VALUES
-			(1, 'quali-1', 'Quali 1', '2025-08-01T10:00:00Z', 3, '2025-07-01T00:00:00Z'),
-			(2, 'quali-2', 'Quali 2', '2026-08-01T10:00:00Z', 3, '2026-07-01T00:00:00Z');
+		INSERT INTO tournaments (id, slug, name, starts_at, rounds_total, status, created_at) VALUES
+			(1, 'quali-1', 'Quali 1', '2025-08-01T10:00:00Z', 3, 'complete', '2025-07-01T00:00:00Z'),
+			(2, 'quali-2', 'Quali 2', '2026-08-01T10:00:00Z', 3, 'complete', '2026-07-01T00:00:00Z');
 		INSERT INTO participants (id, tournament_id, team_id, seed, created_at) VALUES
 			(1, 1, 2, 1, '2025-07-01T00:00:00Z'), (2, 2, 3, 1, '2026-07-01T00:00:00Z');
 		INSERT INTO t_roster (participant_id, player_id, added_at) VALUES
 			(1, 3, '2025-07-01T00:00:00Z'), (2, 3, '2026-07-01T00:00:00Z'), (2, 1, '2026-07-01T00:00:00Z')`)
-	if err := s.SetTeamConsent(ctx, 2, true, nil, t0); err != nil {
-		t.Fatal(err)
+	mustExec(t, s, "INSERT INTO team_managers (team_id, account_id, added_at) VALUES (2, ?, '2026-01-01T00:00:00Z'), (3, ?, '2026-01-01T00:00:00Z')", bears.ID, owls.ID)
+	sees := func(slug string, account int64) bool {
+		t.Helper()
+		_, _, ok, err := s.PlayerPhotoFor(ctx, slug, account, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
 	}
-	if shown(t, s, "cy") {
-		t.Fatal("cy shown by the older tournament's team")
+	if sees("cy", bears.ID) {
+		t.Fatal("cy's photo open to the older tournament's team")
 	}
-	if err := s.SetTeamConsent(ctx, 3, true, nil, t0); err != nil {
-		t.Fatal(err)
+	if !sees("cy", owls.ID) {
+		t.Fatal("cy's photo closed to the latest tournament's team")
 	}
-	if !shown(t, s, "cy") {
-		t.Fatal("cy hidden after the latest tournament's team agreed")
-	}
-	if shown(t, s, "ann") {
-		t.Fatal("ann shown by her qualifier team, though crows haven't agreed")
+	if sees("ann", owls.ID) {
+		t.Fatal("ann's photo open to her qualifier team, though she plays for crows")
 	}
 }
 
@@ -209,22 +274,19 @@ func TestFinishedQualifierGivesManagersNoLookAtHiddenPhotos(t *testing.T) {
 func TestQualifierPhotoOrdersUndatedTournamentsByCreation(t *testing.T) {
 	s := consentLeague(t)
 	ctx := context.Background()
+	bears, _ := signUp(t, s, "bears@example.org", "manager")
+	owls, _ := signUp(t, s, "owls@example.org", "manager")
 	mustExec(t, s, `INSERT INTO teams (id, slug, name) VALUES (3, 'owls', 'Quali Owls');
-		INSERT INTO tournaments (id, slug, name, rounds_total, created_at) VALUES
-			(1, 'quali-new', 'Neu', 3, '2026-07-01T00:00:00Z'), (2, 'quali-old', 'Alt', 3, '2025-07-01T00:00:00Z');
+		INSERT INTO tournaments (id, slug, name, rounds_total, status, created_at) VALUES
+			(1, 'quali-new', 'Neu', 3, 'complete', '2026-07-01T00:00:00Z'), (2, 'quali-old', 'Alt', 3, 'complete', '2025-07-01T00:00:00Z');
 		INSERT INTO participants (id, tournament_id, team_id, seed, created_at) VALUES
 			(1, 1, 3, 1, '2026-07-01T00:00:00Z'), (2, 2, 2, 1, '2025-07-01T00:00:00Z');
 		INSERT INTO t_roster (participant_id, player_id, added_at) VALUES (1, 3, '2026-07-01T00:00:00Z'), (2, 3, '2025-07-01T00:00:00Z')`)
-	if err := s.SetTeamConsent(ctx, 2, true, nil, t0); err != nil {
-		t.Fatal(err)
+	mustExec(t, s, "INSERT INTO team_managers (team_id, account_id, added_at) VALUES (2, ?, '2026-01-01T00:00:00Z'), (3, ?, '2026-01-01T00:00:00Z')", bears.ID, owls.ID)
+	if _, _, ok, err := s.PlayerPhotoFor(ctx, "cy", bears.ID, false); err != nil || ok {
+		t.Fatalf("cy follows the older tournament's team: %v %v", ok, err)
 	}
-	if shown(t, s, "cy") {
-		t.Fatal("cy follows the older tournament's team")
-	}
-	if err := s.SetTeamConsent(ctx, 3, true, nil, t0); err != nil {
-		t.Fatal(err)
-	}
-	if !shown(t, s, "cy") {
-		t.Fatal("cy doesn't follow the newer tournament's team")
+	if _, _, ok, err := s.PlayerPhotoFor(ctx, "cy", owls.ID, false); err != nil || !ok {
+		t.Fatalf("cy doesn't follow the newer tournament's team: %v %v", ok, err)
 	}
 }

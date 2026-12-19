@@ -7,6 +7,7 @@ import {
   useDachCreatePlayer,
   useDachJoin,
   useDachLeave,
+  useDachPhotoConsent,
   useDachRoster,
   type DachCandidate,
   type DachCountry,
@@ -19,9 +20,11 @@ import { ConfirmDialog } from "../../features/admin/ConfirmDialog";
 import { DialogSwitch, useDialog, type DialogControl } from "../../features/admin/useDialog";
 import { onSubmit } from "../../features/AuthCard";
 import { PlayerLink } from "../../features/NameLink";
+import { PhotoConsent } from "../../features/PhotoConsent";
+import { PlayerAvatar } from "../../features/PlayerAvatar";
 import { de } from "../../i18n/de";
 import { formatDay } from "../../lib/format";
-import { Badge, Button, Card, CardBody, Combobox, DialogCancel, DialogContent, EmptyState, Field, FormError, Query, Select, Skeleton, TD, TH, TR, useToast, type BadgeTone } from "../../ui";
+import { Badge, Button, Card, CardBody, Combobox, DialogCancel, DialogContent, DropdownMenuItem, DropdownMenuSeparator, EmptyState, Field, FormError, Query, Select, Skeleton, TD, TH, TR, useToast, type BadgeTone } from "../../ui";
 import { DachDeputies } from "./DachDeputies";
 import { DachStaff } from "./DachStaff";
 
@@ -29,7 +32,7 @@ const t = de.manager.dachRoster;
 
 const countries: DachCountry[] = ["DE", "AT", "CH"];
 
-type Dialogs = { join: void; create: void; leave: number };
+type Dialogs = { join: void; create: void; leave: number; photo: number };
 
 // DachRoster is /manager/kader in a season played under the 2027 concept
 // (§§2, 9): dated memberships, the 13+ attestation and two additions.
@@ -70,6 +73,10 @@ export function DachRoster({ slug }: { slug: string }) {
               leave: (id) => {
                 const m = data.active.find((x) => x.id === id);
                 return m && <LeaveDialog slug={slug} member={m} onDone={dialog.close} />;
+              },
+              photo: (id) => {
+                const m = data.active.find((x) => x.id === id);
+                return m && <PhotoDialog slug={slug} member={m} />;
               },
             }}
           />
@@ -165,6 +172,7 @@ function Members({ data, dialog }: { data: Roster; dialog: DialogControl<Dialogs
           <TR key={m.membershipId}>
             <TD align="left" wrap>
               <PlayerLink slug={m.slug}>{m.name}</PlayerLink>
+              {m.photoUrl && <div className="text-xs text-muted">{m.photoConsent ? de.photoConsent.public : de.photoConsent.hidden}</div>}
             </TD>
             <TD align="left">
               <Badge tone={m.kind === "initial" ? "neutral" : "accent"}>{t.kinds[m.kind]}</Badge>
@@ -175,6 +183,8 @@ function Members({ data, dialog }: { data: Roster; dialog: DialogControl<Dialogs
             <TD>
               {data.canEdit && (
                 <RowMenu label={t.actionsFor(m.name)}>
+                  <DropdownMenuItem onSelect={() => dialog.open("photo", m.id)}>{t.photo}</DropdownMenuItem>
+                  <DropdownMenuSeparator />
                   <DangerItem onSelect={() => dialog.open("leave", m.id)}>{t.leave}</DangerItem>
                 </RowMenu>
               )}
@@ -183,6 +193,32 @@ function Members({ data, dialog }: { data: Roster; dialog: DialogControl<Dialogs
         ))}
       </tbody>
     </AdminTable>
+  );
+}
+
+function PhotoDialog({ slug, member }: { slug: string; member: DachMember }) {
+  const consent = useDachPhotoConsent(slug);
+  return (
+    <DialogContent title={t.photoTitle(member.name)} description={t.photoIntro} className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <div className="flex items-center gap-4">
+        {member.photoUrl ? (
+          <img src={member.photoUrl} alt={t.photoTitle(member.name)} className="size-24 rounded-lg border border-border object-cover" />
+        ) : (
+          <PlayerAvatar slug={member.slug} name={member.name} className="size-24 text-xl" />
+        )}
+        {!member.photoUrl && <p className="text-sm text-muted">{t.photoNone}</p>}
+      </div>
+      <PhotoConsent
+        name={member.name}
+        consent={member.photoConsent}
+        pending={consent.isPending}
+        error={consent.error?.message}
+        onChange={(value, onSuccess) => consent.mutate({ id: member.id, consent: value }, { onSuccess })}
+      />
+      <div className="flex justify-end">
+        <DialogCancel>{de.admin.done}</DialogCancel>
+      </div>
+    </DialogContent>
   );
 }
 

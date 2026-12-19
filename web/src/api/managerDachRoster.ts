@@ -18,6 +18,8 @@ export type DachMember = {
   effective: number | null;
   ruling: string | null;
   leftAt: string | null;
+  photoUrl: string | null;
+  photoConsent: boolean;
 };
 
 export type DachRoster = {
@@ -87,5 +89,10 @@ export const useDachCreatePlayer = (slug: string) =>
   );
 
 export const useDachLeave = (slug: string) => useDachMutation(slug, (path, id: number) => postJSON<DachRoster>(`${path}/${id}/leave`, {}));
+
+export const useDachPhotoConsent = (slug: string) =>
+  useDachMutation(slug, (path, v: { id: number; consent: boolean }) =>
+    postJSON<DachRoster>(`${path}/${v.id}/photo-consent`, { consent: v.consent, over16: v.consent }),
+  );
 
 export const useDachCountry = (slug: string) => useDachMutation(slug, (path, country: DachCountry) => postJSON<DachRoster>(`${path}/country`, { country }));

@@ -226,6 +226,8 @@ export const admin = {
       "team.logo": "hat ein Logo hochgeladen",
       "team.logo_delete": "hat ein Logo entfernt",
       "team.consent": "hat der Veröffentlichung für ein Team zugestimmt",
+      "player.photo.consent": "hat die Einwilligung einer Person zu ihrem Foto eingetragen",
+      "player.photo.consent_withdraw": "hat die Einwilligung einer Person zu ihrem Foto zurückgezogen",
       "team.consent_withdraw": "hat die Zustimmung eines Teams zur Veröffentlichung zurückgezogen",
       "team.entry.create": "hat ein Team in eine Saison eingetragen",
       "team.entry.update": "hat die Division eines Teams geändert",
@@ -596,9 +598,9 @@ export const admin = {
     linksTitle: "Links",
     links: { homepage: "Website", instagram: "Instagram", twitch: "Twitch", youtube: "YouTube", twitterX: "X (Twitter)" },
     notPublished: "Nicht freigegeben",
-    notPublishedHint: "Das Team hat der Veröffentlichung nicht zugestimmt: Links, Discord und Spielerfotos sind nicht öffentlich.",
+    notPublishedHint: "Das Team hat der Veröffentlichung nicht zugestimmt: Links und Discord sind nicht öffentlich.",
     consentGiven: (day: string, by: string | null) => `Veröffentlichung freigegeben am ${day}${by ? ` von ${by}` : ""}.`,
-    consentMissing: "Das Team hat der Veröffentlichung noch nicht zugestimmt. Links, Discord und Spielerfotos sind bis dahin nicht öffentlich.",
+    consentMissing: "Das Team hat der Veröffentlichung noch nicht zugestimmt. Links und Discord sind bis dahin nicht öffentlich.",
     logoScaleLabel: "Logo-Größe",
     logoScaleHint: "1 ist normal; kleiner für Logos, die ihre Fläche ganz füllen.",
     sortOrderLabel: "Reihenfolge",
@@ -636,7 +638,7 @@ export const admin = {
   },
   players: {
     intro:
-      "Alle Personen, die je gespielt haben oder in einem Kader stehen. Wer in welchem Team spielt, gilt je Saison. Ein Foto erscheint öffentlich erst, wenn ihr Team der Veröffentlichung zugestimmt hat.",
+      "Alle Personen, die je gespielt haben oder in einem Kader stehen. Wer in welchem Team spielt, gilt je Saison. Ein Foto erscheint öffentlich erst, wenn die Person selbst zugestimmt hat und mindestens 16 Jahre alt ist.",
     seasonImported: "Diese Saison stammt aus dem Import. Ein weiterer Import ersetzt die Kader, außer denen, die hier geändert wurden.",
     search: "Suche",
     searchPlaceholder: "Name, Spitzname, Adresse",
@@ -697,7 +699,7 @@ export const admin = {
     deleted: "Gelöscht",
     photoTitle: (name: string) => `Foto von ${name}`,
     photoIntro:
-      "Ein hochgeladenes Foto erscheint auf den öffentlichen Seiten, sobald das Team der Person der Veröffentlichung zugestimmt hat. Ein entferntes Foto bringt auch ein weiterer Import nicht zurück.",
+      "Ein hochgeladenes Foto erscheint auf den öffentlichen Seiten, sobald die Einwilligung der Person eingetragen ist (unten). Ein entferntes Foto bringt auch ein weiterer Import nicht zurück.",
     photoAlt: (name: string) => `Foto von ${name}`,
     photoNone: "Kein Foto.",
     photoFile: "Neues Foto",

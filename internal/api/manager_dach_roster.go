@@ -28,6 +28,8 @@ type dachMemberJSON struct {
 	Effective    *int    `json:"effective"`
 	Ruling       *string `json:"ruling"`
 	LeftAt       *string `json:"leftAt"`
+	PhotoURL     *string `json:"photoUrl"`
+	PhotoConsent bool    `json:"photoConsent"`
 }
 
 type dachRosterResponse struct {
@@ -68,6 +70,7 @@ func (a *API) routeManagerDACHRoster() {
 	a.mux.Handle("POST "+base+"/attest", member(a.mutation(a.managerDACHAttest)))
 	a.mux.Handle("POST "+base+"/country", member(a.mutation(a.managerDACHCountry)))
 	a.mux.Handle("POST "+base+"/{id}/leave", member(a.mutation(a.managerDACHLeave)))
+	a.mux.Handle("POST "+base+"/{id}/photo-consent", member(a.mutation(a.managerDACHPhotoConsent)))
 }
 
 var errNotDACHSeason = Conflict("Die laufende Saison spielt nicht nach dem Ligakonzept 2027.")
@@ -176,6 +179,7 @@ func dachMembers(in []store.DACHMember) []dachMemberJSON {
 		out[i] = dachMemberJSON{
 			ID: m.PlayerID, MembershipID: m.MembershipID, Slug: m.Slug, Name: m.Name, Kind: string(m.Kind),
 			JoinedAt: m.JoinedAt, Effective: m.Effective, Ruling: m.Ruling, LeftAt: m.LeftAt,
+			PhotoURL: photoURL(store.Player{Slug: m.Slug, Photo: m.ImagePath}), PhotoConsent: m.PhotoConsent,
 		}
 	}
 	return out
@@ -352,6 +356,33 @@ func (a *API) managerDACHCountry(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if err := a.store.SetTeamCountry(r.Context(), seasonID, teamID, roster.Country(req.Country), &accountFrom(r).ID, a.now()); err != nil {
+		return dachRosterError(err)
+	}
+	return a.writeDACHRoster(w, r, seasonID, teamID)
+}
+
+func (a *API) managerDACHPhotoConsent(w http.ResponseWriter, r *http.Request) error {
+	seasonID, teamID, err := a.dachTeam(r)
+	if err != nil {
+		return err
+	}
+	playerID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		return errNotOnRoster
+	}
+	consent, err := decodePhotoConsent(r)
+	if err != nil {
+		return err
+	}
+	acc := accountFrom(r)
+	actor, err := a.store.DACHActor(r.Context(), acc.ID, seasonID, teamID, a.now())
+	if err != nil {
+		return dachRosterError(err)
+	}
+	if !actor.Can(roster.PermRoster) {
+		return errNoTeamAccess
+	}
+	if err := a.store.SetTeamPlayerPhotoConsent(r.Context(), teamID, playerID, true, consent, &acc.ID, a.now()); err != nil {
 		return dachRosterError(err)
 	}
 	return a.writeDACHRoster(w, r, seasonID, teamID)

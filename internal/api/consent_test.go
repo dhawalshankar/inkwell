@@ -150,7 +150,7 @@ func TestTeamConsentGatesLinksAndDiscord(t *testing.T) {
 	}
 }
 
-func TestPlayerPhotoNeedsTeamConsent(t *testing.T) {
+func TestPlayerPhotoNeedsOwnConsent(t *testing.T) {
 	a, s, c := managerLeague(t)
 	a.WithDataDir(t.TempDir())
 	_, admin := loggedIn(t, s, "admin@example.org", "admin")
@@ -185,6 +185,12 @@ func TestPlayerPhotoNeedsTeamConsent(t *testing.T) {
 	}
 
 	wantStatus(t, post(t, a, "/api/manager/team/crows/consent", `{"consent":true}`, c...), http.StatusOK, "")
+	if got := imageURL(); got != nil {
+		t.Fatalf("player page imageUrl after the team's consent = %v", got)
+	}
+	wantStatus(t, post(t, a, "/api/manager/team/bears/roster/1/photo-consent", `{"consent":true,"over16":true}`, bears...), http.StatusNotFound, "not_found")
+	wantStatus(t, post(t, a, "/api/manager/team/crows/roster/1/photo-consent", `{"consent":true}`, c...), http.StatusBadRequest, "bad_request")
+	wantStatus(t, post(t, a, "/api/manager/team/crows/roster/1/photo-consent", `{"consent":true,"over16":true}`, c...), http.StatusOK, "")
 	if got, _ := imageURL().(string); !strings.HasPrefix(got, "/media/players/ann?v=") {
 		t.Fatalf("player page imageUrl after consent = %v", got)
 	}
@@ -194,18 +200,20 @@ func TestPlayerPhotoNeedsTeamConsent(t *testing.T) {
 		t.Fatalf("public photo served with %s", rec.Header())
 	}
 
-	// Ann moves to bears for a new current season: bears haven't agreed.
+	// Ann moves to bears for a new current season: her consent goes with
+	// her, and only her new team's managers may withdraw it.
 	exec(t, s, `UPDATE seasons SET is_current = 0;
 		INSERT INTO seasons (id, name, starts_on, is_current) VALUES (2, 'Saison 3', '2027-09-01', 1);
 		INSERT INTO season_teams (season_id, team_id, division) VALUES (2, 2, 1);
 		INSERT INTO rosters (season_id, player_id, team_id, role) VALUES (2, 1, 2, 'player')`)
+	wantStatus(t, get(t, a, "/media/players/ann"), http.StatusOK, "")
+	wantStatus(t, post(t, a, "/api/manager/team/crows/roster/1/photo-consent", `{"consent":false}`, c...), http.StatusNotFound, "not_found")
+	wantStatus(t, post(t, a, "/api/manager/team/bears/roster/1/photo-consent", `{"consent":false}`, bears...), http.StatusOK, "")
 	if got := imageURL(); got != nil {
-		t.Fatalf("moved player's imageUrl = %v", got)
+		t.Fatalf("imageUrl after the withdrawal = %v", got)
 	}
 	wantStatus(t, get(t, a, "/media/players/ann"), http.StatusNotFound, "")
 	wantStatus(t, get(t, a, "/media/players/ann", bears...), http.StatusOK, "")
-	wantStatus(t, post(t, a, "/api/manager/team/bears/consent", `{"consent":true}`, bears...), http.StatusOK, "")
-	wantStatus(t, get(t, a, "/media/players/ann"), http.StatusOK, "")
 }
 
 func TestStreamerConsentGatesProfile(t *testing.T) {
@@ -294,6 +302,7 @@ func TestPublicListsHidePhotosWithoutConsent(t *testing.T) {
 		}
 	}
 	wantStatus(t, post(t, a, "/api/manager/team/crows/consent", `{"consent":true}`, c...), http.StatusOK, "")
+	exec(t, s, "INSERT INTO player_photo_consents (player_id, consented_at) VALUES (1, '2026-12-19T12:00:00Z'), (9, '2026-12-19T12:00:00Z')")
 	for _, path := range paths {
 		if rec := get(t, a, path); !strings.Contains(rec.Body.String(), "/media/players/ann?v=ann") {
 			t.Fatalf("%s after consent: %s", path, rec.Body)

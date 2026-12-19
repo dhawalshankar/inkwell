@@ -201,7 +201,16 @@ func TestAdminPlayerPhoto(t *testing.T) {
 	if rec.Header().Get("Content-Type") != "image/png" || rec.Header().Get("Cache-Control") != "private, no-store" {
 		t.Fatalf("served %s", rec.Header())
 	}
-	// The public pages show it, as the team agreed, and caches ask again every time.
+	// The team's consent doesn't publish it; the player's own does, and only
+	// together with the 16+ statement.
+	wantStatus(t, get(t, a, "/media/players/kim"), http.StatusNotFound, "")
+	wantStatus(t, post(t, a, "/api/admin/players/1/photo-consent", `{"consent":true}`, c...), http.StatusBadRequest, "bad_request")
+	rec = post(t, a, "/api/admin/players/1/photo-consent", `{"consent":true,"over16":true}`, c...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if !decode[adminPlayerJSON](t, rec.Body.Bytes()).PhotoConsent {
+		t.Fatalf("consent not reported: %s", rec.Body)
+	}
+	// Caches ask again every time.
 	want := "/media/players/kim?v=" + strings.TrimSuffix(*p.Photo, filepath.Ext(*p.Photo))
 	if got := getJSON[map[string]any](t, a, "/api/player/kim")["player"].(map[string]any)["imageUrl"]; got != want {
 		t.Fatalf("public imageUrl = %v, want %s", got, want)
@@ -211,7 +220,14 @@ func TestAdminPlayerPhoto(t *testing.T) {
 	if rec.Header().Get("Cache-Control") != "public, no-cache" || rec.Header().Get("ETag") == "" {
 		t.Fatalf("served %s", rec.Header())
 	}
+	wantStatus(t, get(t, a, "/media/players/lou"), http.StatusNotFound, "")
+	wantStatus(t, post(t, a, "/api/admin/players/2/photo-consent", `{"consent":true,"over16":true}`, c...), http.StatusOK, "")
 	wantStatus(t, get(t, a, "/media/players/lou"), http.StatusOK, "")
+	wantStatus(t, post(t, a, "/api/admin/players/1/photo-consent", `{"consent":false}`, c...), http.StatusOK, "")
+	wantStatus(t, get(t, a, "/media/players/kim"), http.StatusNotFound, "")
+	if got := sqlString(t, s, "SELECT group_concat(action, ' ') FROM (SELECT action FROM audit_log WHERE action LIKE 'player.photo.%' ORDER BY id)"); got != "player.photo.consent player.photo.consent player.photo.consent_withdraw" {
+		t.Fatalf("audit = %s", got)
+	}
 	rec = postImage(t, a, "/api/admin/players/1/photo", "image/png", pngBytes(t, 16, 16), c...)
 	wantStatus(t, rec, http.StatusOK, "")
 	if _, err := os.Stat(files[0]); err != nil {

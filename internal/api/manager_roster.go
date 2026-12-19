@@ -17,15 +17,16 @@ import (
 // season (Phase 3 step 2). The store enforces Regelwerk §1.2's lock and caps.
 
 type managerRosterPlayerJSON struct {
-	ID        int64   `json:"id"`
-	Slug      string  `json:"slug"`
-	Name      string  `json:"name"`
-	Nickname  *string `json:"nickname"`
-	Discord   *string `json:"discord"`
-	PhotoURL  *string `json:"photoUrl"`
-	Role      string  `json:"role"`
-	Played    bool    `json:"played"`
-	CanRemove bool    `json:"canRemove"`
+	ID           int64   `json:"id"`
+	Slug         string  `json:"slug"`
+	Name         string  `json:"name"`
+	Nickname     *string `json:"nickname"`
+	Discord      *string `json:"discord"`
+	PhotoURL     *string `json:"photoUrl"`
+	PhotoConsent bool    `json:"photoConsent"`
+	Role         string  `json:"role"`
+	Played       bool    `json:"played"`
+	CanRemove    bool    `json:"canRemove"`
 }
 
 type managerRosterResponse struct {
@@ -59,6 +60,7 @@ func (a *API) routeManagerRoster(manager func(handlerFunc) http.Handler) {
 	a.mux.Handle("POST "+base+"/{id}/remove", manager(a.mutation(a.managerRemoveRosterPlayer)))
 	a.mux.Handle("POST "+base+"/{id}/photo", manager(a.upload(a.managerUploadRosterPhoto)))
 	a.mux.Handle("POST "+base+"/{id}/photo/delete", manager(a.mutation(a.managerDeleteRosterPhoto)))
+	a.mux.Handle("POST "+base+"/{id}/photo-consent", manager(a.mutation(a.managerRosterPhotoConsent)))
 }
 
 const minCandidateQuery = 2
@@ -114,8 +116,8 @@ func (a *API) writeManagerRoster(w http.ResponseWriter, r *http.Request, teamID 
 	for i, p := range ro.Players {
 		out.Players[i] = managerRosterPlayerJSON{
 			ID: p.ID, Slug: p.Slug, Name: p.Name, Nickname: p.Nickname, Discord: p.Discord,
-			PhotoURL: photoURL(store.Player{Slug: p.Slug, Photo: p.ImagePath}),
-			Role:     p.Role, Played: p.Played, CanRemove: !ro.Locked && !p.Played,
+			PhotoURL: photoURL(store.Player{Slug: p.Slug, Photo: p.ImagePath}), PhotoConsent: p.PhotoConsent,
+			Role: p.Role, Played: p.Played, CanRemove: !ro.Locked && !p.Played,
 		}
 	}
 	writeJSON(w, out)
@@ -332,6 +334,39 @@ func (a *API) managerDeleteRosterPhoto(w http.ResponseWriter, r *http.Request) e
 	}
 	if old != nil {
 		a.removeUnusedPhoto(r.Context(), *old)
+	}
+	return a.writeManagerRoster(w, r, teamID)
+}
+
+// photoConsentRequest is the body of the photo-consent routes. Recording the
+// consent needs both statements; withdrawing needs neither.
+type photoConsentRequest struct {
+	Consent bool `json:"consent"`
+	Over16  bool `json:"over16"`
+}
+
+func decodePhotoConsent(r *http.Request) (bool, error) {
+	var req photoConsentRequest
+	if err := decodeBody(r, &req); err != nil {
+		return false, err
+	}
+	if req.Consent && !req.Over16 {
+		return false, BadRequest("Fotos zeigen wir nur von Personen ab 16 Jahren. Bitte bestätige das Alter.").On("over16")
+	}
+	return req.Consent, nil
+}
+
+func (a *API) managerRosterPhotoConsent(w http.ResponseWriter, r *http.Request) error {
+	teamID, playerID, err := a.rosterPlayer(r)
+	if err != nil {
+		return err
+	}
+	consent, err := decodePhotoConsent(r)
+	if err != nil {
+		return err
+	}
+	if err := a.store.SetTeamPlayerPhotoConsent(r.Context(), teamID, playerID, false, consent, &accountFrom(r).ID, a.now()); err != nil {
+		return rosterError(err)
 	}
 	return a.writeManagerRoster(w, r, teamID)
 }

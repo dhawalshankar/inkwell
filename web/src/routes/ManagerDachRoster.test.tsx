@@ -19,6 +19,8 @@ const member = (id: number, name: string, over: Partial<DachMember> = {}): DachM
   effective: 0,
   ruling: null,
   leftAt: null,
+  photoUrl: null,
+  photoConsent: false,
   ...over,
 });
 
@@ -73,7 +75,10 @@ function fake(over: Partial<DachRoster> = {}) {
         roster.active.push(member(c.id, c.name));
       } else if (path === "/players") roster.active.push(member(30, sent.name));
       else if (path === "/country") roster.country = sent.country;
-      else if (path.endsWith("/leave")) {
+      else if (path.endsWith("/photo-consent")) {
+        if (sent.consent && !sent.over16) return json({ error: { code: "bad_request", message: "Alter fehlt" } }, 400);
+        roster.active.find((x) => `/${x.id}/photo-consent` === path)!.photoConsent = sent.consent;
+      } else if (path.endsWith("/leave")) {
         const m = roster.active.find((x) => `/${x.id}/leave` === path)!;
         roster.active = roster.active.filter((x) => x !== m);
         roster.former.push({ ...m, leftAt: "2027-03-02T10:00:00Z" });
@@ -180,4 +185,27 @@ test("without the roster right the page only shows the roster", async () => {
   expect(await screen.findByText("Land des Teams: Schweiz")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Person aufnehmen" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Aktionen für Bea Berg" })).not.toBeInTheDocument();
+});
+
+test("a member's photo goes public only with the consent recorded for that person", async () => {
+  const user = userEvent.setup();
+  const calls = fake({ active: [member(1, "Anton Wolf", { photoUrl: "/media/players/p1?v=a" }), member(2, "Bea Berg")] });
+  render();
+  const row = (await screen.findByText("Anton Wolf")).closest("tr")!;
+  expect(within(row).getByText("Foto nicht öffentlich")).toBeInTheDocument();
+  expect(within(screen.getByText("Bea Berg").closest("tr")!).queryByText(/Foto/)).not.toBeInTheDocument();
+
+  await user.click(within(row).getByRole("button", { name: "Aktionen für Anton Wolf" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Foto" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Foto von Anton Wolf" }));
+  await user.click(dialog.getByRole("checkbox", { name: /mindestens 16 Jahre alt/ }));
+  await user.click(dialog.getByRole("checkbox", { name: /hat mir gegenüber zugestimmt/ }));
+  await user.click(dialog.getByRole("button", { name: "Foto freigeben" }));
+
+  expect(await dialog.findByText(/Die Einwilligung ist eingetragen/)).toBeInTheDocument();
+  const posts = () => calls.filter((c) => c.method === "POST");
+  expect(posts().at(-1)).toMatchObject({ url: "/api/manager/team/glimmer-gang/dach-roster/1/photo-consent", body: { consent: true, over16: true } });
+  await user.click(dialog.getByRole("button", { name: "Einwilligung zurückziehen" }));
+  expect(await dialog.findByRole("button", { name: "Foto freigeben" })).toBeInTheDocument();
+  expect(posts().at(-1)).toMatchObject({ body: { consent: false } });
 });

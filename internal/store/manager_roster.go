@@ -33,6 +33,7 @@ type RosterMember struct {
 	Slug, Name        string
 	Nickname, Discord *string
 	ImagePath         *string
+	PhotoConsent      bool
 	Role              string
 	// Has played or submitted a deck in the season.
 	Played bool
@@ -120,7 +121,7 @@ func (s *Store) ManagerRoster(ctx context.Context, teamID int64, now time.Time) 
 		return out, nil
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT p.id, p.slug, p.name, p.nickname, p.discord, p.image_path, r.role,
+		SELECT p.id, p.slug, p.name, p.nickname, p.discord, p.image_path, EXISTS (SELECT 1 FROM player_photo_consents pc WHERE pc.player_id = p.id), r.role,
 		       EXISTS (SELECT 1 FROM pairings pa JOIN matches m ON m.id = pa.match_id
 		               WHERE m.season_id = r.season_id AND p.id IN (pa.player_a, pa.player_b))
 		       OR EXISTS (SELECT 1 FROM deck_submissions d JOIN matches m ON m.id = d.match_id
@@ -134,7 +135,7 @@ func (s *Store) ManagerRoster(ctx context.Context, teamID int64, now time.Time) 
 	defer rows.Close()
 	for rows.Next() {
 		var m RosterMember
-		if err := rows.Scan(&m.ID, &m.Slug, &m.Name, &m.Nickname, &m.Discord, &m.ImagePath, &m.Role, &m.Played); err != nil {
+		if err := rows.Scan(&m.ID, &m.Slug, &m.Name, &m.Nickname, &m.Discord, &m.ImagePath, &m.PhotoConsent, &m.Role, &m.Played); err != nil {
 			return out, err
 		}
 		out.Players = append(out.Players, m)
