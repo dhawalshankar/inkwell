@@ -46,15 +46,17 @@ type Streamer struct {
 	PhotoPath     *string
 	HasOverlay    bool
 	ActiveMatchID *int64
+	// When the streamer agreed to show their photo, bio and links; nil until then.
+	ConsentAt *string
 }
 
 const streamerColumns = `id, account_id, slug, name, bio, twitch, youtube, instagram, twitter_x, facebook, stream_url, discord,
-	public, photo_path, overlay_hash IS NOT NULL, active_match_id`
+	public, photo_path, overlay_hash IS NOT NULL, active_match_id, publish_consent_at`
 
 func scanStreamer(row interface{ Scan(...any) error }) (Streamer, error) {
 	var st Streamer
 	err := row.Scan(&st.ID, &st.AccountID, &st.Slug, &st.Name, &st.Bio, &st.Twitch, &st.YouTube, &st.Instagram, &st.TwitterX,
-		&st.Facebook, &st.StreamURL, &st.Discord, &st.Public, &st.PhotoPath, &st.HasOverlay, &st.ActiveMatchID)
+		&st.Facebook, &st.StreamURL, &st.Discord, &st.Public, &st.PhotoPath, &st.HasOverlay, &st.ActiveMatchID, &st.ConsentAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return st, ErrNoStreamer
 	}
@@ -197,19 +199,6 @@ func (s *Store) SetStreamerPhoto(ctx context.Context, id int64, path *string, by
 		}
 		return audit(ctx, tx, by, "streamer.photo", st.Name, map[string]any{"removed": path == nil})
 	})
-}
-
-// StreamerPhoto is the stored photo of a public profile.
-func (s *Store) StreamerPhoto(ctx context.Context, slug string) (path string, ok bool, err error) {
-	var p *string
-	err = s.db.QueryRowContext(ctx, "SELECT photo_path FROM streamers WHERE slug = ? AND public", slug).Scan(&p)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && p == nil {
-		return "", false, nil
-	}
-	if err != nil {
-		return "", false, err
-	}
-	return *p, true, nil
 }
 
 func (s *Store) StreamerOnboarding(ctx context.Context, id int64) (map[string]string, error) {
@@ -582,7 +571,7 @@ func (s *Store) StreamerSummaries(ctx context.Context, now time.Time) ([]Streame
 		var accID *int64
 		var email, status, steps *string
 		if err := rows.Scan(&x.ID, &x.AccountID, &x.Slug, &x.Name, &x.Bio, &x.Twitch, &x.YouTube, &x.Instagram, &x.TwitterX,
-			&x.Facebook, &x.StreamURL, &x.Discord, &x.Public, &x.PhotoPath, &x.HasOverlay, &x.ActiveMatchID,
+			&x.Facebook, &x.StreamURL, &x.Discord, &x.Public, &x.PhotoPath, &x.HasOverlay, &x.ActiveMatchID, &x.ConsentAt,
 			&accID, &email, &status, &x.Upcoming, &x.Streams, &x.StatsMissing, &x.RateCents, &x.Compensation.Streams,
 			&x.PaidCents, &x.PaidAt, &x.HasAddress, &x.KitUpdatedAt, &x.KitShippedAt, &steps); err != nil {
 			return nil, err

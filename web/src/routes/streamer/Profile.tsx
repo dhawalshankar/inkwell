@@ -5,12 +5,14 @@ import {
   useDeleteStreamerPhoto,
   useDisconnectStreamerTwitch,
   useSaveStreamerProfile,
+  useSetStreamerConsent,
   useStreamerMe,
   useUploadStreamerPhoto,
   type StreamerProfile,
 } from "../../api/streamer";
 import { ConfirmDialog } from "../../features/admin/ConfirmDialog";
 import { onSubmit } from "../../features/AuthCard";
+import { ConsentCard } from "../../features/ConsentCard";
 import { de } from "../../i18n/de";
 import { formatDateTime } from "../../lib/format";
 import { useTwitchResult } from "../../lib/useTwitchResult";
@@ -21,7 +23,7 @@ import { PhotoForm, ProfileFields, profileFields, profileOf, sameProfile, trimme
 const t = de.streamer.profile;
 
 // Profile is /streamer/profil: the public profile on /streamer-team, the
-// Discord name for the league, and the photo.
+// Discord name for the league, the photo and the consent to publish them.
 export default function Profile() {
   const { sel } = useStreamerContext();
   useTwitchResult({ ok: t.twitchOk, error: t.twitchError });
@@ -32,6 +34,7 @@ export default function Profile() {
         <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start">
           <ProfileCard key={profile.slug} profile={profile} sel={sel} />
           <div className="flex flex-col gap-6">
+            <StreamerConsentCard profile={profile} sel={sel} />
             <PhotoCard key={`${profile.slug}-photo`} profile={profile} sel={sel} />
             <TwitchCard profile={profile} sel={sel} />
           </div>
@@ -81,7 +84,7 @@ function ProfileCard({ profile, sel }: { profile: StreamerProfile; sel: string }
       <CardBody>
         <form className="flex flex-col gap-4" onSubmit={onSubmit(submit)}>
           <p className="text-sm text-muted">{t.intro}</p>
-          <ProfileFields form={form} onChange={setForm} error={save.error} />
+          <ProfileFields form={form} onChange={setForm} error={save.error} hidden={profile.consent ? undefined : t.hidden} />
           <Field label={t.discord} maxLength={100} autoComplete="off" hint={t.discordHint} value={discord} error={fieldError(save.error, "discord")} onChange={(e) => setDiscord(e.target.value)} />
           <FormError>{formError(save.error, [...profileFields, "discord"])}</FormError>
           <div className="flex flex-wrap items-center justify-end gap-3">
@@ -93,6 +96,23 @@ function ProfileCard({ profile, sel }: { profile: StreamerProfile; sel: string }
         </form>
       </CardBody>
     </Card>
+  );
+}
+
+function StreamerConsentCard({ profile, sel }: { profile: StreamerProfile; sel: string }) {
+  const set = useSetStreamerConsent(sel);
+  return (
+    <ConsentCard
+      intro={t.consentIntro}
+      consent={profile.consent}
+      missing={t.consentMissing}
+      withdrawHint={t.consentWithdrawHint}
+      canConsent={profile.canConsent}
+      notOwner={t.consentNotOwner}
+      onChange={(consent, onSuccess) => set.mutate(consent, { onSuccess })}
+      pending={set.isPending}
+      error={set.error?.message}
+    />
   );
 }
 
@@ -118,6 +138,7 @@ function PhotoCard({ profile, sel }: { profile: StreamerProfile; sel: string }) 
           uploadError={upload.error?.message}
           removeError={remove.error?.message}
           onPending={setPicked}
+          hidden={profile.consent ? undefined : t.hidden}
         />
       </CardBody>
     </Card>

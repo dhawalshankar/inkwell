@@ -172,7 +172,10 @@ func TestAdminRosters(t *testing.T) {
 
 func TestAdminPlayerPhoto(t *testing.T) {
 	a, s, dir, c := teamSeason(t)
-	exec(t, s, `INSERT INTO players (id, slug, name) VALUES (1, 'kim', 'Kim'), (2, 'lou', 'Lou')`)
+	exec(t, s, `INSERT INTO teams (id, slug, name, publish_consent_at) VALUES (1, 'a', 'A', '2026-11-01T00:00:00Z');
+		INSERT INTO season_teams (season_id, team_id, division) VALUES (1, 1, 1);
+		INSERT INTO players (id, slug, name) VALUES (1, 'kim', 'Kim'), (2, 'lou', 'Lou');
+		INSERT INTO rosters (season_id, player_id, team_id, role) VALUES (1, 1, 1, 'player'), (1, 2, 1, 'player')`)
 	wantStatus(t, get(t, a, "/api/admin/players/1/photo", c...), http.StatusNotFound, "not_found")
 	wantStatus(t, postImage(t, a, "/api/admin/players/1/photo", "image/png", []byte("nope"), c...), http.StatusBadRequest, "bad_request")
 	wantStatus(t, postImage(t, a, "/api/admin/players/9/photo", "image/png", pngBytes(t, 8, 8), c...), http.StatusNotFound, "not_found")
@@ -198,7 +201,7 @@ func TestAdminPlayerPhoto(t *testing.T) {
 	if rec.Header().Get("Content-Type") != "image/png" || rec.Header().Get("Cache-Control") != "private, no-store" {
 		t.Fatalf("served %s", rec.Header())
 	}
-	// The public pages show it, and caches ask again every time.
+	// The public pages show it, as the team agreed, and caches ask again every time.
 	want := "/media/players/kim?v=" + strings.TrimSuffix(*p.Photo, filepath.Ext(*p.Photo))
 	if got := getJSON[map[string]any](t, a, "/api/player/kim")["player"].(map[string]any)["imageUrl"]; got != want {
 		t.Fatalf("public imageUrl = %v, want %s", got, want)

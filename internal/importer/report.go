@@ -15,6 +15,7 @@ import (
 
 	"inkwell/internal/api"
 	"inkwell/internal/store"
+	"inkwell/internal/swiss"
 )
 
 // Report compares what our API serves after the import with what the original
@@ -171,12 +172,13 @@ type verifier struct {
 }
 
 // Verify serves st through our API in-process and compares every season's
-// tables and ELO lists with the snapshot. Teams and players an admin edited are
-// compared under the slug and name they have here. What an admin's edits
-// explain is expected: a season's tables and ELO list after a team's entry
-// changed, its ELO list after its settings changed, the players on a roster an
-// admin changed, and after a match was changed, the tables of its teams'
-// divisions and the ELO rows of the players its games reach (matchPlayers).
+// tables and ELO lists, and the qualifier's standings, with the snapshot.
+// Teams and players an admin edited are compared under the slug and name they
+// have here. What an admin's edits explain is expected: a season's tables and
+// ELO list after a team's entry changed, its ELO list after its settings
+// changed, the players on a roster an admin changed, and after a match was
+// changed, the tables of its teams' divisions and the ELO rows of the players
+// its games reach (matchPlayers).
 func Verify(ctx context.Context, st *store.Store, snap *Snapshot, plan *Plan) (*Report, error) {
 	edits, err := st.AdminEdits(ctx)
 	if err != nil {
@@ -219,6 +221,9 @@ func Verify(ctx context.Context, st *store.Store, snap *Snapshot, plan *Plan) (*
 		}
 	}
 	if err := v.countStreams(st); err != nil {
+		return nil, err
+	}
+	if err := v.tournaments(st); err != nil {
 		return nil, err
 	}
 	return v.report, nil
@@ -799,4 +804,107 @@ func toFloat(v any) float64 {
 		return float64(n)
 	}
 	return 0
+}
+
+// tiebreakTolerance allows for the rounding of the original's percentages,
+// which it defines as internal/swiss does (OMW%, GW% and OGW% with a 1/3
+// floor, byes left out).
+const tiebreakTolerance = 1e-6
+
+// tournaments compares the standings Inkwell computes from each imported
+// tournament's pairings with the original's standings.
+func (v *verifier) tournaments(st *store.Store) error {
+	q := v.snap.Tournament
+	if q == nil || q.Tournament == nil {
+		return nil
+	}
+	v.lenient = false
+	slugOf := map[string]string{}
+	for _, t := range v.plan.Teams {
+		slugOf[t.SourceID] = t.Slug
+		if ours, ok := v.teamSlugs[t.Slug]; ok {
+			slugOf[t.SourceID] = ours
+		}
+	}
+	for _, t := range v.plan.Tournaments {
+		if t.SourceID != fmt.Sprintf("tournament:%d", q.Tournament.ID) {
+			continue
+		}
+		id, found, err := v.tournamentID(st, t.SourceID)
+		if err != nil {
+			return err
+		}
+		if !found {
+			v.fail("%s: missing here", t.SourceID)
+			continue
+		}
+		state, err := st.TournamentState(v.ctx, id)
+		if err != nil {
+			return err
+		}
+		ours := map[string]swiss.Standing{}
+		for _, s := range state.Standings {
+			if p := state.Participant(s.ID); p != nil {
+				ours[p.Team.Slug] = s
+			}
+		}
+		teamOf := map[int]string{}
+		for _, p := range t.Participants {
+			teamOf[p.OriginalID] = slugOf[p.TeamSourceID]
+		}
+		matched := map[string]bool{}
+		for _, o := range q.Standings {
+			slug := teamOf[o.ID]
+			s, ok := ours[slug]
+			if !ok {
+				v.fail("%s: %s (%s) missing here", t.SourceID, o.Name, slug)
+				continue
+			}
+			matched[slug] = true
+			v.report.Checks++
+			for _, f := range []field{
+				{"rank", s.Rank, o.Rank}, {"matchPoints", s.MatchPoints, o.MatchPoints}, {"wins", s.Wins, o.Wins},
+				{"losses", s.Losses, o.Losses}, {"draws", s.Draws, o.Draws}, {"byes", s.Byes, o.Byes},
+				{"played", s.Played, o.Played}, {"dropped", s.Dropped, bool(o.Dropped)},
+			} {
+				if f.here != f.there {
+					v.fail("%s %s: %s %v here, %v on the original", t.SourceID, slug, f.name, f.here, f.there)
+				}
+			}
+			for _, f := range []struct {
+				name        string
+				here, there float64
+			}{{"omw", s.OMW, o.OMW}, {"gw", s.GW, o.GW}, {"ogw", s.OGW, o.OGW}} {
+				if math.Abs(f.here-f.there) > tiebreakTolerance {
+					v.fail("%s %s: %s %.4f here, %.4f on the original", t.SourceID, slug, f.name, f.here, f.there)
+				}
+			}
+		}
+		for _, slug := range slices.Sorted(maps.Keys(ours)) {
+			if !matched[slug] {
+				v.fail("%s: %s only here", t.SourceID, slug)
+			}
+		}
+	}
+	return nil
+}
+
+// tournamentID finds the tournament with sourceID. The transaction only reads
+// and is rolled back.
+func (v *verifier) tournamentID(st *store.Store, sourceID string) (id int64, found bool, err error) {
+	err = st.Write(v.ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(v.ctx, "SELECT id FROM tournaments WHERE source_id = ?", sourceID).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return errNoChange
+		}
+		if err != nil {
+			return err
+		}
+		found = true
+		return errNoChange
+	})
+	if errors.Is(err, errNoChange) {
+		err = nil
+	}
+	return id, found, err
 }

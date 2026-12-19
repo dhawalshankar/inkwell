@@ -56,7 +56,7 @@ func TestFetchReadsTheWholeSite(t *testing.T) {
 		t.Errorf("relegation = %+v", rel)
 	}
 
-	if len(snap.Teams) != 9 || len(snap.Calendar) != 10 {
+	if len(snap.Teams) != 9 || len(snap.Calendar) != 11 {
 		t.Errorf("%d teams, %d calendar events", len(snap.Teams), len(snap.Calendar))
 	}
 	if d := snap.MatchDetails[29]; d == nil || d.TeamB.Name != "Quill Quokkas" || len(d.Tables) != 3 {
@@ -115,6 +115,9 @@ func TestFetchReadsTheWholeSite(t *testing.T) {
 	}
 	if snap.TeamPages["lantern-lynx"].Captain != nil || snap.TeamPages["amber-owls"].Captain.Name != "Owl Nova" {
 		t.Error("captains not read")
+	}
+	if s := snap.TeamPages["copper-foxes"].Socials; s == nil || deref(s.Instagram) != "@copper_foxes_fixture" || s.Homepage != nil {
+		t.Errorf("socials = %+v", s)
 	}
 
 	for path, n := range paths {

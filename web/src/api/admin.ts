@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CardSet, SeasonFormat } from "./adminSeasonFormat";
 import type { Role } from "./auth";
+import type { Consent, teamLinkKeys } from "./manager";
 import type { Stage } from "./matches";
 import { getJSON, postFile, postJSON } from "./client";
 
@@ -202,7 +203,7 @@ export type TeamSettings = {
   logoScale: number;
   active: boolean;
   sortOrder: number;
-};
+} & Record<(typeof teamLinkKeys)[number], string | null>;
 
 export type TeamEntry = { division: number; qualifier: boolean };
 
@@ -220,6 +221,8 @@ export type AdminTeam = TeamSettings & {
   matches: number;
   // Accounts managing the team, invites not yet taken up included.
   managers: number;
+  // Null until one of its managers agreed to publish the links, Discord and the players' photos.
+  consent: Consent | null;
 };
 
 export type AdminTeams = {

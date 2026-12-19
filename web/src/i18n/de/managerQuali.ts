@@ -39,7 +39,7 @@ export const managerQuali = {
     reportAgain: "Meldung ändern",
     reported: "Gemeldet.",
     rosterTitle: "Turnierkader",
-    rosterHint: (min: number, max: number) => `${min} bis ${max} Personen. Name, Spitzname und Foto zeigt die Turnierseite eures Teams.`,
+    rosterHint: (min: number, max: number) => `${min} bis ${max} Personen. Name und Spitzname zeigt die Turnierseite eures Teams, Fotos nur mit eurer Zustimmung zur Veröffentlichung.`,
     rosterLocked: "Das Turnier läuft: Personen kommen nicht mehr dazu oder gehen. Namen und Fotos könnt ihr weiter ändern.",
     rosterShort: (min: number) => `Es fehlen noch Personen: mindestens ${min}.`,
     addPlayer: "Person hinzufügen",

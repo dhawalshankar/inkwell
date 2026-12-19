@@ -638,7 +638,7 @@ func (s *Store) PublicStreamers(ctx context.Context) ([]PublicStreamer, error) {
 	for rows.Next() {
 		var p PublicStreamer
 		if err := rows.Scan(&p.ID, &p.AccountID, &p.Slug, &p.Name, &p.Bio, &p.Twitch, &p.YouTube, &p.Instagram, &p.TwitterX,
-			&p.Facebook, &p.StreamURL, &p.Discord, &p.Public, &p.PhotoPath, &p.HasOverlay, &p.ActiveMatchID,
+			&p.Facebook, &p.StreamURL, &p.Discord, &p.Public, &p.PhotoPath, &p.HasOverlay, &p.ActiveMatchID, &p.ConsentAt,
 			&p.Streams, &p.LtdStreams); err != nil {
 			return nil, err
 		}

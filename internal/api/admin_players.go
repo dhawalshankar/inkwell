@@ -18,7 +18,8 @@ import (
 
 // The admin's players page (/admin/spieler): every player with their details,
 // photo, and the team they play for in the season shown. Admins see a photo at
-// /api/admin/players/{id}/photo, the public at /media/players/{slug}.
+// /api/admin/players/{id}/photo, the public at /media/players/{slug} once the
+// player's team agreed.
 
 func (a *API) routeAdminPlayers(admin func(handlerFunc) http.Handler) {
 	a.mux.Handle("GET /api/admin/players", admin(a.adminPlayers))
@@ -317,8 +318,8 @@ func (a *API) removeUnusedPhoto(ctx context.Context, rel string) {
 	}
 }
 
-// adminPhoto serves a player's photo to admins only, whether or not the
-// player agreed to it being shown; nothing caches it on the way.
+// adminPhoto serves a player's photo to admins, whether or not it is public;
+// nothing caches it on the way.
 func (a *API) adminPhoto(w http.ResponseWriter, r *http.Request) error {
 	id, err := pathPlayer(r)
 	if err != nil {
@@ -349,10 +350,16 @@ func photoURL(p store.Player) *string {
 	return &u
 }
 
-// playerPhoto serves GET /media/players/{slug}. Caches revalidate every time,
-// so a removed photo is gone at once.
+// playerPhoto serves GET /media/players/{slug}: to everyone once the team
+// agreed, before that only to admins and the team's managers (see
+// store.PlayerPhotoFor). Caches revalidate every time, so a removed or
+// withdrawn photo is gone at once.
 func (a *API) playerPhoto(w http.ResponseWriter, r *http.Request) error {
-	rel, ok, err := a.store.ShownPhoto(r.Context(), r.PathValue("slug"))
+	accountID, admin, err := a.viewer(r)
+	if err != nil {
+		return err
+	}
+	rel, public, ok, err := a.store.PlayerPhotoFor(r.Context(), r.PathValue("slug"), accountID, admin)
 	if err != nil {
 		return err
 	}
@@ -364,7 +371,20 @@ func (a *API) playerPhoto(w http.ResponseWriter, r *http.Request) error {
 		http.NotFound(w, r)
 		return nil
 	}
+	if !public {
+		return serveFile(w, r, full, rel, "private, no-store")
+	}
 	return serveFile(w, r, full, rel, "public, no-cache")
+}
+
+// viewer is the logged-in account's id and whether it is an admin; 0 for
+// nobody, as for an account that can't be read.
+func (a *API) viewer(r *http.Request) (int64, bool, error) {
+	acc, err := a.account(r)
+	if err != nil || acc == nil {
+		return 0, false, err
+	}
+	return acc.ID, acc.HasRole("admin"), nil
 }
 
 func (a *API) adminUploadPhoto(w http.ResponseWriter, r *http.Request) error {

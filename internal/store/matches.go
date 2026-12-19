@@ -127,9 +127,6 @@ type Player struct {
 	Photo *string
 }
 
-// shownPhoto is the photo a public page shows of players row pl.
-const shownPhoto = "pl.image_path"
-
 type Game struct {
 	No       int
 	AOnPlay  *bool

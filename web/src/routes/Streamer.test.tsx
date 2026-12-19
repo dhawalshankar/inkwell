@@ -57,6 +57,8 @@ const profile = (): StreamerProfile => ({
   streamUrl: "",
   discord: "demo#1",
   public: true,
+  consent: null,
+  canConsent: true,
   onboarding: [
     { step: "profile", done: false, manual: false, doneAt: null },
     { step: "photo", done: false, manual: false, doneAt: null },
@@ -147,6 +149,10 @@ function fake({ roles = ["streamer"] as Role[], state = initial() } = {}) {
       if (url === "/api/streamer/matches/127/caster-links") {
         s.links = [{ id: 1, label: sent.label ?? "", createdAt: "2026-11-08T10:00:00Z", expiresAt: "2026-12-05T18:30:00Z" }];
         return json({ link: s.links[0], url: "https://liga.example/caster#tok123" });
+      }
+      if (url === "/api/streamer/consent") {
+        s.me = { ...s.me, consent: sent.consent ? { at: "2026-12-18T10:00:00Z", by: null } : null };
+        return json(s.me);
       }
       if (url === "/api/streamer/twitch/disconnect") {
         s.me = { ...s.me, twitchConnection: { ...s.me.twitchConnection, login: null, connectedAt: null } };
@@ -405,4 +411,29 @@ test("the streamer area is closed to other roles and listed in the account menu 
   fake();
   render("/konto");
   expect(await screen.findByRole("link", { name: "Zum Streamer-Bereich" })).toHaveAttribute("href", "/streamer");
+});
+
+test("the streamer gives and withdraws consent to show photo, bio and links", async () => {
+  const calls = fake();
+  const user = userEvent.setup();
+  render("/streamer/profil");
+  expect(await screen.findByText(/Noch keine Zustimmung/)).toBeInTheDocument();
+  expect(screen.getAllByText("Nicht öffentlich, bis du der Veröffentlichung zustimmst.").length).toBeGreaterThan(0);
+  await user.click(screen.getByRole("button", { name: "Zustimmen" }));
+  expect(await screen.findByText(/Zugestimmt am/)).toBeInTheDocument();
+  expect(posts(calls).find((c) => c.url === "/api/streamer/consent")?.body).toEqual({ consent: true });
+  expect(screen.queryByText("Nicht öffentlich, bis du der Veröffentlichung zustimmst.")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Zustimmung zurückziehen" }));
+  await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Zurückziehen" }));
+  expect(await screen.findByText(/Noch keine Zustimmung/)).toBeInTheDocument();
+  expect(posts(calls).filter((c) => c.url === "/api/streamer/consent").at(-1)?.body).toEqual({ consent: false });
+});
+
+test("an admin looking at a streamer's profile isn't offered to agree in their place", async () => {
+  const state = initial();
+  state.me = { ...state.me, canConsent: false };
+  fake({ state });
+  render("/streamer/profil");
+  expect(await screen.findByText("Zustimmen kann nur der Streamer selbst.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Zustimmen" })).not.toBeInTheDocument();
 });

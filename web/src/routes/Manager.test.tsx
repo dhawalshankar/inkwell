@@ -14,7 +14,22 @@ afterEach(() => vi.unstubAllGlobals());
 type Call = { method: string; url: string; body: unknown };
 
 const body = (slug: string, name: string, over: Partial<ManagerTeam> = {}): ManagerTeam => ({
-  team: { slug, name, short: null, discord: "https://discord.gg/abc", founded: "2023", logoUrl: null, logoScale: 1 },
+  team: {
+    slug,
+    name,
+    short: null,
+    discord: "https://discord.gg/abc",
+    founded: "2023",
+    logoUrl: null,
+    logoScale: 1,
+    homepage: "",
+    instagram: "",
+    twitch: "",
+    youtube: "",
+    twitterX: "",
+    consent: null,
+    canConsent: true,
+  },
   season: { id: 3, name: "Saison 3" },
   division: 1,
   roster: [
@@ -85,7 +100,13 @@ type Fake = { refs?: ManagerTeamRef[]; roles?: Role[]; schedule?: TeamSchedule["
 function fakeManager({ refs = [{ slug: "glimmer-gang", name: "Glimmer Gang", logoUrl: null }], roles = ["manager"], schedule = [], addresses }: Fake = {}) {
   let stored = addresses ?? { enabled: true, shipping: { address: null, updatedAt: null }, billing: { address: null, updatedAt: null } };
   const calls: Call[] = [];
-  const teams = new Map(refs.map((r) => [r.slug, body(r.slug, r.name)]));
+  const teams = new Map(
+    refs.map((r) => {
+      const team = body(r.slug, r.name);
+      team.team.canConsent = roles.includes("manager");
+      return [r.slug, team] as const;
+    }),
+  );
   const json = (b: unknown, status = 200) => Response.json(b, { status });
   vi.stubGlobal(
     "fetch",
@@ -115,7 +136,14 @@ function fakeManager({ refs = [{ slug: "glimmer-gang", name: "Glimmer Gang", log
         }
         if (m[2] === "/profile") {
           if (!sent.discord.startsWith("https://")) return json({ error: { code: "invalid", message: "Bitte eine https-Adresse.", field: "discord" } }, 400);
+          if (sent.homepage && !sent.homepage.startsWith("https://")) {
+            return json({ error: { code: "invalid", message: "Der Homepage-Link muss eine https-Adresse sein.", field: "homepage" } }, 400);
+          }
           team.team = { ...team.team, ...sent };
+          return json(team);
+        }
+        if (m[2] === "/consent") {
+          team.team = { ...team.team, consent: sent.consent ? { at: "2026-12-18T10:00:00Z", by: "Mo" } : null };
           return json(team);
         }
       }
@@ -231,7 +259,15 @@ test("the profile saves Discord and founding year and shows field errors", async
   await user.type(screen.getByLabelText("Gegründet"), "2024");
   await user.click(screen.getByRole("button", { name: "Speichern" }));
   expect(await screen.findByText("Profil gespeichert")).toBeInTheDocument();
-  expect(calls.filter((c) => c.url === "/api/manager/team/glimmer-gang/profile").at(-1)?.body).toEqual({ discord: "https://discord.gg/neu", founded: "2024" });
+  expect(calls.filter((c) => c.url === "/api/manager/team/glimmer-gang/profile").at(-1)?.body).toEqual({
+    discord: "https://discord.gg/neu",
+    founded: "2024",
+    homepage: "",
+    instagram: "",
+    twitch: "",
+    youtube: "",
+    twitterX: "",
+  });
   await vi.waitFor(() => expect(screen.queryByText("Nicht gespeichert")).not.toBeInTheDocument());
 });
 
@@ -313,4 +349,49 @@ test("without the key the shipping page explains itself but still offers the exp
   expect(await screen.findByText("Adressen lassen sich noch nicht hinterlegen")).toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "Versandadresse" })).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Datenauskunft herunterladen" })).toBeInTheDocument();
+});
+
+test("the profile edits the team's links, which stay hidden until the team agrees", async () => {
+  const calls = fakeManager();
+  const user = userEvent.setup();
+  render("/manager/profil");
+  const homepage = await screen.findByLabelText("Website");
+  expect(screen.getAllByText("Nicht öffentlich, bis euer Team der Veröffentlichung zustimmt.").length).toBeGreaterThan(0);
+  await user.type(homepage, "http://glimmer.example");
+  await user.click(screen.getByRole("button", { name: "Speichern" }));
+  expect(await screen.findByText("Der Homepage-Link muss eine https-Adresse sein.")).toBeInTheDocument();
+  await user.clear(homepage);
+  await user.type(homepage, "https://glimmer.example");
+  await user.type(screen.getByLabelText("Instagram"), "https://instagram.example/glimmer");
+  await user.click(screen.getByRole("button", { name: "Speichern" }));
+  expect(await screen.findByText("Profil gespeichert")).toBeInTheDocument();
+  expect(calls.filter((c) => c.url === "/api/manager/team/glimmer-gang/profile").at(-1)?.body).toMatchObject({
+    homepage: "https://glimmer.example",
+    instagram: "https://instagram.example/glimmer",
+    twitch: "",
+  });
+});
+
+test("a manager gives and withdraws the team's consent to publish", async () => {
+  const calls = fakeManager();
+  const user = userEvent.setup();
+  render("/manager/profil");
+  const card = within((await screen.findByRole("heading", { name: "Veröffentlichung" })).closest("section, div[class*=card], article") ?? document.body);
+  expect(card.getByText(/Noch keine Zustimmung/)).toBeInTheDocument();
+  await user.click(card.getByRole("button", { name: "Zustimmen" }));
+  expect(await card.findByText(/Zugestimmt am .* von Mo\./)).toBeInTheDocument();
+  expect(calls.filter((c) => c.url === "/api/manager/team/glimmer-gang/consent").at(-1)?.body).toEqual({ consent: true });
+  expect(screen.queryByText("Nicht öffentlich, bis euer Team der Veröffentlichung zustimmt.")).not.toBeInTheDocument();
+  await user.click(card.getByRole("button", { name: "Zustimmung zurückziehen" }));
+  await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Zurückziehen" }));
+  expect(await card.findByText(/Noch keine Zustimmung/)).toBeInTheDocument();
+  expect(calls.filter((c) => c.url === "/api/manager/team/glimmer-gang/consent").at(-1)?.body).toEqual({ consent: false });
+});
+
+test("an admin who doesn't manage the team can withdraw its consent but not give it", async () => {
+  fakeManager({ roles: ["admin"] });
+  render("/manager/profil?team=glimmer-gang");
+  expect(await screen.findByText(/Noch keine Zustimmung/)).toBeInTheDocument();
+  expect(screen.getByText("Zustimmen können nur die Manager des Teams selbst.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Zustimmen" })).not.toBeInTheDocument();
 });
