@@ -1,0 +1,13 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "packageRules": [
+    {
+      "description": "Keep Playwright packages and the CI browser image on the same release.",
+      "matchPackageNames": ["@playwright/test", "playwright-core", "mcr.microsoft.com/playwright"],
+      "matchUpdateTypes": ["major", "minor", "patch"],
+      "groupName": "Playwright",
+      "groupSlug": "playwright",
+      "minimumGroupSize": 3
+    }
+  ]
+}
