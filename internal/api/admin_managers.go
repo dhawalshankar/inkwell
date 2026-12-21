@@ -77,6 +77,8 @@ func (a *API) adminAddManager(w http.ResponseWriter, r *http.Request) error {
 		return Conflict("Dieses Konto verwaltet das Team schon.").On("email")
 	case errors.Is(err, store.ErrAccountDisabled):
 		return Conflict("Dieses Konto ist gesperrt. Entsperre es zuerst.").On("email")
+	case errors.Is(err, store.ErrStakeholderConflict):
+		return stakeholderError(err)
 	case err != nil:
 		return teamError(err)
 	}

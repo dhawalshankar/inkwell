@@ -26,6 +26,8 @@ function BackLink() {
   );
 }
 
+const socialKeys = ["homepage", "instagram", "twitch", "youtube", "twitter"] as const;
+
 function Header({ d }: { d: TeamDetail }) {
   const archived = d.team.divisionNo === null;
   return (
@@ -45,6 +47,10 @@ function Header({ d }: { d: TeamDetail }) {
       <div className="flex flex-wrap gap-2">
         <MyTeamButton slug={d.team.slug} name={d.team.name} />
         {d.discord && <ExternalLink href={d.discord} label={t.discord} />}
+        {socialKeys.map((k) => {
+          const href = d.socials[k];
+          return href && <ExternalLink key={k} href={href} label={t.links[k]} />;
+        })}
       </div>
     </section>
   );

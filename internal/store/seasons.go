@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"inkwell/internal/decks"
+	"inkwell/internal/league"
 )
 
 // The admin's season settings (Phase 2 step 3): everything a season row holds,
@@ -30,7 +31,15 @@ type SeasonSettings struct {
 	KFactor             int
 	EloIncludesPlayoffs bool
 	EloPrizes           []int
+	// How many matches managers may put on one day; 0 is no limit. KeepMatchesPerDay
+	// in an update leaves it as it is (in a new season it is no limit).
+	MatchesPerDay int
+	// Only read by CreateSeason; SetCompetitionFormat changes it later.
+	CompetitionFormat league.CompetitionFormat
 }
+
+// KeepMatchesPerDay is SeasonSettings.MatchesPerDay for "not given".
+const KeepMatchesPerDay = -1
 
 // SeasonAdmin is a season as the admin pages list it.
 type SeasonAdmin struct {
@@ -52,7 +61,7 @@ var (
 const seasonAdminQuery = `
 	SELECT s.id, s.name, coalesce(s.starts_on, ''), s.is_current, s.playoff_divisions, s.direct_moves,
 	       s.start_elo, s.k_factor, s.elo_includes_playoffs, s.elo_prizes, s.source_id IS NOT NULL,
-	       s.legal_sets, s.banned_cards,
+	       s.legal_sets, s.banned_cards, s.max_matches_per_day, s.competition_format,
 	       (SELECT count(*) FROM season_teams WHERE season_id = s.id),
 	       (SELECT count(*) FROM matchdays WHERE season_id = s.id),
 	       (SELECT count(*) FROM matches WHERE season_id = s.id),
@@ -62,11 +71,15 @@ const seasonAdminQuery = `
 func scanSeasonAdmin(row interface{ Scan(...any) error }) (SeasonAdmin, error) {
 	var se SeasonAdmin
 	var prizes, sets, banned sql.NullString
+	var competition string
 	err := row.Scan(&se.ID, &se.Name, &se.StartsOn, &se.Current, &se.PlayoffDivisions, &se.DirectMoves,
-		&se.StartElo, &se.KFactor, &se.EloIncludesPlayoffs, &prizes, &se.Imported, &sets, &banned,
+		&se.StartElo, &se.KFactor, &se.EloIncludesPlayoffs, &prizes, &se.Imported, &sets, &banned, &se.MatchesPerDay, &competition,
 		&se.Teams, &se.Matchdays, &se.Matches, &se.News)
 	if err != nil {
 		return se, err
+	}
+	if se.CompetitionFormat, err = league.ParseCompetitionFormat(competition); err != nil {
+		return se, fmt.Errorf("seasons.competition_format of season %d: %w", se.ID, err)
 	}
 	if se.Format, err = parseFormat(se.ID, sets, banned); err != nil {
 		return se, err
@@ -136,12 +149,16 @@ func auditSettings(se SeasonSettings) map[string]any {
 	return map[string]any{
 		"startsOn": se.StartsOn, "playoffDivisions": se.PlayoffDivisions, "directMoves": se.DirectMoves,
 		"startElo": se.StartElo, "kFactor": se.KFactor, "eloIncludesPlayoffs": se.EloIncludesPlayoffs, "eloPrizes": prizes,
+		"matchesPerDay": se.MatchesPerDay,
 	}
 }
 
 // CreateSeason adds a season; current makes it the current one, in place of
 // the season that was.
 func (s *Store) CreateSeason(ctx context.Context, se SeasonSettings, current bool, by *int64) (int64, error) {
+	if se.MatchesPerDay == KeepMatchesPerDay {
+		se.MatchesPerDay = 0
+	}
 	prizes, err := prizesValue(se.EloPrizes)
 	if err != nil {
 		return 0, err
@@ -158,9 +175,10 @@ func (s *Store) CreateSeason(ctx context.Context, se SeasonSettings, current boo
 		}
 		res, err := tx.ExecContext(ctx, `
 			INSERT INTO seasons (name, starts_on, is_current, playoff_divisions, direct_moves,
-			                     start_elo, k_factor, elo_includes_playoffs, elo_prizes)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			se.Name, se.StartsOn, current, se.PlayoffDivisions, se.DirectMoves, se.StartElo, se.KFactor, se.EloIncludesPlayoffs, prizes)
+			                     start_elo, k_factor, elo_includes_playoffs, elo_prizes, max_matches_per_day, competition_format)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			se.Name, se.StartsOn, current, se.PlayoffDivisions, se.DirectMoves, se.StartElo, se.KFactor, se.EloIncludesPlayoffs, prizes, se.MatchesPerDay,
+			competitionColumn(se.CompetitionFormat))
 		if err != nil {
 			return err
 		}
@@ -169,6 +187,7 @@ func (s *Store) CreateSeason(ctx context.Context, se SeasonSettings, current boo
 		}
 		detail := auditSettings(se)
 		detail["current"] = current
+		detail["competitionFormat"] = competitionColumn(se.CompetitionFormat)
 		return audit(ctx, tx, by, "season.create", se.Name, detail)
 	})
 	return id, err
@@ -192,6 +211,9 @@ func (s *Store) UpdateSeason(ctx context.Context, id int64, se SeasonSettings, b
 		if err := nameTaken(ctx, tx, se.Name, id); err != nil {
 			return err
 		}
+		if se.MatchesPerDay == KeepMatchesPerDay {
+			se.MatchesPerDay = old.MatchesPerDay
+		}
 		before, after := auditSettings(old.SeasonSettings), auditSettings(se)
 		before["name"], after["name"] = old.Name, se.Name
 		from, to := map[string]any{}, map[string]any{}
@@ -205,10 +227,10 @@ func (s *Store) UpdateSeason(ctx context.Context, id int64, se SeasonSettings, b
 		}
 		_, err = tx.ExecContext(ctx, `
 			UPDATE seasons SET name = ?, starts_on = ?, playoff_divisions = ?, direct_moves = ?,
-			       start_elo = ?, k_factor = ?, elo_includes_playoffs = ?, elo_prizes = ?,
+			       start_elo = ?, k_factor = ?, elo_includes_playoffs = ?, elo_prizes = ?, max_matches_per_day = ?,
 			       edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
 			WHERE id = ?`,
-			se.Name, se.StartsOn, se.PlayoffDivisions, se.DirectMoves, se.StartElo, se.KFactor, se.EloIncludesPlayoffs, prizes, id)
+			se.Name, se.StartsOn, se.PlayoffDivisions, se.DirectMoves, se.StartElo, se.KFactor, se.EloIncludesPlayoffs, prizes, se.MatchesPerDay, id)
 		if err != nil {
 			return err
 		}
@@ -259,6 +281,13 @@ func (s *Store) DeleteSeason(ctx context.Context, id int64, by *int64) error {
 			return err
 		}
 		if se.Teams+se.Matchdays+se.Matches+se.News > 0 {
+			return ErrSeasonInUse
+		}
+		var rated bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM tournaments WHERE rating_season_id = ?)", id).Scan(&rated); err != nil {
+			return err
+		}
+		if rated {
 			return ErrSeasonInUse
 		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM seasons WHERE id = ?", id); err != nil {

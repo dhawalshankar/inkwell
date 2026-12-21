@@ -85,6 +85,9 @@ func addManager(ctx context.Context, tx *sql.Tx, teamID int64, email string, by 
 		if linked && a.HasRole("manager") {
 			return Manager{}, "", ErrAlreadyManager
 		}
+		if err := dachManagerConflict(ctx, tx, teamID, id, now); err != nil {
+			return Manager{}, "", err
+		}
 	}
 	id, token, err := grantRole(ctx, tx, a, email, "manager", by, now)
 	if err != nil {
@@ -281,24 +284,26 @@ func (s *Store) SetOnboardingStep(ctx context.Context, teamID int64, step string
 }
 
 func auditProfile(t TeamSettings) map[string]any {
-	return map[string]any{"founded": text(t.Founded), "discord": text(t.Discord)}
+	return map[string]any{"founded": text(t.Founded), "discord": text(t.Discord), "homepage": text(t.Homepage),
+		"instagram": text(t.Instagram), "twitch": text(t.Twitch), "youtube": text(t.YouTube), "twitterX": text(t.TwitterX)}
 }
 
 // UpdateTeamProfile sets the parts of a team its managers change; nil clears one.
-func (s *Store) UpdateTeamProfile(ctx context.Context, teamID int64, discord, founded *string, by *int64) error {
+func (s *Store) UpdateTeamProfile(ctx context.Context, teamID int64, discord, founded *string, links TeamLinks, by *int64) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		old, err := teamAdmin(ctx, tx, teamID, 0)
 		if err != nil {
 			return err
 		}
 		next := old.TeamSettings
-		next.Discord, next.Founded = discord, founded
+		next.Discord, next.Founded, next.TeamLinks = discord, founded, links
 		diff := changed(auditProfile(old.TeamSettings), auditProfile(next))
 		if len(diff["to"].(map[string]any)) == 0 {
 			return nil
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE teams SET discord = ?, founded = ?,
-			edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`, discord, founded, teamID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE teams SET discord = ?, founded = ?, homepage = ?, instagram = ?, twitch = ?,
+			youtube = ?, twitter_x = ?, edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`,
+			discord, founded, links.Homepage, links.Instagram, links.Twitch, links.YouTube, links.TwitterX, teamID); err != nil {
 			return err
 		}
 		return audit(ctx, tx, by, "manager.profile", old.Name, diff)

@@ -10,16 +10,22 @@ import (
 	"unicode/utf8"
 
 	"inkwell/internal/decks"
+	"inkwell/internal/draft"
 	"inkwell/internal/league"
+	"inkwell/internal/roster"
 	"inkwell/internal/store"
 )
 
 // A team's decks for its matches (Regelwerk §2.3, §3.2): three slots per
 // match, due at the judge 60 minutes before the start; the opponent sees only
 // the inks from 30 minutes before, and the full lists once the result is
-// published.
+// published. A dach2027 duel has four slots, for players eligible for the
+// match, and its matchday's pinned set narrows the format.
 
-func (a *API) routeManagerDecks(manager func(handlerFunc) http.Handler) {
+// The deck routes also let in an active deputy with the lineup right
+// (deckTeam), for the dach2027 matches of their team in the current season.
+func (a *API) routeManagerDecks() {
+	manager := a.teamMember
 	a.mux.Handle("GET /api/manager/team/{slug}/decks", manager(a.managerDeckMatches))
 	a.mux.Handle("GET /api/manager/team/{slug}/matches/{id}/decks", manager(a.managerDecks))
 	a.mux.Handle("POST /api/manager/team/{slug}/matches/{id}/decks/check", manager(a.mutation(a.managerCheckDeck)))
@@ -30,6 +36,7 @@ func (a *API) routeManagerDecks(manager func(handlerFunc) http.Handler) {
 
 const (
 	deckSlots     = 3
+	dachDeckSlots = draft.DuelLineupSize
 	maxDeckName   = 60
 	editableFull  = store.DecksOpen
 	editableEmpty = store.DecksEmptyOnly
@@ -59,6 +66,54 @@ func deckTimes(m store.MatchRef, now time.Time, admin bool) deckTiming {
 	return t
 }
 
+// deckTeam is the team in the path for its managers and admins, as
+// managedTeam has it, or for an account whose deputy grant with the lineup
+// right counts in the current dach2027 season; deputySeason is that season
+// for such a deputy and 0 otherwise.
+func (a *API) deckTeam(r *http.Request) (teamID, deputySeason int64, err error) {
+	acc := accountFrom(r)
+	if acc.HasRole("manager") || acc.HasRole("admin") {
+		if teamID, err = a.managedTeam(r); !errors.Is(err, errTeamNotFound) {
+			return teamID, 0, err
+		}
+	}
+	seasonID, teamID, deputyOnly, err := a.dachTeamAccess(r)
+	if err != nil {
+		return 0, 0, err
+	}
+	if !deputyOnly {
+		return teamID, 0, nil
+	}
+	if err := a.store.AuthorizeDACH(r.Context(), acc.ID, seasonID, teamID, roster.PermLineup, a.now()); err != nil {
+		return 0, 0, deckError(err)
+	}
+	return teamID, seasonID, nil
+}
+
+// deckMatch is managedMatch for the deck routes: a deputy reaches only the
+// team's dach2027 matches of the season their grant is for.
+func (a *API) deckMatch(r *http.Request) (teamID int64, m store.MatchRef, err error) {
+	teamID, deputySeason, err := a.deckTeam(r)
+	if err != nil {
+		return 0, m, err
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		return 0, m, errMatchNotFound
+	}
+	m, err = a.store.ManagerMatch(r.Context(), teamID, id)
+	if errors.Is(err, store.ErrNoMatch) {
+		return 0, m, errMatchNotFound
+	}
+	if err != nil {
+		return 0, m, err
+	}
+	if deputySeason != 0 && (m.Format != league.FormatDACH2027 || m.SeasonID != deputySeason) {
+		return 0, m, errMatchNotFound
+	}
+	return teamID, m, nil
+}
+
 func scheduledTime(m store.MatchRef) *time.Time {
 	if m.ScheduledAt == nil {
 		return nil
@@ -81,6 +136,14 @@ func rfc3339(t *time.Time) *string {
 type deckFormatJSON struct {
 	LegalSets   []string `json:"legalSets"`
 	BannedCards []string `json:"bannedCards"`
+	// The set a dach2027 match plays with; cards of later sets aren't legal
+	// yet. Cutoff is where it comes from ("matchday", "relegation" or
+	// "finals"), CutoffDay the event's opening day it is taken on.
+	// NoCutoff: the set can't be determined, so no deck is valid.
+	SetNo     *int   `json:"setNo,omitempty"`
+	Cutoff    string `json:"cutoff,omitempty"`
+	CutoffDay string `json:"cutoffDay,omitempty"`
+	NoCutoff  bool   `json:"noCutoff,omitempty"`
 }
 
 type deckPlayerJSON struct {
@@ -106,6 +169,9 @@ type ownDeckJSON struct {
 	Approved    bool            `json:"approved"`
 	Rejected    bool            `json:"rejected"`
 	Reason      *string         `json:"reason"`
+	// The player may still play the match (on the roster, and for dach2027
+	// eligible for its matchday).
+	Eligible bool `json:"eligible"`
 }
 
 type opponentInkJSON struct {
@@ -144,16 +210,20 @@ type deckMatchRefJSON struct {
 }
 
 type managerDecksJSON struct {
-	Match       deckMatchRefJSON  `json:"match"`
-	Format      deckFormatJSON    `json:"format"`
-	Deadline    *string           `json:"deadline"`
-	InkRevealAt *string           `json:"inkRevealAt"`
-	Editable    string            `json:"editable"`
-	Revealed    bool              `json:"revealed"`
-	CanForce    bool              `json:"canForce"`
-	Roster      []deckPlayerJSON  `json:"roster"`
-	Own         []ownDeckJSON     `json:"own"`
-	Opponent    opponentDecksJSON `json:"opponent"`
+	Match       deckMatchRefJSON `json:"match"`
+	Format      deckFormatJSON   `json:"format"`
+	Deadline    *string          `json:"deadline"`
+	InkRevealAt *string          `json:"inkRevealAt"`
+	Editable    string           `json:"editable"`
+	Revealed    bool             `json:"revealed"`
+	CanForce    bool             `json:"canForce"`
+	// False for an account the team's dach2027 rights don't let change the
+	// lineup.
+	CanEdit  bool              `json:"canEdit"`
+	Slots    int               `json:"slots"`
+	Roster   []deckPlayerJSON  `json:"roster"`
+	Own      []ownDeckJSON     `json:"own"`
+	Opponent opponentDecksJSON `json:"opponent"`
 }
 
 func toDeckMatchRef(m store.MatchRef) deckMatchRefJSON {
@@ -170,6 +240,12 @@ func toDeckMatchRef(m store.MatchRef) deckMatchRefJSON {
 
 func toDeckFormat(f decks.Format) deckFormatJSON {
 	return deckFormatJSON{LegalSets: f.LegalSets, BannedCards: f.BannedCards}
+}
+
+func toMatchDeckFormat(md store.MatchDecks) deckFormatJSON {
+	out := toDeckFormat(md.Format)
+	out.SetNo, out.Cutoff, out.CutoffDay, out.NoCutoff = md.SetNo, md.Cutoff, md.CutoffDay, md.Format.NoCutoff
+	return out
 }
 
 func (m deckTiming) isLate(submittedAt *string) bool {
@@ -224,13 +300,21 @@ func (a *API) writeManagerDecks(w http.ResponseWriter, r *http.Request, teamID i
 			timing.editable = editableEmpty
 		}
 	}
-	format, err := a.store.SeasonFormat(ctx, m.SeasonID)
+	md, err := a.store.MatchDecks(ctx, m.ID)
 	if err != nil {
 		return err
 	}
-	roster, err := a.store.DeckPlayers(ctx, m.SeasonID, teamID)
+	players, err := a.store.MatchDeckPlayers(ctx, m.ID, teamID, a.now())
 	if err != nil {
 		return err
+	}
+	canEdit := true
+	if md.DACH {
+		actor, err := a.store.DACHActor(ctx, accountFrom(r).ID, m.SeasonID, teamID, a.now())
+		if err != nil {
+			return err
+		}
+		canEdit = actor.Can(roster.PermLineup)
 	}
 	own, err := a.store.TeamDecks(ctx, m.ID, teamID)
 	if err != nil {
@@ -248,18 +332,21 @@ func (a *API) writeManagerDecks(w http.ResponseWriter, r *http.Request, teamID i
 	for i, d := range own {
 		texts[i] = d.List
 	}
-	lists, _, checks, err := a.checkLists(ctx, format, texts...)
+	lists, _, checks, err := a.checkLists(ctx, md.Format, texts...)
 	if err != nil {
 		return err
 	}
 	out := managerDecksJSON{
-		Match: toDeckMatchRef(m), Format: toDeckFormat(format), Deadline: rfc3339(timing.deadline),
+		Match: toDeckMatchRef(m), Format: toMatchDeckFormat(md), Deadline: rfc3339(timing.deadline),
 		InkRevealAt: rfc3339(timing.inkReveal), Editable: timing.editable, Revealed: timing.revealed, CanForce: admin,
-		Roster: make([]deckPlayerJSON, len(roster)), Own: make([]ownDeckJSON, len(own)),
+		CanEdit: canEdit, Slots: md.Slots,
+		Roster: make([]deckPlayerJSON, len(players)), Own: make([]ownDeckJSON, len(own)),
 		Opponent: opponentDecksJSON{Submitted: len(theirs)},
 	}
-	for i, p := range roster {
+	eligible := map[int64]bool{}
+	for i, p := range players {
 		out.Roster[i] = deckPlayerJSON{p.ID, p.Slug, p.Name}
+		eligible[p.ID] = true
 	}
 	base := managerDeckPath(team.Slug, m.ID)
 	for i, d := range own {
@@ -268,6 +355,7 @@ func (a *API) writeManagerDecks(w http.ResponseWriter, r *http.Request, teamID i
 			Ink: d.Inks, Inks: league.Inks(d.Inks), CardCount: lists[i].Total(), SubmittedAt: d.SubmittedAt,
 			Late: timing.isLate(d.SubmittedAt), Valid: checks[i].Valid, Problems: checks[i].Problems, List: d.List,
 			PdfURL: base + "/" + strconv.Itoa(d.Slot) + "/pdf", Approved: d.Approved, Rejected: d.Rejected, Reason: d.Reason,
+			Eligible: eligible[d.Player.ID],
 		}
 	}
 	if timing.revealed {
@@ -297,7 +385,7 @@ func (a *API) writeManagerDecks(w http.ResponseWriter, r *http.Request, teamID i
 }
 
 func (a *API) managerDecks(w http.ResponseWriter, r *http.Request) error {
-	teamID, m, err := a.managedMatch(r)
+	teamID, m, err := a.deckMatch(r)
 	if err != nil {
 		return err
 	}
@@ -306,6 +394,7 @@ func (a *API) managerDecks(w http.ResponseWriter, r *http.Request) error {
 
 type deckMatchStatusJSON struct {
 	deckMatchRefJSON
+	Slots             int     `json:"slots"`
 	Submitted         int     `json:"submitted"`
 	OpponentSubmitted int     `json:"opponentSubmitted"`
 	Deadline          *string `json:"deadline"`
@@ -319,7 +408,7 @@ type managerDeckMatchesJSON struct {
 }
 
 func (a *API) managerDeckMatches(w http.ResponseWriter, r *http.Request) error {
-	teamID, err := a.managedTeam(r)
+	teamID, deputySeason, err := a.deckTeam(r)
 	if err != nil {
 		return err
 	}
@@ -334,15 +423,27 @@ func (a *API) managerDeckMatches(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 	out.Season = &managerSeasonJSON{season.ID, season.Name}
+	if f, err := a.store.SeasonCompetitionFormat(ctx, season.ID); err != nil {
+		return err
+	} else if f == league.FormatDACH2027 {
+		out.Slots = dachDeckSlots
+	}
 	list, err := a.store.TeamDeckMatches(ctx, teamID, season.ID)
 	if err != nil {
 		return err
 	}
 	now, admin := a.now(), accountFrom(r).HasRole("admin")
 	for _, d := range list {
+		if deputySeason != 0 && (d.Format != league.FormatDACH2027 || d.SeasonID != deputySeason) {
+			continue
+		}
 		timing := deckTimes(d.MatchRef, now, admin)
+		slots := deckSlots
+		if d.Format == league.FormatDACH2027 {
+			slots = dachDeckSlots
+		}
 		out.Matches = append(out.Matches, deckMatchStatusJSON{
-			deckMatchRefJSON: toDeckMatchRef(d.MatchRef), Submitted: d.Own, OpponentSubmitted: d.Opponent,
+			deckMatchRefJSON: toDeckMatchRef(d.MatchRef), Slots: slots, Submitted: d.Own, OpponentSubmitted: d.Opponent,
 			Deadline: rfc3339(timing.deadline), Editable: timing.editable,
 		})
 	}
@@ -360,7 +461,7 @@ type deckCheckJSON struct {
 }
 
 func (a *API) managerCheckDeck(w http.ResponseWriter, r *http.Request) error {
-	_, m, err := a.managedMatch(r)
+	_, m, err := a.deckMatch(r)
 	if err != nil {
 		return err
 	}
@@ -370,11 +471,11 @@ func (a *API) managerCheckDeck(w http.ResponseWriter, r *http.Request) error {
 	if err := decodeBody(r, &req); err != nil {
 		return err
 	}
-	format, err := a.store.SeasonFormat(r.Context(), m.SeasonID)
+	md, err := a.store.MatchDecks(r.Context(), m.ID)
 	if err != nil {
 		return err
 	}
-	_, _, checks, err := a.checkLists(r.Context(), format, req.List)
+	_, _, checks, err := a.checkLists(r.Context(), md.Format, req.List)
 	if err != nil {
 		return err
 	}
@@ -383,10 +484,14 @@ func (a *API) managerCheckDeck(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func pathSlot(r *http.Request) (int, error) {
+func pathSlot(r *http.Request, m store.MatchRef) (int, error) {
+	slots, msg := deckSlots, "Ein Team hat drei Deckplätze, 1 bis 3."
+	if m.Format == league.FormatDACH2027 {
+		slots, msg = dachDeckSlots, "Ein Team hat vier Deckplätze, 1 bis 4."
+	}
 	slot, err := strconv.Atoi(r.PathValue("slot"))
-	if err != nil || slot < 1 || slot > deckSlots {
-		return 0, BadRequest("Ein Team hat drei Deckplätze, 1 bis 3.").On("slot")
+	if err != nil || slot < 1 || slot > slots {
+		return 0, BadRequest(msg).On("slot")
 	}
 	return slot, nil
 }
@@ -406,6 +511,18 @@ func deckError(err error) error {
 		return Conflict("Diese Person spielt in diesem Spiel schon ein anderes Deck.").On("player")
 	case errors.Is(err, store.ErrDeckPlayerNotRostered):
 		return BadRequest("Diese Person steht in dieser Saison nicht im Kader.").On("player")
+	case errors.Is(err, store.ErrDeckPlayerIneligible) && errors.Is(err, roster.ErrNotAttested):
+		return BadRequest("Für diese Person ist nicht bestätigt, dass sie mindestens 13 Jahre alt ist (Ligakonzept §2).").On("player")
+	case errors.Is(err, store.ErrDeckPlayerIneligible) && errors.Is(err, roster.ErrNotYetEligible):
+		return BadRequest("Diese Person ist erst ab einem späteren Spieltag spielberechtigt (§9). Ein verlegtes Spiel zählt zu seinem ursprünglichen Spieltag.").On("player")
+	case errors.Is(err, store.ErrDeckPlayerIneligible):
+		return BadRequest("Diese Person ist für dieses Spiel nicht spielberechtigt.").On("player")
+	case errors.Is(err, store.ErrDeckSlot):
+		return BadRequest("Ein Team hat vier Deckplätze, 1 bis 4.").On("slot")
+	case errors.Is(err, roster.ErrForbidden):
+		return Forbidden("Dafür fehlt dir die Berechtigung für die Aufstellung dieses Teams.")
+	case errors.Is(err, roster.ErrPolicyUndefined):
+		return Conflict("Das Ligakonzept regelt für dieses Spiel nicht, wer spielberechtigt ist. Bitte wende dich an die Ligaleitung.")
 	case errors.Is(err, store.ErrNoDeck):
 		return NotFound("Auf diesem Platz liegt kein Deck.")
 	case errors.Is(err, store.ErrDeckSeeded):
@@ -419,11 +536,11 @@ func deckError(err error) error {
 }
 
 func (a *API) managerSaveDeck(w http.ResponseWriter, r *http.Request) error {
-	teamID, m, err := a.managedMatch(r)
+	teamID, m, err := a.deckMatch(r)
 	if err != nil {
 		return err
 	}
-	slot, err := pathSlot(r)
+	slot, err := pathSlot(r, m)
 	if err != nil {
 		return err
 	}
@@ -450,11 +567,14 @@ func (a *API) managerSaveDeck(w http.ResponseWriter, r *http.Request) error {
 	case strings.TrimSpace(req.List) == "":
 		return BadRequest("Füge die Deckliste ein.").On("list")
 	}
-	format, err := a.store.SeasonFormat(r.Context(), m.SeasonID)
+	if err := a.store.CheckDeckPlayer(r.Context(), m.ID, teamID, *req.Player, a.now()); err != nil {
+		return deckError(err)
+	}
+	md, err := a.store.MatchDecks(r.Context(), m.ID)
 	if err != nil {
 		return err
 	}
-	_, _, checks, err := a.checkLists(r.Context(), format, req.List)
+	_, _, checks, err := a.checkLists(r.Context(), md.Format, req.List)
 	if err != nil {
 		return err
 	}
@@ -477,11 +597,11 @@ func (a *API) managerSaveDeck(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (a *API) managerDeleteDeck(w http.ResponseWriter, r *http.Request) error {
-	teamID, m, err := a.managedMatch(r)
+	teamID, m, err := a.deckMatch(r)
 	if err != nil {
 		return err
 	}
-	slot, err := pathSlot(r)
+	slot, err := pathSlot(r, m)
 	if err != nil {
 		return err
 	}
@@ -500,11 +620,11 @@ func (a *API) managerDeleteDeck(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (a *API) managerDeckPDF(w http.ResponseWriter, r *http.Request) error {
-	teamID, m, err := a.managedMatch(r)
+	teamID, m, err := a.deckMatch(r)
 	if err != nil {
 		return err
 	}
-	slot, err := pathSlot(r)
+	slot, err := pathSlot(r, m)
 	if err != nil {
 		return err
 	}

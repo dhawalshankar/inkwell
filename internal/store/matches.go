@@ -127,9 +127,6 @@ type Player struct {
 	Photo *string
 }
 
-// shownPhoto is the photo a public page shows of players row pl.
-const shownPhoto = "pl.image_path"
-
 type Game struct {
 	No       int
 	AOnPlay  *bool
@@ -156,8 +153,13 @@ type MatchDetail struct {
 	MatchSummary
 	SeasonName string
 	Matchday   *Matchday
+	// The pinned competition format: "" for legacy, "dach2027" for a duel.
+	Format string
 	// Empty until the match is published: the lineup and inks are revealed with it.
 	Tables []Table
+	// A dach2027 match's current published result; nil before publication and
+	// while reopened. Tables stays empty for a duel.
+	Dach *DachResultDetail
 }
 
 // Match is nil if there is no match with that id.
@@ -174,6 +176,13 @@ func (s *Store) Match(ctx context.Context, id int64) (*MatchDetail, error) {
 	if err != nil {
 		return nil, err
 	}
+	var format sql.NullString
+	if err := s.db.QueryRowContext(ctx, "SELECT competition_format FROM matches WHERE id = ?", id).Scan(&format); err != nil {
+		return nil, err
+	}
+	if format.Valid && format.String != "legacy" {
+		d.Format = format.String
+	}
 	if m.MatchdayID != nil {
 		md := &Matchday{}
 		err := s.db.QueryRowContext(ctx, "SELECT id, season_id, no, date_from, date_to, set_no FROM matchdays WHERE id = ?",
@@ -182,6 +191,12 @@ func (s *Store) Match(ctx context.Context, id int64) (*MatchDetail, error) {
 			return nil, err
 		}
 		d.Matchday = md
+	}
+	if d.Format == "dach2027" {
+		if m.Published {
+			d.Dach, err = currentDachResult(ctx, s.db, id)
+		}
+		return d, err
 	}
 	if !m.Published {
 		return d, nil

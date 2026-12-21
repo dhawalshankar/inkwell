@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"slices"
+	"time"
 
 	"inkwell/internal/league"
 )
@@ -62,6 +63,9 @@ func qualifierWinner(ctx context.Context, q querier, seasonID int64) (*Qualifier
 // can be made.
 func (s *Store) EnterQualifierWinner(ctx context.Context, se Season, by *int64) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
+		if err := lockedByTransition(ctx, tx, se.ID); err != nil {
+			return err
+		}
 		qualifiers, err := qualifierTeams(ctx, tx, se.ID)
 		if err != nil {
 			return err
@@ -91,6 +95,9 @@ func (s *Store) EnterQualifierWinner(ctx context.Context, se Season, by *int64) 
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO season_teams (season_id, team_id, division, is_qualifier, edited_at)
 			VALUES (?, ?, ?, 1, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))`, se.ID, w.TeamID, lowest); err != nil {
+			return err
+		}
+		if err := checkEntryManagers(ctx, tx, se.ID, w.TeamID, w.Team.Name, time.Now()); err != nil {
 			return err
 		}
 		e := TeamEntry{Division: lowest, IsQualifier: true}
@@ -284,6 +291,9 @@ func (s *Store) ApplyOutcome(ctx context.Context, se Season, to int64, by *int64
 		if err != nil {
 			return err
 		}
+		if err := lockedByTransition(ctx, tx, to); err != nil {
+			return err
+		}
 		o, err := s.seasonOutcome(ctx, tx, se)
 		if err != nil {
 			return err
@@ -305,6 +315,9 @@ func (s *Store) ApplyOutcome(ctx context.Context, se Season, to int64, by *int64
 				case admin.Entry == nil:
 					if _, err := tx.ExecContext(ctx, `INSERT INTO season_teams (season_id, team_id, division, is_qualifier, edited_at)
 						VALUES (?, ?, ?, 0, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))`, to, t.ID, e.Division); err != nil {
+						return err
+					}
+					if err := checkEntryManagers(ctx, tx, to, t.ID, t.Team.Name, time.Now()); err != nil {
 						return err
 					}
 					out.Entered++

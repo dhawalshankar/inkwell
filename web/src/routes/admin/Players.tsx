@@ -6,6 +6,7 @@ import {
   useCopyRosters,
   useCreatePlayer,
   useDeletePhoto,
+  usePhotoConsent,
   useDeletePlayer,
   useErasePlayer,
   useRemoveRoster,
@@ -26,9 +27,11 @@ import { SeasonPicker, useSeasonParam } from "../../features/admin/SeasonPicker"
 import { DialogSwitch, useDialog, type DialogControl } from "../../features/admin/useDialog";
 import { ImageField, useImagePick } from "../../features/admin/ImageField";
 import { onSubmit } from "../../features/AuthCard";
+import { PhotoConsent } from "../../features/PhotoConsent";
 import { PlayerAvatar } from "../../features/PlayerAvatar";
 import { de } from "../../i18n/de";
 import { slugify } from "../../lib/slug";
+import { PlayerAccountDialog } from "./PlayerAccountDialog";
 import {
   Badge,
   Button,
@@ -68,6 +71,7 @@ type Dialogs = {
   roster: AdminPlayer;
   delete: AdminPlayer;
   erase: AdminPlayer;
+  account: AdminPlayer;
   copy: void;
 };
 
@@ -205,6 +209,7 @@ export default function Players() {
           delete: (player) => <DeleteDialog player={player} onDone={dialog.close} />,
           roster: (player) => season && query.data && <RosterDialog player={player} season={season} teams={query.data.teams} onDone={dialog.close} />,
           erase: (player) => <EraseDialog player={player} onDone={dialog.close} />,
+          account: (player) => <PlayerAccountDialog player={player} onDone={dialog.close} />,
           copy: () => season && <CopyDialog season={season} onDone={dialog.close} />,
         }}
       />
@@ -382,6 +387,7 @@ function PlayerMenu({ player, season, dialog }: { player: AdminPlayer; season: S
         <>
           <DropdownMenuItem onSelect={() => dialog.open("edit", player)}>{common.edit}</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => dialog.open("photo", player)}>{t.editPhoto}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => dialog.open("account", player)}>{de.admin.playerAccount.menu}</DropdownMenuItem>
         </>
       )}
       {season && (
@@ -502,6 +508,7 @@ function PlayerDialog({ player, onDone }: { player?: AdminPlayer; onDone: () => 
 function PhotoDialog({ player }: { player: AdminPlayer }) {
   const upload = useUploadPhoto();
   const remove = useDeletePhoto();
+  const consent = usePhotoConsent();
   const toast = useToast();
   const image = useImagePick();
   // A new input after each upload, so it doesn't still show the uploaded file.
@@ -554,6 +561,15 @@ function PhotoDialog({ player }: { player: AdminPlayer }) {
           </Button>
         </div>
       </form>
+      {!player.erased && (
+        <PhotoConsent
+          name={player.name}
+          consent={player.photoConsent}
+          pending={consent.isPending}
+          error={consent.error?.message}
+          onChange={(value, onSuccess) => consent.mutate({ id: player.id, consent: value }, { onSuccess })}
+        />
+      )}
       <Dialog open={confirming} onOpenChange={setConfirming}>
         {confirming && (
           <ConfirmDialog

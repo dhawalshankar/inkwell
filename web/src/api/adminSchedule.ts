@@ -35,13 +35,15 @@ export type ScheduleMatch = {
   imported: boolean;
   games: number;
   decks: number;
+  // Still without a date after the matchday's reporting deadline: the league sets one.
+  dateOverdue: boolean;
 };
 
 export type AdminSchedule = {
   // The season shown; null only while there is no season.
   season: { id: number; name: string; current: boolean } | null;
   seasons: { id: number; name: string; current: boolean }[];
-  matchdays: { id: number; no: number; dateFrom: string; dateTo: string }[];
+  matchdays: { id: number; no: number; dateFrom: string; dateTo: string; reportBy: string }[];
   // Entered teams by division, without qualifier teams.
   teams: ScheduleTeam[];
   matches: ScheduleMatch[];
@@ -66,7 +68,29 @@ export type MatchSettings = {
 
 export type PlannedMatch = { matchdayNo: number; teamA: ScheduleTeam; teamB: ScheduleTeam };
 
-export type SchedulePlan = { matches: PlannedMatch[]; skipped: number; unplaced: PlannedMatch[]; applied: boolean };
+// The division's schedule as it would be after generating, for a format with a
+// fixed single round robin (dach2027).
+export type RoundRobinCheck = {
+  ok: boolean;
+  teams: number;
+  pairs: number;
+  wantPairs: number;
+  repeats: number;
+  perMatchday: number[];
+  wantPerMatchday: number;
+  minAppearances: number;
+  maxAppearances: number;
+  elsewhere: number;
+  relegationPending: boolean;
+};
+
+export type SchedulePlan = {
+  matches: PlannedMatch[];
+  skipped: number;
+  unplaced: PlannedMatch[];
+  applied: boolean;
+  check: RoundRobinCheck | null;
+};
 
 export function useAdminSchedule(season: number | undefined) {
   return useQuery({

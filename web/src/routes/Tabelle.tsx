@@ -77,7 +77,7 @@ function Standings({ data }: { data: TableResponse }) {
         <span className="text-sm text-muted tabular-nums">{t.teamCount(data.rows.length)}</span>
       </div>
       <div className="px-1 pt-2 sm:px-3">
-        <StandingsTable rows={data.rows} />
+        <StandingsTable rows={data.rows} format={data.format} held={data.held} policy={data.policy} />
       </div>
     </Card>
   );

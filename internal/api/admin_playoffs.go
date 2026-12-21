@@ -25,6 +25,7 @@ func (a *API) routeAdminPlayoffs(admin func(handlerFunc) http.Handler) {
 	a.mux.Handle("POST /api/admin/playoffs/outcome", admin(a.mutation(a.adminApplyOutcome)))
 	a.mux.Handle("POST /api/admin/playoffs/{id}", admin(a.mutation(a.adminScheduleKnockout)))
 	a.mux.Handle("POST /api/admin/playoffs/{id}/delete", admin(a.mutation(a.adminDeleteKnockout)))
+	a.routeAdminChampionship(admin)
 }
 
 type playoffTeamJSON struct {
@@ -176,6 +177,9 @@ type adminPlayoffsResponse struct {
 	Seasons    []store.Season             `json:"seasons"`
 	Divisions  []adminPlayoffDivisionJSON `json:"divisions"`
 	Relegation adminRelegationJSON        `json:"relegation"`
+	// A dach2027 season's championship, instead of divisions and relegation;
+	// null for legacy seasons.
+	Championship *adminChampionshipJSON `json:"championship"`
 }
 
 func toAdminPlayoffs(ps store.PostseasonAdmin) ([]adminPlayoffDivisionJSON, adminRelegationJSON) {
@@ -226,6 +230,12 @@ func (a *API) writeAdminPlayoffs(w http.ResponseWriter, r *http.Request, season 
 	resp := adminPlayoffsResponse{Season: season, Seasons: seasons, Divisions: []adminPlayoffDivisionJSON{}}
 	resp.Relegation.Qualifier.Qualifiers = []playoffTeamJSON{}
 	if season != nil {
+		if dach, err := a.championshipResponse(r.Context(), &resp, season.ID); err != nil {
+			return err
+		} else if dach {
+			writeJSON(w, resp)
+			return nil
+		}
 		ps, err := a.store.PostseasonAdmin(r.Context(), *season)
 		if err != nil {
 			return err
@@ -265,7 +275,12 @@ func (a *API) adminPlayoffs(w http.ResponseWriter, r *http.Request) error {
 }
 
 func playoffsError(err error) error {
+	if e := championshipError(err); e != nil {
+		return e
+	}
 	switch {
+	case errors.Is(err, store.ErrEntryManagerConflict):
+		return entryManagerConflict(err)
 	case errors.Is(err, store.ErrNoPlayoffs):
 		return BadRequest("Diese Division spielt in dieser Saison keine Playoffs.")
 	case errors.Is(err, store.ErrTooFewTeams):
@@ -278,6 +293,8 @@ func playoffsError(err error) error {
 		return Conflict("Ein Halbfinale steht unentschieden. Trag den Entscheidungstisch ein, bis es einen Sieger gibt.")
 	case errors.Is(err, store.ErrNoRelegation):
 		return Conflict("In dieser Saison gibt es keine Relegation zwischen Division 1 und 2.")
+	case errors.Is(err, store.ErrRelegationByTransition):
+		return Conflict("Die Relegationsduelle dieser Saison entstehen aus dem Saisonübergang. Leg sie unter Saisonübergang an.")
 	case errors.Is(err, store.ErrNoQualifier):
 		return Conflict("Es ist noch kein Quali-Team eingetragen. Trag es unter Teams in dieser Saison ein.")
 	case errors.Is(err, store.ErrManyQualifiers):
@@ -292,6 +309,8 @@ func playoffsError(err error) error {
 		return Conflict("Für diese Saison gibt es kein beendetes Quali-Turnier.")
 	case errors.Is(err, store.ErrQualifierInLeague):
 		return Conflict("Der Sieger des Quali-Turniers spielt in dieser Saison schon in der Liga.")
+	case errors.Is(err, store.ErrSeasonTeamsPublished):
+		return Conflict(seasonTeamsPublishedMessage)
 	case errors.Is(err, store.ErrOutcomeOpen):
 		return Conflict("Auf- und Abstieg stehen noch nicht fest: Tabelle und Relegation brauchen alle ihr veröffentlichtes Ergebnis.")
 	case errors.Is(err, store.ErrOutcomeSeason):

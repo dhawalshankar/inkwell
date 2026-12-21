@@ -8,6 +8,7 @@ import {
   useDeleteRosterPhoto,
   useManagerRoster,
   useRemoveRosterPlayer,
+  useRosterPhotoConsent,
   useRosterCandidates,
   useUpdateRosterPlayer,
   useUploadRosterPhoto,
@@ -22,6 +23,7 @@ import { ImageField, useImagePick } from "../../features/admin/ImageField";
 import { DialogSwitch, useDialog, type DialogControl } from "../../features/admin/useDialog";
 import { onSubmit } from "../../features/AuthCard";
 import { PlayerLink } from "../../features/NameLink";
+import { PhotoConsent } from "../../features/PhotoConsent";
 import { PlayerAvatar } from "../../features/PlayerAvatar";
 import { de } from "../../i18n/de";
 import { formatDay } from "../../lib/format";
@@ -49,6 +51,7 @@ import {
   type BadgeTone,
 } from "../../ui";
 import { useManagerContext } from "./context";
+import { DachRoster } from "./DachRoster";
 
 const t = de.manager.roster;
 
@@ -58,7 +61,8 @@ const roleTone: Record<RosterRole, BadgeTone> = { captain: "accent", player: "ne
 type Dialogs = { create: void; edit: number; photo: number; remove: number };
 
 // Roster is /manager/kader: the team's players this season, whom the manager
-// adds, edits and removes until the season runs (Regelwerk §1.2).
+// adds, edits and removes until the season runs (Regelwerk §1.2). A season
+// played under the 2027 concept has its own roster (DachRoster).
 export default function Roster() {
   const { slug } = useManagerContext();
   const query = useManagerRoster(slug);
@@ -67,7 +71,9 @@ export default function Roster() {
     <div className="flex flex-col gap-4">
       <Query query={query} loading={<Skeleton className="h-64" />}>
         {(data) =>
-          !data.season ? (
+          data.format === "dach2027" ? (
+            <DachRoster slug={slug} />
+          ) : !data.season ? (
             <EmptyState title={t.noSeason} />
           ) : !data.entered ? (
             <EmptyState title={t.notEntered} />
@@ -313,6 +319,7 @@ function PlayerDialog({ slug, data, player, onDone }: { slug: string; data: Mana
 function PhotoDialog({ slug, player }: { slug: string; player: ManagerRosterPlayer }) {
   const upload = useUploadRosterPhoto(slug);
   const remove = useDeleteRosterPhoto(slug);
+  const consent = useRosterPhotoConsent(slug);
   const toast = useToast();
   const image = useImagePick();
   // A new input after each upload, so it doesn't still show the uploaded file.
@@ -364,6 +371,13 @@ function PhotoDialog({ slug, player }: { slug: string; player: ManagerRosterPlay
           </Button>
         </div>
       </form>
+      <PhotoConsent
+        name={player.name}
+        consent={player.photoConsent}
+        pending={consent.isPending}
+        error={consent.error?.message}
+        onChange={(value, onSuccess) => consent.mutate({ id: player.id, consent: value }, { onSuccess })}
+      />
       <Dialog open={confirming} onOpenChange={setConfirming}>
         {confirming && (
           <ConfirmDialog

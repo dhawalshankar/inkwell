@@ -9,6 +9,7 @@ export type ManagerRosterPlayer = {
   nickname: string | null;
   discord: string | null;
   photoUrl: string | null;
+  photoConsent: boolean;
   role: RosterRole;
   // Has played or submitted a deck this season.
   played: boolean;
@@ -17,6 +18,8 @@ export type ManagerRosterPlayer = {
 
 export type ManagerRoster = {
   season: { id: number; name: string } | null;
+  // "dach2027": the season's roster is kept through managerDachRoster instead.
+  format?: "legacy" | "dach2027";
   entered: boolean;
   // Regelwerk §1.2 (3): no additions or removals once the season runs.
   locked: boolean;
@@ -88,5 +91,10 @@ export const useRemoveRosterPlayer = (slug: string) => useRosterMutation(slug, (
 
 export const useUploadRosterPhoto = (slug: string) =>
   useRosterMutation(slug, (path, v: { id: number; file: File }) => postFile<ManagerRoster>(`${path}/${v.id}/photo`, v.file));
+
+export const useRosterPhotoConsent = (slug: string) =>
+  useRosterMutation(slug, (path, v: { id: number; consent: boolean }) =>
+    postJSON<ManagerRoster>(`${path}/${v.id}/photo-consent`, { consent: v.consent, over16: v.consent }),
+  );
 
 export const useDeleteRosterPhoto = (slug: string) => useRosterMutation(slug, (path, id: number) => postJSON<ManagerRoster>(`${path}/${id}/photo/delete`, {}));

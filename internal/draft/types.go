@@ -106,6 +106,9 @@ type Match struct {
 	JudgeID                    *int64
 	HasResult, IsLive          bool
 	Published                  bool
+	// The competition format pinned to the match: "" is the S2/S3 room this
+	// file describes, FormatDACH2027 the duel in dach2027.go.
+	Format string
 }
 
 func (m Match) Knockout() bool { return m.Stage != "regular" }
@@ -191,4 +194,5 @@ var (
 	ErrAward        = errors.New("draft: award only a knockout still level after the last decider")
 	ErrPayload      = errors.New("draft: bad event payload")
 	ErrUnknownEvent = errors.New("draft: unknown event type")
+	ErrFormat       = errors.New("draft: the match uses another competition format")
 )

@@ -18,6 +18,7 @@ export type DeckMatchRef = {
 };
 
 export type DeckMatchStatus = DeckMatchRef & {
+  slots: number;
   submitted: number;
   opponentSubmitted: number;
   deadline: string | null;
@@ -30,7 +31,7 @@ export type ManagerDeckMatches = {
   matches: DeckMatchStatus[];
 };
 
-export type DeckProblemCode = "unknown_card" | "too_few" | "too_many_copies" | "inks" | "not_legal" | "banned";
+export type DeckProblemCode = "unknown_card" | "too_few" | "too_many_copies" | "inks" | "not_legal" | "not_released" | "banned" | "no_cutoff";
 
 export type DeckProblem = { code: DeckProblemCode; card?: string; count?: number };
 
@@ -53,9 +54,22 @@ export type OwnDeck = {
   approved?: boolean;
   rejected?: boolean;
   reason?: string | null;
+  // Still on the roster and, in a 2027 season, eligible for the match's matchday.
+  eligible: boolean;
 };
 
-export type DeckFormat = { legalSets: string[] | null; bannedCards: string[] };
+export type DeckCutoff = "matchday" | "relegation" | "finals";
+
+// setNo: the set a 2027 match plays with; later sets aren't legal for it yet. cutoff: where
+// it comes from, cutoffDay the event's opening day. noCutoff: no set is known, no deck is valid.
+export type DeckFormat = {
+  legalSets: string[] | null;
+  bannedCards: string[];
+  setNo?: number;
+  cutoff?: DeckCutoff;
+  cutoffDay?: string;
+  noCutoff?: boolean;
+};
 
 export type ManagerDecks = {
   match: DeckMatchRef;
@@ -65,6 +79,9 @@ export type ManagerDecks = {
   editable: DeckEditable;
   revealed: boolean;
   canForce: boolean;
+  // False when the account lacks the team's lineup right (2027 seasons).
+  canEdit: boolean;
+  slots: number;
   roster: DeckPlayer[];
   own: OwnDeck[];
   opponent: {

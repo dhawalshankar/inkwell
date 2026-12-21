@@ -264,7 +264,7 @@ func TestSetRosterPhoto(t *testing.T) {
 	if _, err := s.SetRosterPhoto(ctx, 1, 2, &photo, beforeLock, nil); err != nil {
 		t.Fatal(err)
 	}
-	if path, ok, err := s.ShownPhoto(ctx, "bo"); err != nil || !ok || path != photo {
+	if path, _, ok, err := s.PlayerPhotoFor(ctx, "bo", 0, true); err != nil || !ok || path != photo {
 		t.Fatalf("shown photo = %q %v %v", path, ok, err)
 	}
 	if _, err := s.SetRosterPhoto(ctx, 1, 4, &photo, beforeLock, nil); !errors.Is(err, ErrNoRoster) {

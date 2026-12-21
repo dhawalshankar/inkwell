@@ -87,10 +87,19 @@ const (
 	ProblemHasGames        ScheduleProblem = "has_games"
 	ProblemHasDecks        ScheduleProblem = "has_decks"
 	ProblemHasResult       ScheduleProblem = "has_result"
+	ProblemLive            ScheduleProblem = "live"
+	// The match room has events, or an admin confirmed a duel in it.
+	ProblemHasRoom         ScheduleProblem = "has_room"
 	ProblemNoJudge         ScheduleProblem = "no_judge"
 	ProblemNoStreamer      ScheduleProblem = "no_streamer"
 	ProblemTooFewTeams     ScheduleProblem = "too_few_teams"
 	ProblemTooFewMatchdays ScheduleProblem = "too_few_matchdays"
+	// The format wants Need teams in the division, which has Have.
+	ProblemTeamCount ScheduleProblem = "team_count"
+	// The previous season's relegation matches have no result yet.
+	ProblemRelegationPending ScheduleProblem = "relegation_pending"
+	// The division's schedule wouldn't be a complete round robin (RoundRobinCheck).
+	ProblemIncompleteRoundRobin ScheduleProblem = "incomplete_round_robin"
 )
 
 // ScheduleError says why a schedule change is refused, and which request
@@ -332,7 +341,17 @@ func checkMatch(ctx context.Context, tx *sql.Tx, seasonID, matchID int64, m, bef
 			return f, err
 		}
 		if day := at.In(scheduleZone).Format(time.DateOnly); day < from || day > to {
-			return f, problem(ProblemOutsideMatchday, "scheduledAt")
+			makeups, err := seasonMakeups(ctx, tx, seasonID)
+			if err != nil {
+				return f, err
+			}
+			inMakeup := false
+			for _, w := range makeups {
+				inMakeup = inMakeup || day > to && day >= w[0] && day <= w[1]
+			}
+			if !inMakeup {
+				return f, problem(ProblemOutsideMatchday, "scheduledAt")
+			}
 		}
 	}
 	var n int
@@ -465,7 +484,7 @@ func (s *Store) UpdateScheduledMatch(ctx context.Context, id int64, m MatchSetti
 }
 
 // DeleteScheduledMatch removes a regular match nothing was entered for yet,
-// not even a result.
+// not even a result, whose room was never opened.
 func (s *Store) DeleteScheduledMatch(ctx context.Context, id int64, by *int64) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		m, seasonID, err := scheduleMatch(ctx, tx, id)
@@ -477,10 +496,28 @@ func (s *Store) DeleteScheduledMatch(ctx context.Context, id int64, by *int64) e
 			return problem(ProblemKnockout, "")
 		case m.hasAnyResult():
 			return problem(ProblemHasResult, "")
+		case m.IsLive:
+			return problem(ProblemLive, "")
 		case m.Games > 0:
 			return problem(ProblemHasGames, "")
 		case m.Decks > 0:
 			return problem(ProblemHasDecks, "")
+		}
+		// A reopened dach2027 result clears has_result but keeps its revisions.
+		var revisions bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM dach_results WHERE match_id = ?)", id).Scan(&revisions); err != nil {
+			return err
+		}
+		if revisions {
+			return problem(ProblemHasResult, "")
+		}
+		var room bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM room_events WHERE match_id = ?1)
+			OR EXISTS (SELECT 1 FROM duel_admin_confirmations WHERE match_id = ?1)`, id).Scan(&room); err != nil {
+			return err
+		}
+		if room {
+			return problem(ProblemHasRoom, "")
 		}
 		season, err := seasonName(ctx, tx, seasonID)
 		if err != nil {
@@ -544,6 +581,8 @@ type SchedulePlan struct {
 	Matches  []PlannedMatch
 	Skipped  int
 	Unplaced []PlannedMatch
+	// Set for a season whose format fixes the round robin (dach2027).
+	Check *RoundRobinCheck
 }
 
 func planSchedule(ctx context.Context, q querier, seasonID int64, division int) (SchedulePlan, error) {
@@ -558,6 +597,13 @@ func planSchedule(ctx context.Context, q querier, seasonID int64, division int) 
 	mds, err := matchdaysAdmin(ctx, q, seasonID)
 	if err != nil {
 		return plan, err
+	}
+	format, err := seasonCompetitionFormat(ctx, q, seasonID)
+	if err != nil {
+		return plan, err
+	}
+	if want := formatTeamsPerDivision(format); want > 0 && len(teams) != want {
+		return plan, &ScheduleError{Problem: ProblemTeamCount, Field: "division", Need: want, Have: len(teams)}
 	}
 	rounds := roundRobin(len(teams))
 	if len(mds) < len(rounds) {
@@ -606,6 +652,13 @@ func planSchedule(ctx context.Context, q querier, seasonID int64, division int) 
 			}
 		}
 	}
+	if formatTeamsPerDivision(format) > 0 {
+		check, err := checkRoundRobin(ctx, q, seasonID, teams, mds[:len(rounds)], plan.Matches)
+		if err != nil {
+			return plan, err
+		}
+		plan.Check = &check
+	}
 	return plan, nil
 }
 
@@ -628,6 +681,14 @@ func (s *Store) GenerateSchedule(ctx context.Context, seasonID int64, division i
 		}
 		if plan, err = planSchedule(ctx, tx, seasonID, division); err != nil {
 			return err
+		}
+		if c := plan.Check; c != nil {
+			switch {
+			case c.RelegationPending:
+				return problem(ProblemRelegationPending, "")
+			case !c.OK():
+				return problem(ProblemIncompleteRoundRobin, "")
+			}
 		}
 		if len(plan.Matches) == 0 {
 			return nil

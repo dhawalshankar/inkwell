@@ -20,6 +20,7 @@ import {
   type TeamSettings,
 } from "../../api/admin";
 import { fieldError, formError } from "../../api/client";
+import { teamLinkKeys } from "../../api/manager";
 import { AdminTable, DangerItem, RowMenu } from "../../features/admin/AdminTable";
 import { ConfirmDialog } from "../../features/admin/ConfirmDialog";
 import { ImportedBadge } from "../../features/admin/Imported";
@@ -27,11 +28,13 @@ import { inSeason, SeasonPicker, useSeasonParam } from "../../features/admin/Sea
 import { DialogSwitch, useDialog, type DialogControl } from "../../features/admin/useDialog";
 import { ImageField, useImagePick } from "../../features/admin/ImageField";
 import { onSubmit } from "../../features/AuthCard";
+import { LinkFields } from "../../features/LinkFields";
 import { TeamCrest } from "../../features/TeamCrest";
 import { de } from "../../i18n/de";
 import { cn } from "../../lib/cn";
 import { formatDay } from "../../lib/format";
 import { slugify } from "../../lib/slug";
+import { TeamAddressesDialog } from "./TeamAddressesDialog";
 import {
   Badge,
   Button,
@@ -59,7 +62,7 @@ const common = de.admin;
 
 type Season = NonNullable<AdminTeams["season"]>;
 
-type Dialogs = { create: void; edit: AdminTeam; logo: AdminTeam; managers: AdminTeam; entry: AdminTeam; leave: AdminTeam; delete: AdminTeam };
+type Dialogs = { create: void; edit: AdminTeam; logo: AdminTeam; managers: AdminTeam; addresses: AdminTeam; entry: AdminTeam; leave: AdminTeam; delete: AdminTeam };
 
 // Teams is /admin/teams: every team with its details and logo, and its
 // division in the season shown.
@@ -95,6 +98,7 @@ export default function Teams() {
           edit: (team) => <TeamDialog team={team} onDone={dialog.close} />,
           logo: (team) => <LogoDialog team={team} onDone={dialog.close} />,
           managers: (team) => <ManagersDialog team={team} />,
+          addresses: (team) => <TeamAddressesDialog team={team} />,
           delete: (team) => <DeleteDialog team={team} onDone={dialog.close} />,
           entry: (team) => season && <EntryDialog team={team} season={season} onDone={dialog.close} />,
           leave: (team) => season && <LeaveDialog team={team} season={season} onDone={dialog.close} />,
@@ -155,6 +159,11 @@ function TeamTable({ data, dialog }: { data: AdminTeams; dialog: DialogControl<D
                       {team.name}
                       {team.imported && <ImportedBadge hint={t.importedHint} />}
                       {!team.active && <Badge tone="warning">{t.inactive}</Badge>}
+                      {!team.consent && (
+                        <Badge tone="neutral" title={t.notPublishedHint}>
+                          {t.notPublished}
+                        </Badge>
+                      )}
                     </div>
                     <div className="text-xs text-muted">
                       <span className="max-sm:hidden">
@@ -197,6 +206,7 @@ function TeamMenu({ team, season, dialog }: { team: AdminTeam; season: Season | 
       <DropdownMenuItem onSelect={() => dialog.open("edit", team)}>{common.edit}</DropdownMenuItem>
       <DropdownMenuItem onSelect={() => dialog.open("logo", team)}>{t.editLogo}</DropdownMenuItem>
       <DropdownMenuItem onSelect={() => dialog.open("managers", team)}>{tm.menu}</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => dialog.open("addresses", team)}>{t.addresses.menu}</DropdownMenuItem>
       {season && (
         <>
           <DropdownMenuSeparator />
@@ -231,9 +241,14 @@ const toForm = (team?: AdminTeam): Form => ({
   logoScale: String(team?.logoScale ?? 1),
   active: team?.active ?? true,
   sortOrder: String(team?.sortOrder ?? 0),
+  homepage: team?.homepage ?? "",
+  instagram: team?.instagram ?? "",
+  twitch: team?.twitch ?? "",
+  youtube: team?.youtube ?? "",
+  twitterX: team?.twitterX ?? "",
 });
 
-const teamFields = ["name", "slug", "short", "founded", "discord", "logoScale", "sortOrder"];
+const teamFields = ["name", "slug", "short", "founded", "discord", "logoScale", "sortOrder", ...teamLinkKeys];
 
 const orNull = (s: string) => (s.trim() === "" ? null : s.trim());
 
@@ -259,6 +274,11 @@ function TeamDialog({ team, onDone }: { team?: AdminTeam; onDone: () => void }) 
       logoScale: Number(form.logoScale.replace(",", ".")),
       active: form.active,
       sortOrder: Number(form.sortOrder),
+      homepage: orNull(form.homepage),
+      instagram: orNull(form.instagram),
+      twitch: orNull(form.twitch),
+      youtube: orNull(form.youtube),
+      twitterX: orNull(form.twitterX),
     };
     const done = (title: string) => () => {
       toast({ title, tone: "success" });
@@ -314,6 +334,10 @@ function TeamDialog({ team, onDone }: { team?: AdminTeam; onDone: () => void }) 
           onChange={(e) => set("discord", e.target.value)}
           hint={t.discordHint}
         />
+        <LinkFields title={t.linksTitle} keys={teamLinkKeys} labels={t.links} values={form} onChange={set} error={err} />
+        {team && (
+          <p className="text-sm text-muted">{team.consent ? t.consentGiven(formatDay(team.consent.at) ?? team.consent.at, team.consent.by) : t.consentMissing}</p>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field
             label={t.logoScaleLabel}

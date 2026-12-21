@@ -15,9 +15,9 @@ const counts = (teams: number) => ({ teams, matchdays: teams ? 9 : 0, matches: t
 function fakeSeasons(audit: AuditEntry[] = []) {
   const calls: Call[] = [];
   const seasons: AdminSeason[] = [
-    { id: 3, name: "Saison 3", startsOn: "2026-02-01", current: true, imported: true, playoffDivisions: 2, directMoves: 2, startElo: 1200, kFactor: 32, eloIncludesPlayoffs: true, eloPrizes: [25, 15, 10], format: { legalSets: null, bannedCards: [] }, counts: counts(10) },
-    { id: 2, name: "Saison 2", startsOn: "2025-08-01", current: false, imported: true, playoffDivisions: 2, directMoves: 1, startElo: 1200, kFactor: 32, eloIncludesPlayoffs: true, eloPrizes: [], format: { legalSets: ["11", "12"], bannedCards: ["Goofy - Ghost Hunter"] }, counts: counts(10) },
-    { id: 9, name: "Test", startsOn: "2026-10-01", current: false, imported: false, playoffDivisions: 2, directMoves: 2, startElo: 1200, kFactor: 32, eloIncludesPlayoffs: true, eloPrizes: [], format: { legalSets: null, bannedCards: [] }, counts: counts(0) },
+    { id: 3, name: "Saison 3", startsOn: "2026-02-01", current: true, imported: true, playoffDivisions: 2, directMoves: 2, startElo: 1200, kFactor: 32, eloIncludesPlayoffs: true, eloPrizes: [25, 15, 10], matchesPerDay: 2, format: { legalSets: null, bannedCards: [] }, competitionFormat: "legacy", counts: counts(10) },
+    { id: 2, name: "Saison 2", startsOn: "2025-08-01", current: false, imported: true, playoffDivisions: 2, directMoves: 1, startElo: 1200, kFactor: 32, eloIncludesPlayoffs: true, eloPrizes: [], matchesPerDay: 0, format: { legalSets: ["11", "12"], bannedCards: ["Goofy - Ghost Hunter"] }, competitionFormat: "legacy", counts: counts(10) },
+    { id: 9, name: "Test", startsOn: "2026-10-01", current: false, imported: false, playoffDivisions: 2, directMoves: 2, startElo: 1200, kFactor: 32, eloIncludesPlayoffs: true, eloPrizes: [], matchesPerDay: 0, format: { legalSets: null, bannedCards: [] }, competitionFormat: "legacy", counts: counts(0) },
   ];
   const sets = [
     { code: "12", name: "Wilds Unknown", releasedAt: "2026-05-15" },
@@ -49,7 +49,7 @@ function fakeSeasons(audit: AuditEntry[] = []) {
           return json({ seasons, sets });
         case "POST /api/admin/seasons": {
           const { current, ...settings } = body;
-          const added: AdminSeason = { id: 10, ...settings, current, imported: false, format: { legalSets: null, bannedCards: [] }, counts: counts(0) };
+          const added: AdminSeason = { id: 10, ...settings, current, imported: false, format: { legalSets: null, bannedCards: [] }, competitionFormat: "legacy", counts: counts(0) };
           seasons.unshift(added);
           return json(added);
         }
@@ -107,7 +107,10 @@ test("a new season starts from the newest one's settings", async () => {
     kFactor: 24,
     eloIncludesPlayoffs: true,
     eloPrizes: [30, 20, 10],
+    // Copied from the newest season, like the other settings.
+    matchesPerDay: 2,
     current: true,
+    competitionFormat: "legacy",
   });
   expect(await screen.findByText("Saison 4")).toBeInTheDocument();
 });
@@ -202,4 +205,23 @@ test("the deck format: core by default, or chosen sets with extra bans", async (
   expect(second.getByLabelText("Winterspell (11)")).toBeChecked();
   expect(second.getByLabelText("Whispers in the Well (10)")).not.toBeChecked();
   expect(second.getByLabelText("Zusätzlich gebannte Karten")).toHaveValue("Goofy - Ghost Hunter");
+});
+
+test("switching a season to the 2027 competition format", async () => {
+  const calls = fakeSeasons();
+  const user = userEvent.setup();
+  render("/admin/saisons");
+  const row = (await screen.findByText("Test")).closest("tr")!;
+  await user.click(within(row).getByRole("button", { name: /Aktionen für Test/ }));
+  await user.click(await screen.findByRole("menuitem", { name: "Wettbewerbsformat …" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  await user.click(dialog.getByLabelText(/Ligakonzept 2027/));
+  await user.click(dialog.getByRole("button", { name: "Speichern" }));
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(calls.find((c) => c.method === "POST")).toEqual({
+    method: "POST",
+    url: "/api/admin/seasons/9/competition",
+    body: { competitionFormat: "dach2027" },
+  });
+  expect(await within(screen.getByText("Test").closest("tr")!).findAllByText("Ligakonzept 2027 (DACH)")).not.toHaveLength(0);
 });

@@ -35,6 +35,8 @@ type Snapshot struct {
 	TeamPages map[string]*TeamPage
 	Streamers []Streamer
 	Streams   []Stream
+	// Nil if the original has none.
+	Tournament *TournamentCurrent
 	// Paths that answered 404 and were skipped.
 	NotFound []string
 }
@@ -49,9 +51,10 @@ type fetcher struct {
 }
 
 // Fetch reads the whole site: per season its tables, ELO list, postseason and
-// sets; then teams, matches, the calendar, decks, players, streamers and
-// streams. A missing match, deck, player or team page, streamer or stream list
-// is skipped and listed in NotFound; anything else missing fails the fetch.
+// sets; then teams, matches, the calendar, decks, players, streamers,
+// streams and the qualifier. A missing match, deck, player or team page,
+// streamer or stream list or qualifier is skipped and listed in NotFound;
+// anything else missing fails the fetch.
 func Fetch(ctx context.Context, src Source, log func(format string, args ...any)) (*Snapshot, error) {
 	if log == nil {
 		log = func(string, ...any) {}
@@ -62,7 +65,7 @@ func Fetch(ctx context.Context, src Source, log func(format string, args ...any)
 		MatchDetails: map[int]*MatchDetail{}, DeckDetails: map[int]*Deck{},
 		PlayerPages: map[string]*PlayerPage{}, TeamPages: map[string]*TeamPage{},
 	}}
-	for _, step := range []func() error{f.seasons, f.teams, f.matches, f.calendar, f.decks, f.players, f.teamPages, f.streams} {
+	for _, step := range []func() error{f.seasons, f.teams, f.matches, f.calendar, f.decks, f.players, f.teamPages, f.streams, f.tournament} {
 		if err := step(); err != nil {
 			return nil, err
 		}
@@ -289,8 +292,9 @@ func (f *fetcher) teamPages() error {
 }
 
 const (
-	streamersPath = "/api/public/streamers"
-	streamsPath   = "/api/public/streams"
+	streamersPath  = "/api/public/streamers"
+	streamsPath    = "/api/public/streams"
+	tournamentPath = "/api/public/tournament-current"
 )
 
 func (f *fetcher) streams() error {
@@ -305,4 +309,13 @@ func (f *fetcher) streams() error {
 	f.snap.Streamers, f.snap.Streams = streamers.Streamers, streams.Streams
 	f.log("streamers %d, streams %d", len(f.snap.Streamers), len(f.snap.Streams))
 	return nil
+}
+
+func (f *fetcher) tournament() error {
+	var t TournamentCurrent
+	ok, err := f.optional(tournamentPath, &t)
+	if ok && t.Tournament != nil {
+		f.snap.Tournament = &t
+	}
+	return err
 }

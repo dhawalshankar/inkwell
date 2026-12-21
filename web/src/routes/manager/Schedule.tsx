@@ -9,7 +9,7 @@ import { de } from "../../i18n/de";
 import { cn } from "../../lib/cn";
 import { formatDateTime, formatMatchDate } from "../../lib/format";
 import { Badge, Button, Field, FormError, Query, Skeleton, useToast, type BadgeTone } from "../../ui";
-import { Panel, slotText } from "./scheduleParts";
+import { Panel, ProvisionalNote, slotText } from "./scheduleParts";
 import { useManagerContext } from "./context";
 
 const t = de.manager.schedule;
@@ -20,6 +20,8 @@ const statusTone: Record<ScheduleStatus, BadgeTone> = {
   awaiting_us: "warning",
   fixed: "success",
   played: "steel",
+  ruling: "danger",
+  postponed: "warning",
 };
 
 
@@ -30,7 +32,7 @@ export default function Schedule() {
     <Query query={query} loading={<Skeleton className="h-64" />}>
       {(data) => (
         <div className="flex flex-col gap-6">
-          <p className="max-w-prose text-sm text-muted">{t.intro}</p>
+          <Intro data={data} />
           <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2 xl:items-start">
             <Matches data={data} search={search} />
             <div className="flex flex-col gap-6">
@@ -41,6 +43,17 @@ export default function Schedule() {
         </div>
       )}
     </Query>
+  );
+}
+
+function Intro({ data }: { data: TeamSchedule }) {
+  const dach = data.matches.find((m) => m.agreementOnly);
+  if (!dach) return <p className="max-w-prose text-sm text-muted">{t.intro}</p>;
+  return (
+    <div className="flex max-w-prose flex-col gap-2">
+      <p className="text-sm text-muted">{t.dachIntro}</p>
+      {dach.provisional && <ProvisionalNote />}
+    </div>
   );
 }
 
@@ -59,7 +72,7 @@ function Matches({ data, search }: { data: TeamSchedule; search: string }) {
           {data.matches.map((m) => {
             const stage = m.stage === "regular" ? (m.matchdayNo !== null ? t.matchday(m.matchdayNo) : null) : de.admin.overview.stage[m.stage];
             const date = m.scheduledAt ? formatMatchDate(m.scheduledAt) : t.noDate;
-            const deadline = !m.hasResult && !m.scheduledAt && m.respondBy ? t.respondBy(formatDateTime(m.respondBy) ?? "") : null;
+            const deadline = !m.hasResult && !m.scheduledAt && m.respondBy && m.status !== "ruling" ? t.respondBy(formatDateTime(m.respondBy) ?? "") : null;
             return (
               <li key={m.id}>
                 <Link to={`/manager/termine/${m.id}${search}`} className={cn(rowClass, "transition-colors duration-150 hover:bg-surface-2")}>

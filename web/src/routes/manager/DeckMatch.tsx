@@ -16,23 +16,23 @@ import { onSubmit } from "../../features/AuthCard";
 import { InkPair } from "../../features/InkPair";
 import { TextArea } from "../../features/TextArea";
 import { de } from "../../i18n/de";
-import { formatDateTime, formatLongMatchDate } from "../../lib/format";
+import { formatDateTime, formatDay, formatLongMatchDate } from "../../lib/format";
 import { Badge, Button, DialogCancel, DialogContent, Field, FormError, Query, Select, Skeleton, useToast } from "../../ui";
 import { useManagerContext } from "./context";
 import { DeckPanel, Problems, editableTone, stageText } from "./deckParts";
 
 const t = de.manager.decks;
-const slots = [1, 2, 3];
+const slotNumbers = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
 
 type Dialogs = { edit: { slot: number; deck?: OwnDeck }; remove: OwnDeck };
 
 export default function DeckMatch() {
-  const { slug, search } = useManagerContext();
+  const { slug, search, base = "/manager" } = useManagerContext();
   const id = Number(useParams().id);
   const query = useManagerDecks(slug, id);
   return (
     <div className="flex flex-col gap-6">
-      <Link to={`/manager/decks${search}`} className="inline-flex items-center gap-1.5 self-start text-sm">
+      <Link to={base === "/manager" ? `/manager/decks${search}` : `${base}${search}`} className="inline-flex items-center gap-1.5 self-start text-sm">
         <ArrowLeft aria-hidden className="size-4" />
         {t.back}
       </Link>
@@ -97,8 +97,17 @@ function Times({ data }: { data: ManagerDecks }) {
         ) : (
           <p>{t.noDateHint}</p>
         )}
-        <p className="text-muted">{data.canForce ? t.adminHint : t.editableHint[data.editable]}</p>
+        <p className="text-muted">{data.canForce ? t.adminHint : data.canEdit ? t.editableHint[data.editable] : t.readOnly}</p>
         <p className="text-muted">{format.legalSets === null ? t.formatCore : t.formatSets(format.legalSets.join(", "))}</p>
+        {format.setNo !== undefined && (
+          <p className="text-muted">
+            {format.cutoff && format.cutoff !== "matchday" && format.cutoffDay
+              ? t.formatSetNoEvent(format.setNo, format.cutoff, formatDay(format.cutoffDay) ?? format.cutoffDay)
+              : t.formatSetNo(format.setNo)}{" "}
+            {t.formatPromos}
+          </p>
+        )}
+        {format.noCutoff && <p className="text-danger">{t.formatNoCutoff}</p>}
         {format.bannedCards.length > 0 && <p className="break-words text-muted">{t.formatBanned(format.bannedCards.join("; "))}</p>}
       </div>
     </DeckPanel>
@@ -106,11 +115,11 @@ function Times({ data }: { data: ManagerDecks }) {
 }
 
 function OwnDecks({ data, dialog }: { data: ManagerDecks; dialog: DialogControl<Dialogs> }) {
-  const changeable = data.editable === "full";
+  const changeable = data.canEdit && data.editable === "full";
   return (
     <DeckPanel title={t.ownTitle}>
       <ul className="flex flex-col divide-y divide-border">
-        {slots.map((slot) => {
+        {slotNumbers(data.slots).map((slot) => {
           const deck = data.own.find((d) => d.slot === slot);
           return (
             <li key={slot} className="flex flex-col gap-2 py-4 first:pt-0 last:pb-0">
@@ -120,6 +129,7 @@ function OwnDecks({ data, dialog }: { data: ManagerDecks; dialog: DialogControl<
                 {deck?.late && <Badge tone="warning">{t.late}</Badge>}
                 {deck?.approved && <Badge tone="success">{t.approved}</Badge>}
                 {deck?.rejected && <Badge tone="danger">{t.rejected}</Badge>}
+                {deck && !deck.eligible && <Badge tone="danger">{t.ineligible}</Badge>}
               </div>
               {deck ? (
                 <>
@@ -133,6 +143,7 @@ function OwnDecks({ data, dialog }: { data: ManagerDecks; dialog: DialogControl<
                     {deck.submittedAt && <span className="text-xs text-muted tabular-nums">{t.submittedAt(formatDateTime(deck.submittedAt) ?? "")}</span>}
                   </div>
                   <Problems problems={deck.problems} />
+                  {!deck.eligible && <p className="text-xs text-danger">{t.ineligibleHint}</p>}
                   {deck.rejected && (
                     <div className="flex flex-col gap-1 rounded-lg border border-danger bg-surface-2 p-3 text-sm">
                       {deck.reason && <p className="break-words">{t.rejectedReason(deck.reason)}</p>}
@@ -158,7 +169,7 @@ function OwnDecks({ data, dialog }: { data: ManagerDecks; dialog: DialogControl<
                         </Button>
                       </>
                     )}
-                    {!changeable && deck.rejected && data.editable === "empty_only" && (
+                    {!changeable && data.canEdit && deck.rejected && data.editable === "empty_only" && (
                       <Button size="sm" onClick={() => dialog.open("edit", { slot, deck })}>
                         <Pencil />
                         {t.resubmit}
@@ -169,7 +180,7 @@ function OwnDecks({ data, dialog }: { data: ManagerDecks; dialog: DialogControl<
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm text-muted">{t.empty}</p>
-                  {data.editable !== "none" && (
+                  {data.canEdit && data.editable !== "none" && (
                     <Button size="sm" onClick={() => dialog.open("edit", { slot })}>
                       <Plus />
                       {t.submit}
@@ -190,7 +201,7 @@ function Opponent({ data }: { data: ManagerDecks }) {
   return (
     <DeckPanel title={t.opponentTitle(data.match.opponent.name)}>
       <div className="flex flex-col gap-3 text-sm">
-        <p>{t.opponentSubmitted(opponent.submitted, slots.length)}</p>
+        <p>{t.opponentSubmitted(opponent.submitted, data.slots)}</p>
         {opponent.lists ? (
           <ul className="flex flex-col divide-y divide-border">
             {opponent.lists.map((d) => (
@@ -289,7 +300,7 @@ function DeckDialog({ slug, data, slot, deck, onDone }: { slug: string; data: Ma
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-1">
             {players.length === 0 ? (
-              <p className="text-sm text-muted">{t.noRoster}</p>
+              <p className="text-sm text-muted">{data.slots === 4 ? t.noEligible : t.noRoster}</p>
             ) : (
               <Select
                 label={t.player}

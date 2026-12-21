@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getJSON, postJSON } from "./client";
+import type { CompetitionFormat } from "./admin";
 import type { Pairing, Standing, TournamentStatus } from "./quali";
 
 export type AdminTournament = {
@@ -8,6 +9,11 @@ export type AdminTournament = {
   name: string;
   seasonId: number | null;
   seasonName: string | null;
+  // The season whose ELO the individual Bo3s count toward; seasonId is the
+  // one whose relegation the tournament decides.
+  ratingSeasonId: number | null;
+  ratingSeasonName: string | null;
+  format: CompetitionFormat;
   startsAt: string | null;
   registrationUntil: string | null;
   registrationOpen: boolean;
@@ -65,6 +71,11 @@ export type AdminRegistration = {
   team: { slug: string; name: string } | null;
 };
 
+export type TournamentRating = {
+  locked: boolean;
+  assignment: { reason: string; at: string; by: string | null } | null;
+};
+
 export type StartBlocked = "open" | "all_played" | "too_few" | "finished";
 
 export type AdminTournamentDetail = {
@@ -73,6 +84,7 @@ export type AdminTournamentDetail = {
   rounds: AdminRound[];
   standings: Standing[];
   registrations: AdminRegistration[];
+  rating: TournamentRating;
   conflicts: number;
   canStartRound: boolean;
   blocked: StartBlocked | null;
@@ -137,6 +149,11 @@ export const useRoundTimer = (id: number) =>
 
 export const useReplacePairings = (id: number) =>
   useDetailMutation((pairings: { a: number; b: number | null }[]) => postJSON<AdminTournamentDetail>(`/api/admin/quali/${id}/pairings`, { pairings }));
+
+export const useSetRatingSeason = (id: number) =>
+  useDetailMutation((v: { ratingSeasonId: number | null; reason: string }) =>
+    postJSON<AdminTournamentDetail>(`/api/admin/quali/${id}/rating-season`, v),
+  );
 
 export const useFinishTournament = (id: number) => useDetailMutation(() => postJSON<AdminTournamentDetail>(`/api/admin/quali/${id}/finish`, {}));
 

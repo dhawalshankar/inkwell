@@ -98,6 +98,7 @@ func Map(snap *Snapshot, aliases map[string]string, opt MapOptions) (*Plan, erro
 	if err := m.mapTeams(); err != nil {
 		return nil, err
 	}
+	m.mapTeamLinks()
 	var unjoined []int
 	m.relegations, unjoined = joinRelegations(snap)
 	for _, id := range unjoined {
@@ -114,6 +115,7 @@ func Map(snap *Snapshot, aliases map[string]string, opt MapOptions) (*Plan, erro
 	}
 	m.mapPlayers()
 	m.mapStreams(m.mapStreamers())
+	m.mapTournament()
 	if err := m.finish(); err != nil {
 		return nil, err
 	}

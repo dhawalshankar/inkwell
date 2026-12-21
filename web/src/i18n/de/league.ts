@@ -17,6 +17,9 @@ export const league = {
       diff: ["+/−", "Differenz"],
       points: ["Pkt", "Punkte"],
       form: "Form",
+      matches: ["Matches", "Matches: Siege–Remis–Niederlagen"],
+      matchDiff: ["M+/−", "Match-Differenz"],
+      gameDiff: ["G+/−", "Game-Differenz"],
     },
     form: { W: "Sieg", D: "Remis", L: "Niederlage" },
     formShort: { W: "S", D: "R", L: "N" },
@@ -36,6 +39,20 @@ export const league = {
     kicker: "Liga · Wettbewerb",
     teamCount: (n: number) => (n === 1 ? "1 Team" : `${n} Teams`),
     deductionNote: (team: string, n: number) => `${team}: inkl. ${n} ${n === 1 ? "Punkt" : "Punkte"} Abzug`,
+    dach: {
+      tiebreak:
+        "Regelwerk: Sieg 3, Remis 1, Niederlage 0 Punkte. Bei Punktgleichheit entscheiden die Match-Differenz, dann die Game-Differenz, dann der direkte Vergleich.",
+      unresolved: "Gleichstand offen: die Liga entscheidet die Platzierung",
+      unresolvedNote:
+        "= Gleichstand nach allen Kriterien, die Platzierung entscheidet die Liga. Liegt er über einer Zonengrenze, zeigt die Tabelle für diese Teams keine Zone.",
+      noShowNote: (team: string, n: number, matches: number, games: number) =>
+        `${team}: ${n === 1 ? "einmal" : `${n}-mal`} nicht angetreten, jeweils als 0:${matches} Matches und 0:${games} Games gewertet.`,
+      provisional:
+        "Vorläufig: Die Wertung von Nichtantritten mit Match- und Game-Ergebnis ist eine Festlegung der Ligaleitung, die der Ligarat noch nicht beschlossen hat. Das Regelwerk sieht nur die Niederlage vor.",
+      held: (n: number) =>
+        n === 1 ? "Ein Ergebnis zählt noch nicht, bis die Liga über die Wertung entscheidet:" : `${n} Ergebnisse zählen noch nicht, bis die Liga über die Wertung entscheidet:`,
+      heldReason: { no_show_margin: "nicht angetreten" },
+    },
   },
   postseason: {
     bracket: "Playoffs",

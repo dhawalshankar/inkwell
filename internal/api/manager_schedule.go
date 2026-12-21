@@ -14,7 +14,7 @@ import (
 
 // Match dates for managers (/manager/termine, Regelwerk §2.1, §2.5): proposals
 // the other team accepts or declines, slots when a team can play, and the chat
-// of a match (manager_chat.go).
+// of a match (manager_chat.go). dach2027 matches follow store.AgreementOnly.
 
 func (a *API) routeManagerSchedule(manager func(handlerFunc) http.Handler) {
 	a.mux.Handle("GET /api/manager/team/{slug}/schedule", manager(a.managerSchedule))
@@ -41,10 +41,18 @@ func datesError(err error) error {
 		return Conflict("Der Termin muss im Zeitraum des Spieltags liegen (Regelwerk §2.1).").On("startsAt")
 	case errors.Is(err, store.ErrTooSoon):
 		return Conflict("Ein Termin steht spätestens 5 Tage vorher fest (Regelwerk §2.5). Wähl einen späteren.").On("startsAt")
+	case errors.Is(err, store.ErrReportDeadline):
+		return Conflict("Die Meldefrist ist vorbei: Termine werden bis Tag 7 des Spieltagsfensters vereinbart. " +
+			"Ohne Einigung legt die Ligaleitung den Termin fest (Ligakonzept §3.1).")
+	case errors.Is(err, store.ErrMakeupNotAllowed):
+		return Conflict("In der Nachholwoche werden nur verschobene Duelle gespielt, deren Spieltagsfenster keinen Termin mehr zulässt (Ligakonzept §6).").On("startsAt")
 	case errors.Is(err, store.ErrDeadlinePassed):
 		return Conflict("Die Frist für diesen Termin ist vorbei: Das andere Team braucht mindestens einen Tag zum Antworten, und Termine stehen 5 Tage vor dem Spieltag fest (Regelwerk §2.1).")
 	case errors.Is(err, store.ErrTooManyProposals):
 		return Conflict("Ihr habt schon " + strconv.Itoa(store.MaxPendingProposals) + " offene Vorschläge. Zieht einen zurück oder wartet auf die Antwort.")
+	case errors.Is(err, store.ErrEveningFull):
+		return Conflict("An dem Tag sind in der Liga schon so viele Spiele terminiert, wie auf einen Tag passen. " +
+			"Wählt einen anderen Tag; Ausnahmen trägt die Ligaleitung ein.").On("startsAt")
 	case errors.Is(err, store.ErrOwnProposal):
 		return Conflict("Euren eigenen Vorschlag nimmt das andere Team an oder lehnt ihn ab.")
 	case errors.Is(err, store.ErrNotProposer):
@@ -88,11 +96,17 @@ type datesMatchJSON struct {
 	ScheduledAt *string     `json:"scheduledAt"`
 	Window      *windowJSON `json:"window"`
 	RespondBy   *string     `json:"respondBy"`
+	// dach2027: no proposal binds by default; a date needs both teams or the
+	// league. Provisional while the league council hasn't decided.
+	AgreementOnly bool `json:"agreementOnly"`
+	Provisional   bool `json:"provisional"`
 }
 
 type datesListMatchJSON struct {
 	datesMatchJSON
-	// open, proposed (ours pending), awaiting_us (theirs pending), fixed or played.
+	// open, proposed (ours pending), awaiting_us (theirs pending), fixed or
+	// played; in dach2027 also ruling (the league sets the date) and postponed
+	// (left the makeup week).
 	Status string `json:"status"`
 }
 
@@ -131,6 +145,35 @@ type datesDetailJSON struct {
 	OwnSlots      []slotJSON      `json:"ownSlots"`
 	OpponentSlots []slotJSON      `json:"opponentSlots"`
 	Busy          []busyMatchJSON `json:"busy"`
+	League        leagueSlotsJSON `json:"league"`
+	// dach2027: the match can no longer be dated in its window, makeup is the
+	// week left to it; awaitingRuling: its reporting deadline passed undated.
+	Postponed      bool        `json:"postponed"`
+	Makeup         *windowJSON `json:"makeup"`
+	AwaitingRuling bool        `json:"awaitingRuling"`
+}
+
+type leagueProposalJSON struct {
+	MatchID  int64  `json:"matchId"`
+	Label    string `json:"label"`
+	StartsAt string `json:"startsAt"`
+}
+
+type streamerSlotJSON struct {
+	// Null for a streamer without a public profile.
+	Streamer *string `json:"streamer"`
+	StartsAt string  `json:"startsAt"`
+	EndsAt   string  `json:"endsAt"`
+}
+
+// leagueSlotsJSON is the league's calendar around a match: every other dated
+// match of the season, the dates other matches are still discussing, and
+// when streamers can. A day with perDay matches takes no more (0: no limit).
+type leagueSlotsJSON struct {
+	PerDay    int                  `json:"perDay"`
+	Matches   []busyMatchJSON      `json:"matches"`
+	Proposals []leagueProposalJSON `json:"proposals"`
+	Streamers []streamerSlotJSON   `json:"streamers"`
 }
 
 func utc(t time.Time) string { return t.UTC().Format(time.RFC3339) }
@@ -142,7 +185,7 @@ func toWindow(w *store.TimeWindow) *windowJSON {
 	return &windowJSON{utc(w.From), utc(w.To)}
 }
 
-func toDatesMatch(m store.MatchRef) datesMatchJSON {
+func toDatesMatch(m store.MatchRef, now time.Time) datesMatchJSON {
 	opp := m.TeamB
 	if !m.IsA {
 		opp = m.TeamA
@@ -150,9 +193,10 @@ func toDatesMatch(m store.MatchRef) datesMatchJSON {
 	out := datesMatchJSON{
 		ID: m.ID, Label: matchLabelOf(m.TeamA.Name, m.TeamB.Name, m.Stage, m.MatchdayNo), Stage: m.Stage, MatchdayNo: m.MatchdayNo,
 		Opponent: teamRefJSON{opp.Slug, opp.Name}, IsA: m.IsA, HasResult: m.HasResult, ScheduledAt: m.ScheduledAt,
-		Window: toWindow(store.ScheduleWindow(m)),
+		Window: toWindow(store.ScheduleWindow(m)), AgreementOnly: store.AgreementOnly(m),
+		Provisional: store.AgreementOnly(m) && store.DACHSchedulingProvisional,
 	}
-	if w := store.ScheduleWindow(m); w != nil {
+	if w := store.ScheduleWindow(m); w != nil && !store.Postponed(m, now) {
 		by := utc(store.RespondBy(m, w.From))
 		out.RespondBy = &by
 	}
@@ -167,7 +211,7 @@ func toSlots(list []store.ScheduleSlot) []slotJSON {
 	return out
 }
 
-func datesStatus(m store.TeamScheduleMatch) string {
+func datesStatus(m store.TeamScheduleMatch, now time.Time) string {
 	switch {
 	case m.HasResult:
 		return "played"
@@ -175,8 +219,12 @@ func datesStatus(m store.TeamScheduleMatch) string {
 		return "awaiting_us"
 	case m.PendingOwn > 0:
 		return "proposed"
+	case store.Postponed(m.MatchRef, now) && (m.ScheduledAt == nil || *m.ScheduledAt <= utc(now)):
+		return "postponed"
 	case m.ScheduledAt != nil:
 		return "fixed"
+	case store.AwaitingRuling(m.MatchRef, now):
+		return "ruling"
 	}
 	return "open"
 }
@@ -216,7 +264,7 @@ func (a *API) writeSchedule(w http.ResponseWriter, r *http.Request, teamID int64
 			return err
 		}
 		for _, m := range list {
-			out.Matches = append(out.Matches, datesListMatchJSON{toDatesMatch(m.MatchRef), datesStatus(m)})
+			out.Matches = append(out.Matches, datesListMatchJSON{toDatesMatch(m.MatchRef, now), datesStatus(m, now)})
 		}
 	}
 	writeJSON(w, out)
@@ -245,9 +293,10 @@ func (a *API) writeMatchSchedule(w http.ResponseWriter, r *http.Request, teamID 
 	if err != nil {
 		return err
 	}
-	match := toDatesMatch(m)
+	match := toDatesMatch(m, now)
 	out := datesDetailJSON{
 		Match: match, Window: match.Window, RespondBy: match.RespondBy, ScheduledAt: m.ScheduledAt, CanPropose: d.CanPropose,
+		Postponed: d.Postponed, Makeup: toWindow(d.Makeup), AwaitingRuling: d.AwaitingRuling,
 		Proposals: make([]proposalJSON, len(d.Proposals)), OwnSlots: toSlots(d.OwnSlots), OpponentSlots: toSlots(d.OpponentSlots),
 		Busy: make([]busyMatchJSON, len(d.Busy)),
 	}
@@ -256,6 +305,19 @@ func (a *API) writeMatchSchedule(w http.ResponseWriter, r *http.Request, teamID 
 	}
 	for i, b := range d.Busy {
 		out.Busy[i] = busyMatchJSON{b.ID, matchLabelOf(b.TeamA, b.TeamB, b.Stage, b.MatchdayNo), b.ScheduledAt}
+	}
+	out.League = leagueSlotsJSON{
+		PerDay: d.League.PerDay, Matches: make([]busyMatchJSON, len(d.League.Matches)),
+		Proposals: make([]leagueProposalJSON, len(d.League.Proposals)), Streamers: make([]streamerSlotJSON, len(d.League.Streamers)),
+	}
+	for i, b := range d.League.Matches {
+		out.League.Matches[i] = busyMatchJSON{b.ID, matchLabelOf(b.TeamA, b.TeamB, b.Stage, b.MatchdayNo), b.ScheduledAt}
+	}
+	for i, p := range d.League.Proposals {
+		out.League.Proposals[i] = leagueProposalJSON{p.MatchID, matchLabelOf(p.TeamA, p.TeamB, p.Stage, p.MatchdayNo), p.StartsAt}
+	}
+	for i, sl := range d.League.Streamers {
+		out.League.Streamers[i] = streamerSlotJSON{sl.Streamer, sl.StartsAt, sl.EndsAt}
 	}
 	writeJSON(w, out)
 	return nil

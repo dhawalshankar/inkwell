@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { AdminChampionship } from "./adminChampionship";
 import { getJSON, postJSON } from "./client";
 
 // Playoffs and relegation (/admin/playoffs).
@@ -84,6 +85,8 @@ export type AdminPlayoffs = {
   seasons: { id: number; name: string; current: boolean }[];
   divisions: PlayoffDivision[];
   relegation: AdminRelegation;
+  // A dach2027 season's championship, instead of divisions and relegation; null for legacy seasons.
+  championship: AdminChampionship | null;
 };
 
 export type RelegationKind = "div1" | "qualifier";

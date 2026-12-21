@@ -26,6 +26,7 @@ const player = (over: Partial<AdminPlayer>): AdminPlayer => ({
   nickname: "Mira",
   discord: null,
   photo: null,
+  photoConsent: false,
   imported: false,
   aliases: [],
   erased: false,

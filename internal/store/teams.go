@@ -64,9 +64,12 @@ type RosterEntry struct {
 	RosterRole string
 }
 
+// TeamProfile is a team's public page; its Discord and links are empty until
+// the team agreed to show them.
 type TeamProfile struct {
 	TeamListing
 	Discord *string
+	Links   TeamLinks
 	Seasons []TeamSeason
 	// The roster of Seasons[0], captains first.
 	Roster []RosterEntry
@@ -75,15 +78,21 @@ type TeamProfile struct {
 // TeamProfile is nil if no team has this slug.
 func (s *Store) TeamProfile(ctx context.Context, slug string) (*TeamProfile, error) {
 	p := &TeamProfile{Seasons: []TeamSeason{}, Roster: []RosterEntry{}}
+	var consented bool
 	err := s.db.QueryRowContext(ctx, `
-		SELECT id, slug, name, logo_path IS NOT NULL, short, logo_scale, active, sort_order, founded, discord
+		SELECT id, slug, name, logo_path IS NOT NULL, short, logo_scale, active, sort_order, founded,
+		       publish_consent_at IS NOT NULL, discord, homepage, instagram, twitch, youtube, twitter_x
 		FROM teams WHERE slug = ?`, slug).Scan(&p.ID, &p.Team.Slug, &p.Team.Name, &p.Team.HasLogo, &p.Short,
-		&p.LogoScale, &p.Active, &p.SortOrder, &p.Founded, &p.Discord)
+		&p.LogoScale, &p.Active, &p.SortOrder, &p.Founded, &consented, &p.Discord,
+		&p.Links.Homepage, &p.Links.Instagram, &p.Links.Twitch, &p.Links.YouTube, &p.Links.TwitterX)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
+	}
+	if !consented {
+		p.Discord, p.Links = nil, TeamLinks{}
 	}
 
 	rows, err := s.db.QueryContext(ctx, `

@@ -60,6 +60,7 @@ func New(s *store.Store, publicURL string) *API {
 		views:     NewViews(s),
 	}
 	a.hub = newRoomHub(s.Room, func() time.Time { return a.now() })
+	a.hub.loadDuel = s.DuelRoom
 	a.mux.Handle("GET /api/auth/me", handlerFunc(a.me))
 	a.mux.Handle("POST /api/auth/login", a.mutation(a.login))
 	a.mux.Handle("POST /api/auth/logout", a.mutation(a.logout))
@@ -71,6 +72,8 @@ func New(s *store.Store, publicURL string) *API {
 	a.routeAdmin()
 	a.routeManager()
 	a.routeRoom()
+	a.routeDuel()
+	a.routeMatchTimer()
 	a.routeJudge()
 	a.routeJudgeTest()
 	a.routeStreamer()

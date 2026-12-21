@@ -37,6 +37,8 @@ import { TextArea } from "../../features/TextArea";
 import { de } from "../../i18n/de";
 import { clock, useNow } from "../../lib/countdown";
 import { formatDateTime, localInBerlin } from "../../lib/format";
+import { Bo3CaptureBadge, Bo3CaptureSummary, QualiBo3Dialog, useBo3Capture, type Bo3Capture } from "./QualiBo3s";
+import { RatingCard, RatingDialog } from "./QualiRating";
 import {
   Badge,
   Button,
@@ -76,6 +78,8 @@ type Dialogs = {
   result: AdminPairing;
   clear: AdminPairing;
   pairings: AdminRound;
+  bo3s: AdminPairing;
+  rating: void;
 };
 
 const gamesPerMatch = 6;
@@ -156,6 +160,8 @@ export default function Qualifikation() {
           result: (p) => <ResultDialog pairing={p} games={gamesPerMatch} onDone={dialog.close} />,
           clear: (p) => <ClearDialog pairing={p} onDone={dialog.close} />,
           pairings: (r) => detail.data && <PairingsDialog data={detail.data} round={r} onDone={dialog.close} />,
+          bo3s: (p) => <QualiBo3Dialog tournament={selected!.id} pairing={p} onDone={dialog.close} />,
+          rating: () => detail.data && <RatingDialog data={detail.data} onDone={dialog.close} />,
         }}
       />
     </div>
@@ -163,12 +169,15 @@ export default function Qualifikation() {
 }
 
 function TournamentView({ data, dialog }: { data: AdminTournamentDetail; dialog: DialogControl<Dialogs> }) {
+  const capture = useBo3Capture(data);
   return (
     <div className="flex flex-col gap-6">
       <Overview data={data} dialog={dialog} />
+      <RatingCard data={data} onChange={() => dialog.open("rating")} />
       <Registrations data={data} dialog={dialog} />
       <Participants data={data} dialog={dialog} />
-      <Rounds data={data} dialog={dialog} />
+      <Bo3CaptureSummary capture={capture} onOpen={(p) => dialog.open("bo3s", p)} />
+      <Rounds data={data} dialog={dialog} capture={capture} />
       {data.standings.length > 0 && data.rounds.length > 0 && <StandingsTable data={data} />}
     </div>
   );
@@ -401,9 +410,10 @@ function Participants({ data, dialog }: { data: AdminTournamentDetail; dialog: D
 
 const reportText = (team: string, r: Report | null) => (!r ? null : r.intentionalDraw ? t.reportIdOf(team) : t.reportOf(team, r.gamesA, r.gamesB));
 
-function Rounds({ data, dialog }: { data: AdminTournamentDetail; dialog: DialogControl<Dialogs> }) {
+function Rounds({ data, dialog, capture }: { data: AdminTournamentDetail; dialog: DialogControl<Dialogs>; capture: Bo3Capture }) {
   if (data.rounds.length === 0) return null;
   const finished = data.tournament.status === "complete";
+  const dach = capture.dach;
   return (
     <section className="flex flex-col gap-4">
       <h2 className="text-xl">{t.roundTitle}</h2>
@@ -421,7 +431,7 @@ function Rounds({ data, dialog }: { data: AdminTournamentDetail; dialog: DialogC
               )}
             </div>
             <AdminTable
-              actions={!finished}
+              actions={!finished || dach}
               head={
                 <>
                   <TH>{t.tableCol}</TH>
@@ -430,6 +440,7 @@ function Rounds({ data, dialog }: { data: AdminTournamentDetail; dialog: DialogC
                   <TH align="left" className="max-sm:hidden">
                     {t.reportsCol}
                   </TH>
+                  {dach && <TH>{de.admin.qualiBo3s.col}</TH>}
                 </>
               }
             >
@@ -460,12 +471,16 @@ function Rounds({ data, dialog }: { data: AdminTournamentDetail; dialog: DialogC
                         ? "–"
                         : [reportText(p.teamA, p.reportA), reportText(p.teamB, p.reportB)].filter(Boolean).join(" · ") || t.noReport}
                     </TD>
-                    {!finished && (
+                    {dach && <TD>{p.teamB !== null && p.resultStatus !== "pending" ? <Bo3CaptureBadge revision={capture.revisionOf(p.id)} /> : "–"}</TD>}
+                    {(!finished || dach) && (
                       <TD>
-                        {p.teamB !== null && (
+                        {p.teamB !== null && (!finished || p.resultStatus !== "pending") && (
                           <RowMenu label={t.pairingActions(p.teamA, p.teamB)}>
-                            <DropdownMenuItem onSelect={() => dialog.open("result", p)}>{t.enterResult}</DropdownMenuItem>
-                            {p.resultStatus !== "pending" && (
+                            {!finished && <DropdownMenuItem onSelect={() => dialog.open("result", p)}>{t.enterResult}</DropdownMenuItem>}
+                            {dach && p.resultStatus !== "pending" && (
+                              <DropdownMenuItem onSelect={() => dialog.open("bo3s", p)}>{de.admin.qualiBo3s.menu}</DropdownMenuItem>
+                            )}
+                            {!finished && p.resultStatus !== "pending" && (
                               <>
                                 <DropdownMenuSeparator />
                                 <DangerItem onSelect={() => dialog.open("clear", p)}>{t.clearResult}</DangerItem>

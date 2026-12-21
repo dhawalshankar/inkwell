@@ -43,7 +43,9 @@ type DeckFilter struct {
 
 // PublicDecks lists the decks of finished, published matches, newest match first,
 // then team A's before team B's, by slot. Until deck submissions get their own
-// reveal (Phase 3), the end of the match is the reveal.
+// reveal (Phase 3), the end of the match is the reveal. Of a dach2027 duel only
+// the decks its current published result was played with are public: not a
+// spare deck, and none while the result is reopened.
 func (s *Store) PublicDecks(ctx context.Context, f DeckFilter) ([]Deck, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT d.id, d.name, d.inks, d.list, d.slot, d.team_id = m.team_a,
@@ -60,7 +62,13 @@ func (s *Store) PublicDecks(ctx context.Context, f DeckFilter) ([]Deck, error) {
 		JOIN teams tb ON tb.id = m.team_b
 		JOIN season_teams sa ON sa.season_id = m.season_id AND sa.team_id = m.team_a
 		LEFT JOIN matchdays md ON md.id = m.matchday_id
-		WHERE (?1 IS NULL OR d.id = ?1) AND (?2 IS NULL OR m.season_id = ?2)
+		WHERE (m.competition_format IS NOT 'dach2027' OR d.id IN (
+		          SELECT t.deck_a FROM dach_result_tables t JOIN dach_results r ON r.id = t.result_id
+		          WHERE r.match_id = m.id AND r.superseded_at IS NULL
+		          UNION ALL
+		          SELECT t.deck_b FROM dach_result_tables t JOIN dach_results r ON r.id = t.result_id
+		          WHERE r.match_id = m.id AND r.superseded_at IS NULL))
+		  AND (?1 IS NULL OR d.id = ?1) AND (?2 IS NULL OR m.season_id = ?2)
 		  AND (?3 IS NULL OR m.id = ?3) AND (?4 IS NULL OR p.slug = ?4)
 		ORDER BY m.scheduled_at IS NULL, m.scheduled_at DESC, m.id DESC, d.team_id = m.team_a DESC, d.slot, d.id`,
 		f.ID, f.Season, f.Match, f.Player)

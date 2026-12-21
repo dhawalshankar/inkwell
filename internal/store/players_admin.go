@@ -32,7 +32,8 @@ type PlayerAdmin struct {
 	ID int64
 	PlayerSettings
 	// Relative to the data directory, e.g. "private/players/<hash>.jpg".
-	ImagePath *string
+	ImagePath    *string
+	PhotoConsent bool
 	// Imported from the original site; a later import run updates the details
 	// and the photo, each until an admin has changed it.
 	Imported bool
@@ -56,14 +57,17 @@ var (
 	ErrPlayerUnused    = errors.New("player has no results to keep; delete them instead")
 	ErrPlayerSlugTaken = errors.New("another player has this slug")
 	ErrPlayerInUse     = errors.New("player is on a roster or has played")
-	ErrNoRoster        = errors.New("player isn't on a roster this season")
-	ErrRosterInUse     = errors.New("player has played for the team this season")
-	ErrTeamNotEntered  = errors.New("team doesn't play this season")
-	ErrSeasonImported  = errors.New("season was imported; the importer owns its rosters")
+	// Both are ErrPlayerInUse too; erasing stays open for them.
+	ErrPlayerRostered       = fmt.Errorf("%w: on a dach2027 roster or deputy history", ErrPlayerInUse)
+	ErrPlayerAccountHistory = fmt.Errorf("%w: has account link or attestation history", ErrPlayerInUse)
+	ErrNoRoster             = errors.New("player isn't on a roster this season")
+	ErrRosterInUse          = errors.New("player has played for the team this season")
+	ErrTeamNotEntered       = errors.New("team doesn't play this season")
+	ErrSeasonImported       = errors.New("season was imported; the importer owns its rosters")
 )
 
 const playerAdminQuery = `
-	SELECT p.id, p.slug, p.name, p.nickname, p.discord, p.image_path, p.source_id IS NOT NULL, p.erased_at IS NOT NULL,
+	SELECT p.id, p.slug, p.name, p.nickname, p.discord, p.image_path, EXISTS (SELECT 1 FROM player_photo_consents pc WHERE pc.player_id = p.id), p.source_id IS NOT NULL, p.erased_at IS NOT NULL,
 	       coalesce((SELECT group_concat(alias, ' ') FROM (SELECT alias FROM player_aliases WHERE slug = p.slug ORDER BY alias)), ''),
 	       (SELECT count(*) FROM rosters WHERE player_id = p.id),
 	       (SELECT count(*) FROM pairings WHERE p.id IN (player_a, player_b)),
@@ -83,7 +87,7 @@ func scanPlayerAdmin(row interface{ Scan(...any) error }) (PlayerAdmin, error) {
 	var teamID sql.NullInt64
 	var team, role sql.NullString
 	var seasonDecks int
-	err := row.Scan(&p.ID, &p.Slug, &p.Name, &p.Nickname, &p.Discord, &p.ImagePath, &p.Imported, &p.Erased,
+	err := row.Scan(&p.ID, &p.Slug, &p.Name, &p.Nickname, &p.Discord, &p.ImagePath, &p.PhotoConsent, &p.Imported, &p.Erased,
 		&aliases, &p.Seasons, &p.Games, &p.Decks, &teamID, &team, &role, &p.SeasonGames, &seasonDecks)
 	p.SeasonPlayed = p.SeasonGames + seasonDecks
 	p.Aliases = strings.Fields(aliases)
@@ -227,6 +231,27 @@ func (s *Store) DeletePlayer(ctx context.Context, id int64, by *int64) error {
 		if warned {
 			return ErrPlayerInUse
 		}
+		captured, err := hasCapturedTables(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if captured {
+			return ErrPlayerInUse
+		}
+		rostered, err := hasDACHRosterHistory(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if rostered {
+			return ErrPlayerRostered
+		}
+		linked, err := hasAccountHistory(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if linked {
+			return ErrPlayerAccountHistory
+		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM player_aliases WHERE slug = ?", p.Slug); err != nil {
 			return err
 		}
@@ -237,14 +262,58 @@ func (s *Store) DeletePlayer(ctx context.Context, id int64, by *int64) error {
 	})
 }
 
+// hasCapturedTables says whether a dach2027 duel result or a qualifier Bo3
+// capture names the player, in any revision, superseded or reopened ones too.
+func hasCapturedTables(ctx context.Context, tx *sql.Tx, id int64) (bool, error) {
+	var captured bool
+	err := tx.QueryRowContext(ctx, `SELECT
+		EXISTS (SELECT 1 FROM dach_result_tables WHERE player_a = ?1)
+		OR EXISTS (SELECT 1 FROM dach_result_tables WHERE player_b = ?1)
+		OR EXISTS (SELECT 1 FROM qualifier_bo3_tables WHERE player_a = ?1)
+		OR EXISTS (SELECT 1 FROM qualifier_bo3_tables WHERE player_b = ?1)`, id).Scan(&captured)
+	return captured, err
+}
+
+// hasDACHRosterHistory says whether a dach2027 roster stint or deputy grant
+// names the player, left or revoked ones too.
+func hasDACHRosterHistory(ctx context.Context, tx *sql.Tx, id int64) (bool, error) {
+	var found bool
+	err := tx.QueryRowContext(ctx, `SELECT
+		EXISTS (SELECT 1 FROM roster_memberships WHERE player_id = ?1)
+		OR EXISTS (SELECT 1 FROM team_deputies WHERE player_id = ?1)`, id).Scan(&found)
+	return found, err
+}
+
+// hasAccountHistory says whether an account was ever linked to the player or
+// attested for them.
+func hasAccountHistory(ctx context.Context, tx *sql.Tx, id int64) (bool, error) {
+	var found bool
+	err := tx.QueryRowContext(ctx, `SELECT
+		EXISTS (SELECT 1 FROM player_accounts WHERE player_id = ?1)
+		OR EXISTS (SELECT 1 FROM player_attestations WHERE player_id = ?1)`, id).Scan(&found)
+	return found, err
+}
+
+// hasDACHTraces says whether anything DeletePlayer refuses beyond the legacy
+// counts of playerAdmin names the player, so erasing is the way out.
+func hasDACHTraces(ctx context.Context, tx *sql.Tx, id int64) (bool, error) {
+	for _, has := range []func(context.Context, *sql.Tx, int64) (bool, error){hasDACHRosterHistory, hasCapturedTables, hasAccountHistory} {
+		if found, err := has(ctx, tx, id); err != nil || found {
+			return found, err
+		}
+	}
+	return false, nil
+}
+
 // ErasedName is the name an erased player's results show.
 const ErasedName = "Gelöschte Person"
 
 // ErasePlayer anonymises a player who has results, at their request: name
 // and slug become placeholders, and their nickname, Discord name, photo, old
-// slugs and the activity log's mentions of them go. Rosters, tables and decks
-// stay, as they are the teams' results. Log entries from before migration 005
-// carry no player and keep the name. It returns the photo file, which the
+// slugs, account links (revokeErasedPlayerLinks) and the activity log's
+// mentions of them go. Rosters, tables and decks stay, as they are the teams'
+// results. Log entries from before migration 005 carry no player and keep the
+// name. It returns the photo file, which the
 // caller removes at once if no other player uses it.
 func (s *Store) ErasePlayer(ctx context.Context, id int64, by *int64) (photo *string, err error) {
 	err = s.Write(ctx, func(tx *sql.Tx) error {
@@ -259,7 +328,11 @@ func (s *Store) ErasePlayer(ctx context.Context, id int64, by *int64) (photo *st
 		if err != nil {
 			return err
 		}
-		if p.Seasons == 0 && p.Games == 0 && p.Decks == 0 && !warned {
+		dach, err := hasDACHTraces(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if p.Seasons == 0 && p.Games == 0 && p.Decks == 0 && !warned && !dach {
 			return ErrPlayerUnused
 		}
 		if err := eraseCommunityPlayers(ctx, tx, "player_id = ?", id); err != nil {
@@ -274,6 +347,9 @@ func (s *Store) ErasePlayer(ctx context.Context, id int64, by *int64) (photo *st
 		if _, err := tx.ExecContext(ctx, "DELETE FROM player_aliases WHERE slug = ?", p.Slug); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM player_photo_consents WHERE player_id = ?", id); err != nil {
+			return err
+		}
 		// Entries name the player as they were called then; roster entries as
 		// "name, season", which keeps the season.
 		if _, err := tx.ExecContext(ctx, `UPDATE audit_log SET detail = NULL, target = ?2 || iif(action LIKE 'roster.%',
@@ -285,8 +361,16 @@ func (s *Store) ErasePlayer(ctx context.Context, id int64, by *int64) (photo *st
 		if err := scrubWarnings(ctx, tx, id); err != nil {
 			return err
 		}
+		links, grants, err := revokeErasedPlayerLinks(ctx, tx, id, by)
+		if err != nil {
+			return err
+		}
+		var detail map[string]any
+		if links > 0 || grants > 0 {
+			detail = map[string]any{"account_links_revoked": links, "deputy_grants_revoked": grants}
+		}
 		photo = p.ImagePath
-		return auditPlayerEntry(ctx, tx, by, &id, "player.erase", ErasedName, nil)
+		return auditPlayerEntry(ctx, tx, by, &id, "player.erase", ErasedName, detail)
 	})
 	return photo, err
 }
@@ -352,17 +436,6 @@ func (s *Store) ErasedPlayerSources(ctx context.Context) (map[string]bool, error
 		out[id] = true
 	}
 	return out, rows.Err()
-}
-
-// ShownPhoto is the photo file of the player with this slug, relative to the
-// data directory; ok is false unless they have one.
-func (s *Store) ShownPhoto(ctx context.Context, slug string) (path string, ok bool, err error) {
-	var p sql.NullString
-	err = s.db.QueryRowContext(ctx, "SELECT "+shownPhoto+" FROM players pl WHERE slug = ?", slug).Scan(&p)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", false, nil
-	}
-	return p.String, p.Valid, err
 }
 
 // markRoster records that an admin changed the teams' rosters in the season,

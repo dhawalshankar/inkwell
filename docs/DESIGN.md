@@ -17,25 +17,26 @@ The magic is our own vocabulary (night sky, gilded card edges, sparkles, ink gem
 
 ## Colour
 
-Dark mode comes first; light mode is "Morgenpapier" (morning paper). Every value still goes through `contrast.test.ts` when it's ported; the light values in particular are a starting point.
+Dark mode comes first and is the default for every visitor, whatever their device is set to; "Farbschema" in the header (on phones too) switches to light or to the device's setting. Light mode is "Morgenpapier" (morning paper): ink on warm paper, not the night sky inverted. Its accent is ink blue, and gold is only trim. Every value goes through `contrast.test.ts`.
 
 | Role | Dark | Light | Notes |
 |---|---|---|---|
-| `--bg` | `#0B0F2A` Mitternacht | `#FBF7EE` | page; dark gets the starfield |
-| `--surface` | `#121842` Tiefblau | `#FFFFFF` | cards, panels |
-| `--surface-2` | `#1A2154` Dämmerung | `#F3ECDD` | raised, hover, selected |
-| `--border` | `#3A3F7A` Silberfaden | `#E3D9C2` | hairlines; quieter dividers `#22285C` |
-| `--text` | `#EEF0FF` Sternweiß | `#1E1B3A` | |
+| `--bg` | `#0B0F2A` Mitternacht | `#F6EFE1` Papier | page; dark gets the starfield, light a gold wash and ink specks |
+| `--surface` | `#121842` Tiefblau | `#FFFDF8` | cards, panels |
+| `--surface-2` | `#1A2154` Dämmerung | `#EFE6D3` | raised, hover, selected |
+| `--border` | `#3A3F7A` Silberfaden | `#D9CDB3` | hairlines; quieter dividers `#22285C` |
+| `--text` | `#EEF0FF` Sternweiß | `#1B1838` | |
 | `--muted` | `#A7ADD6` Mondgrau | `#4A4566` | secondary text; `#C9CDF0` for body copy on dark |
-| `--accent` | `#E9C46A` Sternenlicht | `#8A6416` brass | hover `#F3D58A`; text on gold `#1A1440` |
-| `--glow` | `#2A2470` Polarlicht | none | only as a radial glow behind hero and live |
+| `--accent` | `#E9C46A` Sternenlicht | `#2D2A80` Tintenblau | hover `#F3D58A`; text on gold `#1A1440`, on ink blue `#FDF6E3` |
+| `--gold` | `#E9C46A` | `#B8891F` | trim only, never text: the brand's sparkle, the frame's inner line, the glow |
+| `--glow` | `#2A2470` Polarlicht | `#F6E5B6` Morgenlicht | only as a radial glow behind hero and live |
 | live | `#FF6B8B` dot, `#FF9DB1` on `#3A1730` | | the LIVE pill and banner |
 | win | `#6FE3B7` on `#12382F` | | |
 | draw | `#C9CDF0` on `#2E2A55` | | |
 | loss | `#FF9DB1` on `#3B1B26` | | |
 | overtime / warning | `#F3D58A` on `#3A3016` | | also the point-deduction marker |
 
-Gold is the single accent. It is not the original's black-and-gold look: the ground is indigo, and gold appears in small doses (primary button, active marker, the frame's inner line, playoff zone).
+Gold is the single accent in dark mode; in light mode ink blue takes that role (buttons, links, markers) and gold stays as trim. It is not the original's black-and-gold look: the ground is indigo, and gold appears in small doses (primary button, active marker, the frame's inner line, playoff zone).
 
 ### The six inks
 
@@ -64,7 +65,7 @@ Team monograms without a logo use an ink's soft colour as the tile and its dark 
 
 - **Funke (sparkle):** a four-point star. Marks a win, a promotion, something new. At most one per view.
 - **Goldrahmen (gold frame):** a double hairline like a card's edge: `border: 1px solid var(--border)` plus `box-shadow: inset 0 0 0 4px <surface>, inset 0 0 0 5px <gold at 18 %>`. Gold at about 33–55 % for the featured card (live match, focus). For cards and panels, not for every row.
-- **Sternenfeld (starfield):** a few tiny radial-gradient dots tiled at about 520 px on the page background. Dark mode only.
+- **Sternenfeld (starfield):** a few tiny radial-gradient dots tiled at about 520 px on the page background. In light mode the same dots are faint ink specks, under a gold wash at the top left of the page; the hero cards glow in the same warm tone.
 - **Glimmen (glow):** a soft light for focus, the primary button and live (`0 0 24px <gold at 27 %>`), 150–200 ms.
 
 Not used: gradient washes across cards, coloured left-border cards, emoji.
@@ -111,7 +112,7 @@ The biggest UX change. Today there are nine flat links and everything else is in
 3. **Live is always one click away:** while a match runs, a banner sits above every public page. With several live matches it offers a choice, not a carousel.
 4. **Breadcrumbs, tabs and neighbours:** detail pages have a breadcrumb, sub-tabs with their own URL (team: Übersicht, Spielplan, Decks, Historie), and previous/next links (matchday, match). Every team, player and ink combo is a link.
 5. **The season sticks:** the chosen season is in the URL (`?saison=1`) and carries over when clicking on; a notice shows when it isn't the current one.
-6. **One place for "Mein Bereich":** logged in, the account menu lists every dashboard the roles allow (Manager, Judge, Streamer, Admin). Dashboards use the grouped sidebar.
+6. **One place for "Mein Bereich":** visitors see a quiet "Anmelden" pill at the header's right end (only the icon on phones; the footer links it too). Logged in, the account menu lists every dashboard the roles allow (Manager, Judge, Streamer, Admin). Dashboards use the grouped sidebar.
 7. **Phones:** a bottom tab bar (Start, Tabelle, Kalender, Mein Team, Mehr). "Mehr" opens all sections as a sheet, with the info pages at its end.
 8. **Keyboard and screen readers:** "Zum Inhalt springen" as the first link; menus fully keyboard-operable.
 

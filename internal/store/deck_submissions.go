@@ -12,6 +12,7 @@ import (
 
 	"inkwell/internal/decks"
 	"inkwell/internal/draft"
+	"inkwell/internal/league"
 )
 
 // Deck submissions in the manager area (Phase 3, Regelwerk §2.3, §3.2) and the
@@ -212,17 +213,22 @@ func (s *Store) SaveDeck(ctx context.Context, w DeckWrite, by *int64) (created b
 				return ErrDeckLocked
 			}
 		}
-		var rostered bool
-		err := tx.QueryRowContext(ctx, `
-			SELECT EXISTS (SELECT 1 FROM rosters r JOIN matches m ON m.season_id = r.season_id
-			               JOIN players p ON p.id = r.player_id
-			               WHERE m.id = ? AND r.team_id = ? AND r.player_id = ? AND p.erased_at IS NULL)`,
-			w.MatchID, w.TeamID, w.PlayerID).Scan(&rostered)
+		f, err := matchCompetitionFormat(ctx, tx, w.MatchID)
+		if errors.Is(err, ErrUnknownMatch) {
+			return ErrNoMatch
+		}
 		if err != nil {
 			return err
 		}
-		if !rostered {
-			return ErrDeckPlayerNotRostered
+		dach := f == league.FormatDACH2027
+		if err := authorizeDeckWrite(ctx, tx, by, w.MatchID, w.TeamID, dach, w.At); err != nil {
+			return err
+		}
+		if dach && (w.Slot < 1 || w.Slot > draft.DuelLineupSize) {
+			return ErrDeckSlot
+		}
+		if err := checkDeckPlayer(ctx, tx, w.MatchID, w.TeamID, w.PlayerID, dach, w.At); err != nil {
+			return err
 		}
 		var taken bool
 		err = tx.QueryRowContext(ctx, `
@@ -303,10 +309,62 @@ func deckResubmitted(ctx context.Context, tx *sql.Tx, w DeckWrite, id int64, by 
 		Payload: payload, At: w.At})
 }
 
+// CorrectDeck replaces the list of a deck the judge is checking: a typo or a
+// wrong count the team confirmed, fixed without sending the deck back. Who
+// plays it and when it was handed in stay, so a correction never makes a
+// deck late; the deck's check starts over, for the judge to approve what it
+// is now. Until the seeding begins, like a team's own resubmission.
+func (s *Store) CorrectDeck(ctx context.Context, matchID, deckID int64, inks, list string, forced bool, by *int64, now time.Time) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		var w DeckWrite
+		var approved, rejected, hasResult bool
+		err := tx.QueryRowContext(ctx, `SELECT d.team_id, d.slot, d.player_id, d.approved_at IS NOT NULL, d.rejected_at IS NOT NULL, m.has_result
+			FROM deck_submissions d JOIN matches m ON m.id = d.match_id WHERE d.id = ? AND d.match_id = ?`, deckID, matchID).
+			Scan(&w.TeamID, &w.Slot, &w.PlayerID, &approved, &rejected, &hasResult)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNoDeck
+		}
+		if err != nil {
+			return err
+		}
+		if hasResult {
+			return ErrDeckLocked
+		}
+		if seeded, err := roomSeeded(ctx, tx, matchID); err != nil {
+			return err
+		} else if seeded {
+			return ErrDeckSeeded
+		}
+		w.MatchID, w.Inks, w.At = matchID, inks, now
+		if _, err := tx.ExecContext(ctx, "UPDATE deck_submissions SET inks = ?, list = ?, "+clearReview+" WHERE id = ?", inks, list, deckID); err != nil {
+			return err
+		}
+		if approved || rejected {
+			if err := deckResubmitted(ctx, tx, w, deckID, by); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, markMatchEdited, matchID); err != nil {
+			return err
+		}
+		return deckAudit(ctx, tx, by, "deck.correct", matchID, w.TeamID, w.PlayerID, w.Slot, inks, forced)
+	})
+}
+
 // DeleteDeck empties a slot; open applies the manager rules at now. A deck a
-// table names stays.
+// table names stays, also one of a superseded dach2027 result.
 func (s *Store) DeleteDeck(ctx context.Context, matchID, teamID int64, slot int, open bool, now time.Time, by *int64) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
+		f, err := matchCompetitionFormat(ctx, tx, matchID)
+		if errors.Is(err, ErrUnknownMatch) {
+			return ErrNoMatch
+		}
+		if err != nil {
+			return err
+		}
+		if err := authorizeDeckWrite(ctx, tx, by, matchID, teamID, f == league.FormatDACH2027, now); err != nil {
+			return err
+		}
 		if open {
 			switch mode, err := deckEditable(ctx, tx, matchID, now); {
 			case err != nil:
@@ -319,7 +377,7 @@ func (s *Store) DeleteDeck(ctx context.Context, matchID, teamID int64, slot int,
 		}
 		var id, player int64
 		var inks string
-		err := tx.QueryRowContext(ctx, "SELECT id, player_id, inks FROM deck_submissions WHERE match_id = ? AND team_id = ? AND slot = ?",
+		err = tx.QueryRowContext(ctx, "SELECT id, player_id, inks FROM deck_submissions WHERE match_id = ? AND team_id = ? AND slot = ?",
 			matchID, teamID, slot).Scan(&id, &player, &inks)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNoDeck
@@ -328,7 +386,8 @@ func (s *Store) DeleteDeck(ctx context.Context, matchID, teamID int64, slot int,
 			return err
 		}
 		var paired bool
-		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM pairings WHERE ? IN (deck_a, deck_b))", id).Scan(&paired); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pairings WHERE ?1 IN (deck_a, deck_b))
+			OR EXISTS (SELECT 1 FROM dach_result_tables WHERE ?1 IN (deck_a, deck_b))`, id).Scan(&paired); err != nil {
 			return err
 		}
 		if paired {
@@ -529,7 +588,7 @@ func (s *Store) TeamDeckMatches(ctx context.Context, teamID, seasonID int64) ([]
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT m.id, m.season_id, m.stage, md.no, md.date_from, md.date_to,
 		       ta.id, ta.slug, ta.name, tb.id, tb.slug, tb.name,
-		       m.scheduled_at, m.published, m.has_result, m.is_live,
+		       m.scheduled_at, m.published, m.has_result, m.is_live, `+matchFormatColumns+`,
 		       (SELECT count(*) FROM deck_submissions d WHERE d.match_id = m.id AND d.team_id = ?1),
 		       (SELECT count(*) FROM deck_submissions d WHERE d.match_id = m.id AND d.team_id <> ?1)
 		FROM matches m
@@ -548,7 +607,7 @@ func (s *Store) TeamDeckMatches(ctx context.Context, teamID, seasonID int64) ([]
 		m := &d.MatchRef
 		err := rows.Scan(&m.ID, &m.SeasonID, &m.Stage, &m.MatchdayNo, &m.MatchdayFrom, &m.MatchdayTo,
 			&m.TeamA.ID, &m.TeamA.Slug, &m.TeamA.Name, &m.TeamB.ID, &m.TeamB.Slug, &m.TeamB.Name,
-			&m.ScheduledAt, &m.Published, &m.HasResult, &m.IsLive, &d.Own, &d.Opponent)
+			&m.ScheduledAt, &m.Published, &m.HasResult, &m.IsLive, &m.Format, &m.MatchdayReportBy, &d.Own, &d.Opponent)
 		if err != nil {
 			return nil, err
 		}

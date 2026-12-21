@@ -32,6 +32,12 @@ const match = (id: number, over: Partial<JudgeMatch> = {}): JudgeMatch => ({
   hasResult: false,
   fits: false,
   canRelease: true,
+  published: false,
+  claimable: false,
+  judge: null,
+  streamer: null,
+  streamUrl: null,
+  vodUrl: null,
   ...over,
 });
 
@@ -51,6 +57,22 @@ function initial(): State {
         match(140, { teamA: kartenkobolde, teamB: { slug: "lore-owls", name: "Lore Owls" }, scheduledAt: "2026-12-05T15:00:00Z", fits: true, division: 2 }),
         match(141, { teamB: kartenkobolde, matchday: null, stage: "final", division: null, scheduledAt: "2026-12-12T18:00:00Z" }),
       ],
+      all: [
+        match(120, {
+          teamA: kartenkobolde,
+          scheduledAt: "2026-10-20T18:00:00Z",
+          hasResult: true,
+          published: true,
+          judge: { name: "Conny", mine: false },
+          streamer: "Lumi",
+          streamUrl: "https://www.twitch.tv/ltd1",
+          vodUrl: "https://www.twitch.tv/videos/1",
+        }),
+        match(126, { judge: { name: "Jo", mine: true }, streamer: "Lumi", streamUrl: "https://www.twitch.tv/ltd1" }),
+        match(140, { teamA: kartenkobolde, teamB: { slug: "lore-owls", name: "Lore Owls" }, scheduledAt: "2026-12-05T15:00:00Z", fits: true, division: 2, claimable: true }),
+        match(142, { teamA: { slug: "lore-owls", name: "Lore Owls" }, scheduledAt: null, matchday: "Spieltag 9" }),
+      ],
+      judged: 3,
     },
     slots: [{ id: 5, startsAt: "2026-12-05T13:00:00Z", endsAt: "2026-12-05T19:00:00Z", note: "Samstag frei" }],
     kit: { enabled: true, address: null, updatedAt: null, shippedAt: null },
@@ -64,6 +86,8 @@ function initial(): State {
         category: { code: "late", name: "Verspätung", level: "S1" },
         note: "Zehn Minuten zu spät",
         revokedAt: null,
+        issuedBy: "Jo",
+        mine: true,
       },
       {
         id: 2,
@@ -74,6 +98,8 @@ function initial(): State {
         category: { code: "deck", name: "Deckliste", level: "S2" },
         note: "",
         revokedAt: "2026-09-02T10:00:00Z",
+        issuedBy: "Conny",
+        mine: false,
       },
     ],
     test: {
@@ -108,10 +134,11 @@ function fake({ roles = ["judge"] as Role[], state = initial() } = {}) {
         const id = Number(claim[1]);
         if (claim[2] === "claim") {
           const m = s.matches.open.find((x) => x.id === id)!;
-          s.matches = { mine: [...s.matches.mine, m], open: s.matches.open.filter((x) => x.id !== id) };
+          const mine = { ...m, claimable: false, judge: { name: "Jo", mine: true } };
+          s.matches = { ...s.matches, mine: [...s.matches.mine, mine], open: s.matches.open.filter((x) => x.id !== id), all: s.matches.all.map((x) => (x.id === id ? mine : x)) };
         } else {
           const m = s.matches.mine.find((x) => x.id === id)!;
-          s.matches = { mine: s.matches.mine.filter((x) => x.id !== id), open: [...s.matches.open, m] };
+          s.matches = { ...s.matches, mine: s.matches.mine.filter((x) => x.id !== id), open: [...s.matches.open, m] };
         }
         return json(s.matches);
       }
@@ -241,16 +268,61 @@ test("a window is added in German time, sent as UTC, and deleted", async () => {
   await vi.waitFor(() => expect(slots.queryByText("Samstag frei")).not.toBeInTheDocument());
 });
 
-test("the warnings I issued are listed, revoked ones marked", async () => {
+test("the season's calendar shows who judges and streams each match, and every match leads to its room", async () => {
+  const user = userEvent.setup();
+  const calls = fake();
+  render("/judge/matches?ansicht=terminiert");
+  const mine = (await screen.findByText("Glimmer Gang – Mondlicht Mainz")).closest("li")!;
+  expect(within(mine).getByText("Judge: du")).toBeInTheDocument();
+  expect(within(mine).getByText("Stream: Lumi")).toBeInTheDocument();
+  expect(within(mine).getByRole("link", { name: "Zum Stream" })).toHaveAttribute("href", "https://www.twitch.tv/ltd1");
+  expect(within(mine).getByRole("link", { name: "Glimmer Gang – Mondlicht Mainz ansehen" })).toHaveAttribute("href", "/match/126");
+  expect(within(mine).queryByRole("button", { name: /übernehmen/ })).not.toBeInTheDocument();
+  // An undated match isn't terminiert, a played one neither.
+  expect(screen.queryByText("Lore Owls – Mondlicht Mainz")).not.toBeInTheDocument();
+  expect(screen.queryByText("Judge: Conny")).not.toBeInTheDocument();
+
+  // A match nobody judges yet can be watched before, and claimed from here.
+  const free = screen.getByText("Kartenkobolde – Lore Owls").closest("li")!;
+  expect(within(free).getByText("Noch kein Judge")).toBeInTheDocument();
+  expect(within(free).getByRole("link", { name: "Kartenkobolde – Lore Owls ansehen" })).toHaveAttribute("href", "/match/140");
+  await user.click(within(free).getByRole("button", { name: "Kartenkobolde – Lore Owls übernehmen" }));
+  await vi.waitFor(() => expect(calls.some((c) => c.url === "/api/judge/matches/140/claim")).toBe(true));
+  await within(free).findByText("Judge: du");
+
+  await user.click(screen.getByRole("tab", { name: "Offen" }));
+  expect(screen.getByTestId("where")).toHaveTextContent("/judge/matches?ansicht=offen");
+  expect(await screen.findByText("Lore Owls – Mondlicht Mainz")).toBeInTheDocument();
+
+  await user.click(screen.getByRole("tab", { name: "Veröffentlicht" }));
+  const played = (await screen.findByText("Judge: Conny")).closest("li")!;
+  expect(within(played).getByRole("link", { name: "Aufzeichnung" })).toHaveAttribute("href", "https://www.twitch.tv/videos/1");
+  expect(screen.queryByText("Judge: du")).not.toBeInTheDocument();
+});
+
+test("the kit page says how many matches count for the compensation", async () => {
+  fake();
+  render("/judge/versand");
+  expect(await screen.findByText(/In dieser Saison hast du 3 Matches bis zum Ende betreut/)).toBeInTheDocument();
+});
+
+test("all warnings are listed with who issued them, revoked ones marked, and can be narrowed to mine", async () => {
+  const user = userEvent.setup();
   fake();
   render("/judge/verwarnungen");
   const late = (await screen.findByText("Zehn Minuten zu spät")).closest("li")!;
   expect(within(late).getByText("Kim")).toBeInTheDocument();
+  expect(within(late).getByText("von dir")).toBeInTheDocument();
+  expect(within(screen.getByText("Deckliste").closest("li")!).getByText("von Conny")).toBeInTheDocument();
   expect(within(late).getByText("Verspätung")).toBeInTheDocument();
   expect(within(late).getByRole("link", { name: "Zum Match" })).toHaveAttribute("href", "/match/105");
   const team = screen.getByText("Deckliste").closest("li")!;
   expect(within(team).getByText("Zurückgezogen")).toBeInTheDocument();
   expect(within(team).getByText(/ganzes Team/)).toBeInTheDocument();
+  await user.click(screen.getByRole("checkbox", { name: "Nur meine" }));
+  expect(screen.queryByText("Deckliste")).not.toBeInTheDocument();
+  expect(screen.getByText("Zehn Minuten zu spät")).toBeInTheDocument();
+  expect(screen.getByTestId("where")).toHaveTextContent("/judge/verwarnungen?meine=1");
 });
 
 test("without the shipping key the kit page shows a calm notice instead of the form", async () => {

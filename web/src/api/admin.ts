@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CardSet, SeasonFormat } from "./adminSeasonFormat";
 import type { Role } from "./auth";
+import type { Consent, teamLinkKeys } from "./manager";
 import type { Stage } from "./matches";
 import { getJSON, postFile, postJSON } from "./client";
 
@@ -91,13 +92,20 @@ export type SeasonSettings = {
   kFactor: number;
   eloIncludesPlayoffs: boolean;
   eloPrizes: number[];
+  // How many matches managers may put on one day, over all divisions; 0 is no limit.
+  matchesPerDay: number;
 };
+
+// The competition format: Regelwerk S2/S3 or Ligakonzept 2027.
+export type CompetitionFormat = "legacy" | "dach2027";
 
 export type AdminSeason = SeasonSettings & {
   id: number;
   current: boolean;
   imported: boolean;
   format: SeasonFormat;
+  // New matches and tournaments are pinned to it; it can change only before play.
+  competitionFormat: CompetitionFormat;
   counts: { teams: number; matchdays: number; matches: number; news: number };
 };
 
@@ -115,7 +123,14 @@ function useSeasonMutation<V, R>(fn: (vars: V) => Promise<R>) {
 }
 
 export const useCreateSeason = () =>
-  useSeasonMutation((v: SeasonSettings & { current: boolean }) => postJSON<AdminSeason>("/api/admin/seasons", v));
+  useSeasonMutation((v: SeasonSettings & { current: boolean; competitionFormat?: CompetitionFormat }) =>
+    postJSON<AdminSeason>("/api/admin/seasons", v),
+  );
+
+export const useSetCompetitionFormat = () =>
+  useSeasonMutation((v: { id: number; competitionFormat: CompetitionFormat }) =>
+    postJSON<AdminSeason>(`/api/admin/seasons/${v.id}/competition`, { competitionFormat: v.competitionFormat }),
+  );
 
 export const useUpdateSeason = () =>
   useSeasonMutation((v: SeasonSettings & { id: number }) => {
@@ -132,7 +147,16 @@ export const useDeleteSeason = () => useSeasonMutation((id: number) => postJSON<
 
 export type MatchdaySettings = { no: number; dateFrom: string; dateTo: string; setNo: number | null };
 
-export type AdminMatchday = MatchdaySettings & { id: number; imported: boolean; matches: number };
+export type CalendarExtension = { name: string; from: string; to: string };
+
+export type AdminMatchday = MatchdaySettings & {
+  id: number;
+  imported: boolean;
+  matches: number;
+  // From a laid-out calendar: the reporting deadline ("" if none) and why the window is longer.
+  reportBy: string;
+  extensions: CalendarExtension[];
+};
 
 export type AdminMatchdays = {
   // The season shown; null only while there is no season.
@@ -189,6 +213,79 @@ export function useImportPreview(season: number, original: number | undefined) {
 export const useImportMatchdays = () =>
   useSeasonMutation((v: { season: number; original: number }) => postJSON<MatchdayImport>("/api/admin/matchdays/import", { ...v, dryRun: false }));
 
+// A season's laid-out calendar (Ligakonzept 2027 §3), on /admin/spieltage.
+
+export type SeasonEventKind = "extension" | "makeup" | "finals" | "qualifier" | "relegation";
+
+export type SeasonEvent = { kind: SeasonEventKind; name: string; dateFrom: string; dateTo: string };
+
+export type CalendarRequest = {
+  start: string;
+  matchdays: number;
+  baseWeeks: number;
+  events: SeasonEvent[];
+  // Replace the sets of windows not started yet with the calendar's.
+  overrideSets?: boolean;
+};
+
+export type StrandedMatch = { id: number; matchday: number; teamA: string; teamB: string; scheduledAt: string };
+
+export type SeasonCalendar = {
+  season: number;
+  competitionFormat: CompetitionFormat;
+  events: SeasonEvent[];
+  matchdays: AdminMatchday[];
+  presets: Record<string, CalendarRequest>;
+};
+
+export type WindowChange = {
+  no: number;
+  action: "create" | "update" | "same";
+  from: Omit<MatchdaySettings, "no"> | null;
+  to: Omit<MatchdaySettings, "no">;
+  reportBy: string;
+  weeks: number;
+  extensions: CalendarExtension[];
+  // The window has started: its start and set stay.
+  started: boolean;
+  matches: number;
+  // The calendar's set when the window keeps (or, overridden, had) another.
+  suggestedSetNo: number | null;
+  // Agreed dates the layout would leave outside the window; applying is refused.
+  stranded: StrandedMatch[];
+};
+
+export type CalendarPlan = {
+  windows: WindowChange[];
+  events: SeasonEvent[];
+  // The events differ from the stored ones even if no window does.
+  eventsChanged: boolean;
+  kept: AdminMatchday[];
+  applied: boolean;
+};
+
+export function useSeasonCalendar(season: number) {
+  return useQuery({
+    queryKey: ["admin", "calendar", season],
+    queryFn: ({ signal }) => getJSON<SeasonCalendar>(`/api/admin/seasons/${season}/calendar`, signal),
+  });
+}
+
+export function useCalendarPreview(season: number, req: CalendarRequest | null) {
+  return useQuery({
+    queryKey: ["admin", "calendar", season, "preview", req],
+    queryFn: () => postJSON<CalendarPlan>(`/api/admin/seasons/${season}/calendar`, { ...req, dryRun: true }),
+    enabled: req !== null,
+    retry: false,
+    gcTime: 0,
+  });
+}
+
+export const useApplyCalendar = () =>
+  useSeasonMutation((v: { season: number; req: CalendarRequest }) =>
+    postJSON<CalendarPlan>(`/api/admin/seasons/${v.season}/calendar`, { ...v.req, dryRun: false }),
+  );
+
 // Teams (/admin/teams).
 
 export type TeamSettings = {
@@ -200,7 +297,7 @@ export type TeamSettings = {
   logoScale: number;
   active: boolean;
   sortOrder: number;
-};
+} & Record<(typeof teamLinkKeys)[number], string | null>;
 
 export type TeamEntry = { division: number; qualifier: boolean };
 
@@ -218,6 +315,8 @@ export type AdminTeam = TeamSettings & {
   matches: number;
   // Accounts managing the team, invites not yet taken up included.
   managers: number;
+  // Null until one of its managers agreed to publish the links and Discord.
+  consent: Consent | null;
 };
 
 export type AdminTeams = {
@@ -287,6 +386,7 @@ export type AdminPlayer = PlayerSettings & {
   id: number;
   // The photo's file name, which changes with the file; null without a photo.
   photo: string | null;
+  photoConsent: boolean;
   imported: boolean;
   // Old addresses that lead to this player.
   aliases: string[];
@@ -339,6 +439,11 @@ export const useErasePlayer = () => useSeasonMutation((id: number) => postJSON<A
 
 export const useUploadPhoto = () =>
   useSeasonMutation((v: { id: number; file: File }) => postFile<AdminPlayer>(`/api/admin/players/${v.id}/photo`, v.file));
+
+export const usePhotoConsent = () =>
+  useSeasonMutation((v: { id: number; consent: boolean }) =>
+    postJSON<AdminPlayer>(`/api/admin/players/${v.id}/photo-consent`, { consent: v.consent, over16: v.consent }),
+  );
 
 export const useDeletePhoto = () => useSeasonMutation((id: number) => postJSON<AdminPlayer>(`/api/admin/players/${id}/photo/delete`, {}));
 

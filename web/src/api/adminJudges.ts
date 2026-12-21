@@ -11,6 +11,8 @@ export type AdminJudge = {
   status: JudgeStatus;
   upcoming: number;
   lastMatchAt: string | null;
+  // Matches of the current season judged to the end: a booster each.
+  judged: number;
   slots: number;
   kit: { hasAddress: boolean; updatedAt: string | null; shippedAt: string | null };
 };

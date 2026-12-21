@@ -191,3 +191,17 @@ test("says so for a team that doesn't exist", async () => {
   expect(await screen.findByRole("heading", { level: 1, name: "Dieses Team gibt es nicht." })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Alle Teams" })).toHaveAttribute("href", "/teamuebersicht");
 });
+
+test("shows the team's own links next to Discord", async () => {
+  stubAPI({
+    "/api/public/team/ink-crows": detail({
+      socials: { homepage: "https://crows.example", instagram: null, twitch: "https://twitch.example/crows", youtube: null, twitter: "https://x.example/crows" },
+    }),
+  });
+  renderTeam("/team/ink-crows");
+  expect(await screen.findByRole("link", { name: /Website/ })).toHaveAttribute("href", "https://crows.example");
+  expect(screen.getByRole("link", { name: /Twitch/ })).toHaveAttribute("href", "https://twitch.example/crows");
+  expect(screen.getByRole("link", { name: /^X/ })).toHaveAttribute("href", "https://x.example/crows");
+  expect(screen.queryByRole("link", { name: /Instagram/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /Discord/ })).toBeInTheDocument();
+});

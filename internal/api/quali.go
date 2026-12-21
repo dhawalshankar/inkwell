@@ -364,7 +364,7 @@ func (a *API) tournamentTeam(w http.ResponseWriter, r *http.Request) error {
 	out := tournamentTeamJSON{Team: teamRefJSON{p.Team.Slug, p.Team.Name}, LogoURL: teamLogoURL(p.Team.Slug, p.LogoPath),
 		Players: make([]tPlayerJSON, len(roster))}
 	for i, pl := range roster {
-		out.Players[i] = tPlayerJSON{pl.Slug, pl.Name, pl.Nickname, photoURL(store.Player{Slug: pl.Slug, Photo: pl.ImagePath})}
+		out.Players[i] = tPlayerJSON{pl.Slug, pl.Name, pl.Nickname, photoURL(store.Player{Slug: pl.Slug, Photo: pl.ShownPath})}
 	}
 	writeJSON(w, out)
 	return nil

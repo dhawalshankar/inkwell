@@ -18,7 +18,9 @@ type Plan struct {
 	Decks     []DeckRow
 	Streamers []StreamerRow
 	Streams   []StreamRow
-	Files     []FileRow
+	// The original's qualifier, if it is complete.
+	Tournaments []TournamentRow
+	Files       []FileRow
 	// The aliases that changed a slug of the source: alias → canonical slug.
 	Aliases map[string]string
 	// Every team name seen in the source → its slug.
@@ -42,7 +44,8 @@ type SeasonRow struct {
 }
 
 // TeamRow's SourceID is "team:<id>", or "team:name:<name>" for a team the
-// source only names. logo_path comes from the FileRow of kind logo.
+// source only names. logo_path comes from the FileRow of kind logo. The links
+// are https URLs; the publish consent is never imported.
 type TeamRow struct {
 	SourceID  string
 	Slug      string
@@ -51,6 +54,13 @@ type TeamRow struct {
 	LogoScale float64
 	Active    bool
 	SortOrder int
+	// Whether the links are known: only a fetched team page has them.
+	HasLinks  bool
+	Homepage  *string
+	Instagram *string
+	Twitch    *string
+	YouTube   *string
+	TwitterX  *string
 }
 
 type SeasonTeamRow struct {
@@ -178,6 +188,44 @@ type StreamRow struct {
 	Channel   *string
 	StreamURL *string
 	VodURL    *string
+}
+
+// TournamentRow's SourceID is "tournament:<id>". Its participants, rounds and
+// pairings replace the tournament's as a whole; it is always complete. The
+// settings an admin can change here are written only when it is created.
+type TournamentRow struct {
+	SourceID    string
+	Slug        string
+	Name        string
+	SeasonID    *int64
+	Public      bool
+	RoundsTotal int
+	// RFC 3339 in UTC. StartsAt is also created_at, every round's started_at
+	// and every result's confirmed_at.
+	StartsAt     string
+	FinishedAt   string
+	Rounds       int
+	Participants []ParticipantRow
+	Pairings     []TPairingRow
+}
+
+type ParticipantRow struct {
+	// The original's participant id, by which its standings name the team.
+	OriginalID   int
+	TeamSourceID string
+	Seed         int
+	// The last round the team played before it dropped; nil while it hasn't.
+	DroppedAfter *int
+}
+
+// TPairingRow is a confirmed result. A bye has no table and no team B and is 6:0.
+type TPairingRow struct {
+	Round           int
+	TableNo         *int
+	TeamASourceID   string
+	TeamBSourceID   *string
+	GamesA, GamesB  int
+	IntentionalDraw bool
 }
 
 const (

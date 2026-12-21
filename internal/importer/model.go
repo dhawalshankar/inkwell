@@ -457,6 +457,16 @@ type TeamPage struct {
 	Season  int             `json:"season"`
 	Captain *Person         `json:"captain"`
 	Players []PlayerSummary `json:"players"`
+	Socials *TeamSocials    `json:"socials"`
+}
+
+// TeamSocials is what the team entered, not necessarily a URL.
+type TeamSocials struct {
+	Homepage  *string `json:"homepage"`
+	Instagram *string `json:"instagram"`
+	Twitch    *string `json:"twitch"`
+	YouTube   *string `json:"youtube"`
+	Twitter   *string `json:"twitter"`
 }
 
 type TeamPageTeam struct {
@@ -511,4 +521,66 @@ type Stream struct {
 	ChannelType *string `json:"channelType"`
 	StreamURL   *string `json:"streamUrl"`
 	VodURL      *string `json:"vodUrl"`
+}
+
+// TournamentCurrent is /api/public/tournament-current: the original's
+// qualifier with its standings and rounds.
+type TournamentCurrent struct {
+	Tournament *TournamentInfo      `json:"tournament"`
+	Standings  []TournamentStanding `json:"standings"`
+	Rounds     []TournamentRound    `json:"rounds"`
+}
+
+type TournamentInfo struct {
+	ID            int    `json:"id"`
+	Name          string `json:"name"`
+	Slug          string `json:"slug"`
+	Status        string `json:"status"`
+	CurrentRound  int    `json:"currentRound"`
+	RoundsTotal   int    `json:"roundsTotal"`
+	GamesPerMatch int    `json:"gamesPerMatch"`
+	PublicVisible Flag   `json:"publicVisible"`
+	// Unix milliseconds; the last round's timer once the tournament is over.
+	TimerEndsAt    *int64 `json:"timerEndsAt"`
+	DecksPublished Flag   `json:"decksPublished"`
+}
+
+// TournamentStanding's ID is the participant's. Wins and Played include byes.
+type TournamentStanding struct {
+	ID          int     `json:"id"`
+	Name        string  `json:"name"`
+	Seed        int     `json:"seed"`
+	Rank        int     `json:"rank"`
+	Wins        int     `json:"wins"`
+	Losses      int     `json:"losses"`
+	Draws       int     `json:"draws"`
+	Byes        int     `json:"byes"`
+	MatchPoints int     `json:"matchPoints"`
+	OMW         float64 `json:"omw"`
+	GW          float64 `json:"gw"`
+	OGW         float64 `json:"ogw"`
+	Played      int     `json:"played"`
+	Dropped     Flag    `json:"dropped"`
+}
+
+type TournamentRound struct {
+	Round    int                 `json:"round"`
+	Status   string              `json:"status"`
+	Pairings []TournamentPairing `json:"pairings"`
+}
+
+// TournamentPairing is a bye when BParticipantID is nil.
+type TournamentPairing struct {
+	ID              int     `json:"id"`
+	Table           *int    `json:"table"`
+	TeamA           string  `json:"teamA"`
+	AParticipantID  int     `json:"aParticipantId"`
+	BParticipantID  *int    `json:"bParticipantId"`
+	TeamB           *string `json:"teamB"`
+	AGameWins       int     `json:"aGameWins"`
+	BGameWins       int     `json:"bGameWins"`
+	IntentionalDraw Flag    `json:"intentionalDraw"`
+	// "confirmed" once the result counts.
+	ResultStatus string `json:"resultStatus"`
+	Outcome      string `json:"outcome"`
 }

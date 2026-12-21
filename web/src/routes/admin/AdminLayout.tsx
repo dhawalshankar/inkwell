@@ -2,6 +2,7 @@ import { Navigate, useLocation } from "react-router";
 import { useMe } from "../../api/auth";
 import { DashboardLayout, type Section, type SectionGroup } from "../../features/DashboardLayout";
 import { de } from "../../i18n/de";
+import { adminDuelConfirmations } from "../../i18n/de/adminDuelConfirmations";
 import { useTitle } from "../../lib/useTitle";
 import { EmptyState, Skeleton } from "../../ui";
 
@@ -27,6 +28,9 @@ const groups: SectionGroup[] = [
       { to: "/admin/ergebnisse", label: t.sections.results },
       { to: "/admin/playoffs", label: t.sections.playoffs },
       { to: "/admin/qualifikation", label: t.sections.quali },
+      { to: "/admin/uebergang", label: t.transition.section },
+      { to: "/admin/admin-bestaetigungen", label: adminDuelConfirmations.section },
+      { to: "/admin/kader", label: t.dachRosters.section },
       { to: "/admin/verwarnungen", label: t.sections.warnings },
     ],
   },

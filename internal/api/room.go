@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"inkwell/internal/decks"
 	"inkwell/internal/draft"
 	"inkwell/internal/league"
 	"inkwell/internal/store"
@@ -52,6 +53,7 @@ func (a *API) routeRoom() {
 		return draft.Command{Type: draft.ActReject, Deck: deck, Reason: req.Reason}, err
 	}))
 	a.mux.Handle("GET "+room+"/decks/{deck}", handlerFunc(a.roomDeck))
+	a.mux.Handle("POST "+room+"/decks/{deck}/correct", a.mutationUpTo(64<<10, a.roomCorrectDeck))
 	a.mux.Handle("GET "+room+"/decks/{deck}/pdf", handlerFunc(a.roomDeckPDF))
 	a.mux.Handle("POST "+room+"/override", a.roomMutation(func(r *http.Request, _ draft.Room) (draft.Command, error) {
 		var req struct {
@@ -139,6 +141,9 @@ func (a *API) routeRoom() {
 var (
 	errRoomNotFound = NotFound("Kein solches Spiel.")
 	errRoomDeck     = NotFound("Kein solches Deck.")
+	// A dach2027 match has its duel room at /api/duel/{id}, never this one.
+	errNotLegacyRoom = &Error{Status: http.StatusConflict, Code: "duel_room",
+		Message: "Dieses Spiel wird im Format 2027 gespielt und hat einen eigenen Raum."}
 )
 
 // decodeOptional is decodeBody that also takes an empty body.
@@ -220,7 +225,7 @@ func (a *API) projectRoom(rm draft.Room, v draft.Viewer) (draft.View, error) {
 	now := a.now()
 	st, err := draft.Replay(rm, now)
 	if err != nil {
-		return draft.View{}, err
+		return draft.View{}, roomError(err)
 	}
 	return draft.Project(rm, st, v, now), nil
 }
@@ -251,6 +256,8 @@ func (a *API) roomGet(w http.ResponseWriter, r *http.Request) error {
 func roomError(err error) error {
 	var re *store.ResultError
 	switch {
+	case errors.Is(err, draft.ErrFormat):
+		return errNotLegacyRoom
 	case errors.Is(err, draft.ErrForbidden):
 		return Forbidden("Das darfst du in diesem Raum nicht.")
 	case errors.Is(err, draft.ErrPhase):
@@ -336,6 +343,9 @@ func (a *API) roomMutation(build func(r *http.Request, rm draft.Room) (draft.Com
 		a.hub.Notify(rm.Match.ID)
 		if rm.Match.HasResult {
 			a.kickNotify()
+			if err := a.store.StopTimer(r.Context(), rm.Match.ID, &acc.ID, a.now()); err != nil {
+				return err
+			}
 		}
 		return a.writeRoom(w, rm, actor.Viewer)
 	})
@@ -356,8 +366,14 @@ func (a *API) roomReset(w http.ResponseWriter, r *http.Request) error {
 	if actor.Role != draft.RoleAdmin {
 		return roomError(draft.ErrForbidden)
 	}
+	if rm.Match.Format != "" {
+		return errNotLegacyRoom
+	}
 	if err := a.store.ResetResult(r.Context(), rm.Match.ID, &acc.ID); err != nil {
 		return resultError(err)
+	}
+	if err := a.store.ClearTimer(r.Context(), rm.Match.ID); err != nil {
+		return err
 	}
 	a.hub.Notify(rm.Match.ID)
 	if rm, err = a.store.Room(r.Context(), rm.Match.ID); err != nil {
@@ -398,7 +414,7 @@ func (a *API) readableDeck(r *http.Request) (draft.Room, draft.State, draft.Deck
 	now := a.now()
 	st, err := draft.Replay(rm, now)
 	if err != nil {
-		return rm, st, draft.Deck{}, err
+		return rm, st, draft.Deck{}, roomError(err)
 	}
 	for _, d := range rm.Decks {
 		if d.ID != id {
@@ -431,6 +447,87 @@ func (a *API) roomDeck(w http.ResponseWriter, r *http.Request) error {
 		Ink: d.Inks, Inks: league.Inks(d.Inks), Status: rev.Status, Reason: rev.Reason, Late: st.Late(d), List: d.List,
 		PdfURL: roomDeckPDFPath(rm.Match.ID, d.ID)})
 	return nil
+}
+
+// problemText is a deck problem as the judge reads it in an error message.
+func problemText(p decks.Problem) string {
+	switch p.Code {
+	case "unknown_card":
+		return "unbekannte Karte: " + p.Card
+	case "too_few":
+		return "nur " + strconv.Itoa(p.Count) + " Karten"
+	case "too_many_copies":
+		return strconv.Itoa(p.Count) + "× " + p.Card
+	case "inks":
+		return strconv.Itoa(p.Count) + " Tintenfarben"
+	case "not_legal":
+		return "nicht im Format: " + p.Card
+	case "not_released":
+		return "erst ab einem späteren Set legal: " + p.Card
+	case "banned":
+		return "gebannt: " + p.Card
+	case "no_cutoff":
+		return "für dieses Spiel steht nicht fest, welches Set gilt"
+	}
+	return p.Code
+}
+
+// roomCorrectDeck lets the match's judge (from the lists' deadline) or an
+// admin correct a deck's list during the deck check. The deck goes back to
+// "pending", for the judge to approve what it now is.
+func (a *API) roomCorrectDeck(w http.ResponseWriter, r *http.Request) error {
+	rm, _, d, err := a.readableDeck(r)
+	if err != nil {
+		return err
+	}
+	acc, actor, err := a.requestActor(r, rm)
+	if err != nil {
+		return err
+	}
+	if acc == nil {
+		return Unauthorized("Bitte melde dich an.")
+	}
+	if actor.Role != draft.RoleJudge && actor.Role != draft.RoleAdmin {
+		return Forbidden("Decklisten korrigiert der Judge des Matches. Als Team reicht ihr das Deck auf der Deckseite neu ein.")
+	}
+	var req struct {
+		List  string `json:"list"`
+		Force bool   `json:"force"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		return err
+	}
+	list := strings.TrimSpace(req.List)
+	if list == "" {
+		return BadRequest("Füge die Deckliste ein.").On("list")
+	}
+	md, err := a.store.MatchDecks(r.Context(), rm.Match.ID)
+	if err != nil {
+		return err
+	}
+	_, _, checks, err := a.checkLists(r.Context(), md.Format, list)
+	if err != nil {
+		return err
+	}
+	check := checks[0]
+	// Like everywhere else, only an admin may save a deck that breaks the rules.
+	forced := actor.Role == draft.RoleAdmin && req.Force && !check.Valid
+	if !check.Valid && !forced {
+		problems := make([]string, len(check.Problems))
+		for i, p := range check.Problems {
+			problems[i] = problemText(p)
+		}
+		return &Error{Status: http.StatusBadRequest, Code: "invalid_deck", Field: "list",
+			Message: "Die Liste erfüllt die Regeln nicht: " + strings.Join(problems, "; ") + ".", Details: check.Problems}
+	}
+	if err := a.store.CorrectDeck(r.Context(), rm.Match.ID, d.ID, check.Ink, list, forced, &acc.ID, a.now()); err != nil {
+		return deckError(err)
+	}
+	a.hub.Notify(rm.Match.ID)
+	if rm, err = a.store.Room(r.Context(), rm.Match.ID); err != nil {
+		return err
+	}
+	return a.writeRoom(w, rm, actor.Viewer)
 }
 
 func (a *API) roomDeckPDF(w http.ResponseWriter, r *http.Request) error {
@@ -635,6 +732,9 @@ func (a *API) roomEvents(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if rm.Match.Format != "" {
+		return errNotLegacyRoom
+	}
 	acc, actor, err := a.requestActor(r, rm)
 	if err != nil {
 		return err
@@ -659,7 +759,7 @@ func (a *API) roomEvents(w http.ResponseWriter, r *http.Request) error {
 	sentGen := int64(-1)
 	sendState := func() error {
 		snap := a.hub.snapshot(id)
-		if snap == nil || snap.gen == sentGen {
+		if snap == nil || snap.gen == sentGen || snap.duel != nil {
 			return nil
 		}
 		sentGen = snap.gen

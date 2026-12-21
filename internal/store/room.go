@@ -38,22 +38,9 @@ func parseStamp(v *string) *time.Time {
 func room(ctx context.Context, q querier, id int64) (draft.Room, error) {
 	r := draft.Room{Match: draft.Match{ID: id}}
 	m := &r.Match
-	var scheduled *string
-	err := q.QueryRowContext(ctx, `
-		SELECT m.season_id, m.team_a, m.team_b, m.stage, md.no, m.scheduled_at, m.judge_id, m.has_result, m.is_live, m.published,
-		       ta.slug, ta.name, tb.slug, tb.name
-		FROM matches m LEFT JOIN matchdays md ON md.id = m.matchday_id
-		JOIN teams ta ON ta.id = m.team_a JOIN teams tb ON tb.id = m.team_b
-		WHERE m.id = ?`, id).Scan(&m.SeasonID, &m.TeamA, &m.TeamB, &m.Stage, &m.MatchdayNo, &scheduled, &m.JudgeID,
-		&m.HasResult, &m.IsLive, &m.Published, &r.TeamA.Slug, &r.TeamA.Name, &r.TeamB.Slug, &r.TeamB.Name)
-	if errors.Is(err, sql.ErrNoRows) {
-		return r, ErrNoRoom
-	}
-	if err != nil {
+	if err := roomMatch(ctx, q, id, m, &r.TeamA, &r.TeamB); err != nil {
 		return r, err
 	}
-	m.ScheduledAt = parseStamp(scheduled)
-	r.TeamA.ID, r.TeamB.ID = m.TeamA, m.TeamB
 	rows, err := q.QueryContext(ctx, `
 		SELECT d.id, d.team_id, d.player_id, d.slot, d.inks, p.name, p.slug, d.list, d.submitted_at,
 		       d.approved_at IS NOT NULL, d.rejected_at IS NOT NULL, d.rejected_reason
@@ -77,25 +64,58 @@ func room(ctx context.Context, q querier, id int64) (draft.Room, error) {
 		return r, err
 	}
 	rows.Close()
-	evs, err := q.QueryContext(ctx, `
+	r.Events, err = roomEvents(ctx, q, id)
+	return r, err
+}
+
+// roomMatch reads the match a room is for. Format is "" for a legacy match,
+// so draft.Replay refuses to replay a duel as a legacy room.
+func roomMatch(ctx context.Context, q querier, id int64, m *draft.Match, a, b *draft.Team) error {
+	var scheduled *string
+	var format string
+	err := q.QueryRowContext(ctx, `
+		SELECT m.season_id, m.team_a, m.team_b, m.stage, md.no, m.scheduled_at, m.judge_id, m.has_result, m.is_live, m.published,
+		       coalesce(m.competition_format, 'legacy'), ta.slug, ta.name, tb.slug, tb.name
+		FROM matches m LEFT JOIN matchdays md ON md.id = m.matchday_id
+		JOIN teams ta ON ta.id = m.team_a JOIN teams tb ON tb.id = m.team_b
+		WHERE m.id = ?`, id).Scan(&m.SeasonID, &m.TeamA, &m.TeamB, &m.Stage, &m.MatchdayNo, &scheduled, &m.JudgeID,
+		&m.HasResult, &m.IsLive, &m.Published, &format, &a.Slug, &a.Name, &b.Slug, &b.Name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNoRoom
+	}
+	if err != nil {
+		return err
+	}
+	m.ID = id
+	if format != "legacy" {
+		m.Format = format
+	}
+	m.ScheduledAt = parseStamp(scheduled)
+	a.ID, b.ID = m.TeamA, m.TeamB
+	return nil
+}
+
+func roomEvents(ctx context.Context, q querier, id int64) ([]draft.Event, error) {
+	rows, err := q.QueryContext(ctx, `
 		SELECT seq, type, team_id, account_id, payload, created_at FROM room_events WHERE match_id = ? ORDER BY seq`, id)
 	if err != nil {
-		return r, err
+		return nil, err
 	}
-	defer evs.Close()
-	for evs.Next() {
+	defer rows.Close()
+	var out []draft.Event
+	for rows.Next() {
 		var e draft.Event
 		var payload, at string
-		if err := evs.Scan(&e.Seq, &e.Type, &e.Team, &e.Account, &payload, &at); err != nil {
-			return r, err
+		if err := rows.Scan(&e.Seq, &e.Type, &e.Team, &e.Account, &payload, &at); err != nil {
+			return nil, err
 		}
 		e.Payload = json.RawMessage(payload)
 		if t := parseStamp(&at); t != nil {
 			e.At = *t
 		}
-		r.Events = append(r.Events, e)
+		out = append(out, e)
 	}
-	return r, evs.Err()
+	return out, rows.Err()
 }
 
 func resetEvent(by *int64, now time.Time) draft.Event {
@@ -331,7 +351,8 @@ func (s *Store) ReconstructDrafts(ctx context.Context, matchID *int64, by *int64
 		hasResult bool
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT m.id, m.has_result FROM matches m
-		WHERE (?1 IS NULL AND m.id IN (SELECT match_id FROM room_events)) OR m.id = ?1 ORDER BY m.id`, matchID)
+		WHERE ((?1 IS NULL AND m.id IN (SELECT match_id FROM room_events)) OR m.id = ?1)
+		  AND m.competition_format IS NOT 'dach2027' ORDER BY m.id`, matchID)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -308,7 +308,7 @@ func TestMapTeams(t *testing.T) {
 			t.Errorf("demo team imported: %+v", tm)
 		}
 	}
-	if len(p.Teams) != 10 {
+	if len(p.Teams) != 11 {
 		t.Errorf("%d teams", len(p.Teams))
 	}
 	if m := byID["team:name:Paper Moths"]; m.Slug != "paper-moths" || m.Active || m.Short != nil {
@@ -336,6 +336,127 @@ func TestMapTeams(t *testing.T) {
 		if f.OwnerSourceID == "player:grey" || f.OwnerSourceID == "team:name:Paper Moths" {
 			t.Errorf("file %+v", f)
 		}
+	}
+}
+
+func TestMapTeamLinks(t *testing.T) {
+	p := mapFixture(t, novaAlias)
+	byID := map[string]TeamRow{}
+	for _, tm := range p.Teams {
+		byID[tm.SourceID] = tm
+	}
+	links := func(tm TeamRow) []any {
+		return []any{deref(tm.Homepage), deref(tm.Instagram), deref(tm.Twitch), deref(tm.YouTube), deref(tm.TwitterX)}
+	}
+	for id, want := range map[string][]any{
+		"team:1": {"https://amber-owls.example", "https://www.instagram.com/amber_owls_fixture",
+			"https://www.twitch.tv/amber_owls_fixture", nil, nil},
+		"team:2": {nil, "https://www.instagram.com/copper_foxes_fixture", nil, "https://www.youtube.com/@copper_foxes_fixture",
+			"https://x.com/copper_fixture"},
+		"team:3": {nil, nil, nil, nil, nil},
+		"team:6": {nil, "https://www.instagram.com/glimmer.geese_fixture", "https://twitch.tv/geese_fixture",
+			"https://www.youtube.com/@GlimmerGeese", nil},
+	} {
+		if got := links(byID[id]); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s links %v, want %v", id, got, want)
+		}
+	}
+	for id, want := range map[string]bool{"team:1": true, "team:3": true, "team:name:Paper Moths": false} {
+		if byID[id].HasLinks != want {
+			t.Errorf("%s has links %v", id, byID[id].HasLinks)
+		}
+	}
+	for _, w := range []string{
+		`team:6 homepage "glimmer-geese.example" not imported: not an https URL of at most 300 characters`,
+		`team:6 twitter "Glimmer Geese" not imported: neither a handle nor an https URL of at most 300 characters`,
+	} {
+		if !hasWarning(p, w) {
+			t.Errorf("warning %q missing: %q", w, p.Warnings)
+		}
+	}
+	if hasWarning(p, "team:2 instagram") {
+		t.Errorf("warnings %q", p.Warnings)
+	}
+}
+
+func TestSocialLinkTakesHandles(t *testing.T) {
+	for _, c := range []struct {
+		platform, in string
+		want         any
+	}{
+		{"instagram", "@ink.wells_1", "https://www.instagram.com/ink.wells_1"},
+		{"instagram", " inkwells ", "https://www.instagram.com/inkwells"},
+		{"instagram", "ink-wells", nil},
+		{"instagram", strings.Repeat("a", 31), nil},
+		{"twitch", "Ink_Wells", "https://www.twitch.tv/Ink_Wells"},
+		{"twitch", "ink.wells", nil},
+		{"youtube", "@InkWells", "https://www.youtube.com/@InkWells"},
+		{"youtube", "ink-wells.tv", "https://www.youtube.com/@ink-wells.tv"},
+		{"twitter", "@ink_wells", "https://x.com/ink_wells"},
+		{"twitter", strings.Repeat("a", 16), nil},
+		{"twitter", "ink wells", nil},
+		{"instagram", "http://instagram.com/inkwells", "https://instagram.com/inkwells"},
+		{"youtube", "http://www.youtube.com/@inkwells", "https://www.youtube.com/@inkwells"},
+		{"twitter", "http://twitter.com/inkwells", "https://twitter.com/inkwells"},
+		{"twitch", "http://example.org/inkwells", nil},
+		{"twitch", "instagram.com/inkwells", nil},
+		{"twitch", "https://www.twitch.tv/inkwells", "https://www.twitch.tv/inkwells"},
+		{"instagram", "https://evil.example/login", nil},
+		{"instagram", "https://instagram.com.evil.example/inkwells", nil},
+		{"instagram", "http://instagram.com.evil.example/inkwells", nil},
+		{"instagram", "https://user@instagram.com/inkwells", nil},
+		{"instagram", "http://user@instagram.com/inkwells", nil},
+		{"instagram", "https://WWW.Instagram.COM/inkwells", "https://WWW.Instagram.COM/inkwells"},
+		{"twitter", "javascript:alert(1)", nil},
+		{"instagram", "@tintenfäss", nil},
+		{"twitch", "http://www.twitch.tv:8080/inkwells", "https://www.twitch.tv/inkwells"},
+		{"instagram", ".", nil},
+		{"instagram", "@..", nil},
+		{"twitter", "__", nil},
+		{"youtube", "-.-", nil},
+		{"instagram", "", nil},
+		{"homepage", "inkwells", nil},
+		{"homepage", "http://inkwells.example", nil},
+	} {
+		got, ok := socialLink(c.platform, c.in)
+		if deref(got) != c.want || ok != (c.want != nil || strings.TrimSpace(c.in) == "") {
+			t.Errorf("socialLink(%s, %q) = %v, %v", c.platform, c.in, deref(got), ok)
+		}
+	}
+}
+
+func TestMapLeavesTheLinksOfATeamWhosePageIsMissing(t *testing.T) {
+	snap, _ := fetchFixture(t)
+	delete(snap.TeamPages, "amber-owls")
+	p, err := Map(snap, novaAlias, MapOptions{OldRulesThrough: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(p.Teams, func(tm TeamRow) bool { return tm.SourceID == "team:1" })
+	if p.Teams[i].HasLinks || p.Teams[i].Homepage != nil {
+		t.Errorf("team:1 = %+v", p.Teams[i])
+	}
+}
+
+func TestTeamLinkAcceptsOnlyHTTPSURLs(t *testing.T) {
+	long := "https://example.org/" + strings.Repeat("a", 280)
+	for in, want := range map[string]any{
+		" https://example.org/team ": "https://example.org/team",
+		long:                         long,
+		long + "a":                   nil,
+		"http://example.org":         nil,
+		"https://":                   nil,
+		"https://user@example.org":   nil,
+		"example.org/team":           nil,
+		"javascript:alert(1)":        nil,
+	} {
+		got, ok := teamLink(in)
+		if deref(got) != want || ok != (want != nil) {
+			t.Errorf("teamLink(%q) = %v, %v", in, deref(got), ok)
+		}
+	}
+	if got, ok := teamLink("  "); got != nil || !ok {
+		t.Errorf("an empty link = %v, %v", deref(got), ok)
 	}
 }
 

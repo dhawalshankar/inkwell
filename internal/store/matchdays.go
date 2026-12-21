@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -30,6 +31,10 @@ type MatchdayAdmin struct {
 	Imported bool
 	// Matches on this matchday; one that has none can be deleted.
 	Matches int
+	// From a laid-out calendar (ApplySeasonCalendar): the reporting deadline
+	// ("" if none) and the event weeks the window was extended by.
+	ReportBy   string
+	Extensions []CalendarExtension
 }
 
 // MatchdayChange is what an import does to one matchday.
@@ -62,13 +67,20 @@ func (e *CalendarError) Error() string {
 
 const matchdayAdminQuery = `
 	SELECT md.id, md.no, coalesce(md.date_from, ''), coalesce(md.date_to, ''), md.set_no, md.source_id IS NOT NULL,
-	       (SELECT count(*) FROM matches WHERE matchday_id = md.id)
+	       (SELECT count(*) FROM matches WHERE matchday_id = md.id), coalesce(md.report_by, ''), md.extended_by
 	FROM matchdays md`
 
 func scanMatchdayAdmin(row interface{ Scan(...any) error }) (MatchdayAdmin, error) {
 	var md MatchdayAdmin
 	var set sql.NullInt64
-	err := row.Scan(&md.ID, &md.No, &md.DateFrom, &md.DateTo, &set, &md.Imported, &md.Matches)
+	var extended sql.NullString
+	err := row.Scan(&md.ID, &md.No, &md.DateFrom, &md.DateTo, &set, &md.Imported, &md.Matches, &md.ReportBy, &extended)
+	md.Extensions = []CalendarExtension{}
+	if err == nil && extended.Valid {
+		if err = json.Unmarshal([]byte(extended.String), &md.Extensions); err != nil {
+			return md, fmt.Errorf("matchdays.extended_by of %d: %w", md.ID, err)
+		}
+	}
 	if set.Valid {
 		n := int(set.Int64)
 		md.SetNo = &n
@@ -215,6 +227,13 @@ func (s *Store) CreateMatchday(ctx context.Context, seasonID int64, md MatchdayS
 		if err := calendarWith(existing, 0, md); err != nil {
 			return err
 		}
+		if dach, err := isDACHSeason(ctx, tx, seasonID); err != nil {
+			return err
+		} else if dach {
+			if err := checkWeekWindow(md); err != nil {
+				return err
+			}
+		}
 		res, err := tx.ExecContext(ctx, "INSERT INTO matchdays (season_id, no, date_from, date_to, set_no) VALUES (?, ?, ?, ?, ?)",
 			seasonID, md.No, md.DateFrom, md.DateTo, md.SetNo)
 		if err != nil {
@@ -249,9 +268,10 @@ func (s *Store) UpdateMatchday(ctx context.Context, id int64, md MatchdaySetting
 			return err
 		}
 		var old MatchdaySettings
+		laidOut := false
 		for _, e := range existing {
 			if e.ID == id {
-				old = e.MatchdaySettings
+				old, laidOut = e.MatchdaySettings, e.ReportBy != ""
 			}
 		}
 		if err := calendarWith(existing, id, md); err != nil {
@@ -260,6 +280,28 @@ func (s *Store) UpdateMatchday(ctx context.Context, id int64, md MatchdaySetting
 		if sameMatchday(old, md) {
 			return nil
 		}
+		if md.DateFrom != old.DateFrom || md.DateTo != old.DateTo {
+			dach, err := isDACHSeason(ctx, tx, seasonID)
+			if err != nil {
+				return err
+			}
+			if dach || laidOut {
+				if err := checkWeekWindow(md); err != nil {
+					return err
+				}
+			}
+			makeups, err := seasonMakeups(ctx, tx, seasonID)
+			if err != nil {
+				return err
+			}
+			stranded, err := strandedMatches(ctx, tx, id, old, md, makeups, makeups)
+			if err != nil {
+				return err
+			}
+			if len(stranded) > 0 {
+				return &StrandedError{Matches: stranded}
+			}
+		}
 		if _, err := tx.ExecContext(ctx, `UPDATE matchdays SET no = ?, date_from = ?, date_to = ?, set_no = ?,
 			edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`,
 			md.No, md.DateFrom, md.DateTo, md.SetNo, id); err != nil {
@@ -267,6 +309,12 @@ func (s *Store) UpdateMatchday(ctx context.Context, id int64, md MatchdaySetting
 		}
 		if md.DateFrom != old.DateFrom || md.DateTo != old.DateTo {
 			if err := supersedeProposals(ctx, tx, "m.matchday_id = ?", id); err != nil {
+				return err
+			}
+			// A laid-out window moved by hand keeps its deadline on its seventh
+			// day; its extensions no longer describe it.
+			if _, err := tx.ExecContext(ctx, `UPDATE matchdays SET report_by = date(date_from, '+6 days'), extended_by = NULL
+				WHERE id = ? AND report_by IS NOT NULL`, id); err != nil {
 				return err
 			}
 		}

@@ -21,6 +21,11 @@ export type ManagerMatch = {
   hasResult: boolean;
   scoreFor: number | null;
   scoreAgainst: number | null;
+  // Who judges and streams it, and where to watch: the stream, and the recording once there is one.
+  judge: string | null;
+  streamer: string | null;
+  streamUrl: string | null;
+  vodUrl: string | null;
 };
 
 export type ManagerTeam = {
@@ -32,7 +37,11 @@ export type ManagerTeam = {
     founded: string;
     logoUrl: string | null;
     logoScale: number;
-  };
+    // Null until a manager agreed to publish the links and Discord.
+    consent: Consent | null;
+    // Only the team's own managers may agree; an admin may only withdraw.
+    canConsent: boolean;
+  } & TeamLinks;
   season: { id: number; name: string } | null;
   division: number | null;
   roster: { slug: string; name: string; role: RosterRole }[];
@@ -40,7 +49,13 @@ export type ManagerTeam = {
   onboarding: OnboardingStep[];
 };
 
-export type TeamProfile = { discord: string; founded: string };
+export const teamLinkKeys = ["homepage", "instagram", "twitch", "youtube", "twitterX"] as const;
+
+export type TeamLinks = Record<(typeof teamLinkKeys)[number], string>;
+
+export type Consent = { at: string; by: string | null };
+
+export type TeamProfile = TeamLinks & { discord: string; founded: string };
 
 const teamKey = (slug: string) => ["manager", "team", slug] as const;
 
@@ -74,6 +89,8 @@ function useTeamMutation<V>(slug: string, fn: (path: string, vars: V) => Promise
 }
 
 export const useSaveProfile = (slug: string) => useTeamMutation(slug, (path, v: TeamProfile) => postJSON<ManagerTeam>(`${path}/profile`, v));
+
+export const useSetTeamConsent = (slug: string) => useTeamMutation(slug, (path, consent: boolean) => postJSON<ManagerTeam>(`${path}/consent`, { consent }));
 
 export const useUploadTeamLogo = (slug: string) => useTeamMutation(slug, (path, file: File) => postFile<ManagerTeam>(`${path}/logo`, file));
 

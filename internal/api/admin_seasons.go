@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"inkwell/internal/decks"
+	"inkwell/internal/league"
 	"inkwell/internal/store"
 )
 
@@ -22,6 +23,9 @@ func (a *API) routeAdminSeasons(admin func(handlerFunc) http.Handler) {
 	a.mux.Handle("POST /api/admin/seasons/{id}", admin(a.mutation(a.adminUpdateSeason)))
 	a.mux.Handle("POST /api/admin/seasons/{id}/current", admin(a.mutation(a.adminCurrentSeason)))
 	a.mux.Handle("POST /api/admin/seasons/{id}/format", admin(a.mutation(a.adminSeasonFormat)))
+	a.mux.Handle("POST /api/admin/seasons/{id}/competition", admin(a.mutation(a.adminSeasonCompetition)))
+	a.mux.Handle("GET /api/admin/seasons/{id}/calendar", admin(a.adminSeasonCalendar))
+	a.mux.Handle("POST /api/admin/seasons/{id}/calendar", admin(a.mutation(a.adminLayOutCalendar)))
 	a.mux.Handle("POST /api/admin/seasons/{id}/delete", admin(a.mutation(a.adminDeleteSeason)))
 }
 
@@ -47,11 +51,16 @@ type adminSeasonJSON struct {
 	KFactor             int    `json:"kFactor"`
 	EloIncludesPlayoffs bool   `json:"eloIncludesPlayoffs"`
 	EloPrizes           []int  `json:"eloPrizes"`
+	// How many matches managers may put on one day; 0 is no limit.
+	MatchesPerDay int `json:"matchesPerDay"`
 	// Imported from the original site; a later import run updates its settings
 	// until an admin changes them.
 	Imported bool           `json:"imported"`
 	Format   deckFormatJSON `json:"format"`
-	Counts   struct {
+	// The competition format new matches and tournaments are played under:
+	// "legacy" (Regelwerk S2/S3) or "dach2027" (Ligakonzept 2027).
+	CompetitionFormat string `json:"competitionFormat"`
+	Counts            struct {
 		Teams     int `json:"teams"`
 		Matchdays int `json:"matchdays"`
 		Matches   int `json:"matches"`
@@ -64,7 +73,8 @@ func toAdminSeason(se store.SeasonAdmin) adminSeasonJSON {
 		ID: se.ID, Name: se.Name, StartsOn: se.StartsOn, Current: se.Current,
 		PlayoffDivisions: se.PlayoffDivisions, DirectMoves: se.DirectMoves,
 		StartElo: se.StartElo, KFactor: se.KFactor, EloIncludesPlayoffs: se.EloIncludesPlayoffs,
-		EloPrizes: se.EloPrizes, Imported: se.Imported, Format: toDeckFormat(se.Format),
+		EloPrizes: se.EloPrizes, MatchesPerDay: se.MatchesPerDay, Imported: se.Imported, Format: toDeckFormat(se.Format),
+		CompetitionFormat: competitionName(se.CompetitionFormat),
 	}
 	if out.EloPrizes == nil {
 		out.EloPrizes = []int{}
@@ -116,9 +126,15 @@ type seasonRequest struct {
 	KFactor             *int    `json:"kFactor"`
 	EloIncludesPlayoffs *bool   `json:"eloIncludesPlayoffs"`
 	EloPrizes           []int   `json:"eloPrizes"`
+	// Optional, for older clients: left out, an update keeps it and a new season has no limit.
+	MatchesPerDay *int `json:"matchesPerDay"`
 	// Create only: make the new season the current one.
 	Current bool `json:"current"`
+	// Create only, optional ("legacy" if left out); later through /competition.
+	CompetitionFormat *string `json:"competitionFormat"`
 }
+
+const maxMatchesPerDay = 20
 
 func (req seasonRequest) settings() (store.SeasonSettings, error) {
 	if req.Name == nil || req.StartsOn == nil || req.PlayoffDivisions == nil || req.DirectMoves == nil ||
@@ -129,9 +145,21 @@ func (req seasonRequest) settings() (store.SeasonSettings, error) {
 		Name: strings.TrimSpace(*req.Name), StartsOn: strings.TrimSpace(*req.StartsOn),
 		PlayoffDivisions: *req.PlayoffDivisions, DirectMoves: *req.DirectMoves,
 		StartElo: *req.StartElo, KFactor: *req.KFactor, EloIncludesPlayoffs: *req.EloIncludesPlayoffs,
-		EloPrizes: req.EloPrizes,
+		EloPrizes: req.EloPrizes, MatchesPerDay: store.KeepMatchesPerDay,
+	}
+	if req.MatchesPerDay != nil {
+		se.MatchesPerDay = *req.MatchesPerDay
+	}
+	if req.CompetitionFormat != nil {
+		f, err := league.ParseCompetitionFormat(*req.CompetitionFormat)
+		if err != nil {
+			return se, BadRequest("Dieses Saisonformat gibt es nicht.").On("competitionFormat")
+		}
+		se.CompetitionFormat = f
 	}
 	switch {
+	case req.MatchesPerDay != nil && (se.MatchesPerDay < 0 || se.MatchesPerDay > maxMatchesPerDay):
+		return se, BadRequest("Spiele pro Tag: 0 (keine Grenze) bis " + strconv.Itoa(maxMatchesPerDay) + ".").On("matchesPerDay")
 	case se.Name == "":
 		return se, BadRequest("Bitte gib der Saison einen Namen.").On("name")
 	case utf8.RuneCountInString(se.Name) > maxSeasonName:
@@ -170,6 +198,8 @@ func seasonError(err error) error {
 		return Conflict("Eine andere Saison heißt schon so.").On("name")
 	case errors.Is(err, store.ErrSeasonInUse):
 		return Conflict("Zu dieser Saison gibt es schon Teams, Spieltage, Spiele oder News. Sie bleibt.")
+	case errors.Is(err, store.ErrFormatPinned):
+		return Conflict("In dieser Saison wurde schon gespielt. Ihr Format bleibt.").On("competitionFormat")
 	}
 	return err
 }
@@ -288,6 +318,36 @@ func (a *API) adminSeasonFormat(w http.ResponseWriter, r *http.Request) error {
 	case errors.As(err, &cardErr):
 		return BadRequest("Die Karte „" + cardErr.Name + "“ gibt es nicht. Schreib sie wie in Decklisten: „Name - Version“.").On("bannedCards")
 	case err != nil:
+		return seasonError(err)
+	}
+	return a.writeAdminSeason(w, r, id)
+}
+
+func competitionName(f league.CompetitionFormat) string {
+	if f == league.FormatLegacy {
+		return "legacy"
+	}
+	return string(f)
+}
+
+// adminSeasonCompetition switches a season's competition format while
+// nothing of it was played yet; its matches and tournaments follow.
+func (a *API) adminSeasonCompetition(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathSeason(r)
+	if err != nil {
+		return err
+	}
+	var req struct {
+		Format string `json:"competitionFormat"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		return err
+	}
+	f, err := league.ParseCompetitionFormat(req.Format)
+	if err != nil || req.Format == "" {
+		return BadRequest("Dieses Saisonformat gibt es nicht.").On("competitionFormat")
+	}
+	if err := a.store.SetCompetitionFormat(r.Context(), id, f, &accountFrom(r).ID); err != nil {
 		return seasonError(err)
 	}
 	return a.writeAdminSeason(w, r, id)

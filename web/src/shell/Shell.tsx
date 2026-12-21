@@ -1,4 +1,4 @@
-import { CircleUser, LayoutDashboard, LogOut, Star, UserRound } from "lucide-react";
+import { CircleUser, LayoutDashboard, LogIn, LogOut, Star, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { useLogout, useMe, type Role } from "../api/auth";
@@ -43,7 +43,7 @@ function Brand() {
       <svg viewBox="0 0 24 24" aria-hidden className="size-6">
         <path d="M12 2C9 8 4.5 11.5 4.5 15.5a7.5 7.5 0 0 0 15 0C19.5 11.5 15 8 12 2Z" fill="var(--accent)" />
         <path d="M9 15.5a3 3 0 0 0 3 3" fill="none" stroke="var(--accent-fg)" strokeWidth="1.6" strokeLinecap="round" />
-        <path d="M19.5 1 20.3 3.2 22.5 4 20.3 4.8 19.5 7 18.7 4.8 16.5 4 18.7 3.2Z" fill="var(--accent)" />
+        <path d="M19.5 1 20.3 3.2 22.5 4 20.3 4.8 19.5 7 18.7 4.8 16.5 4 18.7 3.2Z" fill="var(--gold)" />
       </svg>
       <span className="font-display text-xl font-semibold [font-variation-settings:'SOFT'_100]">{de.site.name}</span>
     </NavLink>
@@ -72,14 +72,31 @@ function KnownTeamChip({ slug }: { slug: string }) {
   );
 }
 
-// AccountMenu shows in the header once someone is logged in; visitors find
-// "Anmelden" in the footer, since the public site needs no account.
+// HeaderLogin is where managers, judges and streamers find the login: the
+// place the account menu takes once they are in. It stays an outlined pill
+// (only the icon on phones), since most visitors have no account.
+function HeaderLogin() {
+  const { pathname } = useLocation();
+  if (pathname === "/login") return null;
+  return (
+    <Button asChild variant="secondary" size="sm" className="px-0 max-md:w-11 max-md:justify-center md:px-3.5">
+      <Link to="/login">
+        <LogIn aria-hidden />
+        <span className="sr-only md:not-sr-only">{de.auth.login}</span>
+      </Link>
+    </Button>
+  );
+}
+
+// AccountMenu shows in the header once someone is logged in; until then the
+// same spot holds the login link (the footer has one too).
 function AccountMenu() {
-  const { account } = useMe();
+  const { account, isPending } = useMe();
   const logout = useLogout();
   const navigate = useNavigate();
   const toast = useToast();
-  if (!account) return null;
+  if (isPending) return null;
+  if (!account) return <HeaderLogin />;
   const mine = dashboards.filter((d) => account.roles.includes(d.role) || account.roles.includes("admin"));
   const doLogout = () =>
     logout.mutate(
@@ -244,9 +261,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="ml-auto flex items-center gap-1 md:gap-2">
             <MyTeamChip />
             <CommandPalette />
-            <div className="hidden md:block">
-              <ThemeMenu />
-            </div>
+            <ThemeMenu />
             <AccountMenu />
           </div>
         </div>

@@ -1,0 +1,26 @@
+export const consent = {
+  consent: {
+    title: "Veröffentlichung",
+    given: (day: string, by: string | null) => `Zugestimmt am ${day}${by ? ` von ${by}` : ""}.`,
+    give: "Zustimmen",
+    withdraw: "Zustimmung zurückziehen",
+    withdrawConfirm: "Zustimmung zurückziehen?",
+    withdrawAction: "Zurückziehen",
+    saved: "Zustimmung gespeichert",
+    withdrawn: "Zustimmung zurückgezogen",
+  },
+  photoConsent: {
+    title: "Veröffentlichung des Fotos",
+    intro: "Ein Foto ist nur öffentlich, wenn die Person selbst zugestimmt hat und mindestens 16 Jahre alt ist. Fotos von Jüngeren zeigen wir nie.",
+    given: "Die Einwilligung ist eingetragen. Das Foto ist öffentlich, sobald eines hochgeladen ist.",
+    adult: (name: string) => `Ich bestätige, dass ${name} mindestens 16 Jahre alt ist.`,
+    agreed: (name: string) => `${name} hat mir gegenüber zugestimmt, dass das Foto öffentlich gezeigt wird.`,
+    hint: "Ein Geburtsdatum wird nicht gespeichert. Die Einwilligung lässt sich jederzeit zurückziehen.",
+    give: "Foto freigeben",
+    withdraw: "Einwilligung zurückziehen",
+    saved: "Einwilligung eingetragen",
+    withdrawn: "Einwilligung zurückgezogen. Das Foto ist nicht mehr öffentlich.",
+    public: "Foto öffentlich",
+    hidden: "Foto nicht öffentlich",
+  },
+} as const;

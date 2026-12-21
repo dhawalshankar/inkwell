@@ -23,6 +23,7 @@ func (a *API) routeAdminTeams(admin func(handlerFunc) http.Handler) {
 	a.mux.Handle("POST /api/admin/teams", admin(a.mutation(a.adminCreateTeam)))
 	a.mux.Handle("POST /api/admin/teams/{id}", admin(a.mutation(a.adminUpdateTeam)))
 	a.mux.Handle("POST /api/admin/teams/{id}/delete", admin(a.mutation(a.adminDeleteTeam)))
+	a.mux.Handle("POST /api/admin/teams/{id}/addresses", admin(a.mutation(a.adminTeamAddresses)))
 	a.mux.Handle("POST /api/admin/teams/{id}/logo", admin(a.upload(a.adminUploadLogo)))
 	a.mux.Handle("POST /api/admin/teams/{id}/logo/delete", admin(a.mutation(a.adminDeleteLogo)))
 	a.mux.Handle("POST /api/admin/teams/{id}/seasons/{season}", admin(a.mutation(a.adminSetEntry)))
@@ -37,6 +38,7 @@ const (
 	maxTeamShort = 8
 	maxFounded   = 20
 	maxDiscord   = 200
+	maxTeamLink  = 300
 	minLogoScale = 0.25
 	maxLogoScale = 4
 	maxSortOrder = 999
@@ -68,6 +70,32 @@ type adminTeamJSON struct {
 	Players  int `json:"players"`
 	Matches  int `json:"matches"`
 	Managers int `json:"managers"`
+	teamLinksJSON
+	// Null until one of the team's managers agreed to publish its links,
+	// Discord and player photos.
+	Consent *consentJSON `json:"consent"`
+}
+
+type teamLinksJSON struct {
+	Homepage  *string `json:"homepage"`
+	Instagram *string `json:"instagram"`
+	Twitch    *string `json:"twitch"`
+	YouTube   *string `json:"youtube"`
+	TwitterX  *string `json:"twitterX"`
+}
+
+func (l teamLinksJSON) links() store.TeamLinks {
+	return store.TeamLinks{Homepage: optionalText(l.Homepage), Instagram: optionalText(l.Instagram), Twitch: optionalText(l.Twitch),
+		YouTube: optionalText(l.YouTube), TwitterX: optionalText(l.TwitterX)}
+}
+
+func toTeamLinksJSON(l store.TeamLinks) teamLinksJSON {
+	return teamLinksJSON{l.Homepage, l.Instagram, l.Twitch, l.YouTube, l.TwitterX}
+}
+
+type consentJSON struct {
+	At string  `json:"at"`
+	By *string `json:"by"`
 }
 
 type teamEntryJSON struct {
@@ -79,7 +107,13 @@ func toAdminTeam(t store.TeamAdmin) adminTeamJSON {
 	out := adminTeamJSON{
 		ID: t.ID, Slug: t.Slug, Name: t.Name, Short: t.Short, Founded: t.Founded, Discord: t.Discord,
 		LogoScale: t.LogoScale, Active: t.Active, SortOrder: t.SortOrder, Imported: t.Imported,
-		Seasons: t.Seasons, Players: t.Players, Matches: t.Matches, Managers: t.Managers,
+		Seasons: t.Seasons, Players: t.Players, Matches: t.Matches, Managers: t.Managers, teamLinksJSON: toTeamLinksJSON(t.TeamLinks),
+	}
+	if c := t.Consent; c != nil {
+		out.Consent = &consentJSON{c.At, c.ByName}
+		if c.ByName == nil {
+			out.Consent.By = c.ByEmail
+		}
 	}
 	if t.LogoPath != nil {
 		name := path.Base(*t.LogoPath)
@@ -160,6 +194,7 @@ type teamRequest struct {
 	LogoScale *float64 `json:"logoScale"`
 	Active    *bool    `json:"active"`
 	SortOrder *int     `json:"sortOrder"`
+	teamLinksJSON
 }
 
 func optionalText(p *string) *string {
@@ -184,7 +219,7 @@ func (req teamRequest) settings() (store.TeamSettings, error) {
 	t := store.TeamSettings{
 		Slug: strings.TrimSpace(*req.Slug), Name: strings.TrimSpace(*req.Name),
 		Short: optionalText(req.Short), Founded: optionalText(req.Founded), Discord: optionalText(req.Discord),
-		LogoScale: *req.LogoScale, Active: *req.Active, SortOrder: *req.SortOrder,
+		LogoScale: *req.LogoScale, Active: *req.Active, SortOrder: *req.SortOrder, TeamLinks: req.links(),
 	}
 	switch {
 	case t.Name == "":
@@ -196,7 +231,7 @@ func (req teamRequest) settings() (store.TeamSettings, error) {
 	case tooLong(t.Short, maxTeamShort):
 		return t, BadRequest("Das Kürzel hat höchstens " + strconv.Itoa(maxTeamShort) + " Zeichen.").On("short")
 	}
-	if err := checkTeamProfile(t.Founded, t.Discord); err != nil {
+	if err := checkTeamProfile(t.Founded, t.Discord, t.TeamLinks); err != nil {
 		return t, err
 	}
 	switch {
@@ -209,12 +244,28 @@ func (req teamRequest) settings() (store.TeamSettings, error) {
 }
 
 // checkTeamProfile checks what a team's managers may change too.
-func checkTeamProfile(founded, discord *string) error {
+func checkTeamProfile(founded, discord *string, links store.TeamLinks) error {
 	switch {
 	case tooLong(founded, maxFounded):
 		return BadRequest("Die Angabe zur Gründung hat höchstens " + strconv.Itoa(maxFounded) + " Zeichen.").On("founded")
 	case discord != nil && !isHTTPS(*discord, maxDiscord):
 		return BadRequest("Der Discord-Link muss eine https-Adresse sein (höchstens " + strconv.Itoa(maxDiscord) + " Zeichen).").On("discord")
+	}
+	return checkLinks(maxTeamLink, []linkField{{links.Homepage, "homepage", "Homepage"}, {links.Instagram, "instagram", "Instagram"},
+		{links.Twitch, "twitch", "Twitch"}, {links.YouTube, "youtube", "YouTube"}, {links.TwitterX, "twitterX", "X"}})
+}
+
+type linkField struct {
+	v            *string
+	field, label string
+}
+
+// checkLinks answers the first link that isn't an https URL of at most n bytes.
+func checkLinks(n int, links []linkField) error {
+	for _, l := range links {
+		if l.v != nil && !isHTTPS(*l.v, n) {
+			return BadRequest(fmt.Sprintf("Der %s-Link muss eine https-Adresse sein (höchstens %d Zeichen).", l.label, n)).On(l.field)
+		}
 	}
 	return nil
 }
@@ -227,6 +278,8 @@ func isHTTPS(s string, n int) bool {
 	return err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil
 }
 
+const seasonTeamsPublishedMessage = "Die Teams dieser Saison stammen aus einem veröffentlichten Saisonübergang und bleiben, wie sie sind."
+
 func teamError(err error) error {
 	switch {
 	case errors.Is(err, store.ErrNoTeam):
@@ -237,10 +290,16 @@ func teamError(err error) error {
 		return Conflict("Ein anderes Team heißt schon so.").On("name")
 	case errors.Is(err, store.ErrTeamInUse):
 		return Conflict("Das Team spielt in einer Saison mit. Es bleibt.")
+	case errors.Is(err, store.ErrTeamInTransition):
+		return Conflict("Das Team steht in einem Saisonübergang: in der eingefrorenen Tabelle, der Quali-Platzierung oder einer Relegation. Es bleibt.")
+	case errors.Is(err, store.ErrSeasonTeamsPublished):
+		return Conflict(seasonTeamsPublishedMessage)
 	case errors.Is(err, store.ErrNoEntry):
 		return NotFound("Das Team spielt in dieser Saison nicht mit.")
 	case errors.Is(err, store.ErrEntryInUse):
 		return Conflict("Das Team hat in dieser Saison schon Spieler oder Spiele. Es bleibt dabei.")
+	case errors.Is(err, store.ErrEntryManagerConflict):
+		return entryManagerConflict(err)
 	case errors.Is(err, store.ErrDivisionInUse):
 		return Conflict("Das Team hat in dieser Saison schon Spiele. Seine Division bleibt.")
 	}

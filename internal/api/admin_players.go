@@ -18,7 +18,8 @@ import (
 
 // The admin's players page (/admin/spieler): every player with their details,
 // photo, and the team they play for in the season shown. Admins see a photo at
-// /api/admin/players/{id}/photo, the public at /media/players/{slug}.
+// /api/admin/players/{id}/photo, the public at /media/players/{slug} once the
+// player's team agreed.
 
 func (a *API) routeAdminPlayers(admin func(handlerFunc) http.Handler) {
 	a.mux.Handle("GET /api/admin/players", admin(a.adminPlayers))
@@ -29,10 +30,12 @@ func (a *API) routeAdminPlayers(admin func(handlerFunc) http.Handler) {
 	a.mux.Handle("GET /api/admin/players/{id}/photo", admin(a.adminPhoto))
 	a.mux.Handle("POST /api/admin/players/{id}/photo", admin(a.upload(a.adminUploadPhoto)))
 	a.mux.Handle("POST /api/admin/players/{id}/photo/delete", admin(a.mutation(a.adminDeletePhoto)))
+	a.mux.Handle("POST /api/admin/players/{id}/photo-consent", admin(a.mutation(a.adminPhotoConsent)))
 	a.mux.Handle("POST /api/admin/players/{id}/seasons/{season}", admin(a.mutation(a.adminSetRoster)))
 	a.mux.Handle("POST /api/admin/players/{id}/seasons/{season}/delete", admin(a.mutation(a.adminRemoveRoster)))
 	a.mux.Handle("POST /api/admin/seasons/{id}/rosters/copy", admin(a.mutation(a.adminCopyRosters)))
 	a.mux.Handle("GET /media/players/{slug}", handlerFunc(a.playerPhoto))
+	a.routeAdminPlayerAccounts(admin)
 }
 
 const (
@@ -53,10 +56,11 @@ type adminPlayerJSON struct {
 	Nickname *string `json:"nickname"`
 	Discord  *string `json:"discord"`
 	// The photo's file name, which changes with the file; null without a photo.
-	Photo    *string  `json:"photo"`
-	Imported bool     `json:"imported"`
-	Aliases  []string `json:"aliases"`
-	Erased   bool     `json:"erased"`
+	Photo        *string  `json:"photo"`
+	PhotoConsent bool     `json:"photoConsent"`
+	Imported     bool     `json:"imported"`
+	Aliases      []string `json:"aliases"`
+	Erased       bool     `json:"erased"`
 	// Rosters in any season, tables played and decks submitted; a player with
 	// none can be deleted.
 	Seasons int `json:"seasons"`
@@ -79,7 +83,7 @@ type rosterJSON struct {
 
 func toAdminPlayer(p store.PlayerAdmin) adminPlayerJSON {
 	out := adminPlayerJSON{
-		ID: p.ID, Slug: p.Slug, Name: p.Name, Nickname: p.Nickname, Discord: p.Discord,
+		ID: p.ID, Slug: p.Slug, Name: p.Name, Nickname: p.Nickname, Discord: p.Discord, PhotoConsent: p.PhotoConsent,
 		Imported: p.Imported, Aliases: p.Aliases, Erased: p.Erased, Seasons: p.Seasons, Games: p.Games, Decks: p.Decks,
 		SeasonGames: p.SeasonGames, SeasonPlayed: p.SeasonPlayed,
 	}
@@ -209,6 +213,10 @@ func playerError(err error) error {
 		return NotFound("Kein solcher Spieler.")
 	case errors.Is(err, store.ErrPlayerSlugTaken):
 		return Conflict("Diese Adresse hat schon ein anderer Spieler, oder sie führt als alte Adresse zu einem.").On("slug")
+	case errors.Is(err, store.ErrPlayerRostered):
+		return Conflict("Wer in einem Kader der Saison 4 stand oder Vertretung war, bleibt in der Liste. Auf Wunsch lässt sich die Person anonymisieren.")
+	case errors.Is(err, store.ErrPlayerAccountHistory):
+		return Conflict("Mit dieser Person war ein Konto verknüpft oder ihr Alter wurde bestätigt. Sie bleibt in der Liste und lässt sich auf Wunsch anonymisieren.")
 	case errors.Is(err, store.ErrPlayerInUse):
 		return Conflict("Wer in einem Kader steht oder schon gespielt hat, bleibt in der Liste.")
 	case errors.Is(err, store.ErrPlayerErased):
@@ -317,8 +325,8 @@ func (a *API) removeUnusedPhoto(ctx context.Context, rel string) {
 	}
 }
 
-// adminPhoto serves a player's photo to admins only, whether or not the
-// player agreed to it being shown; nothing caches it on the way.
+// adminPhoto serves a player's photo to admins, whether or not it is public;
+// nothing caches it on the way.
 func (a *API) adminPhoto(w http.ResponseWriter, r *http.Request) error {
 	id, err := pathPlayer(r)
 	if err != nil {
@@ -349,10 +357,16 @@ func photoURL(p store.Player) *string {
 	return &u
 }
 
-// playerPhoto serves GET /media/players/{slug}. Caches revalidate every time,
-// so a removed photo is gone at once.
+// playerPhoto serves GET /media/players/{slug}: to everyone once the player's
+// consent is recorded, before that only to admins and the team's managers (see
+// store.PlayerPhotoFor). Caches revalidate every time, so a removed or
+// withdrawn photo is gone at once.
 func (a *API) playerPhoto(w http.ResponseWriter, r *http.Request) error {
-	rel, ok, err := a.store.ShownPhoto(r.Context(), r.PathValue("slug"))
+	accountID, admin, err := a.viewer(r)
+	if err != nil {
+		return err
+	}
+	rel, public, ok, err := a.store.PlayerPhotoFor(r.Context(), r.PathValue("slug"), accountID, admin)
 	if err != nil {
 		return err
 	}
@@ -364,7 +378,20 @@ func (a *API) playerPhoto(w http.ResponseWriter, r *http.Request) error {
 		http.NotFound(w, r)
 		return nil
 	}
+	if !public {
+		return serveFile(w, r, full, rel, "private, no-store")
+	}
 	return serveFile(w, r, full, rel, "public, no-cache")
+}
+
+// viewer is the logged-in account's id and whether it is an admin; 0 for
+// nobody, as for an account that can't be read.
+func (a *API) viewer(r *http.Request) (int64, bool, error) {
+	acc, err := a.account(r)
+	if err != nil || acc == nil {
+		return 0, false, err
+	}
+	return acc.ID, acc.HasRole("admin"), nil
 }
 
 func (a *API) adminUploadPhoto(w http.ResponseWriter, r *http.Request) error {
@@ -476,4 +503,19 @@ func (a *API) adminCopyRosters(w http.ResponseWriter, r *http.Request) error {
 		Skipped int `json:"skipped"`
 	}{res.Copied, res.Skipped})
 	return nil
+}
+
+func (a *API) adminPhotoConsent(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathPlayer(r)
+	if err != nil {
+		return err
+	}
+	consent, err := decodePhotoConsent(r)
+	if err != nil {
+		return err
+	}
+	if err := a.store.SetPlayerPhotoConsent(r.Context(), id, consent, &accountFrom(r).ID, a.now()); err != nil {
+		return playerError(err)
+	}
+	return a.writeAdminPlayer(w, r, id, 0)
 }

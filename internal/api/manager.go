@@ -16,17 +16,26 @@ func (a *API) routeManager() {
 	a.mux.Handle("GET /api/manager/teams", manager(a.managerTeams))
 	a.mux.Handle("GET /api/manager/team/{slug}", manager(a.managerTeam))
 	a.mux.Handle("POST /api/manager/team/{slug}/profile", manager(a.mutation(a.managerProfile)))
+	a.mux.Handle("POST /api/manager/team/{slug}/consent", manager(a.mutation(a.managerConsent)))
 	a.mux.Handle("POST /api/manager/team/{slug}/logo", manager(a.upload(a.managerUploadLogo)))
 	a.mux.Handle("POST /api/manager/team/{slug}/logo/delete", manager(a.mutation(a.managerDeleteLogo)))
 	a.mux.Handle("POST /api/manager/team/{slug}/onboarding/{step}", manager(a.mutation(a.managerOnboarding)))
 	a.routeManagerRoster(manager)
-	a.routeManagerDecks(manager)
+	a.routeManagerDACHRoster()
+	a.routeManagerDACHStaff()
+	a.routeManagerDACHDeputies()
+	a.routeManagerDecks()
 	a.routeManagerSchedule(manager)
 	a.routeManagerSurveys(manager)
 	a.routeManagerQuali(manager)
+	a.routeManagerData(manager)
 }
 
-var errTeamNotFound = NotFound("Team nicht gefunden.")
+var (
+	errTeamNotFound = NotFound("Team nicht gefunden.")
+	// DSGVO consent comes from the data's owner, so an admin can't give it.
+	errNotOwnConsent = Forbidden("Zustimmen kann nur, wen die Daten betreffen: die Manager des Teams oder der Streamer selbst.")
+)
 
 // managedTeam is the team in the path, if the account may manage it. A team
 // it may not manage is answered like one that doesn't exist.
@@ -86,6 +95,16 @@ type managerProfileJSON struct {
 	Founded   string  `json:"founded"`
 	LogoURL   *string `json:"logoUrl"`
 	LogoScale float64 `json:"logoScale"`
+	Homepage  string  `json:"homepage"`
+	Instagram string  `json:"instagram"`
+	Twitch    string  `json:"twitch"`
+	YouTube   string  `json:"youtube"`
+	TwitterX  string  `json:"twitterX"`
+	// Null until one of the team's managers agreed to publish the links,
+	// Discord and the players' photos.
+	Consent *consentJSON `json:"consent"`
+	// Only the team's own managers agree; admins may only withdraw.
+	CanConsent bool `json:"canConsent"`
 }
 
 type managerSeasonJSON struct {
@@ -110,6 +129,12 @@ type managerMatchJSON struct {
 	HasResult    bool        `json:"hasResult"`
 	ScoreFor     *int        `json:"scoreFor"`
 	ScoreAgainst *int        `json:"scoreAgainst"`
+	// Who judges and streams it, and where to watch: the stream, and the
+	// recording once there is one.
+	Judge     *string `json:"judge"`
+	Streamer  *string `json:"streamer"`
+	StreamURL *string `json:"streamUrl"`
+	VodURL    *string `json:"vodUrl"`
 }
 
 type onboardingStepJSON struct {
@@ -167,12 +192,19 @@ func (a *API) writeManagerTeam(w http.ResponseWriter, r *http.Request, id int64)
 	out := managerDashboardJSON{
 		Team: managerProfileJSON{
 			Slug: t.Slug, Name: t.Name, Short: t.Short, Discord: deref(t.Discord), Founded: deref(t.Founded),
-			LogoURL: teamLogoURL(t.Slug, t.LogoPath), LogoScale: t.LogoScale,
+			LogoURL: teamLogoURL(t.Slug, t.LogoPath), LogoScale: t.LogoScale, Homepage: deref(t.Homepage), Instagram: deref(t.Instagram),
+			Twitch: deref(t.Twitch), YouTube: deref(t.YouTube), TwitterX: deref(t.TwitterX),
 		},
 		Division:   d.Division,
 		Roster:     make([]managerRosterJSON, len(d.Roster)),
 		Matches:    make([]managerMatchJSON, len(d.Matches)),
 		Onboarding: make([]onboardingStepJSON, len(d.Onboarding)),
+	}
+	if c := t.Consent; c != nil {
+		out.Team.Consent = &consentJSON{c.At, c.ByName}
+	}
+	if out.Team.CanConsent, err = a.store.ManagesTeam(r.Context(), accountFrom(r).ID, id); err != nil {
+		return err
 	}
 	if d.Season != nil {
 		out.Season = &managerSeasonJSON{d.Season.ID, d.Season.Name}
@@ -180,8 +212,16 @@ func (a *API) writeManagerTeam(w http.ResponseWriter, r *http.Request, id int64)
 	for i, p := range d.Roster {
 		out.Roster[i] = managerRosterJSON{p.Slug, p.Name, p.Role}
 	}
+	var crew map[int64]store.MatchCrew
+	if d.Season != nil {
+		if crew, err = a.store.TeamMatchCrew(r.Context(), id, d.Season.ID); err != nil {
+			return err
+		}
+	}
 	for i, m := range d.Matches {
 		out.Matches[i] = toManagerMatch(m, t.Slug)
+		c := crew[m.ID]
+		out.Matches[i].Judge, out.Matches[i].Streamer, out.Matches[i].StreamURL, out.Matches[i].VodURL = c.Judge, c.Streamer, c.StreamURL, c.VodURL
 	}
 	for i, st := range d.Onboarding {
 		out.Onboarding[i] = onboardingStepJSON{st.Step, st.Done, st.Manual, st.DoneAt}
@@ -206,15 +246,51 @@ func (a *API) managerProfile(w http.ResponseWriter, r *http.Request) error {
 	var req struct {
 		Discord *string `json:"discord"`
 		Founded *string `json:"founded"`
+		teamLinksJSON
 	}
 	if err := decodeBody(r, &req); err != nil {
 		return err
 	}
-	discord, founded := optionalText(req.Discord), optionalText(req.Founded)
-	if err := checkTeamProfile(founded, discord); err != nil {
+	discord, founded, links := optionalText(req.Discord), optionalText(req.Founded), req.links()
+	if err := checkTeamProfile(founded, discord, links); err != nil {
 		return err
 	}
-	if err := a.store.UpdateTeamProfile(r.Context(), id, discord, founded, &accountFrom(r).ID); err != nil {
+	if err := a.store.UpdateTeamProfile(r.Context(), id, discord, founded, links, &accountFrom(r).ID); err != nil {
+		return teamError(err)
+	}
+	return a.writeManagerTeam(w, r, id)
+}
+
+func decodeConsent(r *http.Request) (bool, error) {
+	var req struct {
+		Consent *bool `json:"consent"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		return false, err
+	}
+	if req.Consent == nil {
+		return false, BadRequest("Es fehlt, ob du zustimmst.").On("consent")
+	}
+	return *req.Consent, nil
+}
+
+func (a *API) managerConsent(w http.ResponseWriter, r *http.Request) error {
+	id, err := a.managedTeam(r)
+	if err != nil {
+		return err
+	}
+	consent, err := decodeConsent(r)
+	if err != nil {
+		return err
+	}
+	if consent {
+		if own, err := a.store.ManagesTeam(r.Context(), accountFrom(r).ID, id); err != nil {
+			return err
+		} else if !own {
+			return errNotOwnConsent
+		}
+	}
+	if err := a.store.SetTeamConsent(r.Context(), id, consent, &accountFrom(r).ID, a.now()); err != nil {
 		return teamError(err)
 	}
 	return a.writeManagerTeam(w, r, id)

@@ -53,6 +53,8 @@ type scheduleMatchdayJSON struct {
 	No       int    `json:"no"`
 	DateFrom string `json:"dateFrom"`
 	DateTo   string `json:"dateTo"`
+	// The teams report their date by then; "" for a calendar laid out by hand.
+	ReportBy string `json:"reportBy"`
 }
 
 type scheduleMatchJSON struct {
@@ -82,6 +84,9 @@ type scheduleMatchJSON struct {
 	// can't be deleted, nor its teams changed.
 	Games int `json:"games"`
 	Decks int `json:"decks"`
+	// A regular match still without a date after its matchday's reporting
+	// deadline: the league sets one (Ligakonzept 2027 §3.1).
+	DateOverdue bool `json:"dateOverdue"`
 }
 
 func toScheduleMatch(m store.ScheduleMatch) scheduleMatchJSON {
@@ -129,9 +134,12 @@ func (a *API) adminSchedule(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
+		reportBy := map[int64]string{}
 		for _, md := range mds {
-			resp.Matchdays = append(resp.Matchdays, scheduleMatchdayJSON{md.ID, md.No, md.DateFrom, md.DateTo})
+			resp.Matchdays = append(resp.Matchdays, scheduleMatchdayJSON{md.ID, md.No, md.DateFrom, md.DateTo, md.ReportBy})
+			reportBy[md.ID] = md.ReportBy
 		}
+		today := a.now().In(berlin).Format(time.DateOnly)
 		teams, err := a.store.ScheduleTeams(ctx, season.ID)
 		if err != nil {
 			return err
@@ -144,7 +152,11 @@ func (a *API) adminSchedule(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		for _, m := range matches {
-			resp.Matches = append(resp.Matches, toScheduleMatch(m))
+			j := toScheduleMatch(m)
+			if by := reportBy[m.MatchdayID]; m.MatchdayNo != nil && by != "" && by < today && m.ScheduledAt == nil && !j.HasResult && !j.Official {
+				j.DateOverdue = true
+			}
+			resp.Matches = append(resp.Matches, j)
 		}
 	}
 	judges, err := a.store.ScheduleAccounts(ctx, "judge")
@@ -260,6 +272,10 @@ func scheduleError(err error) error {
 		e = Conflict(se.Team + " spielt an diesem Spieltag schon.")
 	case store.ProblemHasResult:
 		e = Conflict("Für dieses Spiel gibt es schon ein Ergebnis. Es bleibt mit seinen Teams.")
+	case store.ProblemLive:
+		e = Conflict("Dieses Spiel läuft gerade. Es bleibt mit seinen Teams.")
+	case store.ProblemHasRoom:
+		e = Conflict("Der Spielraum dieses Spiels wurde schon geöffnet. Es bleibt mit seinen Teams.")
 	case store.ProblemHasGames:
 		e = Conflict("Für dieses Spiel sind schon Partien eingetragen. Es bleibt mit seinen Teams.")
 	case store.ProblemHasDecks:
@@ -270,6 +286,12 @@ func scheduleError(err error) error {
 		e = BadRequest("Diesen Streamer gibt es nicht.")
 	case store.ProblemTooFewTeams:
 		e = Conflict("In dieser Division spielen weniger als zwei Teams.")
+	case store.ProblemTeamCount:
+		e = Conflict(fmt.Sprintf("Das Saisonformat verlangt %d Teams in dieser Division, eingetragen sind %d.", se.Need, se.Have))
+	case store.ProblemRelegationPending:
+		e = Conflict("Die Relegationen vor dieser Saison sind noch nicht entschieden. Der Spielplan wartet auf beide Ergebnisse.")
+	case store.ProblemIncompleteRoundRobin:
+		e = Conflict("Mit den schon angelegten Spielen ergäbe sich keine vollständige Einfachrunde. Prüf die Vorschau.")
 	case store.ProblemTooFewMatchdays:
 		e = Conflict(fmt.Sprintf("Der Spielplan braucht %d Spieltage, die Saison hat %d. Leg zuerst die fehlenden Spieltage an.", se.Need, se.Have))
 	default:
@@ -362,6 +384,30 @@ type schedulePlanResponse struct {
 	Unplaced []plannedMatchJSON `json:"unplaced"`
 	// False for a dry run: nothing was written.
 	Applied bool `json:"applied"`
+	// For a season format with a fixed round robin (dach2027), else null.
+	Check *roundRobinCheckJSON `json:"check"`
+}
+
+type roundRobinCheckJSON struct {
+	OK                bool  `json:"ok"`
+	Teams             int   `json:"teams"`
+	Pairs             int   `json:"pairs"`
+	WantPairs         int   `json:"wantPairs"`
+	Repeats           int   `json:"repeats"`
+	PerMatchday       []int `json:"perMatchday"`
+	WantPerMatchday   int   `json:"wantPerMatchday"`
+	MinAppearances    int   `json:"minAppearances"`
+	MaxAppearances    int   `json:"maxAppearances"`
+	Elsewhere         int   `json:"elsewhere"`
+	RelegationPending bool  `json:"relegationPending"`
+}
+
+func toRoundRobinCheck(c *store.RoundRobinCheck) *roundRobinCheckJSON {
+	if c == nil {
+		return nil
+	}
+	return &roundRobinCheckJSON{c.OK(), c.Teams, c.Pairs, c.WantPairs, c.Repeats, c.PerMatchday, c.WantPerMatchday,
+		c.MinAppearances, c.MaxAppearances, c.Elsewhere, c.RelegationPending}
 }
 
 func toPlanned(list []store.PlannedMatch) []plannedMatchJSON {
@@ -388,6 +434,6 @@ func (a *API) adminGenerateSchedule(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return scheduleError(err)
 	}
-	writeJSON(w, schedulePlanResponse{toPlanned(plan.Matches), plan.Skipped, toPlanned(plan.Unplaced), !req.DryRun})
+	writeJSON(w, schedulePlanResponse{toPlanned(plan.Matches), plan.Skipped, toPlanned(plan.Unplaced), !req.DryRun, toRoundRobinCheck(plan.Check)})
 	return nil
 }

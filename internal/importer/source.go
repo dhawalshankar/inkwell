@@ -15,7 +15,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -48,7 +47,9 @@ type httpSource struct {
 	jsonLimit int64
 	fileLimit int64
 
-	mu   sync.Mutex
+	// slot is held from wait until the response arrives, so requests never
+	// overlap and next is only touched by the holder.
+	slot chan struct{}
 	next time.Time
 }
 
@@ -56,7 +57,7 @@ type httpSource struct {
 // site's own host and Google's image hosts only.
 func NewHTTP(base, userAgent string) Source {
 	h := &httpSource{userAgent: userAgent, spacing: requestSpacing, backoff: time.Second,
-		jsonLimit: maxJSONBytes, fileLimit: maxFileBytes}
+		jsonLimit: maxJSONBytes, fileLimit: maxFileBytes, slot: make(chan struct{}, 1)}
 	h.base, h.baseErr = url.Parse(base)
 	if h.baseErr == nil && (h.base.Scheme != "http" && h.base.Scheme != "https" || h.base.Host == "") {
 		h.baseErr = fmt.Errorf("base URL %q is not http(s)", base)
@@ -70,7 +71,7 @@ func NewHTTP(base, userAgent string) Source {
 			if err := h.allow(req.URL); err != nil {
 				return err
 			}
-			return h.wait(req.Context())
+			return sleep(req.Context(), h.spacing)
 		},
 	}
 	return h
@@ -162,6 +163,7 @@ func (h *httpSource) get(ctx context.Context, raw, accept string, limit int64) (
 }
 
 func (h *httpSource) do(ctx context.Context, u *url.URL, accept string, limit int64) ([]byte, *http.Response, error) {
+	defer h.answered() // Release after the response body closes, including on errors.
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return nil, nil, err
@@ -190,17 +192,26 @@ func (h *httpSource) do(ctx context.Context, u *url.URL, accept string, limit in
 	return body, resp, nil
 }
 
-// wait reserves the next request slot, shared by JSON and File.
+// wait takes the request slot, shared by JSON and File, once spacing has
+// passed since the previous response. Counting from the response rather than
+// from a booked start time means a request that leaves late (a slow timer, a
+// slow server) can't leave the next one less than spacing behind it.
 func (h *httpSource) wait(ctx context.Context) error {
-	h.mu.Lock()
-	now := time.Now()
-	at := h.next
-	if at.Before(now) {
-		at = now
+	select {
+	case h.slot <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
 	}
-	h.next = at.Add(h.spacing)
-	h.mu.Unlock()
-	return sleep(ctx, at.Sub(now))
+	if err := sleep(ctx, time.Until(h.next)); err != nil {
+		<-h.slot
+		return err
+	}
+	return nil
+}
+
+func (h *httpSource) answered() {
+	h.next = time.Now().Add(h.spacing)
+	<-h.slot
 }
 
 func (h *httpSource) retryDelay(retryAfter string, attempt int) time.Duration {

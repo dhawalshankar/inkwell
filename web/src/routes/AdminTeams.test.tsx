@@ -31,6 +31,12 @@ const team = (over: Partial<AdminTeam>): AdminTeam => ({
   players: 6,
   matches: 4,
   managers: 0,
+  homepage: null,
+  instagram: null,
+  twitch: null,
+  youtube: null,
+  twitterX: null,
+  consent: null,
   ...over,
 });
 
@@ -38,7 +44,7 @@ const team = (over: Partial<AdminTeam>): AdminTeam => ({
 function fakeTeams() {
   const calls: Call[] = [];
   const teams: AdminTeam[] = [
-    team({ logo: "abc.png", imported: true, managers: 2 }),
+    team({ logo: "abc.png", imported: true, managers: 2, consent: { at: "2026-11-08T16:00:00Z", by: "Mo" }, homepage: "https://tfk.example" }),
     team({ id: 2, slug: "glimmer-gang", name: "Glimmer Gang", short: null, entry: { division: 2, qualifier: false }, players: 0, matches: 0 }),
     team({ id: 3, slug: "kartenkobolde", name: "Kartenkobolde", seasons: 0, entry: null, players: 0, matches: 0, active: false }),
   ];
@@ -53,6 +59,10 @@ function fakeTeams() {
       const method = init?.method ?? "GET";
       const body = typeof init?.body === "string" ? JSON.parse(init.body) : init?.body;
       calls.push({ method, url, body });
+      if (url === "/api/admin/teams/1/addresses") {
+        const address = { name: "Tintenfische e. V.", street: "Hafenweg 2", extra: "", zip: "50667", city: "Köln", country: "Deutschland" };
+        return json({ enabled: true, shipping: { address, updatedAt: "2026-11-08T12:00:00Z" }, billing: { address: null, updatedAt: null } });
+      }
       if (url === "/api/admin/teams/1/managers") {
         if (method === "GET") return json(managers);
         const manager = { accountId: 9, email: body.email, name: "", active: false, addedAt: "2026-11-08T10:00:00Z" };
@@ -141,6 +151,11 @@ test("a new team's address follows its name", async () => {
     logoScale: 1,
     active: true,
     sortOrder: 0,
+    homepage: null,
+    instagram: null,
+    twitch: null,
+    youtube: null,
+    twitterX: null,
   });
 });
 
@@ -276,4 +291,47 @@ test("removing a manager says what follows and asks first", async () => {
   expect(await screen.findByText("Manager entfernt")).toBeInTheDocument();
   const back = within(await screen.findByRole("dialog", { name: "Manager von Tintenfische Köln" }));
   await vi.waitFor(() => expect(back.queryByText("Mo")).not.toBeInTheDocument());
+});
+
+test("a team's addresses show only after asking, since each look is logged", async () => {
+  const user = userEvent.setup();
+  const calls = fakeTeams();
+  render("/admin/teams");
+  const row = (await screen.findByText("Tintenfische Köln")).closest("tr")!;
+  await user.click(within(row).getByRole("button", { name: /Aktionen/ }));
+  await user.click(await screen.findByRole("menuitem", { name: "Versand & Rechnung" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Adressen von Tintenfische Köln" }));
+  expect(dialog.getByText(/Jedes Anzeigen wird protokolliert/)).toBeInTheDocument();
+  expect(calls.some((c) => c.url === "/api/admin/teams/1/addresses")).toBe(false);
+  await user.click(dialog.getByRole("button", { name: "Adressen anzeigen" }));
+  expect(await dialog.findByText("Hafenweg 2")).toBeInTheDocument();
+  expect(dialog.getByText("50667 Köln")).toBeInTheDocument();
+  expect(dialog.getByText("Nicht hinterlegt: Die Rechnung geht an die Versandadresse.")).toBeInTheDocument();
+  expect(calls.filter((c) => c.url === "/api/admin/teams/1/addresses")).toEqual([{ method: "POST", url: "/api/admin/teams/1/addresses", body: {} }]);
+});
+
+test("the list shows which teams haven't agreed to publish, and the dialog edits links and says who agreed", async () => {
+  const calls = fakeTeams();
+  const user = userEvent.setup();
+  render("/admin/teams");
+  const glimmer = (await screen.findByText("Glimmer Gang")).closest("tr")!;
+  expect(within(glimmer).getByText("Nicht freigegeben")).toBeInTheDocument();
+  const tfk = screen.getByText("Tintenfische Köln").closest("tr")!;
+  expect(within(tfk).queryByText("Nicht freigegeben")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Aktionen für Tintenfische Köln" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Bearbeiten" }));
+  let dialog = within(await screen.findByRole("dialog", { name: "Tintenfische Köln bearbeiten" }));
+  expect(dialog.getByText(/freigegeben am .* von Mo\./)).toBeInTheDocument();
+  expect(dialog.getByLabelText("Website")).toHaveValue("https://tfk.example");
+  await user.type(dialog.getByLabelText("YouTube"), "https://youtube.example/tfk");
+  await user.clear(dialog.getByLabelText("Website"));
+  await user.click(dialog.getByRole("button", { name: "Speichern" }));
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(calls.find((c) => c.url === "/api/admin/teams/1")?.body).toMatchObject({ homepage: null, youtube: "https://youtube.example/tfk", twitch: null });
+
+  await user.click(screen.getByRole("button", { name: "Aktionen für Glimmer Gang" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Bearbeiten" }));
+  dialog = within(await screen.findByRole("dialog", { name: "Glimmer Gang bearbeiten" }));
+  expect(dialog.getByText(/noch nicht zugestimmt/)).toBeInTheDocument();
 });

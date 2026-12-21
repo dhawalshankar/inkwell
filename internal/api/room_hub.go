@@ -30,8 +30,12 @@ var errHubFull = errors.New("too many room streams")
 type roomSnap struct {
 	room  draft.Room
 	state draft.State
+	// Set instead of room and state for a dach2027 match.
+	duel *duelSnap
+	seq  int64
 	// Counts the room's refreshes; a gate passing refreshes without a new seq.
 	gen int64
+	at  time.Time
 }
 
 type roomChat struct {
@@ -51,9 +55,16 @@ type hubRoom struct {
 	timer *time.Timer
 }
 
+type duelSnap struct {
+	room  draft.DuelRoom
+	state draft.DuelState
+}
+
 type roomHub struct {
 	load func(ctx context.Context, id int64) (draft.Room, error)
-	now  func() time.Time
+	// Loads a duel at now; nil: duels aren't streamed.
+	loadDuel func(ctx context.Context, id int64, now time.Time) (draft.DuelRoom, error)
+	now      func() time.Time
 
 	mu     sync.Mutex
 	rooms  map[int64]*hubRoom
@@ -122,12 +133,44 @@ func (h *roomHub) Notify(id int64) {
 	}
 }
 
-func (h *roomHub) refresh(id int64) {
-	r, err := h.load(context.Background(), id)
-	var st draft.State
-	if err == nil {
-		st, err = draft.Replay(r, h.now())
+// load reads the room as its pinned format says: a legacy room, or a duel.
+func (h *roomHub) snap(id int64) (*roomSnap, error) {
+	ctx := context.Background()
+	r, err := h.load(ctx, id)
+	if err != nil {
+		return nil, err
 	}
+	now := h.now()
+	if r.Match.Format == draft.FormatDACH2027 {
+		if h.loadDuel == nil {
+			return nil, draft.ErrFormat
+		}
+		dr, err := h.loadDuel(ctx, id, now)
+		if err != nil {
+			return nil, err
+		}
+		st, err := draft.ReplayDuel(dr, now)
+		if err != nil {
+			return nil, err
+		}
+		return &roomSnap{duel: &duelSnap{dr, st}, seq: st.Seq}, nil
+	}
+	st, err := draft.Replay(r, now)
+	if err != nil {
+		return nil, err
+	}
+	return &roomSnap{room: r, state: st, seq: st.Seq}, nil
+}
+
+func (s *roomSnap) nextChange() *time.Time {
+	if s.duel != nil {
+		return s.duel.state.NextChange()
+	}
+	return s.state.NextChange()
+}
+
+func (h *roomHub) refresh(id int64) {
+	next, err := h.snap(id)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	hr := h.rooms[id]
@@ -139,17 +182,51 @@ func (h *roomHub) refresh(id int64) {
 		h.arm(hr, id, refreshRetry)
 		return
 	}
-	// Concurrent refreshes may finish out of order; an older room never wins.
-	if hr.snap != nil && hr.snap.state.Seq > st.Seq {
-		return
+	h.install(hr, id, next)
+}
+
+// offerEvery is how often a stream's own reload of a duel may replace the
+// room's snapshot without a new event.
+var offerEvery = time.Minute
+
+// offer hands the hub a duel a stream just loaded itself, so a roster or
+// grant change that wrote no event reaches every stream, at most once per
+// offerEvery. It returns the snapshot the stream is to send and the gen that
+// marks it sent; gen is -1 when the hub doesn't hold it.
+func (h *roomHub) offer(id int64, next *roomSnap) (*roomSnap, int64) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	hr := h.rooms[id]
+	if hr == nil || h.closed {
+		return next, -1
 	}
-	var gen int64
+	cur := hr.snap
+	if cur != nil && cur.duel != nil && cur.seq > next.seq {
+		return cur, cur.gen
+	}
+	if cur == nil || cur.duel == nil || next.seq > cur.seq || h.now().Sub(cur.at) >= offerEvery {
+		if h.install(hr, id, next) {
+			return next, next.gen
+		}
+		return next, -1
+	}
+	return next, cur.gen
+}
+
+// install makes next the room's snapshot and wakes its streams; an older
+// room never wins over a newer one, as concurrent refreshes may finish out
+// of order. h.mu is held.
+func (h *roomHub) install(hr *hubRoom, id int64, next *roomSnap) bool {
+	if hr.snap != nil && hr.snap.seq > next.seq {
+		return false
+	}
+	next.at = h.now()
 	if hr.snap != nil {
-		gen = hr.snap.gen + 1
+		next.gen = hr.snap.gen + 1
 	}
-	hr.snap = &roomSnap{r, st, gen}
+	hr.snap = next
 	h.arm(hr, id, 0)
-	if at := st.NextChange(); at != nil {
+	if at := next.nextChange(); at != nil {
 		h.arm(hr, id, max(at.Sub(h.now()), time.Second)+gateSlack)
 	}
 	for sub := range hr.subs {
@@ -158,6 +235,7 @@ func (h *roomHub) refresh(id int64) {
 		default:
 		}
 	}
+	return true
 }
 
 // arm sets the room's refresh timer to fire after wait; 0 stops it. h.mu is held.

@@ -5,6 +5,7 @@ import {
   useAdminResult,
   useLiveResult,
   usePublishResult,
+  useReopenResult,
   useResetResult,
   useSaveResult,
   type AdminResult,
@@ -12,11 +13,12 @@ import {
   type ResultPlayer,
   type Winner,
 } from "../../../api/adminResults";
-import { ApiError } from "../../../api/client";
+import { ApiError, fieldError, formError } from "../../../api/client";
 import { ConfirmDialog } from "../../../features/admin/ConfirmDialog";
 import { InkIcon, type Ink } from "../../../features/InkPair";
 import { DialogSwitch, useDialog } from "../../../features/admin/useDialog";
 import { onSubmit } from "../../../features/AuthCard";
+import { TextArea } from "../../../features/TextArea";
 import { de } from "../../../i18n/de";
 import { cn } from "../../../lib/cn";
 import { formatLongMatchDate } from "../../../lib/format";
@@ -56,12 +58,16 @@ export function ResultEditor({ id }: { id: number }) {
   const [version, setVersion] = useState(0);
   return (
     <Query query={query} loading={<Skeleton className="h-96" />}>
-      {(m) => (
-        <div className="flex flex-col gap-4">
-          <Header m={m} onReset={() => setVersion((v) => v + 1)} />
-          <Editor key={version} m={m} onSaved={() => setVersion((v) => v + 1)} />
-        </div>
-      )}
+      {(m) =>
+        m.format === "dach2027" ? (
+          <DuelResult m={m} />
+        ) : (
+          <div className="flex flex-col gap-4">
+            <Header m={m} onReset={() => setVersion((v) => v + 1)} />
+            <Editor key={version} m={m} onSaved={() => setVersion((v) => v + 1)} />
+          </div>
+        )
+      }
     </Query>
   );
 }
@@ -189,6 +195,81 @@ function ResetDialog({ id, onDone }: { id: number; onDone: () => void }) {
         })
       }
     />
+  );
+}
+
+function DuelResult({ m }: { m: AdminResult }) {
+  const dialog = useDialog<{ reopen: number }>();
+  const date = m.scheduledAt ? formatLongMatchDate(m.scheduledAt) : null;
+  const where = m.stageLabel ?? t.matchday(m.matchday?.no ?? null);
+  return (
+    <div className="flex flex-col gap-3">
+      <Link to={`/admin/ergebnisse?saison=${m.season.id}`} className="inline-flex items-center gap-1 text-sm">
+        <ArrowLeft className="size-4" />
+        {t.back}
+      </Link>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <h2 className="text-xl break-words">
+            {m.teamA.name} – {m.teamB.name}
+          </h2>
+          <p className="text-sm text-muted">
+            {m.season.name} · {where} · {t.division(m.division)}
+            {date && ` · ${date}`}
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {m.isLive && <Badge tone="danger">{t.state.live}</Badge>}
+            <Badge tone={m.published ? "success" : undefined}>{m.published ? t.state.published : t.state.unpublished}</Badge>
+            {m.dachRevision != null ? <Badge>{t.duel.revision(m.dachRevision, m.dachCorrection)}</Badge> : <Badge tone="warning">{t.state.incomplete}</Badge>}
+            <Link to={`/match/${m.id}`} className="inline-flex items-center gap-1 text-sm">
+              {t.duel.room}
+              <ExternalLink className="size-3.5" />
+            </Link>
+          </div>
+        </div>
+        {m.dachRevision != null && (
+          <Button variant="secondary" onClick={() => dialog.open("reopen", m.dachRevision!)}>
+            {t.duel.reopen}
+          </Button>
+        )}
+      </div>
+      <p className="rounded-lg border border-border bg-surface-2 p-3 text-sm">{m.dachRevision != null ? t.duel.hint : t.duel.noResult}</p>
+      <DialogSwitch dialog={dialog} views={{ reopen: (revision) => <ReopenDialog id={m.id} revision={revision} onDone={dialog.close} /> }} />
+    </div>
+  );
+}
+
+const maxReopenReason = 1000;
+
+function ReopenDialog({ id, revision, onDone }: { id: number; revision: number; onDone: () => void }) {
+  const reopen = useReopenResult(id);
+  const toast = useToast();
+  const [reason, setReason] = useState("");
+  const err = reopen.error;
+  return (
+    <ConfirmDialog
+      title={t.duel.reopenTitle(revision)}
+      description={t.duel.reopenHint}
+      action={t.duel.reopenButton}
+      pending={reopen.isPending}
+      disabled={!reason.trim() || !!fieldError(err, "revision")}
+      error={formError(err, ["reason"])}
+      onConfirm={() =>
+        reopen.mutate({ revision, reason: reason.trim() }, () => {
+          toast({ title: t.duel.reopened, tone: "success" });
+          onDone();
+        })
+      }
+    >
+      <TextArea
+        label={t.duel.reason}
+        hint={t.duel.reasonHint}
+        value={reason}
+        maxLength={maxReopenReason}
+        error={fieldError(err, "reason")}
+        onChange={(e) => setReason(e.target.value)}
+      />
+    </ConfirmDialog>
   );
 }
 

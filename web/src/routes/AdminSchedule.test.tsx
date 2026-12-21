@@ -32,6 +32,7 @@ const base: Omit<ScheduleMatch, "id" | "teamA" | "teamB"> = {
   imported: false,
   games: 0,
   decks: 0,
+  dateOverdue: false,
 };
 
 function schedule(): AdminSchedule {
@@ -39,8 +40,8 @@ function schedule(): AdminSchedule {
     season: { id: 3, name: "Saison 3", current: true },
     seasons: [{ id: 3, name: "Saison 3", current: true }],
     matchdays: [
-      { id: 1, no: 1, dateFrom: "2026-09-07", dateTo: "2026-09-20" },
-      { id: 2, no: 2, dateFrom: "2026-09-21", dateTo: "2026-10-04" },
+      { id: 1, no: 1, dateFrom: "2026-09-07", dateTo: "2026-09-20", reportBy: "" },
+      { id: 2, no: 2, dateFrom: "2026-09-21", dateTo: "2026-10-04", reportBy: "" },
     ],
     teams: [alpha, beta, gamma, delta, epsilon],
     matches: [
@@ -73,6 +74,7 @@ const plan: SchedulePlan = {
   skipped: 1,
   unplaced: [{ matchdayNo: 2, teamA: alpha, teamB: beta }],
   applied: false,
+  check: null,
 };
 
 // fakeSchedule answers the auth and schedule API and records every call. A
@@ -235,4 +237,30 @@ test("generating the schedule previews the new matches before creating them", as
   await user.click(dialog.getByRole("button", { name: "Spiele anlegen" }));
   expect(await screen.findByText("2 Spiele angelegt")).toBeInTheDocument();
   expect(calls.filter((c) => c.url === "/api/admin/schedule/generate").map((c) => c.body)).toContainEqual({ season: 3, division: 1, dryRun: false });
+});
+
+test("a 2027 round robin shows its check; an overdue date is flagged", async () => {
+  const data = schedule();
+  data.matchdays[0].reportBy = "2026-09-13";
+  data.matches[0].dateOverdue = true;
+  const calls = fakeSchedule(data);
+  const check = { ok: false, teams: 12, pairs: 64, wantPairs: 66, repeats: 0, perMatchday: [6, 5], wantPerMatchday: 6, minAppearances: 10, maxAppearances: 11, elsewhere: 0, relegationPending: true };
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    const url = String(input);
+    calls.push({ method: init?.method ?? "GET", url, body: init?.body ? JSON.parse(init.body as string) : undefined });
+    if (url === "/api/admin/schedule/generate") return Response.json({ ...plan, check });
+    if (url.startsWith("/api/admin/schedule")) return Response.json(data);
+    return Response.json({ account: { id: 1, email: "kim@example.org", name: "Kim", roles: ["admin"] } });
+  });
+  const user = userEvent.setup();
+  render("/admin/spielplan");
+  const badge = await screen.findByText("Kein Termin gemeldet");
+  expect(badge).toHaveAttribute("title", "Die Meldefrist lief am 13. September 2026 ab. Die Liga legt den Termin fest.");
+
+  await user.click(screen.getByRole("button", { name: "Spielplan erzeugen" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Spielplan erzeugen" }));
+  expect(await dialog.findByText("64 von 66 Paarungen")).toBeInTheDocument();
+  expect(dialog.getByText("Spiele je Spieltag: 6, 5 (je 6)")).toBeInTheDocument();
+  expect(dialog.getByText(/Relegationen vor der Saison/)).toBeInTheDocument();
+  expect(dialog.getByRole("button", { name: "Spiele anlegen" })).toBeDisabled();
 });
