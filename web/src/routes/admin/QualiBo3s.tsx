@@ -180,7 +180,7 @@ export function QualiBo3Dialog({ tournament, pairing, onDone }: { tournament: nu
       </DialogContent>
     );
   }
-  const blocked = !isDach(opened) ? t.legacy : opened.b === null ? t.bye : opened.ratingSeasonId === null ? t.notRated : opened.status === "pending" ? t.notPlayed : null;
+  const blocked = opened.ratingSeasonId === null ? t.notRated : opened.b === null ? t.bye : opened.status === "pending" ? t.notPlayed : null;
   if (blocked) {
     return (
       <DialogContent title={title}>

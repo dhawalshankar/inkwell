@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -417,5 +418,118 @@ func TestNotifyDACHProposalSaysItLapses(t *testing.T) {
 	if len(sent) != 1 || !strings.Contains(sent[0].body, "verfällt er; ohne Einigung legt die Ligaleitung den Termin fest") ||
 		!strings.Contains(sent[0].body, "vorläufige Regel") || strings.Contains(sent[0].body, "wird er verbindlich") {
 		t.Fatalf("mails %+v", sent)
+	}
+}
+
+// notifiedKinds counts the records by the first part of their key.
+func notifiedKinds(t *testing.T, s *store.Store) map[string]int {
+	t.Helper()
+	out := map[string]int{}
+	if err := s.Write(context.Background(), func(tx *sql.Tx) error {
+		rows, err := tx.Query("SELECT substr(key, 1, instr(key, ':') - 1), count(*) FROM notifications_sent GROUP BY 1")
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var kind string
+			var n int
+			if err := rows.Scan(&kind, &n); err != nil {
+				return err
+			}
+			out[kind] = n
+		}
+		return rows.Err()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestNothingGoesOutTwiceAfterPruning(t *testing.T) {
+	s, _ := league(t)
+	ctx := context.Background()
+	d, h := testDiscord(t, status(http.StatusNoContent, ""))
+	m := &fakeMail{}
+	n := &Notifier{Store: s, Mail: m, Discord: d, PublicURL: "https://liga.example"}
+	run(t, n, t0)
+
+	// Everything there is to announce, the result of a match without a date
+	// included: it counts as recent for good.
+	at := func(d time.Duration) string { return t0.Add(d).Format(time.RFC3339) }
+	exec(t, s, `
+		INSERT INTO schedule_proposals (match_id, team_id, starts_at, respond_by, created_at, status, decided_at) VALUES
+			(20, 1, '2026-12-03T18:00:00Z', '2026-11-24T23:00:00Z', ?1, 'declined', ?2);
+		INSERT INTO surveys (id, season_id, title, opens_at, closes_at, created_at) VALUES (1, 1, 'Spieltermine', ?1, ?3, ?1);
+		INSERT INTO news (id, slug, title, body, published_at) VALUES (1, 'start', 'Los geht es', 'Text', ?1);
+		INSERT INTO matches (id, season_id, stage, matchday_id, team_a, team_b, scheduled_at) VALUES (21, 1, 'regular', 1, 2, 1, '2026-11-12T18:00:00Z');
+		INSERT INTO streamers (id, slug, name, public, created_at) VALUES (1, 'sina', 'Sina', 1, ?1);
+		INSERT INTO streams (match_id, streamer_id, channel, claimed_at) VALUES (21, 1, 'own', ?1);
+		UPDATE matches SET has_result = 1, published = 1, score_a = 4, score_b = 2 WHERE id = 20`,
+		at(time.Minute), at(2*time.Minute), at(5*24*time.Hour))
+	for _, key := range []string{"proposal.accepted:7:account:1", "proposal.default:7:account:1", "discord.ruling:21", "twitch.title:21", "later.kind:1"} {
+		if err := s.RecordNotification(ctx, key, "discord", store.NotificationSent, nil, t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	mails, posts := map[string]int{}, 0
+	step := func(now time.Time) {
+		t.Helper()
+		if _, err := s.PruneNotifications(ctx, now); err != nil {
+			t.Fatal(err)
+		}
+		run(t, n, now)
+		for _, sent := range m.take() {
+			mails[sent.to+": "+sent.subject]++
+		}
+		posts = int(h.calls.Load())
+	}
+	for hour := 1; hour <= 30*24; hour += 5 {
+		if hour == 5*24+1 {
+			exec(t, s, "UPDATE matches SET has_result = 1, published = 1, score_a = 3, score_b = 3 WHERE id = 21")
+		}
+		// Switched off for a while with its results fresh and its first matchday ahead.
+		exec(t, s, "UPDATE seasons SET is_current = ?", hour != 10*24+11)
+		step(t0.Add(time.Duration(hour) * time.Hour))
+	}
+	// News, two results, the complete matchday and the streams of one day.
+	if posts != 5 {
+		t.Errorf("%d posts, want 5", posts)
+	}
+	want := map[string]int{
+		"b@example.org: Inkwell: neuer Terminvorschlag": 1, "a@example.org: Inkwell: Terminvorschlag abgelehnt": 1,
+	}
+	for _, to := range []string{"a@example.org", "b@example.org"} {
+		for _, subject := range []string{"neue Umfrage", "Umfrage endet bald", "Ligabeitrag", "Erinnerung an den Ligabeitrag"} {
+			want[to+": Inkwell: "+subject] = 1
+		}
+	}
+	if !maps.Equal(mails, want) {
+		t.Errorf("mails %v, want %v", mails, want)
+	}
+	if left := notifiedKinds(t, s); !maps.Equal(left, map[string]int{
+		"survey.reminder": 2, "discord.news": 1, "discord.result": 2, "discord.recap": 1, "fee.notice": 2, "fee.reminder": 2,
+		"discord.ruling": 1, "twitch.title": 1, "later.kind": 1,
+	}) {
+		t.Errorf("records left: %v", left)
+	}
+
+	// Edits that make an old event look new again.
+	later := t0.AddDate(0, 0, 40)
+	exec(t, s, `UPDATE surveys SET closes_at = ?1; UPDATE news SET published_at = ?2; UPDATE seasons SET is_current = 0`,
+		later.Add(30*time.Hour).Format(time.RFC3339), later.Format(time.RFC3339))
+	step(later.Add(time.Hour))
+	exec(t, s, "UPDATE seasons SET is_current = 1")
+	step(later.Add(2 * time.Hour))
+	if got := int(h.calls.Load()); got != 5 || !maps.Equal(mails, want) {
+		t.Errorf("after the edits: %d posts, mails %v", got, mails)
+	}
+
+	exec(t, s, `UPDATE seasons SET is_current = 0; UPDATE matches SET scheduled_at = '2026-11-11T18:00:00Z' WHERE id = 20;
+		DELETE FROM surveys; DELETE FROM news`)
+	step(later.Add(3 * time.Hour))
+	if left := notifiedKinds(t, s); !maps.Equal(left, map[string]int{"later.kind": 1}) {
+		t.Errorf("records left of a former season: %v", left)
 	}
 }

@@ -217,6 +217,15 @@ func TestDuelWinnersInListsAndBrackets(t *testing.T) {
 			t.Errorf("calendar without %q", line)
 		}
 	}
+	for what, times := range map[string]string{
+		"published duel": "DTSTART:20270216T190000Z\r\nDTEND:20270216T220000Z\r\n",
+		"coming duel":    "DTSTART:20271209T150000Z\r\nDTEND:20271209T180000Z\r\n",
+		"legacy match":   "DTSTART:20260908T180000Z\r\nDTEND:20260908T200000Z\r\n",
+	} {
+		if !strings.Contains(ics, times) {
+			t.Errorf("calendar has a wrong length for the %s", what)
+		}
+	}
 	if _, desc, _, err := a.MatchTitle(httptest.NewRequest("GET", "/match/1", nil), 1); err != nil || !strings.Contains(desc, "Endstand 2:2 (5:4 nach Spielen)") {
 		t.Errorf("title %q %v", desc, err)
 	}

@@ -178,10 +178,9 @@ func qualiBo3Error(err error) error {
 		return NotFound("Diese Begegnung gibt es nicht.")
 	case errors.Is(err, store.ErrQualifierWrongTournament):
 		return &Error{Status: http.StatusConflict, Code: "wrong_tournament", Message: "Diese Begegnung gehört zu einem anderen Turnier.", Field: "tournamentId"}
-	case errors.Is(err, store.ErrQualifierNotDach):
-		return BadRequest("Einzelergebnisse werden nur für Qualifikationen nach Ligakonzept 2027 erfasst.")
 	case errors.Is(err, store.ErrQualifierNotRated):
-		return &Error{Status: http.StatusConflict, Code: "not_rated", Message: "Diese Qualifikation zählt für keine Saison-ELO."}
+		return &Error{Status: http.StatusConflict, Code: "not_rated",
+			Message: "Für diese Qualifikation ist keine ELO-Saison gesetzt, deshalb werden keine Einzelergebnisse erfasst. Setzen lässt sie sich unter /admin/qualifikation, solange das Turnier noch nicht begonnen hat."}
 	case errors.Is(err, store.ErrQualifierBye):
 		return BadRequest("Ein Freilos hat keine Einzelergebnisse.")
 	case errors.Is(err, store.ErrQualifierNotPlayed):
