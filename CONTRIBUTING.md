@@ -8,6 +8,8 @@ Issues and pull requests are welcome, in German or English. For anything larger 
 4. A new table or column needs a new migration (never edit an existing one) and a decision in `internal/sanitize/policy.go`.
 5. Storing something new about a person, or loading something from another host, also changes `internal/legal/datenschutz.md`.
 
+Contributions are under the repository's license, the [GNU AGPL, version 3](LICENSE).
+
 Never put real players' data in tests, fixtures, issues or screenshots. `testdata/` is made up.
 
 How the code is organised is in the [README](README.md), the design in [docs/DESIGN.md](docs/DESIGN.md).

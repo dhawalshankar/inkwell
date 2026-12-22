@@ -106,3 +106,9 @@ The full plan, including the survey of the original's ~55 routes, the design sys
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md); report security problems as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+Copyright © 2026 Sebastian Siebert and contributors. [GNU AGPL, version 3](LICENSE): use, change and host it freely, but offer the source of your version to its users.
+
+Not covered: the card data in `testdata/lorcast` (from Lorcast; Disney Lorcana belongs to Disney and Ravensburger) and the league's own document `docs/ligakonzept-2027.md` with its image.
