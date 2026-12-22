@@ -118,6 +118,9 @@ test("a Season 4 duel from the lineups to the published result, both managers an
     }
     expect(JSON.stringify(await view(spectator)), when).not.toContain('"list"');
     await expect(spectator.getByText(t.lineup.showList)).toHaveCount(0);
+    const { viewer, lineups, tables } = await view(first);
+    const other = viewer.side === "a" ? "b" : "a";
+    expect(JSON.stringify([lineups[other], tables.map((tb) => tb[other])]), when).not.toContain('"list"');
   };
   await hiddenDecks("lineups in");
 
@@ -159,6 +162,7 @@ test("a Season 4 duel from the lineups to the published result, both managers an
     const page = bySide[next.side];
     turns.push(`${next.table}${next.side === winner ? "A" : "B"}`);
     await expect(page.getByText(t.seating.yourTurn(next.table, next.blind))).toBeVisible();
+    if (turns.length === 1) await auditRoom(page, "duel-seating-team");
     await expect(spectator.getByText(t.seating.turn(teams[next.side].name, next.table, next.blind))).toBeVisible();
     await page.getByRole("combobox", { name: t.seating.pick, exact: true }).click();
     const option = page.getByRole("option").first();
@@ -169,7 +173,6 @@ test("a Season 4 duel from the lineups to the published result, both managers an
     if (turns.length === 1) {
       await expect(spectator.getByText(name).first()).toBeVisible();
       await unseen(spectator, everyone.filter((n) => n !== name));
-      await auditRoom(page, "duel-seating-team");
       await hiddenDecks("first seat");
     }
   }
@@ -188,6 +191,7 @@ test("a Season 4 duel from the lineups to the published result, both managers an
       for (const page of [bySide.a, bySide.b, admin]) await expect(table(page, no).getByText(`${t.tables.observer}: ${observer}`, { exact: true })).toBeVisible();
     }
   }
+  expect(JSON.stringify(await view(spectator))).not.toContain('"observer"');
   await expect(spectator.getByText(t.tables.observer)).toHaveCount(0);
 
   const player = (no: number, side: DuelSide) => seated.find((tb) => tb.no === no)![side].player!.name;

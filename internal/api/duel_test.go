@@ -153,7 +153,7 @@ func TestDuelDecksStayHiddenUntilPublication(t *testing.T) {
 		if n := len(getJSON[decksResponse](t, f.a, "/api/public/decks?season=4").Decks); (n == 8) != public || !public && n != 0 {
 			t.Errorf("%s: %d decks listed", when, n)
 		}
-		if m := getJSON[matchDetailResponse](t, f.a, "/api/public/match/1"); (len(m.Decks["a"]) == 4) != public || !public && len(m.Decks["a"])+len(m.Decks["b"]) != 0 {
+		if m := getJSON[matchDetailResponse](t, f.a, "/api/public/match/1"); (len(m.Decks["a"]) == 4 && len(m.Decks["b"]) == 4) != public || !public && len(m.Decks["a"])+len(m.Decks["b"]) != 0 {
 			t.Errorf("%s: match page lists %+v", when, m.Decks)
 		}
 		if n := len(getJSON[playerDetailResponse](t, f.a, "/api/player/p1").PlayedDecks); (n == 1) != public {
