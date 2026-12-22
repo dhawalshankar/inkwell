@@ -17,6 +17,7 @@ var (
 	ErrInitialMembership = errors.New("membership is part of the initial roster")
 	ErrMembershipVoided  = errors.New("membership was voided")
 	ErrLaterTransfer     = errors.New("a later transfer started from this membership")
+	ErrNoTransfer        = errors.New("player comes from no roster of the season")
 	ErrSlotUnchanged     = errors.New("membership starts at that slot already")
 )
 

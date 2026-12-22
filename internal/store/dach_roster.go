@@ -75,6 +75,8 @@ type DACHJoin struct {
 	// registration. It is kept only if the player joins, so an account can't
 	// attest for a player it doesn't register.
 	AttestMinAge bool
+	// Refuse with ErrNoTransfer what would count as an ordinary addition.
+	Transfer bool
 }
 
 type DACHJoinResult struct {
@@ -496,6 +498,9 @@ func joinDACH(ctx context.Context, tx *sql.Tx, j DACHJoin, by *int64, now time.T
 		join.From = from
 		if res.Kind, err = roster.DACH2027.Check(join); err != nil {
 			return err
+		}
+		if j.Transfer && res.Kind == roster.KindAddition {
+			return ErrNoTransfer
 		}
 		res.Effective = timing.Effective
 		if replaced != nil {

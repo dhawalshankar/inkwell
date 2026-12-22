@@ -129,6 +129,8 @@ func adminDACHError(err error) error {
 		return Conflict(fmt.Sprintf("Die Person hat für das Team schon gespielt (%s). War das falsch, berichtige zuerst das Ergebnis.", dachSlotName(used.Slot, used.LastMatchday)))
 	case errors.As(err, &used):
 		return Conflict(fmt.Sprintf("Die Person steht in einer Aufstellung des Teams (%s). Ersetze sie dort zuerst.", dachSlotName(used.Slot, used.LastMatchday)))
+	case errors.Is(err, store.ErrNoTransfer):
+		return Conflict("Diese Person stand in dieser Saison in keinem Kader. Eine Erstmeldung oder Nachnominierung trägt das Team selbst ein.").On("player")
 	case errors.Is(err, store.ErrInitialMembership):
 		return Conflict("Die Person gehört zum Erstkader. Der gilt ab Saisonstart und verbraucht keine Nachnominierung.")
 	case errors.Is(err, store.ErrMembershipVoided):
@@ -299,8 +301,8 @@ func (a *API) adminDACHTransfer(w http.ResponseWriter, r *http.Request) error {
 	// Only a player with a stint on another team this season transfers;
 	// anyone else is an ordinary registration the team makes itself.
 	stint, err := a.store.DACHLatestStint(ctx, *req.Season, *req.Player)
-	if errors.Is(err, store.ErrNoRoster) || err == nil && stint.Voided {
-		return Conflict("Diese Person stand in dieser Saison in keinem Kader. Eine Erstmeldung oder Nachnominierung trägt das Team selbst ein.").On("player")
+	if errors.Is(err, store.ErrNoRoster) {
+		return adminDACHError(store.ErrNoTransfer)
 	}
 	if err != nil {
 		return adminDACHError(err)
@@ -311,7 +313,7 @@ func (a *API) adminDACHTransfer(w http.ResponseWriter, r *http.Request) error {
 		}
 		return Conflict("Die Person kehrt in ihr bisheriges Team zurück. Das ist kein Wechsel; das Team trägt sie selbst wieder ein.").On("team")
 	}
-	j := store.DACHJoin{SeasonID: *req.Season, TeamID: teamID, PlayerID: *req.Player, Departing: req.Departing, AttestMinAge: req.AttestMinAge}
+	j := store.DACHJoin{SeasonID: *req.Season, TeamID: teamID, PlayerID: *req.Player, Departing: req.Departing, AttestMinAge: req.AttestMinAge, Transfer: true}
 	if _, err := a.store.JoinDACHRoster(ctx, j, &accountFrom(r).ID, a.now()); err != nil {
 		return adminDACHError(err)
 	}

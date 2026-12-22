@@ -355,6 +355,9 @@ func TestVoidedAdditionAndWithdrawnAttestation(t *testing.T) {
 	if err != nil || !c.Voided || c.Active || c.Team.ID != 1 {
 		t.Fatalf("latest stint of the voided player: %+v %v", c, err)
 	}
+	if _, err := s.JoinDACHRoster(ctx, DACHJoin{SeasonID: 4, TeamID: 3, PlayerID: 31, Transfer: true}, admin, inMD2); !errors.Is(err, ErrNoTransfer) {
+		t.Fatalf("transfers from a voided entry: %v", err)
+	}
 	withdraw(31)
 	if _, err := join(t, s, 3, 31, nil, nil, inMD2); !errors.Is(err, roster.ErrNotAttested) {
 		t.Fatalf("joins without an attestation: %v", err)
