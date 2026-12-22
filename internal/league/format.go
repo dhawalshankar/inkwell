@@ -3,6 +3,7 @@ package league
 import (
 	"errors"
 	"fmt"
+	"strconv"
 )
 
 // CompetitionFormat is the versioned rule set a competition is played under. The
@@ -37,3 +38,12 @@ var DACH2027Rules = Rules{PlayoffDivisions: 1, DirectMoves: 2}
 // ErrPolicyUndefined marks a case the league has not decided yet (season-4.md,
 // "Decisions for the league"). Callers must route it to admin review.
 var ErrPolicyUndefined = errors.New("league policy undefined")
+
+// DivisionName is what a season calls its nth level: the 2027 concept says
+// Liga, older seasons say Division.
+func DivisionName(n int, dach bool) string {
+	if dach {
+		return "Liga " + strconv.Itoa(n)
+	}
+	return "Division " + strconv.Itoa(n)
+}

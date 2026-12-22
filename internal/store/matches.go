@@ -71,6 +71,8 @@ type MatchSummary struct {
 
 func (m MatchSummary) Final() bool { return m.HasResult && m.Published }
 
+func (m MatchSummary) DivisionName() string { return league.DivisionName(m.Division, m.IsDuel) }
+
 const matchSummaryQuery = `
 	SELECT m.id, m.season_id, m.stage, m.matchday_id, md.no, sa.division,
 	       ta.slug, ta.name, ta.logo_path IS NOT NULL, tb.slug, tb.name, tb.logo_path IS NOT NULL,

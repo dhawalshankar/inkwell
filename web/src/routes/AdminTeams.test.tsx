@@ -89,7 +89,7 @@ function fakeTeams(dach2027 = false) {
       }
       if (method === "GET" && url.startsWith("/api/admin/teams")) {
         const season = Number(new URL(url, "http://x").searchParams.get("season") ?? 3);
-        return json({ season: seasons.find((s) => s.id === season), seasons, teams, dach2027 });
+        return json({ season: { ...seasons.find((s) => s.id === season), dach2027 }, seasons, teams, dach2027 });
       }
       switch (`${method} ${url}`) {
         case "GET /api/auth/me":
@@ -138,6 +138,19 @@ test("the teams are grouped by division, those not entered last", async () => {
   render("/admin/teams");
   const groups = await screen.findAllByRole("rowheader", { name: / · / });
   expect(groups.map((g) => g.textContent)).toEqual(["Division 1 · 1 Team", "Division 2 · 1 Team", "In dieser Saison nicht dabei · 1 Team"]);
+});
+
+test("in Season 4 the teams play in Liga 1 and Liga 2", async () => {
+  fakeTeams(true);
+  const user = userEvent.setup();
+  render("/admin/teams");
+  const groups = await screen.findAllByRole("rowheader", { name: / · / });
+  expect(groups.map((g) => g.textContent)).toEqual(["Liga 1 · 1 Team", "Liga 2 · 1 Team", "In dieser Saison nicht dabei · 1 Team"]);
+  await user.click(screen.getByRole("button", { name: "Aktionen für Glimmer Gang" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Liga ändern" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByLabelText("Liga")).toHaveValue(2);
+  expect(dialog.getByText("Die Liga bestimmt, in welcher Tabelle das Team steht.")).toBeInTheDocument();
 });
 
 test("a new team's address follows its name", async () => {

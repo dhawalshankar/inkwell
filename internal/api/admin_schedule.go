@@ -264,7 +264,7 @@ func scheduleError(err error) error {
 	case store.ProblemSameTeam:
 		e = BadRequest("Ein Team kann nicht gegen sich selbst spielen.")
 	case store.ProblemOtherDivision:
-		e = BadRequest("Beide Teams müssen in derselben Division spielen.")
+		e = BadRequest("Beide Teams müssen in derselben Spielklasse spielen.")
 	case store.ProblemOutsideMatchday:
 		e = BadRequest("Der Termin liegt nicht im Zeitraum des Spieltags.")
 	case store.ProblemPairingTaken:
@@ -286,9 +286,9 @@ func scheduleError(err error) error {
 	case store.ProblemNoStreamer:
 		e = BadRequest("Diesen Streamer gibt es nicht.")
 	case store.ProblemTooFewTeams:
-		e = Conflict("In dieser Division spielen weniger als zwei Teams.")
+		e = Conflict("In dieser Spielklasse spielen weniger als zwei Teams.")
 	case store.ProblemTeamCount:
-		e = Conflict(fmt.Sprintf("Das Saisonformat verlangt %d Teams in dieser Division, eingetragen sind %d.", se.Need, se.Have))
+		e = Conflict(fmt.Sprintf("Das Saisonformat verlangt %d Teams in dieser Liga, eingetragen sind %d.", se.Need, se.Have))
 	case store.ProblemRelegationPending:
 		e = Conflict("Die Relegationen vor dieser Saison sind noch nicht entschieden. Der Spielplan wartet auf beide Ergebnisse.")
 	case store.ProblemIncompleteRoundRobin:
@@ -429,7 +429,7 @@ func (a *API) adminGenerateSchedule(w http.ResponseWriter, r *http.Request) erro
 		return err
 	}
 	if req.Division < 1 {
-		return BadRequest("Bitte wähl eine Division.").On("division")
+		return BadRequest("Bitte wähl eine Spielklasse.").On("division")
 	}
 	plan, err := a.store.GenerateSchedule(r.Context(), req.Season, req.Division, req.DryRun, &accountFrom(r).ID)
 	if err != nil {

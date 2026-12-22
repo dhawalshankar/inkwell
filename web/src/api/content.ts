@@ -20,6 +20,7 @@ export type NewsMatch = {
   logoA: string | null;
   logoB: string | null;
   divisionNo: number;
+  dach2027?: boolean;
   overtime: number;
   awarded: boolean;
   winner: MatchListItem["winner"];

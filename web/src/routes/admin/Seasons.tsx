@@ -333,7 +333,7 @@ function SeasonDialog({ season, initial, onDone }: { season?: AdminSeason; initi
               value={form.prizes}
               error={invalid ?? fieldError(err, "eloPrizes")}
               onChange={(e) => set("prizes", e.target.value)}
-              hint={t.prizesHint}
+              hint={t.prizesHint(de.levels(dach).one)}
             />
           )}
         </fieldset>

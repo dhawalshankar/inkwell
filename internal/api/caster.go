@@ -197,6 +197,8 @@ type briefingMatchJSON struct {
 	ScheduledAt *string `json:"scheduledAt"`
 	StreamURL   *string `json:"streamUrl"`
 	Phase       string  `json:"phase"`
+	// A match of a dach2027 season, whose divisions are called Liga 1 and Liga 2.
+	DACH bool `json:"dach2027"`
 }
 
 type briefingPlayerJSON struct {
@@ -298,7 +300,7 @@ func (a *API) briefing(ctx context.Context, id int64) (briefingJSON, error) {
 	}
 	out := briefingJSON{
 		Match: briefingMatchJSON{ID: m.ID, Stage: m.Stage, Division: &m.Division, ScheduledAt: m.ScheduledAt,
-			StreamURL: m.StreamURL, Phase: phase},
+			StreamURL: m.StreamURL, Phase: phase, DACH: m.IsDuel},
 		Teams: []briefingTeamJSON{}, HeadToHead: []headToHeadJSON{},
 		Decks: decks,
 	}

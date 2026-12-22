@@ -154,6 +154,8 @@ type managerDashboardJSON struct {
 	Roster     []managerRosterJSON  `json:"roster"`
 	Matches    []managerMatchJSON   `json:"matches"`
 	Onboarding []onboardingStepJSON `json:"onboarding"`
+	// The season is under the 2027 concept, whose divisions are called Liga 1 and Liga 2.
+	DACH bool `json:"dach2027"`
 }
 
 func deref(p *string) string {
@@ -212,6 +214,7 @@ func (a *API) writeManagerTeam(w http.ResponseWriter, r *http.Request, id int64)
 	}
 	if d.Season != nil {
 		out.Season = &managerSeasonJSON{d.Season.ID, d.Season.Name}
+		out.DACH = d.Season.DACH
 	}
 	for i, p := range d.Roster {
 		out.Roster[i] = managerRosterJSON{p.Slug, p.Name, p.Role}

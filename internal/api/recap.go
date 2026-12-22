@@ -121,7 +121,7 @@ func (a *API) recap(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	for _, t := range tables {
-		d := recapDivision{Division: divisionLabel(t.Division), DivisionNo: t.Division,
+		d := recapDivision{Division: league.DivisionName(t.Division, season.DACH), DivisionNo: t.Division,
 			HasPlayoffs: t.Division <= season.Rules.PlayoffDivisions, TopPlayers: []eloPlayer{}}
 		if len(t.Rows) > 0 && t.Rows[0].Played > 0 {
 			row := t.Rows[0]

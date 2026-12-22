@@ -1,7 +1,7 @@
 export const decks = {
   decks: {
     title: "Decklisten",
-    intro: "Alle Decks der Saison, sobald ihr Match vorbei ist. Filtere nach Inks, Team, Spieltag oder Division.",
+    intro: "Alle Decks der Saison, sobald ihr Match vorbei ist. Filtere nach Inks, Team oder Spieltag.",
     season: "Saison",
     search: "Suche",
     searchPlaceholder: "Spieler, Team oder Deckname",
@@ -13,8 +13,6 @@ export const decks = {
     allMatchdays: "Alle Spieltage",
     matchdayOption: (n: string) => `Spieltag ${n}`,
     knockouts: "K.-o.-Runde",
-    division: "Division",
-    allDivisions: "Alle Divisionen",
     count: (n: number) => (n === 1 ? "1 Deck" : `${n} Decks`),
     cards: (n: number) => `${n} Karten`,
     noSeason: "Noch keine Saison angelegt.",

@@ -6,7 +6,7 @@ export const quali = {
       intro:
         "Über das Qualifikationsturnier kommt ein neues Team in die Liga: Wer vorne landet, spielt gegen ein Team aus Division 2 um dessen Platz.",
       introDach:
-        "Über das Qualifikationsturnier kommen neue Teams aus Deutschland, Österreich und der Schweiz in die Liga: Die besten steigen direkt in Division 2 auf, das nächste spielt gegen ein Team aus Division 2 um dessen Platz.",
+        "Über das Qualifikationsturnier kommen neue Teams aus Deutschland, Österreich und der Schweiz in die Liga: Die besten steigen direkt in Liga 2 auf, das nächste spielt gegen ein Team aus Liga 2 um dessen Platz.",
       none: "Gerade ist kein Qualifikationsturnier geplant.",
       noneHint: "Sobald die Ligaleitung das nächste ansetzt, steht es hier. Fragen beantworten wir gern über das Kontaktformular.",
       contact: "Zum Kontaktformular",
@@ -20,7 +20,7 @@ export const quali = {
       minutes: (n: number) => `${n} Minuten`,
       season: "Spielt um",
       seasonValue: (name: string) => `den Relegationsplatz in ${name}`,
-      seasonValueDach: "Plätze in Division 2 der kommenden Saison",
+      seasonValueDach: "Plätze in Liga 2 der kommenden Saison",
       tbd: "Steht noch nicht fest",
       howTitle: "So läuft es",
       how: [

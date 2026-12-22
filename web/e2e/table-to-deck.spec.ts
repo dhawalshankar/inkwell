@@ -7,7 +7,7 @@ const tile = (page: Page, label: string) =>
 test("a visitor clicks from the table to a team, one of its matches and a deck", async ({ page }) => {
   await page.goto("/tabelle");
   await expect(page.getByRole("heading", { level: 1, name: de.table.title })).toBeVisible();
-  const standings = page.getByRole("region", { name: de.table.division(1), exact: true });
+  const standings = page.getByRole("region", { name: de.levels(false).name(1), exact: true });
   const leader = standings.getByRole("row").nth(1);
   const teamLink = leader.getByRole("link");
   const team = (await teamLink.textContent())!;

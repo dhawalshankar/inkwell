@@ -127,7 +127,7 @@ func (a *API) calendarEntry(cal *icsWriter, stamp string, e store.CalendarEntry)
 }
 
 func eventDescription(m store.MatchSummary) string {
-	where := divisionLabel(m.Division)
+	where := m.DivisionName()
 	if l := stageLabel(m.Stage); l != nil {
 		where = *l + ", " + where
 	} else if m.MatchdayNo != nil {

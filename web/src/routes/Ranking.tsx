@@ -144,7 +144,7 @@ function Rules({ data }: { data: EloResponse }) {
             <li key={r}>{r}</li>
           ))}
           <li>{bo3 ? t.bo3.events : t.playoffs(data.includesPlayoffs)}</li>
-          {data.prizes && data.prizes.length > 0 && <li>{t.prizes(data.prizes)}</li>}
+          {data.prizes && data.prizes.length > 0 && <li>{t.prizes(data.prizes, de.levels(bo3).one)}</li>}
         </ul>
       </CardBody>
     </Card>
@@ -178,7 +178,7 @@ function Ranking({ data, division, q, onDivision, onReset }: {
       <div className="space-y-4">
         <QualifierNotice data={data} />
         <Tabs value={String(current.divisionNo)} onValueChange={(v) => onDivision(Number(v))}>
-          <TabsList aria-label={t.divisions} className="mb-4">
+          <TabsList aria-label={de.levels(isBo3(data)).many} className="mb-4">
             {data.divisions.map((d) => (
               <TabsTrigger key={d.divisionNo} value={String(d.divisionNo)}>
                 {d.division}

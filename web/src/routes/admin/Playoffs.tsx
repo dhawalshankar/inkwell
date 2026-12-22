@@ -388,7 +388,7 @@ function ApplyDialog({ season, to, onDone }: { season: Season; to: Season; onDon
   return (
     <ConfirmDialog
       title={t.applyConfirm(to.name)}
-      description={t.applyHint}
+      description={t.applyHint(de.levels(to.dach2027).one)}
       action={t.applyOutcome}
       tone="primary"
       pending={apply.isPending}

@@ -201,7 +201,7 @@ func (a *API) eloSeason(ctx context.Context, seasonID int64) (eloSeasonRating, e
 			return cmp.Or(cmp.Compare(math.Round(y.Rating.Rating), math.Round(x.Rating.Rating)), y.Games-x.Games,
 				strings.Compare(strings.ToLower(x.Name), strings.ToLower(y.Name)), cmp.Compare(x.Slug, y.Slug))
 		})
-		label := divisionLabel(d)
+		label := league.DivisionName(d, out.format == league.FormatDACH2027)
 		if d == eloQualifierDivision {
 			label = "Qualifikation"
 		}

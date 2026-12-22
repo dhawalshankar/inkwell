@@ -93,8 +93,8 @@ export const adminPlayoffs = {
     toSeasons: "Zu den Saisons",
     applyOutcome: "Teams eintragen",
     applyConfirm: (season: string) => `Teams in ${season} eintragen?`,
-    applyHint:
-      "Teams, die dort noch fehlen, werden in ihrer Division eingetragen; eingetragene ohne Spiele wechseln in die richtige Division. Teams, die die Liga verlassen, bleiben, wie sie sind. Kader trägst du danach unter Spieler ein.",
+    applyHint: (level: string) =>
+      `Teams, die dort noch fehlen, werden in ihrer ${level} eingetragen; eingetragene ohne Spiele wechseln in die richtige ${level}. Teams, die die Liga verlassen, bleiben, wie sie sind. Kader trägst du danach unter Spieler ein.`,
     applied: (r: { entered: number; moved: number; kept: number }) =>
       `${r.entered} eingetragen, ${r.moved} verschoben, ${r.kept} schon richtig`,
     appliedConflicts: (names: string) => `Nicht geändert, bitte unter Teams prüfen: ${names}`,

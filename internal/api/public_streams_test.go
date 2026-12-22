@@ -29,7 +29,7 @@ func TestPublicStreams(t *testing.T) {
 		keys = append(keys, k)
 	}
 	slices.Sort(keys)
-	want := []string{"channelType", "coStreamer", "division", "hasResult", "id", "isLive", "mainStreamer", "matchId", "pairing",
+	want := []string{"channelType", "coStreamer", "dach2027", "division", "hasResult", "id", "isLive", "mainStreamer", "matchId", "pairing",
 		"scheduledAt", "spieltag", "streamDate", "streamUrl", "streamer", "teamA", "teamAName", "teamB", "teamBName", "vodUrl"}
 	if !slices.Equal(keys, want) {
 		t.Fatalf("keys = %v\nwant %v", keys, want)

@@ -7,7 +7,7 @@ import { formatMatchDate } from "../../lib/format";
 const t = de.judge;
 
 // A match as the judge and streamer dashboards list it.
-export type ListedMatch = Pick<JudgeMatch, "stage" | "matchday" | "division" | "scheduledAt" | "teamA" | "teamB">;
+export type ListedMatch = Pick<JudgeMatch, "stage" | "matchday" | "division" | "format" | "scheduledAt" | "teamA" | "teamB">;
 
 export const pairing = (m: Pick<JudgeMatch, "teamA" | "teamB">) => t.pairing(m.teamA.name, m.teamB.name);
 
@@ -19,7 +19,7 @@ export const startsSoon = (m: Pick<JudgeMatch, "scheduledAt">, now = Date.now())
 
 export function matchMeta(m: ListedMatch) {
   const stage = m.stage === "regular" ? m.matchday : (de.admin.overview.stage[m.stage] ?? m.stage);
-  return [stage, m.division !== null ? t.division(m.division) : null, m.scheduledAt ? formatMatchDate(m.scheduledAt) : t.noDate].filter(Boolean).join(" · ");
+  return [stage, m.division !== null ? de.levels(m.format === "dach2027").name(m.division) : null, m.scheduledAt ? formatMatchDate(m.scheduledAt) : t.noDate].filter(Boolean).join(" · ");
 }
 
 // MatchRow is a match in a judge's list: both crests, the pairing and when,

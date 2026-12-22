@@ -110,8 +110,8 @@ const render = (route: string) => renderWithProviders(<App />, { route });
 test("/qualifikation names no format and no single place under the 2027 concept", async () => {
   stubAPI({ "/api/public/tournament-current": { ...setup, tournament: { ...tournament, format: "dach2027" } } });
   render("/qualifikation");
-  expect(await screen.findByText("Plätze in Division 2 der kommenden Saison")).toBeInTheDocument();
-  expect(screen.getByText(/Die besten steigen direkt in Division 2 auf/)).toBeInTheDocument();
+  expect(await screen.findByText("Plätze in Liga 2 der kommenden Saison")).toBeInTheDocument();
+  expect(screen.getByText(/Die besten steigen direkt in Liga 2 auf/)).toBeInTheDocument();
   expect(screen.getByText("Noch nicht entschieden")).toBeInTheDocument();
   expect(screen.getByText("Wie gespielt wird, hat der Ligarat noch nicht entschieden.")).toBeInTheDocument();
   expect(screen.queryByText(/drei Tische mit je zwei Spielen|Relegationsplatz|Swiss|OMW|60 Minuten/)).not.toBeInTheDocument();

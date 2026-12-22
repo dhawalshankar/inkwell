@@ -1,7 +1,7 @@
 export const teams = {
   teams: {
     title: "Teams",
-    intro: "Alle Teams der laufenden Saison nach Divisionen. Ein Klick zeigt Kader, Ergebnisse und Bilanz.",
+    intro: "Alle Teams der laufenden Saison. Ein Klick zeigt Kader, Ergebnisse und Bilanz.",
     qualifier: "Qualifikation",
     archive: "Archiv",
     archiveHint: "Teams, die in dieser Saison nicht spielen.",
@@ -44,7 +44,7 @@ export const teams = {
     noResults: "Noch keine Ergebnisse.",
     history: "Saisons",
     noHistory: "Noch in keiner Saison angetreten.",
-    cols: { season: "Saison", division: "Division", rank: "Platz", played: ["Sp", "Spiele"], points: ["Pkt", "Punkte"], games: "Games" },
+    cols: { season: "Saison", division: "Spielklasse", rank: "Platz", played: ["Sp", "Spiele"], points: ["Pkt", "Punkte"], games: "Games" },
     qualifier: "Quali-Team",
     versus: (opponent: string) => `gegen ${opponent}`,
     home: "Heim",

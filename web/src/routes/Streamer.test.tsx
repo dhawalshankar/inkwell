@@ -448,6 +448,7 @@ test("a dach2027 season streams on the own channel, without stats or pay", async
   renderWithProviders(<App />, { route: "/streamer/verguetung" });
   expect(await screen.findByRole("heading", { name: "Deine Streams" })).toBeInTheDocument();
   expect(await screen.findByText("Eigener Kanal")).toBeInTheDocument();
+  expect(screen.getByText(/ · Liga 1 · /)).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Vergütung" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Zahlen eintragen" })).not.toBeInTheDocument();
   expect(screen.queryByText(/Zahlen fehlen/)).not.toBeInTheDocument();

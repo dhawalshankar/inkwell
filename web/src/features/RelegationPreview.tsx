@@ -27,8 +27,8 @@ function Team({ name, slug, detail, strong }: { name: string; slug?: string; det
   );
 }
 
-function Entry({ entry, division }: { entry: TeamEntry; division: number }) {
-  return <Team name={entry.team} slug={entry.slug} detail={`${de.table.division(division)}, ${entry.rank}.`} />;
+function Entry({ entry, level }: { entry: TeamEntry; level: string }) {
+  return <Team name={entry.team} slug={entry.slug} detail={`${level}, ${entry.rank}.`} />;
 }
 
 function Item({ label, children }: { label: string; children: ReactNode }) {
@@ -40,7 +40,7 @@ function Item({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Played({ match, winnerDivision }: { match: RelegationMatch; winnerDivision: number }) {
+function Played({ match, winnerLevel }: { match: RelegationMatch; winnerLevel: string }) {
   const done = match.scoreA !== null && match.scoreB !== null;
   const date = match.scheduledAt !== null ? formatMatchDate(match.scheduledAt) : null;
   return (
@@ -59,7 +59,7 @@ function Played({ match, winnerDivision }: { match: RelegationMatch; winnerDivis
         ) : match.inReview ? (
           de.status.review
         ) : match.winnerTeam ? (
-          [decisionHint(match.decidedBy), t.stays(match.winnerTeam, winnerDivision)].filter(Boolean).join(" · ")
+          [decisionHint(match.decidedBy), t.stays(match.winnerTeam, winnerLevel)].filter(Boolean).join(" · ")
         ) : (
           (decisionHint(match.decidedBy) ?? date ?? t.scheduled)
         )}
@@ -78,14 +78,18 @@ function Versus({ a, b }: { a: ReactNode; b: ReactNode }) {
   );
 }
 
-function Teams({ entries, division }: { entries: TeamEntry[]; division: number }) {
-  return entries.length === 0 ? <span className="text-muted">—</span> : entries.map((e) => <Entry key={e.slug} entry={e} division={division} />);
+function Teams({ entries, level }: { entries: TeamEntry[]; level: string }) {
+  return entries.length === 0 ? <span className="text-muted">—</span> : entries.map((e) => <Entry key={e.slug} entry={e} level={level} />);
 }
 
 export function RelegationPreview({ plan, matches, format }: { plan: RelegationPlan; matches: RelegationMatch[]; format: string }) {
   const div1Match = matches.find((m) => m.type === "div1_relegation");
   const qualiMatch = matches.find((m) => m.type === "qualifier_relegation");
   const projected = matches.length === 0;
+  const level = de.levels(format === "dach2027");
+  const [upper, lower] = [level.name(1), level.name(2)];
+  const between = t.betweenDivisions(level.one);
+  const boundary = t.qualifierBoundary(level.one);
   return (
     <div>
       <div className="mb-1 flex flex-wrap items-center gap-2">
@@ -94,40 +98,40 @@ export function RelegationPreview({ plan, matches, format }: { plan: RelegationP
       </div>
       <p className="mb-3 text-sm text-muted">{plan.expansion ? t.modelExpansion : format === "dach2027" ? t.modelDach : t.model(plan.directMoves)}</p>
       <div className="grid gap-3 md:grid-cols-2">
-        <section aria-label={t.betweenDivisions} className="frame bg-surface px-4 py-2 text-sm">
-          <h3 className="pt-1 text-base">{t.betweenDivisions}</h3>
+        <section aria-label={between} className="frame bg-surface px-4 py-2 text-sm">
+          <h3 className="pt-1 text-base">{between}</h3>
           <dl className="divide-y divide-border">
             <Item label={t.directDown}>
-              <Teams entries={plan.down} division={1} />
+              <Teams entries={plan.down} level={upper} />
             </Item>
             <Item label={t.relegationMatch}>
               {div1Match ? (
-                <Played match={div1Match} winnerDivision={1} />
+                <Played match={div1Match} winnerLevel={upper} />
               ) : plan.relegationUpper && plan.relegationLower ? (
-                <Versus a={<Entry entry={plan.relegationUpper} division={1} />} b={<Entry entry={plan.relegationLower} division={2} />} />
+                <Versus a={<Entry entry={plan.relegationUpper} level={upper} />} b={<Entry entry={plan.relegationLower} level={lower} />} />
               ) : (
-                <span className="text-muted">{t.notYet}</span>
+                <span className="text-muted">{t.notYet(level.many)}</span>
               )}
             </Item>
             <Item label={t.directUp}>
-              <Teams entries={plan.up} division={2} />
+              <Teams entries={plan.up} level={lower} />
             </Item>
           </dl>
         </section>
-        <section aria-label={t.qualifierBoundary} className="frame bg-surface px-4 py-2 text-sm">
-          <h3 className="pt-1 text-base">{t.qualifierBoundary}</h3>
+        <section aria-label={boundary} className="frame bg-surface px-4 py-2 text-sm">
+          <h3 className="pt-1 text-base">{boundary}</h3>
           <dl className="divide-y divide-border">
             <Item label={t.relegationMatch}>
               {qualiMatch ? (
-                <Played match={qualiMatch} winnerDivision={2} />
+                <Played match={qualiMatch} winnerLevel={lower} />
               ) : plan.qualifierRelegation ? (
-                <Versus a={<Entry entry={plan.qualifierRelegation} division={2} />} b={<Team name={t.qualifierTeam} />} />
+                <Versus a={<Entry entry={plan.qualifierRelegation} level={lower} />} b={<Team name={t.qualifierTeam} />} />
               ) : (
-                <span className="text-muted">{t.notYet}</span>
+                <span className="text-muted">{t.notYet(level.many)}</span>
               )}
             </Item>
             <Item label={t.out}>
-              <Teams entries={plan.out} division={2} />
+              <Teams entries={plan.out} level={lower} />
             </Item>
           </dl>
         </section>

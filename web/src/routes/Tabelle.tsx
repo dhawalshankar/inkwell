@@ -52,14 +52,14 @@ function Postseason({ data, division }: { data: PostseasonResponse; division: nu
   );
 }
 
-function DivisionTabs({ divisions, division, onDivision }: { divisions: number[]; division: number; onDivision: (d: number) => void }) {
+function DivisionTabs({ divisions, division, dach, onDivision }: { divisions: number[]; division: number; dach: boolean; onDivision: (d: number) => void }) {
   if (divisions.length === 0) return null;
   return (
     <Tabs value={String(division)} onValueChange={(v) => onDivision(Number(v))}>
-      <TabsList aria-label={t.divisions} className="flex-wrap">
+      <TabsList aria-label={de.levels(dach).many} className="flex-wrap">
         {divisions.map((d) => (
           <TabsTrigger key={d} value={String(d)}>
-            {t.division(d)}
+            {de.levels(dach).name(d)}
           </TabsTrigger>
         ))}
       </TabsList>
@@ -143,7 +143,7 @@ export default function Tabelle() {
             />
           )}
           {table.data && table.data.season !== null && (
-            <DivisionTabs divisions={table.data.divisions} division={division} onDivision={(d) => update("division", d === 1 ? undefined : d)} />
+            <DivisionTabs divisions={table.data.divisions} division={division} dach={table.data.format === "dach2027"} onDivision={(d) => update("division", d === 1 ? undefined : d)} />
           )}
         </div>
       </header>

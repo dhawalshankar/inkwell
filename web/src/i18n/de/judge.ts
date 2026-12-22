@@ -6,7 +6,6 @@ export const judge = {
   sections: { overview: "Übersicht", matches: "Matches", slots: "Verfügbarkeit", warnings: "Verwarnungen", kit: "Versand" },
   sectionGroups: { play: "Spielbetrieb", org: "Organisation" },
   forbidden: "Der Judge-Bereich ist für Judges.",
-  division: (n: number) => `Division ${n}`,
   pairing: (a: string, b: string) => `${a} – ${b}`,
   noDate: "Noch kein Termin",
   overview: {

@@ -14,13 +14,13 @@ import (
 
 const archiveLabel = "Archiv"
 
-// teamDivision is the original's division string: "Division N" for a team in the
-// season, "Archiv" for any other.
-func teamDivision(div *int) string {
+// teamDivision is the original's division string ("Division N", "Liga N" under
+// the 2027 concept) for a team in the season, "Archiv" for any other.
+func teamDivision(div *int, dach bool) string {
 	if div == nil {
 		return archiveLabel
 	}
-	return divisionLabel(*div)
+	return league.DivisionName(*div, dach)
 }
 
 // The original's fields first (active is 0 or 1 there), then ours.
@@ -59,10 +59,11 @@ func (a *API) teams(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	dach := sc.selected != nil && sc.selected.DACH
 	out := make([]teamListItem, 0, len(list))
 	for _, t := range list {
 		out = append(out, teamListItem{
-			ID: t.ID, Name: t.Team.Name, Short: t.Short, Division: teamDivision(t.Division), LogoSlug: logoSlug(t.Team),
+			ID: t.ID, Name: t.Team.Name, Short: t.Short, Division: teamDivision(t.Division, dach), LogoSlug: logoSlug(t.Team),
 			LogoScale: t.LogoScale, Active: boolInt(t.Active), SortOrder: t.SortOrder,
 			Slug: t.Team.Slug, DivisionNo: t.Division, IsQualifier: t.IsQualifier, Founded: t.Founded, Players: t.Players,
 		})
@@ -285,7 +286,7 @@ func (a *API) team(w http.ResponseWriter, r *http.Request) error {
 		return NotFound("Dieses Team gibt es nicht")
 	}
 	resp := teamDetailResponse{
-		Team: teamRef{Name: p.Team.Name, Short: p.Short, Division: teamDivision(p.Division), LogoSlug: logoSlug(p.Team),
+		Team: teamRef{Name: p.Team.Name, Short: p.Short, Division: teamDivision(p.Division, p.Main != nil && p.Main.Season.DACH), LogoSlug: logoSlug(p.Team),
 			Slug: p.Team.Slug, DivisionNo: p.Division},
 		Players: []rosterPlayer{}, Played: []teamMatch{}, Upcoming: []teamMatch{}, GeneratedAt: time.Now().UnixMilli(),
 		Active: p.Active, Founded: p.Founded, Discord: p.Discord, History: []teamSeasonRow{}, Positions: []store.TablePosition{},
@@ -304,7 +305,7 @@ func (a *API) team(w http.ResponseWriter, r *http.Request) error {
 	}
 	for i, ts := range p.Seasons {
 		row := teamSeasonRow{Season: ts.Season.ID, SeasonName: ts.Season.Name, Current: ts.Season.Current,
-			Division: divisionLabel(ts.Division), DivisionNo: ts.Division, IsQualifier: ts.IsQualifier}
+			Division: league.DivisionName(ts.Division, ts.Season.DACH), DivisionNo: ts.Division, IsQualifier: ts.IsQualifier}
 		if !ts.IsQualifier {
 			tables, err := a.store.Standings(ctx, ts.Season.ID)
 			if err != nil {
@@ -407,7 +408,7 @@ func (a *API) TeamTitle(r *http.Request, slug string) (title, description string
 	}
 	description = p.Team.Name + " in der Lorcana-Teamliga: Kader, Ergebnisse und Bilanz"
 	if ts := p.Main; ts != nil {
-		description += " (" + ts.Season.Name + ", " + divisionLabel(ts.Division) + ")"
+		description += " (" + ts.Season.Name + ", " + league.DivisionName(ts.Division, ts.Season.DACH) + ")"
 	}
 	return p.Team.Name, description + ".", true, nil
 }

@@ -253,10 +253,10 @@ function PlayerList({
   const shown = useMemo(() => data.players.filter((p) => matches(p, { team, photo, search }, teamID)), [data.players, team, photo, search, teamID]);
   const groups = useMemo((): Group[] => {
     if (!grouped) return [{ key: "all", label: null, players: shown }];
-    const out: Group[] = data.teams.map((tm) => ({ key: tm.slug, label: `${tm.name} · ${t.division(tm.division)}`, players: shown.filter((p) => p.roster?.teamId === tm.id) }));
+    const out: Group[] = data.teams.map((tm) => ({ key: tm.slug, label: `${tm.name} · ${de.levels(data.season?.dach2027).name(tm.division)}`, players: shown.filter((p) => p.roster?.teamId === tm.id) }));
     out.push({ key: noTeam, label: t.noTeam, players: shown.filter((p) => !p.roster) });
     return out.filter((g) => g.players.length > 0);
-  }, [grouped, shown, data.teams]);
+  }, [grouped, shown, data.teams, data.season]);
   const season = data.season;
   const cols = season ? 4 : 3;
   return (
@@ -640,7 +640,7 @@ function RosterDialog({ player, season, teams, onDone }: { player: AdminPlayer; 
               value={team}
               placeholder={t.pickTeam}
               onValueChange={setTeam}
-              options={teams.map((tm) => ({ value: String(tm.id), label: `${tm.name} (${t.division(tm.division)})` }))}
+              options={teams.map((tm) => ({ value: String(tm.id), label: `${tm.name} (${de.levels(season.dach2027).name(tm.division)})` }))}
             />
           )}
           <Select

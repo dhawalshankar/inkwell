@@ -159,8 +159,8 @@ function HeaderCard({ transition: tr, dialog }: { transition: AdminTransition; d
         )}
         <p className="text-sm text-muted">{t.frozen(at(tr.frozenAt))}</p>
         <div className="grid gap-4 md:grid-cols-2">
-          <Table title={t.division(1)} rows={tr.division1} />
-          <Table title={t.division(2)} rows={tr.division2} />
+          <Table title={de.levels(true).name(1)} rows={tr.division1} />
+          <Table title={de.levels(true).name(2)} rows={tr.division2} />
         </div>
       </CardBody>
     </Card>
@@ -628,14 +628,14 @@ function PreviewCard({ transition: tr, dialog }: { transition: AdminTransition; 
   const named = (names: string[]): ListedTeam[] => names.map((name) => ({ name }));
   const columns: [string, ListedTeam[]][] | null = tr.result
     ? [
-        [t.division(1), listed(tr.result.division1)],
-        [t.division(2), listed(tr.result.division2)],
+        [de.levels(true).name(1), listed(tr.result.division1)],
+        [de.levels(true).name(2), listed(tr.result.division2)],
         [t.out, listed(tr.result.out)],
       ]
     : p
       ? [
-          [t.division(1), named([...p.division1.map((x) => x.name), t.tieSlot(t.ties.division1_division2)])],
-          [t.division(2), named([...p.division2.map((x) => x.name), t.tieLoserSlot(t.ties.division1_division2), t.tieSlot(t.ties.division2_qualifier)])],
+          [de.levels(true).name(1), named([...p.division1.map((x) => x.name), t.tieSlot(t.ties.division1_division2)])],
+          [de.levels(true).name(2), named([...p.division2.map((x) => x.name), t.tieLoserSlot(t.ties.division1_division2), t.tieSlot(t.ties.division2_qualifier)])],
           [t.out, named(p.out.map((x) => x.name))],
         ]
       : null;

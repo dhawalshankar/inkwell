@@ -143,7 +143,7 @@ function Phase({ view }: { view: RoomView }) {
 function Scoreboard({ match, view }: { match: Match; view: RoomView | undefined }) {
   return (
     <div className="mx-auto flex max-w-[1500px] flex-col items-stretch gap-3">
-      <ScoreHeader match={match} score={view?.score} where={matchWhere(match)} />
+      <ScoreHeader match={match} score={view?.score} where={matchWhere(match, match.format === "dach2027")} />
       {view && (
         <Panel className="flex flex-wrap items-center justify-center gap-x-12 gap-y-3 px-8 py-4">
           <Phase view={view} />

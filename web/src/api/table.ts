@@ -50,7 +50,8 @@ export type TablePolicy = { noShow: NoShowPolicy | null };
 // provisional: a stakeholder decision the league council has not sanctioned yet.
 export type NoShowPolicy = { matches: number; games: number; provisional: boolean };
 
-export type SeasonOption = { id: number; name: string; current: boolean };
+// dach2027 marks a season played in Liga 1 and Liga 2 instead of divisions.
+export type SeasonOption = { id: number; name: string; current: boolean; dach2027?: boolean };
 
 export type TableResponse = {
   division: string;

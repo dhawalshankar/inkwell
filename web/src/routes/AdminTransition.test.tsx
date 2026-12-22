@@ -168,7 +168,7 @@ test("publishing asks for the season's name and happens once", async () => {
   render();
   expect(await screen.findByText("Sieger: Team a10")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Veröffentlichen" }));
-  const dialog = within(await screen.findByRole("dialog", { name: "Divisionen für Saison 4 veröffentlichen?" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Ligen für Saison 4 veröffentlichen?" }));
   const confirm = dialog.getByRole("button", { name: "Veröffentlichen" });
   expect(confirm).toBeDisabled();
   await user.type(dialog.getByLabelText(/Namen der nächsten Saison/), "Saison 4");

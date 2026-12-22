@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { SeasonOption } from "./table";
 import { getJSON, postJSON } from "./client";
 import type { TableFormat } from "./table";
 
@@ -19,9 +20,9 @@ export type TeamBilling = {
 };
 
 export type AdminBilling = {
-  season: { id: number; name: string; current: boolean } | null;
+  season: SeasonOption | null;
   format: TableFormat;
-  seasons: { id: number; name: string; current: boolean }[];
+  seasons: SeasonOption[];
   dueOn: string | null;
   teams: TeamBilling[];
 };

@@ -187,6 +187,7 @@ export default function Decklisten() {
   };
   const reset = () => update({ q: undefined, ink: undefined, team: undefined, spieltag: undefined, division: undefined });
   const options = data?.seasonOptions ?? [];
+  const level = de.levels(options.find((o) => o.id === data?.season)?.dach2027);
   // Paging starts over whenever the filters change.
   const filterKey = [season, filters.q, filters.inks.join(), filters.team, filters.matchday, filters.division].join("|");
 
@@ -241,10 +242,10 @@ export default function Decklisten() {
             />
             {divisions.length > 1 && (
               <Select
-                label={t.division}
+                label={level.one}
                 value={filters.division === undefined ? all : String(filters.division)}
                 onValueChange={(v) => update({ division: v === all ? undefined : Number(v) })}
-                options={[{ value: all, label: t.allDivisions }, ...divisions.map((d) => ({ value: String(d), label: de.table.division(d) }))]}
+                options={[{ value: all, label: level.all }, ...divisions.map((d) => ({ value: String(d), label: level.name(d) }))]}
               />
             )}
           </div>

@@ -42,6 +42,8 @@ type publicStreamJSON struct {
 	Streamer     *teamRefJSON `json:"streamer"`
 	TeamA        teamRefJSON  `json:"teamA"`
 	TeamB        teamRefJSON  `json:"teamB"`
+	// A match of a dach2027 season, whose divisions are called Liga 1 and Liga 2.
+	DACH bool `json:"dach2027"`
 }
 
 func berlinDate(at *string) *string {
@@ -69,7 +71,7 @@ func toPublicStream(p store.PublicStream) publicStreamJSON {
 		ID: p.MatchID, MatchID: p.MatchID, StreamDate: berlinDate(p.ScheduledAt), Division: itoaPtr(p.Division), Spieltag: itoaPtr(p.MatchdayNo),
 		TeamAName: p.TeamA.Name, TeamBName: p.TeamB.Name, Pairing: p.TeamA.Name + " - " + p.TeamB.Name, MainStreamer: p.Streamer.Name,
 		CoStreamer: p.CoStreamer, ChannelType: p.Channel, StreamURL: p.StreamURL, VodURL: p.VodURL, ScheduledAt: p.ScheduledAt,
-		IsLive: p.IsLive, InReview: p.InReview, HasResult: p.HasResult,
+		DACH: p.DACH, IsLive: p.IsLive, InReview: p.InReview, HasResult: p.HasResult,
 		TeamA: teamRefJSON{p.TeamA.Slug, p.TeamA.Name}, TeamB: teamRefJSON{p.TeamB.Slug, p.TeamB.Name},
 	}
 	if p.Public {
@@ -149,6 +151,8 @@ type streamerMatchJSON struct {
 	VodURL    *string `json:"vodUrl"`
 	TeamASlug string  `json:"teamASlug"`
 	TeamBSlug string  `json:"teamBSlug"`
+	// A match of a dach2027 season, whose divisions are called Liga 1 and Liga 2.
+	DACH bool `json:"dach2027"`
 }
 
 type streamerStatsJSON struct {
@@ -175,7 +179,7 @@ func (a *API) publicStreamer(w http.ResponseWriter, r *http.Request) error {
 			stats.LtdStreams++
 		}
 		stats.Matches[i] = streamerMatchJSON{p.MatchID, berlinDate(p.ScheduledAt), p.TeamA.Name, p.TeamB.Name, itoaPtr(p.Division),
-			itoaPtr(p.MatchdayNo), p.Channel, p.VodURL, p.TeamA.Slug, p.TeamB.Slug}
+			itoaPtr(p.MatchdayNo), p.Channel, p.VodURL, p.TeamA.Slug, p.TeamB.Slug, p.DACH}
 	}
 	writeJSON(w, struct {
 		publicStreamerJSON

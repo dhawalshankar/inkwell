@@ -47,6 +47,7 @@ type KnockoutAdmin struct {
 	ID          int64
 	Stage       string
 	Division    int
+	DACH        bool
 	TeamA       league.Team
 	TeamB       league.Team
 	ScheduledAt *string
@@ -141,7 +142,7 @@ type PostseasonAdmin struct {
 
 func knockoutsAdmin(ctx context.Context, q querier, where string, args ...any) ([]KnockoutAdmin, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT m.id, m.stage, sa.division,
+		SELECT m.id, m.stage, sa.division, m.competition_format IS 'dach2027',
 		       ta.slug, ta.name, ta.logo_path IS NOT NULL, tb.slug, tb.name, tb.logo_path IS NOT NULL,
 		       m.scheduled_at, m.is_live, m.is_live AND m.in_review, m.published, m.has_result,
 		       COALESCE(m.score_a, (SELECT COUNT(*) FROM games g WHERE g.match_id = m.id AND g.winner = 'a')),
@@ -163,7 +164,7 @@ func knockoutsAdmin(ctx context.Context, q querier, where string, args ...any) (
 	out := []KnockoutAdmin{}
 	for rows.Next() {
 		var k KnockoutAdmin
-		err := rows.Scan(append([]any{&k.ID, &k.Stage, &k.Division,
+		err := rows.Scan(append([]any{&k.ID, &k.Stage, &k.Division, &k.DACH,
 			&k.TeamA.Slug, &k.TeamA.Name, &k.TeamA.HasLogo, &k.TeamB.Slug, &k.TeamB.Name, &k.TeamB.HasLogo,
 			&k.ScheduledAt, &k.IsLive, &k.InReview, &k.Published, &k.HasResult,
 			&k.GamesA, &k.GamesB, &k.Deciders, &k.Games, &k.Decks, &k.Imported}, k.scanInto()...)...)
@@ -495,7 +496,7 @@ func (s *Store) KnockoutAdmin(ctx context.Context, id int64) (KnockoutAdmin, str
 func knockoutTarget(season string, k KnockoutAdmin) string {
 	stage := stageNames[k.Stage]
 	if k.Stage != "div1_relegation" && k.Stage != "qualifier_relegation" {
-		stage = fmt.Sprintf("Division %d, %s", k.Division, stage)
+		stage = league.DivisionName(k.Division, k.DACH) + ", " + stage
 	}
 	return season + ", " + stage + ": " + pairing(k.TeamA, k.TeamB)
 }

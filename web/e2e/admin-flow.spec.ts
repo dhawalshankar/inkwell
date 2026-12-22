@@ -38,7 +38,7 @@ test("a new team with logo and roster shows on the public pages", async ({ page,
 
   await rowAction(page, team, t.enter(season));
   dialog = page.getByRole("dialog", { name: t.entryTitle(team, season) });
-  await dialog.getByLabel(t.divisionLabel, { exact: true }).fill("2");
+  await dialog.getByLabel(de.levels(false).one, { exact: true }).fill("2");
   await dialog.getByRole("button", { name: t.enter(season) }).click();
   await expect(page.getByText(t.entered, { exact: true })).toBeVisible();
   await expect(dialog).toBeHidden();

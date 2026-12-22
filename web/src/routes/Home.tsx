@@ -72,7 +72,7 @@ function FeaturedMatch({ match }: { match: MatchListItem }) {
     >
       <span className="mb-4 flex flex-wrap items-center justify-center gap-2 text-xs text-muted">
         {live ? <LiveBadge /> : <span className="label-caps text-accent">{t.featuredNext}</span>}
-        <span>{de.table.division(match.divisionNo)}</span>
+        <span>{de.levels(match.dach2027).name(match.divisionNo)}</span>
         {match.stageLabel && <span>· {match.stageLabel}</span>}
         {!live && <span className="tabular-nums">· {date ?? de.status.noDate}</span>}
       </span>
@@ -196,12 +196,12 @@ function Matchday({ data }: { data: MatchesResponse }) {
   );
 }
 
-function StandingsSnippet({ division }: { division: number }) {
+function StandingsSnippet({ division, name }: { division: number; name: string }) {
   const query = useTable(division);
   const rows = query.data?.rows.slice(0, 5);
   return (
-    <div role="region" aria-label={de.table.division(division)}>
-      <h3 className="mb-2 label-caps font-sans text-muted">{de.table.division(division)}</h3>
+    <div role="region" aria-label={name}>
+      <h3 className="mb-2 label-caps font-sans text-muted">{name}</h3>
       {!rows ? (
         <SectionSkeleton rows={5} />
       ) : (
@@ -236,7 +236,7 @@ function Standings() {
         <MoreLink to="/tabelle">{t.fullTable}</MoreLink>
       </CardHeader>
       <CardBody className="grid gap-6 sm:grid-cols-2">
-        {first.data ? divisions.map((d) => <StandingsSnippet key={d} division={d} />) : <SectionSkeleton rows={5} />}
+        {first.data ? divisions.map((d) => <StandingsSnippet key={d} division={d} name={de.levels(first.data.format === "dach2027").name(d)} />) : <SectionSkeleton rows={5} />}
       </CardBody>
     </Card>
   );

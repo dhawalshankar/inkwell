@@ -90,7 +90,7 @@ export const managerSchedule = {
     leagueIntro: (perDay: number) =>
       perDay > 0
         ? `Was in dem Zeitraum in der ganzen Liga ansteht. Auf einen Tag passen höchstens ${perDay} Spiele; auf volle Tage könnt ihr nichts mehr vorschlagen.`
-        : "Was in dem Zeitraum in der ganzen Liga ansteht, über alle Divisionen.",
+        : "Was in dem Zeitraum in der ganzen Liga ansteht, bei allen Teams.",
     leagueEmpty: "In dem Zeitraum ist in der Liga noch nichts terminiert oder vorgeschlagen.",
     leagueFull: (n: number, max: number) => `Achtung, hier sind ${n} von ${max} Spielen terminiert`,
     leagueCount: (n: number, max: number) => (max > 0 ? `${n} von ${max} terminiert` : `${n} terminiert`),

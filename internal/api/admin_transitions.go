@@ -395,7 +395,7 @@ func transitionError(err error) error {
 	case errors.Is(err, league.ErrAmbiguousPosition), errors.Is(err, store.ErrTransitionAmbiguous):
 		return Conflict("Die Tabelle entscheidet einen Platz an einer Grenze nicht. Das muss die Liga erst festlegen.")
 	case errors.Is(err, league.ErrInvalidTransition):
-		return Conflict("Die Divisionen haben nicht die Größe, die der Übergang braucht.")
+		return Conflict("Die Ligen haben nicht die Größe, die der Übergang braucht.")
 	case errors.Is(err, store.ErrTransitionPublished):
 		return Conflict("Dieser Übergang ist schon veröffentlicht und bleibt, wie er ist.")
 	case errors.Is(err, store.ErrQualifierFinalized):
@@ -405,7 +405,7 @@ func transitionError(err error) error {
 	case errors.Is(err, store.ErrQualifierShort):
 		return BadRequest("Für den Übergang braucht die Quali-Platzierung mehr Plätze.").On("teams")
 	case errors.Is(err, store.ErrQualifierTeamTwice):
-		return BadRequest("Ein Team steht doppelt in der Platzierung oder spielt schon in einer Division.").On("teams")
+		return BadRequest("Ein Team steht doppelt in der Platzierung oder spielt schon in Liga 1 oder 2.").On("teams")
 	case errors.Is(err, store.ErrUnknownTeam):
 		return BadRequest("Ein Team der Platzierung gibt es nicht.").On("teams")
 	case errors.Is(err, store.ErrUnknownTie):

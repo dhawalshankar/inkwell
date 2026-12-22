@@ -16,9 +16,9 @@ import { TeamCrest } from "./TeamCrest";
 
 const t = de.caster;
 
-export function matchWhere(m: { stage: Stage; matchday: string | null; division: number | null }) {
+export function matchWhere(m: { stage: Stage; matchday: string | null; division: number | null }, dach: boolean | undefined) {
   const stage = m.stage === "regular" ? m.matchday : (de.admin.overview.stage[m.stage] ?? m.stage);
-  return [stage, m.division !== null ? de.streams.division(m.division) : null].filter(Boolean).join(" · ");
+  return [stage, m.division !== null ? de.levels(dach).name(m.division) : null].filter(Boolean).join(" · ");
 }
 
 export function CasterBriefing({ matchId }: { matchId: number }) {
@@ -62,7 +62,7 @@ function MatchHeader({ briefing, a, b }: { briefing: Briefing; a?: BriefingTeam;
     );
   return (
     <section aria-label={t.title} className="frame hero-glow bg-surface px-4 py-6 sm:px-8">
-      <p className="mb-4 text-center label-caps text-accent">{matchWhere(m)}</p>
+      <p className="mb-4 text-center label-caps text-accent">{matchWhere(m, m.dach2027)}</p>
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 sm:gap-8">
         {side(a)}
         <span aria-hidden className="font-display text-2xl text-muted">–</span>

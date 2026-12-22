@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { SeasonOption } from "./table";
 import type { AdminChampionship } from "./adminChampionship";
 import { getJSON, postJSON } from "./client";
 import type { DuelDecision } from "./matches";
@@ -85,8 +86,8 @@ export type SeasonOutcome = {
 export type OutcomeApplied = { entered: number; moved: number; kept: number; conflicts: string[] };
 
 export type AdminPlayoffs = {
-  season: { id: number; name: string; current: boolean } | null;
-  seasons: { id: number; name: string; current: boolean }[];
+  season: SeasonOption | null;
+  seasons: SeasonOption[];
   divisions: PlayoffDivision[];
   relegation: AdminRelegation;
   // A dach2027 season's championship, instead of divisions and relegation; null for legacy seasons.

@@ -102,7 +102,7 @@ export function DuelScoreboard({ match, view }: Omit<Props, "only">) {
   const result = view && outcome(view);
   return (
     <div className="mx-auto flex max-w-[1500px] flex-col items-stretch gap-3">
-      <ScoreHeader match={match} score={scoreOf(view)} where={matchWhere(match)} />
+      <ScoreHeader match={match} score={scoreOf(view)} where={matchWhere(match, true)} />
       {view && (
         <Panel className="flex flex-wrap items-center justify-center gap-x-12 gap-y-3 px-8 py-4">
           <p className="flex items-baseline justify-center gap-4 text-2xl">

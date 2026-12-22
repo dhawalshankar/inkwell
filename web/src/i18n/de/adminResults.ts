@@ -15,7 +15,6 @@ export const adminResults = {
     stateCol: "Stand",
     scoreCol: "Ergebnis",
     matchday: (no: number | null) => (no == null ? "Ohne Spieltag" : `Spieltag ${no}`),
-    division: (n: number) => `Div. ${n}`,
     state: {
       live: "Live",
       open: "Ergebnis fehlt",

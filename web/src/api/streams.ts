@@ -11,6 +11,7 @@ export type PublicStream = {
   matchId: number;
   streamDate: string | null;
   division: string | null;
+  dach2027?: boolean;
   spieltag: string | null;
   teamAName: string;
   teamBName: string;
@@ -56,6 +57,7 @@ export type StreamedMatch = {
   teamASlug: string | null;
   teamBSlug: string | null;
   division: string | number | null;
+  dach2027?: boolean;
   spieltag: string | number | null;
   channel: StreamChannel | null;
   vodUrl: string | null;

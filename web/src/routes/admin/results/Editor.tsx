@@ -99,7 +99,7 @@ function Header({ m, onReset }: { m: AdminResult; onReset: () => void }) {
             {m.teamA.name} – {m.teamB.name}
           </h2>
           <p className="text-sm text-muted">
-            {m.season.name} · {where} · {t.division(m.division)}
+            {m.season.name} · {where} · {de.levels(m.format === "dach2027").name(m.division)}
             {date && ` · ${date}`}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -214,7 +214,7 @@ function DuelResult({ m }: { m: AdminResult }) {
             {m.teamA.name} – {m.teamB.name}
           </h2>
           <p className="text-sm text-muted">
-            {m.season.name} · {where} · {t.division(m.division)}
+            {m.season.name} · {where} · {de.levels(m.format === "dach2027").name(m.division)}
             {date && ` · ${date}`}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">

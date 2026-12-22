@@ -32,7 +32,7 @@ export const shell = {
     sections: { league: "Liga", decks: "Decks & Statistik", tournaments: "Turniere", news: "News" },
     columns: { competition: "Wettbewerb", people: "Menschen", takePart: "Mitmachen", qualifier: "Qualifikation" },
     descriptions: {
-      table: "Punkte, Form und Zonen beider Divisionen",
+      table: "Punkte, Form und Zonen der laufenden Saison",
       calendar: "Alle Spieltage und Termine der Saison",
       recap: "Vergangene Saisons und ihre Sieger",
       teams: "Alle Teams mit Kader und Bilanz",

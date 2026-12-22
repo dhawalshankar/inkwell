@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { SeasonOption } from "./table";
 import { getJSON, postJSON } from "./client";
 
 export type Penalty = "warning" | "game_loss" | "match_loss" | "point_deduction" | "disqualification" | "team_ban";
@@ -50,8 +51,8 @@ export type WarningMatch = { id: number; matchday: number | null; stage: string;
 
 export type AdminWarnings = {
   // The season shown; null only while there is no season.
-  season: { id: number; name: string; current: boolean } | null;
-  seasons: { id: number; name: string; current: boolean }[];
+  season: SeasonOption | null;
+  seasons: SeasonOption[];
   penalties: Penalty[];
   categories: WarningCategory[];
   warnings: Warning[];

@@ -187,7 +187,7 @@ func (a *API) postseason(w http.ResponseWriter, r *http.Request) error {
 			continue
 		}
 		d := postseasonDivision{
-			Division:   divisionLabel(t.Division),
+			Division:   league.DivisionName(t.Division, sc.selected.DACH),
 			DivisionNo: t.Division,
 			Top4:       entries(t.Rows[:min(league.PlayoffTeams, len(t.Rows))]),
 		}
