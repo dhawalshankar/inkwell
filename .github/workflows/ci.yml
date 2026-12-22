@@ -96,6 +96,7 @@ jobs:
           persist-credentials: false
       - run: docker compose -f compose.yaml -f deploy/port.yaml config -q
       - run: docker compose -f compose.yaml -f deploy/pangolin.yaml config -q
+      - run: SITE_PASSWORD=x docker compose -f compose.yaml -f deploy/pangolin.yaml -f deploy/pangolin-password.yaml config -q
 
   image:
     runs-on: ubuntu-latest

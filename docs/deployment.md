@@ -7,6 +7,7 @@ One image, one SQLite file, no other services. `compose.yaml` runs the app and i
 | `compose.yaml` | The app, hardened, with its data directory. Needs `PUBLIC_URL`. |
 | `deploy/port.yaml` | Publishes a port on the host's loopback, for a reverse proxy there or for trying it out. |
 | `deploy/pangolin.yaml` | Joins the network of a [Pangolin](https://github.com/fosrl/pangolin) proxy and sets its labels. Needs `INSTANCE`, `PUBLIC_HOST` and `DATA_PATH`. |
+| `deploy/pangolin-password.yaml` | On top of it: a shared password (`SITE_PASSWORD`) next to Pangolin's login. |
 | `.doco-cd.yml` | The league's own two stacks. The only file with our hostnames and paths. |
 | `.env.example` | Every variable, for a plain Docker host. |
 
@@ -49,7 +50,9 @@ To see what a stack will look like without deploying it, pass the block's `envir
 
 With `SEED=demo`, an empty database is filled with the fixture league. The demo data is numbered files like migrations (`testdata/demo/NNN_*.sql`): each start loads only files newer than the last one loaded (`meta.demo_seed`), so don't edit a merged one, add another. A database that had data before the first seed is never touched.
 
-The demo league's accounts, admin included, have passwords that are in this repository. So staging always has Pangolin's login in front (`SSO: "true"`), and testers need an account there.
+The demo league's accounts, admin included, have passwords that are in this repository. So staging always has Pangolin in front (`SSO: "true"`). Testers get in with a shared password, or with a Pangolin account.
+
+The password is `SITE_PASSWORD` in the VM's `/opt/doco-cd/secrets/inkwell-staging.env`; a deploy without it fails. To change it, edit the file and deploy again. Don't set one in Pangolin's dashboard: applying the container's labels removes it.
 
 A demo site offers these accounts for switching with one click, on the login page and in the account menu. The buttons send the email and password to the normal login; nothing logs in without a password. The logins are data, not code (`testdata/demo/016_logins.sql`), and the site offers them only if both are true: the server runs with `SEED=demo`, and the seed filled this very database. The seed leaves a database with seasons, teams or accounts alone, so neither the wrong setting nor a restored backup of staging is enough on its own. It isn't behind a build flag on purpose: staging would then test a different build than production runs.
 

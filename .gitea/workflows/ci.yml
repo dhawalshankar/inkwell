@@ -217,6 +217,7 @@ jobs:
         run: |
           docker compose -f compose.yaml -f deploy/port.yaml config -q
           docker compose -f compose.yaml -f deploy/pangolin.yaml config -q
+          SITE_PASSWORD=x docker compose -f compose.yaml -f deploy/pangolin.yaml -f deploy/pangolin-password.yaml config -q
 
   image:
     runs-on: ubuntu-latest
