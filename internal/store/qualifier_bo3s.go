@@ -26,8 +26,6 @@ var (
 	ErrQualifierPairingNotFound = errors.New("qualifier pairing not found")
 	// The pairing's tournament isn't the one the submission names.
 	ErrQualifierWrongTournament = errors.New("pairing belongs to another tournament")
-	// Only dach2027 tournaments are rated per Bo3; legacy ones keep their totals.
-	ErrQualifierNotDach = errors.New("tournament isn't a dach2027 qualifier")
 	// The tournament counts toward no season's ELO (rating_season_id unset),
 	// so its Bo3s would be captured for nothing.
 	ErrQualifierNotRated = errors.New("qualifier is rated for no season")
@@ -255,8 +253,6 @@ func (s *Store) SubmitQualifierBo3s(ctx context.Context, e QualifierBo3Entry, by
 		switch {
 		case p.Tournament != e.Tournament:
 			return fmt.Errorf("%w: pairing %d is in tournament %d, not %d", ErrQualifierWrongTournament, e.Pairing, p.Tournament, e.Tournament)
-		case p.Format != "dach2027":
-			return fmt.Errorf("%w: tournament %d", ErrQualifierNotDach, p.Tournament)
 		case p.RatingSeasonID == nil:
 			return fmt.Errorf("%w: tournament %d", ErrQualifierNotRated, p.Tournament)
 		case p.B == nil:

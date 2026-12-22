@@ -26,6 +26,46 @@ func qualiBo3sFixture(t *testing.T, a *API) {
 	}
 }
 
+func TestAdminQualiBo3sNeedARatingSeason(t *testing.T) {
+	a, s := newTestAPI(t)
+	qualiBo3sFixture(t, a)
+	for _, q := range []string{
+		"INSERT INTO seasons (id, name, starts_on, competition_format) VALUES (3, 'Saison 3', '2026-09-01', 'legacy')",
+		`INSERT INTO tournaments (id, season_id, slug, name, rounds_total, status, created_at)
+			VALUES (8, 3, 'quali-s3', 'Qualifikation S3', 3, 'running', '2026-11-01T00:00:00Z')`,
+		`INSERT INTO participants (id, tournament_id, team_id, seed, created_at) VALUES
+			(81, 8, 1, 1, '2026-11-01T00:00:00Z'), (82, 8, 2, 2, '2026-11-01T00:00:00Z')`,
+		`INSERT INTO t_roster (participant_id, player_id, added_at) VALUES
+			(81, 11, '2026-11-01T00:00:00Z'), (82, 21, '2026-11-01T00:00:00Z')`,
+		"INSERT INTO rounds (tournament_id, no, started_at) VALUES (8, 1, '2026-11-21T10:00:00Z')",
+		`INSERT INTO t_pairings (id, tournament_id, round_no, table_no, a_participant, b_participant, games_a, games_b, status)
+			VALUES (2, 8, 1, 1, 81, 82, 2, 0, 'confirmed')`,
+	} {
+		exec(t, a.store, q)
+	}
+	_, session := loggedIn(t, s, "admin@example.org", "admin")
+	rec := post(t, a, "/api/admin/quali/pairings/2/bo3s",
+		`{"tournamentId":8,"baseRevision":0,"tables":[{"table":1,"status":"completed","playerA":11,"playerB":21,"gamesA":2,"gamesB":1,"winner":"a"}]}`,
+		"Cookie", cookie+"="+session)
+	wantStatus(t, rec, http.StatusConflict, "not_rated")
+	if body := rec.Body.String(); !strings.Contains(body, "keine ELO-Saison gesetzt") || !strings.Contains(body, "/admin/qualifikation") {
+		t.Fatalf("the message doesn't say what to do: %s", body)
+	}
+}
+
+func TestPublicTournamentCarriesItsRatingSeason(t *testing.T) {
+	a, _ := newTestAPI(t)
+	qualiBo3sFixture(t, a)
+	if cur := getJSON[tournamentCurrentJSON](t, a, "/api/public/tournament-current").Tournament; cur == nil || cur.RatingSeasonID == nil || *cur.RatingSeasonID != 4 {
+		t.Fatalf("rated qualifier = %+v", cur)
+	}
+
+	legacy, _, _ := qualiAPI(t)
+	if body := get(t, legacy, "/api/public/tournament-current").Body.String(); !strings.Contains(body, `"ratingSeasonId":null`) {
+		t.Fatalf("unrated qualifier: %s", body)
+	}
+}
+
 func TestAdminQualiBo3s(t *testing.T) {
 	a, s := newTestAPI(t)
 	qualiBo3sFixture(t, a)

@@ -10,9 +10,12 @@ import (
 	"inkwell/internal/store"
 )
 
-// A team match is three tables of 40 minutes plus overtime, played in parallel
-// over two games; the calendar blocks two hours.
-const matchDuration = 2 * time.Hour
+const (
+	// Three tables of 40 minutes plus overtime, played in parallel over two games.
+	matchDuration = 2 * time.Hour
+	// Two rounds of 60 minutes plus extra turns.
+	duelDuration = 3 * time.Hour
+)
 
 // calendar is an iCalendar feed of every dated match, or one team's with ?team=slug.
 func (a *API) calendar(w http.ResponseWriter, r *http.Request) error {
@@ -53,6 +56,10 @@ func (a *API) calendar(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			continue
 		}
+		length := matchDuration
+		if m.IsDuel {
+			length = duelDuration
+		}
 		summary := m.TeamA.Name + " – " + m.TeamB.Name
 		if m.Final() {
 			score := fmt.Sprintf("%d:%d", m.GamesA, m.GamesB)
@@ -65,7 +72,7 @@ func (a *API) calendar(w http.ResponseWriter, r *http.Request) error {
 		cal.line("UID:match-" + strconv.FormatInt(m.ID, 10) + "@inkwell")
 		cal.line("DTSTAMP:" + stamp)
 		cal.line("DTSTART:" + start.UTC().Format("20060102T150405Z"))
-		cal.line("DTEND:" + start.Add(matchDuration).UTC().Format("20060102T150405Z"))
+		cal.line("DTEND:" + start.Add(length).UTC().Format("20060102T150405Z"))
 		cal.line("SUMMARY:" + icsText(summary))
 		cal.line("DESCRIPTION:" + icsText(eventDescription(m)))
 		cal.line("URL:" + a.publicURL + "/match/" + strconv.FormatInt(m.ID, 10))

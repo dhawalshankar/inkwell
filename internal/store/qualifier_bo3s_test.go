@@ -159,7 +159,7 @@ func TestQualifierBo3sRefusesMistakes(t *testing.T) {
 	}{
 		"unknown pairing":            {QualifierBo3Entry{Tournament: 7, Pairing: 99, Tables: []QualifierBo3Table{ok}}, ErrQualifierPairingNotFound},
 		"other tournament":           {QualifierBo3Entry{Tournament: 8, Pairing: 1, Tables: []QualifierBo3Table{ok}}, ErrQualifierWrongTournament},
-		"legacy tournament":          {QualifierBo3Entry{Tournament: 8, Pairing: 4, Tables: []QualifierBo3Table{ok}}, ErrQualifierNotDach},
+		"legacy tournament":          {QualifierBo3Entry{Tournament: 8, Pairing: 4, Tables: []QualifierBo3Table{ok}}, ErrQualifierNotRated},
 		"bye":                        {QualifierBo3Entry{Tournament: 7, Pairing: 2, Tables: []QualifierBo3Table{ok}}, ErrQualifierBye},
 		"not played yet":             {QualifierBo3Entry{Tournament: 7, Pairing: 5, Tables: []QualifierBo3Table{ok}}, ErrQualifierNotPlayed},
 		"no tables":                  {QualifierBo3Entry{Tournament: 7, Pairing: 1}, ErrInvalidQualifierBo3},
