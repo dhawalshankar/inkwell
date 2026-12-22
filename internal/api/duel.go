@@ -309,6 +309,8 @@ func (a *API) duelEvents(w http.ResponseWriter, r *http.Request) error {
 			return nil
 		case <-a.hub.done:
 			return nil
+		case <-sub.gone:
+			return nil
 		case <-sub.wake:
 			err = sendState()
 		case <-sub.chat:

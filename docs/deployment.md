@@ -48,15 +48,24 @@ To see what a stack will look like without deploying it, pass the block's `envir
 
 ### Staging
 
-With `SEED=demo`, an empty database is filled with the fixture league. The demo data is numbered files like migrations (`testdata/demo/NNN_*.sql`): each start loads only files newer than the last one loaded (`meta.demo_seed`), so don't edit a merged one, add another. A database that had data before the first seed is never touched.
+Staging runs with `SEED=season-4`: a league in the Season 4 format for people to test with. `/demo` lists a prepared match for every step, for three test groups with their own managers, judge and streamer, so that several people can test side by side. The admin and the tables are shared.
+
+- **Starting points:** the demo admin rebuilds the league on `/demo` as "Vor der Saison", "Mitten in der Saison" or "Saisonende". This replaces everything, for all groups.
+- **Every night at 3:00 UTC** (the job `demo-reset`) it is rebuilt with the starting point chosen last. All dates are laid out around the day of the reset.
+- **What survives a reset:** the settings in `/admin/integrationen`, the synced cards, the job history and the logins of the demo accounts. Everything else is replaced, uploads included.
+- **What it touches:** only an empty database or one the demo seed filled (`meta.demo_seed`). It leaves real data alone, whatever `SEED` says.
+
+The league is made by `internal/demo`, through the store's own rules, on top of the fixture league below. A change to the scenarios shows after the next reset.
+
+With `SEED=demo`, which the tests and local setups use, an empty database is filled with the fixture league and stays as it is. The demo data is numbered files like migrations (`testdata/demo/NNN_*.sql`): each start loads only files newer than the last one loaded (`meta.demo_seed`), so don't edit a merged one, add another. A database that had data before the first seed is never touched.
 
 The demo league's accounts, admin included, have passwords that are in this repository. So staging always has Pangolin in front (`SSO: "true"`). Testers get in with a shared password, or with a Pangolin account.
 
 The password is `SITE_PASSWORD` in the VM's `/opt/doco-cd/secrets/inkwell-staging.env`; a deploy without it fails. To change it, edit the file and deploy again. Don't set one in Pangolin's dashboard: applying the container's labels removes it.
 
-A demo site offers these accounts for switching with one click, on the login page and in the account menu. The buttons send the email and password to the normal login; nothing logs in without a password. The logins are data, not code (`testdata/demo/016_logins.sql`), and the site offers them only if both are true: the server runs with `SEED=demo`, and the seed filled this very database. The seed leaves a database with seasons, teams or accounts alone, so neither the wrong setting nor a restored backup of staging is enough on its own. It isn't behind a build flag on purpose: staging would then test a different build than production runs.
+A demo site offers these accounts for switching with one click, on the login page and in the account menu. The buttons send the email and password to the normal login; nothing logs in without a password. The logins are data, not code (`meta.demo_logins`), and the site offers them only if both are true: the server runs with `SEED=demo` or `SEED=season-4`, and the seed filled this very database. The seed leaves a database with seasons, teams or accounts alone, so neither the wrong setting nor a restored backup of staging is enough on its own. It isn't behind a build flag on purpose: staging would then test a different build than production runs.
 
-- **Start over:** `docker compose -p inkwell-staging stop`, `sudo rm /opt/apps/inkwell/staging/inkwell.db*`, `docker compose -p inkwell-staging start`.
+- **Start over:** as the demo admin on `/demo`. If the site doesn't come up: `docker compose -p inkwell-staging stop`, `sudo rm /opt/apps/inkwell/staging/inkwell.db*`, `docker compose -p inkwell-staging start`.
 - **Test a migration on real data:** stop the staging stack, `sudo rsync -a --delete /opt/apps/inkwell/data/ /opt/apps/inkwell/staging/`, and start it.
 - **Remove it:** `docker compose -p inkwell-staging down`.
 

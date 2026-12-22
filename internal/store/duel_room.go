@@ -310,73 +310,94 @@ func (s *Store) DuelActor(ctx context.Context, r draft.DuelRoom, who DuelWho, no
 // transaction appends its events and, when they publish, the result.
 func (s *Store) DuelCommand(ctx context.Context, matchID int64, cmd draft.DuelCommand, who DuelWho, now time.Time) (DuelDone, error) {
 	var out DuelDone
-	err := s.Write(ctx, func(tx *sql.Tx) error {
-		var legal deckLegality
-		if cmd.Type == draft.ActLineup {
-			legal = s.legality
-		}
-		r, err := duelRoom(ctx, tx, matchID, now, legal)
-		if err != nil {
-			return err
-		}
-		actor, err := duelActor(ctx, tx, r.Match, who, now)
-		if err != nil {
-			return err
-		}
-		if cmd.Type == draft.ActReset {
-			return duelReset(ctx, tx, r, actor, now, &out)
-		}
-		st, err := draft.ReplayDuel(r, now)
-		if err != nil {
-			return err
-		}
-		reason, err := DuelAdminConfirmReason(actor, cmd)
-		if err != nil {
-			return &DuelRefusal{err}
-		}
-		evs, err := draft.ValidateDuel(st, cmd, actor, now)
-		if err != nil {
-			return &DuelRefusal{err}
-		}
-		if err := appendDuelEvents(ctx, tx, r, st, evs); err != nil {
-			return err
-		}
-		if err := recordDuelAdminConfirmations(ctx, tx, r, actor, reason, evs, now); err != nil {
-			return err
-		}
-		r.Events = append(r.Events, evs...)
-		next, err := draft.ReplayDuel(r, now)
-		if err != nil {
-			return err
-		}
-		if err := withdrawChangedRoomResult(ctx, tx, r.Match.ID, st, next, evs, actor); err != nil {
-			return err
-		}
-		for _, e := range evs {
-			switch e.Type {
-			case draft.EvTableStart:
-				if _, err := tx.ExecContext(ctx, "UPDATE matches SET is_live = 1 WHERE id = ? AND NOT has_result", matchID); err != nil {
-					return err
-				}
-			case draft.EvPublish:
-				p, err := duelPublication(r, next, e, actor)
-				if err != nil {
-					return err
-				}
-				res, err := publishDachResult(ctx, tx, p)
-				if err != nil {
-					return fmt.Errorf("publish room revision %d: %w", p.SourceRevision, err)
-				}
-				out.Published = &res
-			}
-		}
-		if err := auditDuel(ctx, tx, &actor.Account, matchID, evs[0]); err != nil {
+	err := s.Write(ctx, func(tx *sql.Tx) (err error) {
+		if out, _, err = s.duelCommand(ctx, tx, matchID, cmd, who, now); err != nil {
 			return err
 		}
 		out.Room, err = duelRoom(ctx, tx, matchID, now, nil)
 		return err
 	})
 	return out, err
+}
+
+// PlayDuel runs many commands in the duel in one transaction: each do acts at
+// its own time and returns the room's state after it.
+func (s *Store) PlayDuel(ctx context.Context, matchID int64, play func(do DuelDo) error) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		return play(func(cmd draft.DuelCommand, who DuelWho, now time.Time) (draft.DuelState, error) {
+			_, next, err := s.duelCommand(ctx, tx, matchID, cmd, who, now)
+			return next, err
+		})
+	})
+}
+
+type DuelDo func(cmd draft.DuelCommand, who DuelWho, now time.Time) (draft.DuelState, error)
+
+// duelCommand returns the state after cmd too; out.Room is left to the caller.
+func (s *Store) duelCommand(ctx context.Context, tx *sql.Tx, matchID int64, cmd draft.DuelCommand, who DuelWho, now time.Time) (out DuelDone, next draft.DuelState, err error) {
+	var legal deckLegality
+	if cmd.Type == draft.ActLineup {
+		legal = s.legality
+	}
+	r, err := duelRoom(ctx, tx, matchID, now, legal)
+	if err != nil {
+		return out, next, err
+	}
+	actor, err := duelActor(ctx, tx, r.Match, who, now)
+	if err != nil {
+		return out, next, err
+	}
+	if cmd.Type == draft.ActReset {
+		return out, next, duelReset(ctx, tx, r, actor, now)
+	}
+	st, err := draft.ReplayDuel(r, now)
+	if err != nil {
+		return out, next, err
+	}
+	reason, err := DuelAdminConfirmReason(actor, cmd)
+	if err != nil {
+		return out, next, &DuelRefusal{err}
+	}
+	evs, err := draft.ValidateDuel(st, cmd, actor, now)
+	if err != nil {
+		return out, next, &DuelRefusal{err}
+	}
+	if err := appendDuelEvents(ctx, tx, r, st, evs); err != nil {
+		return out, next, err
+	}
+	if err := recordDuelAdminConfirmations(ctx, tx, r, actor, reason, evs, now); err != nil {
+		return out, next, err
+	}
+	r.Events = append(r.Events, evs...)
+	next, err = draft.ReplayDuel(r, now)
+	if err != nil {
+		return out, next, err
+	}
+	if err := withdrawChangedRoomResult(ctx, tx, r.Match.ID, st, next, evs, actor); err != nil {
+		return out, next, err
+	}
+	for _, e := range evs {
+		switch e.Type {
+		case draft.EvTableStart:
+			if _, err := tx.ExecContext(ctx, "UPDATE matches SET is_live = 1 WHERE id = ? AND NOT has_result", matchID); err != nil {
+				return out, next, err
+			}
+		case draft.EvPublish:
+			p, err := duelPublication(r, next, e, actor)
+			if err != nil {
+				return out, next, err
+			}
+			res, err := publishDachResult(ctx, tx, p)
+			if err != nil {
+				return out, next, fmt.Errorf("publish room revision %d: %w", p.SourceRevision, err)
+			}
+			out.Published = &res
+		}
+	}
+	if err := auditDuel(ctx, tx, &actor.Account, matchID, evs[0]); err != nil {
+		return out, next, err
+	}
+	return out, next, nil
 }
 
 // appendDuelEvents writes evs, which ValidateDuel numbered after st.Seq;
@@ -402,7 +423,7 @@ func firstSeq(evs []draft.Event) int64 {
 // duelReset starts the room over for an admin (a reset event: the replay
 // skips what came before). A published result is reopened first, so the
 // result and the room can't disagree.
-func duelReset(ctx context.Context, tx *sql.Tx, r draft.DuelRoom, actor draft.DuelActor, now time.Time, out *DuelDone) error {
+func duelReset(ctx context.Context, tx *sql.Tx, r draft.DuelRoom, actor draft.DuelActor, now time.Time) error {
 	if actor.Role != draft.RoleAdmin {
 		return &DuelRefusal{draft.ErrForbidden}
 	}
@@ -421,12 +442,7 @@ func duelReset(ctx context.Context, tx *sql.Tx, r draft.DuelRoom, actor draft.Du
 	if _, err := tx.ExecContext(ctx, "UPDATE matches SET is_live = 0, published = 0 WHERE id = ?", r.Match.ID); err != nil {
 		return err
 	}
-	if err := auditDuel(ctx, tx, &actor.Account, r.Match.ID, e); err != nil {
-		return err
-	}
-	var err error
-	out.Room, err = duelRoom(ctx, tx, r.Match.ID, now, nil)
-	return err
+	return auditDuel(ctx, tx, &actor.Account, r.Match.ID, e)
 }
 
 // withdrawChangedRoomResult withdraws the result of st's published room

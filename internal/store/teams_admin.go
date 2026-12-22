@@ -72,7 +72,7 @@ const teamAdminQuery = `
 	       t.logo_path, t.source_id IS NOT NULL,
 	       (SELECT count(*) FROM season_teams WHERE team_id = t.id),
 	       st.division, coalesce(st.is_qualifier, 0),
-	       (SELECT count(*) FROM rosters r WHERE r.season_id = st.season_id AND r.team_id = t.id),
+	       (SELECT count(*) FROM ` + seasonRosters + ` r WHERE r.season_id = st.season_id AND r.team_id = t.id),
 	       (SELECT count(*) FROM matches m WHERE m.season_id = st.season_id AND t.id IN (m.team_a, m.team_b)),
 	       (SELECT count(*) FROM team_managers WHERE team_id = t.id)
 	FROM teams t

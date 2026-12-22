@@ -476,6 +476,8 @@ export type AdminOverview = {
   teamsWithoutLogo: Named[];
   shortRosters: (Named & { players: number })[];
   minRoster: number;
+  // The season keeps its rosters in /admin/kader, not /admin/spieler.
+  dach2027?: boolean;
   matchdaysWithoutDates: number[];
   resultsMissing: OpenMatch[];
   unpublished: OpenMatch[];

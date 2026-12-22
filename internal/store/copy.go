@@ -16,12 +16,14 @@ func (s *Store) HasDemoSeed(ctx context.Context) (bool, error) { return DemoSeed
 
 type DemoLogin struct {
 	Name, Email, Password string
+	// The test group it belongs to; "" outside of one.
+	Group string
 }
 
 // DemoLogins are the demo seed's accounts that can still log in; none in a
 // database the seed didn't fill.
 func (s *Store) DemoLogins(ctx context.Context) ([]DemoLogin, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT a.name, a.email, j.value ->> 'password'
+	rows, err := s.db.QueryContext(ctx, `SELECT a.name, a.email, j.value ->> 'password', coalesce(j.value ->> 'group', '')
 		FROM meta m, json_each(m.value) j JOIN accounts a ON a.email = j.value ->> 'email'
 		WHERE m.key = 'demo_logins' AND a.disabled_at IS NULL AND EXISTS (SELECT 1 FROM meta WHERE key = ?)
 		ORDER BY j.key`, demoMarker)
@@ -32,7 +34,7 @@ func (s *Store) DemoLogins(ctx context.Context) ([]DemoLogin, error) {
 	var out []DemoLogin
 	for rows.Next() {
 		var l DemoLogin
-		if err := rows.Scan(&l.Name, &l.Email, &l.Password); err != nil {
+		if err := rows.Scan(&l.Name, &l.Email, &l.Password, &l.Group); err != nil {
 			return nil, err
 		}
 		out = append(out, l)

@@ -347,7 +347,7 @@ func checkWarning(ctx context.Context, tx *sql.Tx, seasonID int64, w WarningSett
 	samePlayer := old != nil && old.TeamID == w.TeamID && old.PlayerID != nil && w.PlayerID != nil && *old.PlayerID == *w.PlayerID
 	if w.PlayerID != nil && !samePlayer {
 		var ok bool
-		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM rosters WHERE season_id = ? AND team_id = ? AND player_id = ?)",
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+seasonRosters+" WHERE season_id = ? AND team_id = ? AND player_id = ?)",
 			seasonID, w.TeamID, *w.PlayerID).Scan(&ok); err != nil {
 			return c, err
 		}
@@ -749,7 +749,7 @@ func (s *Store) WarningForm(ctx context.Context, seasonID int64) ([]WarningTeam,
 	if err := rows.Err(); err != nil {
 		return nil, nil, err
 	}
-	rows, err = s.db.QueryContext(ctx, `SELECT r.team_id, p.id, p.name FROM rosters r JOIN players p ON p.id = r.player_id
+	rows, err = s.db.QueryContext(ctx, `SELECT r.team_id, p.id, p.name FROM `+seasonRosters+` r JOIN players p ON p.id = r.player_id
 		WHERE r.season_id = ? ORDER BY p.name`, seasonID)
 	if err != nil {
 		return nil, nil, err

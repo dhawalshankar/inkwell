@@ -88,6 +88,7 @@ const Stellvertretung = lazyRoute(() => import("./routes/Stellvertretung"));
 const StellvertretungStart = lazyRoute(() => import("./routes/Stellvertretung").then((m) => ({ default: m.StellvertretungStart })));
 const StellvertretungDeckMatch = lazyRoute(() => import("./routes/Stellvertretung").then((m) => ({ default: m.StellvertretungDeckMatch })));
 
+const Demo = lazyRoute(() => import("./routes/Demo"));
 const Qualifikation = lazyRoute(() => import("./routes/Qualifikation"));
 const QualiAnmelden = lazyRoute(() => import("./routes/QualiAnmelden"));
 const QualiTurnier = lazyRoute(() => import("./routes/QualiTurnier"));
@@ -148,6 +149,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/home" element={<Home />} />
+            <Route path="/demo" element={<Demo />} />
             <Route path="/tabelle" element={<Tabelle />} />
             <Route path="/kalender" element={<Kalender />} />
             <Route path="/match/:id" element={<Match />} />

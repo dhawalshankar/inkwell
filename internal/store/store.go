@@ -103,6 +103,13 @@ func (s *Store) SeedDemo(ctx context.Context, dir fs.FS) ([]string, error) {
 
 	var todo []string
 	err = s.Write(ctx, func(tx *sql.Tx) error {
+		// ReplaceDemo's league is complete; the next reset picks up new files.
+		var built bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM meta WHERE key = ?)", demoScenario).Scan(&built); err != nil {
+			return err
+		} else if built {
+			return errNothingToSeed
+		}
 		loaded := -1
 		err := tx.QueryRowContext(ctx, "SELECT value FROM meta WHERE key = ?", demoMarker).Scan(&loaded)
 		if err == sql.ErrNoRows {

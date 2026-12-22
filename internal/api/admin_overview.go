@@ -32,6 +32,7 @@ type adminOverviewResponse struct {
 	// Teams with fewer than minRoster on the season's roster.
 	ShortRosters          []shortRosterJSON `json:"shortRosters"`
 	MinRoster             int               `json:"minRoster"`
+	DACH                  bool              `json:"dach2027"`
 	MatchdaysWithoutDates []int             `json:"matchdaysWithoutDates"`
 	ResultsMissing        []openMatchJSON   `json:"resultsMissing"`
 	Unpublished           []openMatchJSON   `json:"unpublished"`
@@ -165,7 +166,8 @@ func (a *API) adminOverview(w http.ResponseWriter, r *http.Request) error {
 		Season:                season,
 		TeamsWithoutLogo:      toNamed(o.TeamsWithoutLogo),
 		ShortRosters:          make([]shortRosterJSON, len(o.ShortRosters)),
-		MinRoster:             store.MinRoster,
+		MinRoster:             o.MinRoster,
+		DACH:                  o.DACH,
 		MatchdaysWithoutDates: o.MatchdaysWithoutDates,
 		ResultsMissing:        toOpenMatches(o.ResultsMissing),
 		Unpublished:           toOpenMatches(o.Unpublished),
