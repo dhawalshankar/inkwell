@@ -4,6 +4,7 @@ import { Route, Routes, useLocation } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import App from "../App";
 import { safeNext, type Account } from "../api/auth";
+import type { SiteContent } from "../shell/nav";
 import { renderWithProviders } from "../test/render";
 import Konto from "./Konto";
 import Login from "./Login";
@@ -18,7 +19,7 @@ const kim: Account = { id: 1, email: "kim@example.org", name: "Kim", roles: ["ad
 type Call = { method: string; url: string; body: unknown };
 
 // fakeAuth answers the auth API from a little state; it records every call.
-function fakeAuth({ account = null as Account | null, links = {} as Record<string, string>, teams = [] as { slug: string; name: string }[] } = {}) {
+function fakeAuth({ account = null as Account | null, links = {} as Record<string, string>, teams = [] as { slug: string; name: string }[], site = { pages: [], areas: {} } as SiteContent, login = kim } = {}) {
   const calls: Call[] = [];
   let me = account;
   const json = (body: unknown, status = 200) => Response.json(body, { status });
@@ -30,11 +31,13 @@ function fakeAuth({ account = null as Account | null, links = {} as Record<strin
       const body = init?.body ? JSON.parse(init.body as string) : undefined;
       calls.push({ method, url, body });
       switch (`${method} ${url}`) {
+        case "GET /api/public/site":
+          return json(site);
         case "GET /api/auth/me":
           return json({ account: me });
         case "POST /api/auth/login":
           if (body.password !== "richtig richtig") return error(401, "unauthorized", "E-Mail oder Passwort stimmt nicht.");
-          me = kim;
+          me = login;
           return json({ account: me });
         case "POST /api/auth/logout":
           me = null;
@@ -91,12 +94,81 @@ test("login shows a wrong password and returns to next on success", async () => 
   await user.type(screen.getByLabelText("Passwort"), "richtig richtig");
   await user.click(screen.getByRole("button", { name: "Anmelden" }));
   await vi.waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/admin"));
-  expect(calls.at(-1)).toMatchObject({ method: "POST", body: { email: "kim@example.org", password: "richtig richtig" } });
+  expect(calls.filter((c) => c.method === "POST").at(-1)?.body).toEqual({ email: "kim@example.org", password: "richtig richtig" });
+});
+
+const demoSite = {
+  pages: [],
+  areas: {},
+  demoLogins: [
+    { name: "Demo-Admin", email: "admin@example.org", password: "richtig richtig" },
+    { name: "Demo-Judge", email: "judge@example.org", password: "veraltet" },
+  ],
+};
+
+function fakeLocation(pathname: string) {
+  const location = { pathname, origin: "https://liga.example", assign: vi.fn(), reload: vi.fn() };
+  vi.stubGlobal("location", location);
+  return location;
+}
+
+test("a demo site logs in with one click, through the normal login", async () => {
+  const calls = fakeAuth({ site: demoSite });
+  const location = fakeLocation("/login");
+  const user = userEvent.setup();
+  withRoutes("/login?next=/match/126");
+  await user.click(await screen.findByRole("button", { name: "Demo-Judge" }));
+  expect(await screen.findByText("E-Mail oder Passwort stimmt nicht.")).toBeInTheDocument();
+  expect(location.assign).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole("button", { name: "Demo-Admin" }));
+  await vi.waitFor(() => expect(location.assign).toHaveBeenCalledWith("/match/126"));
+  expect(calls.filter((c) => c.method === "POST").map((c) => c.url)).toEqual(["/api/auth/login", "/api/auth/login"]);
+  expect(calls.filter((c) => c.method === "POST").at(-1)?.body).toEqual({ email: "admin@example.org", password: "richtig richtig" });
+});
+
+test("a demo account isn't sent to an area it has no role for", async () => {
+  fakeAuth({ site: demoSite, login: { ...kim, roles: ["judge"] } });
+  const location = fakeLocation("/login");
+  const user = userEvent.setup();
+  withRoutes("/login?next=/admin/konten?seite=2");
+  await user.click(await screen.findByRole("button", { name: "Demo-Admin" }));
+  await vi.waitFor(() => expect(location.assign).toHaveBeenCalledWith("/judge"));
+});
+
+test("the account menu of a demo site switches: an area makes way, any other page stays", async () => {
+  const user = userEvent.setup();
+  for (const [pathname, stays] of [
+    ["/judge/kit", false],
+    ["/match/126", true],
+  ] as const) {
+    fakeAuth({ account: { ...kim, email: "judge@example.org" }, site: demoSite });
+    const location = fakeLocation(pathname);
+    const { unmount } = renderWithProviders(<App />, { route: "/konto" });
+    await user.click(await screen.findByRole("button", { name: "Konto: Kim" }));
+    expect(await screen.findByRole("menuitem", { name: "Demo-Judge" })).toHaveAttribute("aria-disabled", "true");
+    await user.click(screen.getByRole("menuitem", { name: "Demo-Admin" }));
+    await vi.waitFor(() => expect(stays ? location.reload : location.assign).toHaveBeenCalledOnce());
+    if (!stays) expect(location.assign).toHaveBeenCalledWith("/judge");
+    unmount();
+  }
+});
+
+test("a site without demo data offers no accounts", async () => {
+  fakeAuth({ account: kim });
+  const user = userEvent.setup();
+  renderWithProviders(<App />, { route: "/konto" });
+  await user.click(await screen.findByRole("button", { name: "Konto: Kim" }));
+  expect(await screen.findByRole("menuitem", { name: "Abmelden" })).toBeInTheDocument();
+  expect(screen.queryByText("Demo-Konten")).not.toBeInTheDocument();
 });
 
 test("next only ever leads to a path on this site", () => {
   expect(safeNext("/kalender?team=a")).toBe("/kalender?team=a");
-  expect(safeNext("//evil.example")).toBe("/konto");
+  expect(safeNext("/match/126#chat")).toBe("/match/126#chat");
+  for (const evil of ["//evil.example", "/\t/evil.example", "/\n\\evil.example", "/.//evil.example", "/x/..//evil.example"]) {
+    expect(safeNext(evil), evil).toBe("/konto");
+  }
   expect(safeNext("/\\evil.example")).toBe("/konto");
   expect(safeNext("https://evil.example")).toBe("/konto");
   expect(safeNext(null)).toBe("/konto");

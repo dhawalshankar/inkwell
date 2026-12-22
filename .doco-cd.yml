@@ -18,16 +18,18 @@ environment:
 name: inkwell-staging
 reference: staging
 webhook_filter: ^refs/heads/staging$
-compose_files: [compose.yaml, deploy/pangolin.yaml]
+compose_files: [compose.yaml, deploy/pangolin.yaml, deploy/pangolin-password.yaml]
+# Holds SITE_PASSWORD, the testers' password. Without it the deploy fails.
+env_files: [/opt/doco-cd/secrets/inkwell-staging.env]
 environment:
   INSTANCE: inkwell-staging
   PUBLIC_HOST: inkwell-staging.siebert.ai
   PUBLIC_URL: https://inkwell-staging.siebert.ai
   DATA_PATH: /opt/apps/inkwell/staging
   APP_ENV_FILE: /opt/doco-cd/secrets/inkwell-staging.env
-  # Open to testers. The demo admin's password is in this repository, so this
-  # has to be "true" before the repository is public (docs/going-public.md).
-  SSO: "false"
+  # Always behind Pangolin (its login or SITE_PASSWORD): SEED=demo offers the
+  # demo admin to every visitor, with one click.
+  SSO: "true"
   # Fill an empty database with the fixture league (testdata/demo/) and add new
   # demo files on later deploys; a database with other data is left alone.
   SEED: demo

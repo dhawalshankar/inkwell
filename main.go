@@ -45,6 +45,8 @@ type config struct {
 	twitch *twitch.Client
 	// Invited as the first admin when the database has no accounts yet.
 	bootstrapEmail string
+	// SEED=demo: a demo database also offers its logins.
+	demo bool
 	// Where commands print their results; nil is stdout.
 	out io.Writer
 	// Counts page views; nil gives the API its own, which nothing flushes on shutdown.
@@ -91,6 +93,7 @@ func main() {
 		cardSync:  os.Getenv("CARD_SYNC") != "off",
 
 		bootstrapEmail: os.Getenv("ADMIN_BOOTSTRAP_EMAIL"),
+		demo:           os.Getenv("SEED") == "demo",
 		now:            clock(),
 		discord:        notify.NewDiscord(os.Getenv("DISCORD_WEBHOOK_URL")),
 	}
@@ -237,6 +240,9 @@ func routes(st *store.Store, cfg config, images *cards.Images) http.Handler {
 	}
 	if cfg.twitch != nil {
 		a.WithTwitch(cfg.twitch)
+	}
+	if cfg.demo {
+		a.WithDemoLogins()
 	}
 	if cfg.server != nil {
 		cfg.server.RegisterOnShutdown(a.Close)
