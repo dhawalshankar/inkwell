@@ -30,6 +30,8 @@ type bracketMatch struct {
 	ScoreA      *int    `json:"scoreA"`
 	ScoreB      *int    `json:"scoreB"`
 	Deciders    int     `json:"deciders"`
+	// As in matchListItem.
+	DecidedBy store.DachDecision `json:"decidedBy,omitempty"`
 }
 
 func newBracketMatch(k store.Knockout) *bracketMatch {
@@ -41,7 +43,7 @@ func newBracketMatch(k store.Knockout) *bracketMatch {
 		MatchDate: localMatchDate(k.ScheduledAt), ScheduledAt: k.ScheduledAt, StreamURL: k.StreamURL, IsLive: k.IsLive, InReview: k.InReview,
 	}
 	if k.Final() {
-		m.ScoreA, m.ScoreB, m.Deciders = &k.GamesA, &k.GamesB, k.Deciders
+		m.ScoreA, m.ScoreB, m.Deciders, m.DecidedBy = &k.GamesA, &k.GamesB, k.Deciders, k.DecidedBy
 	}
 	switch k.Winner() {
 	case "a":
@@ -81,6 +83,8 @@ type relegationMatch struct {
 	ScoreB      *int    `json:"scoreB"`
 	IsLive      bool    `json:"isLive"`
 	InReview    bool    `json:"inReview,omitempty"`
+	// As in matchListItem.
+	DecidedBy store.DachDecision `json:"decidedBy,omitempty"`
 }
 
 func newRelegationMatch(k store.Knockout) relegationMatch {
@@ -96,7 +100,7 @@ func newRelegationMatch(k store.Knockout) relegationMatch {
 		}
 	}
 	if k.Final() {
-		m.ScoreA, m.ScoreB = &k.GamesA, &k.GamesB
+		m.ScoreA, m.ScoreB, m.DecidedBy = &k.GamesA, &k.GamesB, k.DecidedBy
 	}
 	if w := k.Winner(); w != "" {
 		side := strings.ToUpper(w)

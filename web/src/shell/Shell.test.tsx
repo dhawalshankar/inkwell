@@ -69,6 +69,7 @@ function match(id: number, extra: Partial<MatchListItem> = {}): MatchListItem {
     streamUrl: null,
     isLive: false,
     featured: false,
+    winner: null,
     winsA: 0,
     winsB: 0,
     hasResult: false,

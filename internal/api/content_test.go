@@ -142,6 +142,11 @@ func TestRecapText(t *testing.T) {
 			t.Errorf("%v:\n got %s\nwant %s", c.scores, got, c.want)
 		}
 	}
+	byGames := scoredMatches([][2]int{{2, 2}})
+	byGames[0].DuelResult = store.DuelResult{IsDuel: true, DecidedBy: store.DachByGames, DuelWinner: "b", DuelGamesA: 4, DuelGamesB: 5}
+	if h, _, _ := recapText(4, 1, byGames); h != "Spieltag 4: U0 gewinnt 2:2 gegen T0 (5:4 nach Spielen)" {
+		t.Errorf("duel decided on games: %s", h)
+	}
 	if got := joinAnd([]string{"1", "2", "3"}); got != "1, 2 und 3" {
 		t.Errorf("joinAnd = %q", got)
 	}
@@ -213,7 +218,7 @@ func TestRecapEmpty(t *testing.T) {
 func scoredMatches(scores [][2]int) []store.MatchSummary {
 	ms := make([]store.MatchSummary, len(scores))
 	for i, sc := range scores {
-		ms[i] = store.MatchSummary{ID: int64(i + 1), Division: 1, GamesA: sc[0], GamesB: sc[1],
+		ms[i] = store.MatchSummary{ID: int64(i + 1), Division: 1, Published: true, HasResult: true, GamesA: sc[0], GamesB: sc[1],
 			TeamA: league.Team{Name: fmt.Sprintf("T%d", i)}, TeamB: league.Team{Name: fmt.Sprintf("U%d", i)}}
 	}
 	return ms

@@ -112,6 +112,21 @@ test("a running season can be seeded provisionally; the final waits for the semi
   expect(await screen.findByText("Halbfinale gesetzt")).toBeInTheDocument();
 });
 
+test("a duel level on tables says how it was decided, not that a table is missing", async () => {
+  fakePlayoffs(
+    playoffs([
+      division({
+        semi1: knockout(11, "semi1", 0, 3, { ...played, scoreA: 2, scoreB: 2, deciders: 1, decidedBy: "captain" }),
+        semi2: knockout(12, "semi2", 1, 2, { ...played, scoreA: 2, scoreB: 2, winner: null, decidedBy: "pending_ruling" }),
+      }),
+    ]),
+  );
+  render();
+  expect(await screen.findByText("Kapitäns-Bo1")).toBeInTheDocument();
+  expect(screen.getByText("Entscheidung offen")).toBeInTheDocument();
+  expect(screen.queryByText(/Entscheidungstisch/)).not.toBeInTheDocument();
+});
+
 test("played semis lead to the final; their results are entered elsewhere and they stay", async () => {
   const calls = fakePlayoffs(
     playoffs([

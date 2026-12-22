@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { useManagerBilling, useManagerSurveys } from "../../api/managerSurveys";
 import { useTeamSchedule, type TeamSchedule } from "../../api/managerSchedule";
 import { useManagerTeam, useSetOnboarding, type ManagerMatch, type ManagerTeam, type OnboardingStep, type OnboardingStepName } from "../../api/manager";
-import type { FormResult } from "../../api/table";
+import { DecisionHint } from "../../features/DecisionHint";
 import { ResultBadge } from "../../features/ResultBadge";
 import { TeamCrest } from "../../features/TeamCrest";
 import { de } from "../../i18n/de";
@@ -309,17 +309,11 @@ function Crew({ match: m }: { match: ManagerMatch }) {
   );
 }
 
-function outcome(m: ManagerMatch): FormResult | null {
-  if (m.scoreFor === null || m.scoreAgainst === null) return null;
-  return m.scoreFor > m.scoreAgainst ? "W" : m.scoreFor < m.scoreAgainst ? "L" : "D";
-}
-
 const rowClass = "flex items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-text no-underline";
 
 function MatchRow({ match: m }: { match: ManagerMatch }) {
   const stage = m.stage === "regular" ? (m.matchday ? m.matchday : null) : de.admin.overview.stage[m.stage];
   const date = m.scheduledAt ? formatMatchDate(m.scheduledAt) : null;
-  const result = m.hasResult ? outcome(m) : null;
   const body = (
     <>
       <TeamCrest slug={m.opponent.slug} name={m.opponent.name} className="size-8" />
@@ -332,10 +326,13 @@ function MatchRow({ match: m }: { match: ManagerMatch }) {
           </Badge>
         )}
       </div>
-      {result && (
+      {m.scoreFor !== null && (
         <span className="flex shrink-0 items-center gap-2">
-          <span className="font-display text-lg font-semibold tabular-nums">{`${m.scoreFor}:${m.scoreAgainst}`}</span>
-          <ResultBadge result={result} />
+          <span className="flex flex-col items-center">
+            <span className="font-display text-lg font-semibold tabular-nums">{`${m.scoreFor}:${m.scoreAgainst}`}</span>
+            <DecisionHint by={m.decidedBy} />
+          </span>
+          {m.result && <ResultBadge result={m.result} />}
         </span>
       )}
     </>

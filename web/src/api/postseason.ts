@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getJSON } from "./client";
+import type { DuelDecision } from "./matches";
 import { seasonQuery } from "./table";
 
 export type TeamEntry = { rank: number; team: string; slug: string; points: number; logoSlug: string | null };
@@ -24,6 +25,7 @@ export type BracketMatch = {
   scoreA: number | null;
   scoreB: number | null;
   deciders: number;
+  decidedBy?: DuelDecision;
 };
 
 export type PostseasonDivision = {
@@ -55,6 +57,7 @@ export type RelegationMatch = {
   scoreB: number | null;
   isLive: boolean;
   inReview?: boolean;
+  decidedBy?: DuelDecision;
 };
 
 export type RelegationPlan = {

@@ -13,6 +13,14 @@ export const matchDach = {
     byCaptain: (team: string) => `${team} gewinnt das Kapitäns-Bo1`,
     byRuling: "Entschieden durch die Ligaleitung",
     pendingRuling: "Gleichstand im Relegationsduell: Die Entscheidung der Ligaleitung steht noch aus.",
+    // Next to a score that doesn't say who won, or why.
+    short: {
+      games: "nach Spielen",
+      captain: "Kapitäns-Bo1",
+      ruling: "Ligaentscheid",
+      pending_ruling: "Entscheidung offen",
+      no_show: "nicht angetreten",
+    },
     showRoom: "Spielraum anzeigen",
     hideRoom: "Spielraum ausblenden",
   },

@@ -29,7 +29,6 @@ export const adminChampionship = {
   seedingChanged: "Achtung: Nach einer späteren Korrektur ergibt die Tabelle heute andere Halbfinals als die eingefrorene.",
   finalStale: "Achtung: Ein Halbfinale wurde korrigiert, der Sieger steht nicht mehr im Finale. Lösche das Finale, solange es nicht begonnen hat, und setze es neu.",
   champion: (name: string) => `Meister: ${name}`,
-  captain: "per Kapitäns-Bo1",
   seedButton: "Tabelle einfrieren und Halbfinals setzen",
   advanceButton: "Finale setzen",
   discardButton: "Halbfinals zurückziehen",

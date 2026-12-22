@@ -5,6 +5,7 @@ import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
 import { formatMatchDate } from "../lib/format";
 import { Badge } from "../ui";
+import { DecisionHint } from "./DecisionHint";
 import { TeamCrest } from "./TeamCrest";
 
 const s = de.status;
@@ -44,7 +45,6 @@ function TeamSide({ name, slug, won, align }: { name: string; slug: string; won:
 
 export function MatchCard({ match, highlight }: { match: MatchListItem; highlight?: string }) {
   const showScore = match.status === "finished" || match.status === "live";
-  const decided = match.status === "finished" && match.winsA !== match.winsB;
   const date = match.scheduledAt ? formatMatchDate(match.scheduledAt) : null;
   const dim = (slug: string) => highlight !== undefined && highlight !== slug;
   return (
@@ -74,13 +74,16 @@ export function MatchCard({ match, highlight }: { match: MatchListItem; highligh
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
         <span className={cn(dim(match.slugA) && "text-muted")}>
-          <TeamSide name={match.teamA} slug={match.slugA} won={decided && match.winsA > match.winsB} align="left" />
+          <TeamSide name={match.teamA} slug={match.slugA} won={match.winner === "A"} align="left" />
         </span>
-        <span className="min-w-12 text-center font-display text-2xl leading-none font-semibold tabular-nums">
-          {showScore ? `${match.winsA}:${match.winsB}` : <span className="text-muted">–</span>}
+        <span className="flex min-w-12 flex-col items-center gap-1">
+          <span className="font-display text-2xl leading-none font-semibold tabular-nums">
+            {showScore ? `${match.winsA}:${match.winsB}` : <span className="text-muted">–</span>}
+          </span>
+          <DecisionHint by={match.decidedBy} />
         </span>
         <span className={cn(dim(match.slugB) && "text-muted")}>
-          <TeamSide name={match.teamB} slug={match.slugB} won={decided && match.winsB > match.winsA} align="right" />
+          <TeamSide name={match.teamB} slug={match.slugB} won={match.winner === "B"} align="right" />
         </span>
       </div>
     </Link>

@@ -141,8 +141,14 @@ function Recap({ data }: { data: RecapResponse }) {
           <StatTile label={t.tiles.matches} value={tot.matches} hint={tot.matches < tot.scheduled ? t.ofScheduled(tot.scheduled) : undefined} />
           <StatTile label={t.tiles.games} value={tot.games} />
           <StatTile label={t.tiles.players} value={tot.players} />
-          <StatTile label={t.tiles.overtime} value={`${tot.overtimePercent.toLocaleString("de-DE")} %`} hint={t.overtimeHint(tot.overtimeGames, tot.games)} />
-          <StatTile label={t.tiles.drawn} value={tot.drawnGames} />
+          {data.format === "dach2027" ? (
+            <StatTile label={de.stats.timedDraws} value={tot.timedDraws} hint={de.stats.timedDrawsHint} />
+          ) : (
+            <>
+              <StatTile label={t.tiles.overtime} value={`${tot.overtimePercent.toLocaleString("de-DE")} %`} hint={t.overtimeHint(tot.overtimeGames, tot.games)} />
+              <StatTile label={t.tiles.drawn} value={tot.drawnGames} />
+            </>
+          )}
           <StatTile label={t.tiles.deciders} value={tot.deciders} />
         </dl>
       </section>

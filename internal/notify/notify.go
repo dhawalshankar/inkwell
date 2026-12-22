@@ -482,8 +482,17 @@ func (n *Notifier) league(ctx context.Context, now, since time.Time) ([]message,
 		if !m.Final() || !recent {
 			continue
 		}
-		out = append(out, message{keys: []string{"discord.result:" + strconv.FormatInt(m.ID, 10)}, channel: channelDiscord, group: "results", purpose: "results",
-			body: fmt.Sprintf("%s: %s **%d:%d** %s · %s", matchName(m), m.TeamA.Name, m.GamesA, m.GamesB, m.TeamB.Name,
+		note := m.DecisionNote()
+		if note != "" {
+			note = " (" + note + ")"
+		}
+		// The ruling still to come is a result of its own.
+		key := "discord.result:"
+		if m.DecidedBy == store.DachPendingRuling {
+			key = "discord.ruling:"
+		}
+		out = append(out, message{keys: []string{key + strconv.FormatInt(m.ID, 10)}, channel: channelDiscord, group: "results", purpose: "results",
+			body: fmt.Sprintf("%s: %s **%d:%d** %s%s · %s", matchName(m), m.TeamA.Name, m.GamesA, m.GamesB, m.TeamB.Name, note,
 				n.link("/match/"+strconv.FormatInt(m.ID, 10), ""))})
 	}
 	for _, id := range slices.Sorted(maps.Keys(byMatchday)) {

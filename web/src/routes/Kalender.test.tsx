@@ -30,6 +30,7 @@ function match(teamA: string, teamB: string, extra: Partial<MatchListItem> = {})
     streamUrl: null,
     isLive: false,
     featured: false,
+    winner: null,
     winsA: 0,
     winsB: 0,
     hasResult: false,
@@ -54,8 +55,8 @@ const matchdays: Matchday[] = [
 ];
 
 const matches = [
-  match("Ink Crows", "Battle Bears", { status: "finished", hasResult: true, winsA: 4, winsB: 2, overtime: 1 }),
-  match("Ember Foxes", "Steel Hearts", { divisionNo: 2, division: "2", status: "finished", hasResult: true, winsA: 3, winsB: 3 }),
+  match("Ink Crows", "Battle Bears", { status: "finished", hasResult: true, winner: "A", winsA: 4, winsB: 2, overtime: 1 }),
+  match("Ember Foxes", "Steel Hearts", { divisionNo: 2, division: "2", status: "finished", hasResult: true, winner: "D", winsA: 3, winsB: 3 }),
   match("Battle Bears", "Ember Foxes", { matchdayId: 2, status: "live", isLive: true, winsA: 1, winsB: 2, streamUrl: "https://twitch.example/x" }),
   match("Ink Crows", "Steel Hearts", { matchdayId: 2, status: "pending" }),
   match("Ink Crows", "Ember Foxes", { stage: "final", isPlayoff: true, stageLabel: "Finale", spieltag: "Finale", matchdayId: null }),
@@ -74,6 +75,16 @@ function stubAPI(routes: Record<string, unknown>) {
   vi.stubGlobal("fetch", fetch);
   return fetch;
 }
+
+test("a duel level on tables shows its winner and how it was decided", async () => {
+  const duel = match("Ink Crows", "Battle Bears", { status: "finished", hasResult: true, winner: "B", winsA: 2, winsB: 2, decidedBy: "games" });
+  stubAPI({ "/api/public/matches?season=current": response({ matches: [duel] }) });
+  renderWithProviders(<Kalender />, { route: "/kalender" });
+  const card = await screen.findByRole("link", { name: "Ink Crows gegen Battle Bears" });
+  expect(card).toHaveTextContent("2:2nach Spielen");
+  expect(within(card).getByText("Battle Bears")).toHaveClass("font-semibold");
+  expect(within(card).getByText("Ink Crows")).not.toHaveClass("font-semibold");
+});
 
 test("groups the season's matches by matchday, then the playoffs", async () => {
   stubAPI({ "/api/public/matches?season=current": response() });

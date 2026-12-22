@@ -2,10 +2,12 @@ import { useId, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useStreamerBriefing, type Briefing, type BriefingDeck, type BriefingSide, type BriefingTeam } from "../api/caster";
 import type { Stage } from "../api/matches";
+import type { FormResult } from "../api/table";
 import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
 import { formatLongMatchDate, formatShortDay } from "../lib/format";
 import { Badge, Card, CardBody, CardHeader, CardTitle, Query, Skeleton, Table, TD, TH, TR, type BadgeTone } from "../ui";
+import { DecisionHint } from "./DecisionHint";
 import { ExternalLink } from "./ExternalLink";
 import { FormDots } from "./FormDots";
 import { InkPair } from "./InkPair";
@@ -94,9 +96,8 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 
 const rosterRoles: Record<string, string> = de.roles;
 
-function resultTone(own: number, other: number): BadgeTone {
-  return own > other ? "win" : own < other ? "loss" : "draw";
-}
+const resultTones = { W: "win", D: "draw", L: "loss" } as const satisfies Record<FormResult, BadgeTone>;
+const resultTone = (r: FormResult | null): BadgeTone => (r ? resultTones[r] : "neutral");
 
 function TeamPanel({ team }: { team: BriefingTeam }) {
   const titleId = useId();
@@ -177,7 +178,8 @@ function TeamPanel({ team }: { team: BriefingTeam }) {
                   <Link to={`/match/${m.matchId}`} className="min-w-0 flex-1 break-words">
                     {t.versus(m.opponent.name)}
                   </Link>
-                  <Badge tone={resultTone(m.scoreFor, m.scoreAgainst)} className="tabular-nums">
+                  <DecisionHint by={m.decidedBy} />
+                  <Badge tone={resultTone(m.result)} className="tabular-nums">
                     {m.scoreFor}:{m.scoreAgainst}
                   </Badge>
                 </li>
@@ -294,10 +296,11 @@ function HeadToHead({ briefing, a, b }: { briefing: Briefing; a?: BriefingTeam; 
                 <span className="text-muted">{m.season}</span>
                 <Link to={`/match/${m.matchId}`} className="ml-auto flex items-center gap-2 font-medium">
                   <span className="sr-only">{a?.name}</span>
-                  <Badge tone={resultTone(m.scoreA, m.scoreB)} className="tabular-nums">
+                  <Badge tone={resultTone(m.result)} className="tabular-nums">
                     {m.scoreA}:{m.scoreB}
                   </Badge>
                   <span className="sr-only">{b?.name}</span>
+                  <DecisionHint by={m.decidedBy} />
                 </Link>
               </li>
             ))}

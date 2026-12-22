@@ -46,6 +46,7 @@ const stats: StatsResponse = {
     overtimeSingleGames: 7,
     overtimePercent: 10,
     drawnSingleGames: 2,
+    timedDraws: 0,
   },
   inkCombos: [steel, combo("amethyst_ruby", "Amethyst / Ruby", 6, 7, 5), combo("emerald", "Emerald", 2, 4, 0)],
   highlightCombo: steel,
@@ -57,6 +58,7 @@ const stats: StatsResponse = {
   ],
   seasonOptions: seasons,
   divisions: [1, 2],
+  format: "legacy",
   generatedAt: 0,
 };
 
@@ -85,6 +87,14 @@ test("shows the summary, combos and overtime per matchday", async () => {
   await user.click(screen.getByRole("button", { name: "Als Tabelle" }));
   const rows = within(screen.getByRole("table")).getAllByRole("row").map((r) => r.textContent);
   expect(rows[2]).toBe("Spieltag 224416,7 %");
+});
+
+test("a Season 4 season shows timed draws instead of overtime", async () => {
+  stubAPI({ "/api/public/stats": { ...stats, format: "dach2027", summary: { ...stats.summary, overtimeSingleGames: 0, overtimePercent: 0, timedDraws: 9 } } });
+  renderWithProviders(<Statistik />, { route: "/statistik" });
+  expect(await screen.findByText("Remis auf Zeit")).toBeInTheDocument();
+  expect(screen.getAllByRole("definition").map((d) => d.textContent)).toEqual(["12", "70", "9"]);
+  expect(screen.queryByText(/Overtime|OT/)).not.toBeInTheDocument();
 });
 
 test("filters come from the URL and go to the API", async () => {

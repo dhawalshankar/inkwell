@@ -58,7 +58,7 @@ func TestStats(t *testing.T) {
 	// Matches 1, 2 and 5 (awarded without tables); the final and the unpublished
 	// match are left out. Match 2 has a table without inks.
 	if got := fmt.Sprintf("%+v", resp.Summary); got !=
-		"{PublishedMatches:3 MatchesWithInks:1 MatchesWithoutInks:2 TotalSingleGames:6 OvertimeSingleGames:3 OvertimePercent:50 DrawnSingleGames:1}" {
+		"{PublishedMatches:3 MatchesWithInks:1 MatchesWithoutInks:2 TotalSingleGames:6 OvertimeSingleGames:3 OvertimePercent:50 DrawnSingleGames:1 TimedDraws:0}" {
 		t.Errorf("summary = %s", got)
 	}
 	want := "amber_steel 3 5/1/3/1 20, amethyst_ruby 2 4/2/1/1 50, emerald 1 1/1/0/0 100"

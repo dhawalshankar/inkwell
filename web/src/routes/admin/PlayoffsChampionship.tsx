@@ -97,10 +97,7 @@ export function ChampionshipCard({
             {slots.map(([stage, k]) => (
               <li key={stage} className="flex flex-col gap-1 px-3 py-2">
                 {k ? (
-                  <>
-                    {renderMatch(k)}
-                    {k.decidedBy === "captain" && <span className="text-xs text-muted">{t.captain}</span>}
-                  </>
+                  renderMatch(k)
                 ) : (
                   <div className="flex flex-wrap items-baseline gap-x-3 text-sm">
                     <span className="font-medium">{playoffs.stages[stage]}</span>

@@ -1,5 +1,6 @@
 import { Link, useSearchParams } from "react-router";
 import { useAdminResults, type ResultRow, type ResultStatus } from "../../../api/adminResults";
+import { DecisionHint } from "../../../features/DecisionHint";
 import { ImportedBadge } from "../../../features/admin/Imported";
 import { SeasonPicker, useSeasonParam } from "../../../features/admin/SeasonPicker";
 import { de } from "../../../i18n/de";
@@ -116,7 +117,8 @@ function ResultListRow({ m }: { m: ResultRow }) {
       </TD>
       <TD className="text-sm tabular-nums">
         {shown ? `${m.gamesA}:${m.gamesB}` : "–"}
-        {shown && m.official && <div className="text-xs text-muted">{t.official}</div>}
+        {shown && <DecisionHint by={m.decidedBy} className="block" />}
+        {shown && m.official && !m.decidedBy && <div className="text-xs text-muted">{t.official}</div>}
       </TD>
     </TR>
   );

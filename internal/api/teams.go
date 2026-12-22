@@ -147,31 +147,26 @@ type teamMatch struct {
 	Awarded  bool `json:"awarded"`
 	Deciders int  `json:"deciders"`
 	Overtime int  `json:"overtime"`
+	// As in matchListItem. A relegation duel awaiting its ruling has scores but no result.
+	DecidedBy store.DachDecision `json:"decidedBy,omitempty"`
 }
 
 func newTeamMatch(m store.MatchSummary, slug string) teamMatch {
 	home := m.TeamA.Slug == slug
 	opp := m.TeamB
-	own, other := m.GamesA, m.GamesB
+	own, other, side := m.GamesA, m.GamesB, "a"
 	if !home {
-		opp, own, other = m.TeamA, m.GamesB, m.GamesA
+		opp, own, other, side = m.TeamA, m.GamesB, m.GamesA, "b"
 	}
 	tm := teamMatch{
 		ID: m.ID, Opponent: opp.Name, OpponentSlug: opp.Slug, OpponentLogo: logoSlug(opp),
 		MatchDate: localMatchDate(m.ScheduledAt), Spieltag: spieltag(m), StreamURL: m.StreamURL,
 		Season: m.SeasonID, Stage: m.Stage, StageLabel: stageLabel(m.Stage), Status: status(m),
 		ScheduledAt: m.ScheduledAt, IsLive: m.IsLive, VodURL: m.VodURL, Home: home, Awarded: m.Awarded,
-		Deciders: m.Deciders, Overtime: m.Overtime,
+		Deciders: m.Deciders, Overtime: m.Overtime, DecidedBy: m.DecidedBy,
 	}
 	if m.Final() {
-		res := string(league.Draw)
-		switch {
-		case own > other:
-			res = string(league.Win)
-		case own < other:
-			res = string(league.Loss)
-		}
-		tm.OwnScore, tm.OppScore, tm.Result = &own, &other, &res
+		tm.OwnScore, tm.OppScore, tm.Result = &own, &other, resultFor(m, side)
 	}
 	return tm
 }

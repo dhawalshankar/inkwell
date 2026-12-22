@@ -28,6 +28,9 @@ type newsMatch struct {
 	DivisionNo int     `json:"divisionNo"`
 	Overtime   int     `json:"overtime"`
 	Awarded    bool    `json:"awarded"`
+	// As in matchListItem.
+	Winner    *string            `json:"winner"`
+	DecidedBy store.DachDecision `json:"decidedBy,omitempty"`
 }
 
 // newsRecap is one matchday's recap, built from its finished, published matches.
@@ -88,7 +91,12 @@ func joinAnd(items []string) string {
 // first one, by date, if several are as clear). Our own wording, not the original's.
 func recapText(no, scheduled int, matches []store.MatchSummary) (headline, intro string, about int64) {
 	best := matches[0]
-	margin := func(m store.MatchSummary) int { return max(m.GamesA-m.GamesB, m.GamesB-m.GamesA) }
+	margin := func(m store.MatchSummary) int {
+		if m.DecidedBy == store.DachByNoShow {
+			return 0 // nobody played it
+		}
+		return max(m.GamesA-m.GamesB, m.GamesB-m.GamesA)
+	}
 	divisions := []int{}
 	draws := 0
 	for _, m := range matches {
@@ -98,7 +106,7 @@ func recapText(no, scheduled int, matches []store.MatchSummary) (headline, intro
 		if !slices.Contains(divisions, m.Division) {
 			divisions = append(divisions, m.Division)
 		}
-		if m.GamesA == m.GamesB {
+		if m.Drawn() {
 			draws++
 		}
 	}
@@ -117,13 +125,19 @@ func recapText(no, scheduled int, matches []store.MatchSummary) (headline, intro
 		intro = fmt.Sprintf("Am %d. Spieltag wurden %d Matches in Division %s gespielt.", no, len(matches), joinAnd(divs))
 	}
 	winner, loser, w, l := best.TeamA.Name, best.TeamB.Name, best.GamesA, best.GamesB
-	if l > w {
+	if best.Winner() == "b" {
 		winner, loser, w, l = loser, winner, l, w
+		best.DuelGamesA, best.DuelGamesB = best.DuelGamesB, best.DuelGamesA // the note follows the score
 	}
-	if w == l {
+	if best.Winner() == "" {
 		headline = fmt.Sprintf("Spieltag %d: %s und %s trennen sich %d:%d", no, winner, loser, w, l)
 	} else {
 		headline = fmt.Sprintf("Spieltag %d: %s gewinnt %d:%d gegen %s", no, winner, w, l, loser)
+		if note := best.DecisionNote(); note != "" {
+			headline += " (" + note + ")"
+		}
+	}
+	if margin(best) > 0 {
 		intro += fmt.Sprintf(" Den deutlichsten Sieg holte %s mit %d:%d gegen %s.", winner, w, l, loser)
 	}
 	switch {
@@ -164,7 +178,7 @@ func newsRecaps(matchdays []store.Matchday, matches []store.MatchSummary) []news
 			Scheduled: scheduled[md.ID]}
 		r.Headline, r.Intro, r.HeadlineMatchID = recapText(md.No, r.Scheduled, ms)
 		for _, m := range ms {
-			if m.GamesA == m.GamesB {
+			if m.Drawn() {
 				r.Draws++
 			}
 			r.Matches = append(r.Matches, newsMatch{
@@ -172,6 +186,7 @@ func newsRecaps(matchdays []store.Matchday, matches []store.MatchSummary) []news
 				Division: strconv.Itoa(m.Division), MatchDate: localMatchDate(m.ScheduledAt),
 				ID: m.ID, SlugA: m.TeamA.Slug, SlugB: m.TeamB.Slug, LogoA: logoSlug(m.TeamA), LogoB: logoSlug(m.TeamB),
 				DivisionNo: m.Division, Overtime: m.Overtime, Awarded: m.Awarded,
+				Winner: matchWinner(m), DecidedBy: m.DecidedBy,
 			})
 		}
 		out = append(out, r)

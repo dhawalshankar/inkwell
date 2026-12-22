@@ -49,6 +49,13 @@ func entries(rows []league.StandingRow) []teamEntry {
 	return out
 }
 
+func formatName(f league.CompetitionFormat) string {
+	if f == league.FormatLegacy {
+		return "legacy"
+	}
+	return string(f)
+}
+
 func divisionLabel(n int) string { return fmt.Sprintf("Division %d", n) }
 
 type seasonContext struct {
@@ -193,7 +200,7 @@ func (a *API) table(w http.ResponseWriter, r *http.Request) error {
 		SeasonOptions: sc.all,
 		Divisions:     []int{},
 		GeneratedAt:   time.Now().UnixMilli(),
-		Format:        "legacy",
+		Format:        formatName(league.FormatLegacy),
 	}
 	if sc.selected == nil {
 		writeJSON(w, resp)

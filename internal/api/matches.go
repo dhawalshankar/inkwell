@@ -128,6 +128,33 @@ type matchListItem struct {
 	VodURL      *string `json:"vodUrl"`
 	Deciders    int     `json:"deciders"`
 	Overtime    int     `json:"overtime"`
+	// "A", "B" or "D"; null while there is no result, or none that names a winner.
+	Winner *string `json:"winner"`
+	// How a dach2027 duel was decided (matchDachResult); its winsA and winsB
+	// are tables won.
+	DecidedBy store.DachDecision `json:"decidedBy,omitempty"`
+}
+
+func matchWinner(m store.MatchSummary) *string {
+	if m.Drawn() {
+		d := "D"
+		return &d
+	}
+	return upperSide(m.Winner())
+}
+
+// resultFor is the result from one side's view ("a" or "b"); nil like matchWinner.
+func resultFor(m store.MatchSummary, side string) *string {
+	res := string(league.Loss)
+	switch {
+	case m.Drawn():
+		res = string(league.Draw)
+	case m.Winner() == "":
+		return nil
+	case m.Winner() == side:
+		res = string(league.Win)
+	}
+	return &res
 }
 
 func newMatchListItem(m store.MatchSummary) matchListItem {
@@ -139,6 +166,7 @@ func newMatchListItem(m store.MatchSummary) matchListItem {
 		HasResult: m.Final(), Season: m.SeasonID,
 		SlugA: m.TeamA.Slug, SlugB: m.TeamB.Slug, DivisionNo: m.Division, Stage: m.Stage, MatchdayID: m.MatchdayID,
 		Status: status(m), ScheduledAt: m.ScheduledAt, VodURL: m.VodURL, Deciders: m.Deciders, Overtime: m.Overtime,
+		Winner: matchWinner(m), DecidedBy: m.DecidedBy,
 	}
 }
 
@@ -368,14 +396,7 @@ func newMatchDetail(m *store.MatchDetail, matchDecks []store.Deck) matchDetailRe
 		resp.ScoreA, resp.ScoreB = &m.GamesA, &m.GamesB
 	}
 	if m.Final() {
-		w := "D"
-		switch {
-		case m.GamesA > m.GamesB:
-			w = "A"
-		case m.GamesB > m.GamesA:
-			w = "B"
-		}
-		resp.Winner = &w
+		resp.Winner = matchWinner(m.MatchSummary)
 	}
 	for _, t := range m.Tables {
 		resp.Tables = append(resp.Tables, newMatchTable(t, m.Final()))
@@ -432,7 +453,11 @@ func (a *API) MatchTitle(r *http.Request, id int64) (title, description string, 
 		resp := matchDetailResponse{}
 		applyDach(&resp, m, league.DefaultDACH2027Policy())
 		if resp.ScoreA != nil {
-			parts = append(parts, "Endstand "+strconv.Itoa(*resp.ScoreA)+":"+strconv.Itoa(*resp.ScoreB))
+			end := "Endstand " + strconv.Itoa(*resp.ScoreA) + ":" + strconv.Itoa(*resp.ScoreB)
+			if note := m.DecisionNote(); note != "" {
+				end += " (" + note + ")"
+			}
+			parts = append(parts, end)
 		}
 	} else if m.Final() {
 		parts = append(parts, "Endstand "+strconv.Itoa(m.GamesA)+":"+strconv.Itoa(m.GamesB))

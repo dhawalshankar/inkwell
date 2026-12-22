@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getJSON, postJSON } from "./client";
-import type { Matchday, Stage } from "./matches";
+import type { DuelDecision, Matchday, Stage } from "./matches";
 
 export type ResultStatus = "alle" | "offen" | "unveroeffentlicht";
 
@@ -24,6 +24,7 @@ export type ResultRow = {
   gamesA: number;
   gamesB: number;
   official: boolean;
+  decidedBy?: DuelDecision;
   todo: "open" | "unpublished" | null;
 };
 

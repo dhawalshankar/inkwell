@@ -3,6 +3,7 @@ import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
 import { formatMatchDate } from "../lib/format";
 import { Badge } from "../ui";
+import { DecisionHint } from "./DecisionHint";
 import { LiveBadge } from "./MatchCard";
 import { TeamLink } from "./NameLink";
 import { TeamCrest } from "./TeamCrest";
@@ -83,6 +84,7 @@ function Status({ match }: { match: BracketMatch | null }) {
   if (!match) return null;
   if (match.isLive) return <LiveBadge />;
   if (match.inReview) return <span>{de.status.review}</span>;
+  if (match.decidedBy) return <DecisionHint by={match.decidedBy} />;
   if (match.scoreA !== null) return match.deciders > 0 ? <span>{t.decider(match.deciders)}</span> : null;
   const date = match.scheduledAt ? formatMatchDate(match.scheduledAt) : null;
   return <span>{date ?? (match.hasResult ? t.pending : t.scheduled)}</span>;

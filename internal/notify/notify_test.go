@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -224,6 +225,56 @@ func TestNotifyDiscordResults(t *testing.T) {
 	run(t, n, t0.Add(4*time.Minute))
 	if h.calls.Load() != 3 {
 		t.Fatal("posted the result of a match played weeks ago")
+	}
+}
+
+func TestNotifyDiscordSaysHowADuelWasDecided(t *testing.T) {
+	for _, c := range []struct{ values, want string }{
+		{`2, 2, 0, 4, 5, NULL, 'b', 'games', NULL`, "**2:2** Bramble Badgers (4:5 nach Spielen) ·"},
+		{`2, 2, 0, 4, 4, NULL, 'a', 'captain', NULL`, "**2:2** Bramble Badgers (Kapitäns-Bo1 an Soot Crows) ·"},
+		{`2, 2, 0, 4, 4, NULL, 'b', 'ruling', 'Los'`, "**2:2** Bramble Badgers (Ligaleitung entscheidet für Bramble Badgers) ·"},
+		{`0, 0, 0, 0, 0, 'a', 'b', 'no_show', NULL`, "**0:4** Bramble Badgers (Soot Crows nicht angetreten) ·"},
+		{`3, 1, 0, 6, 3, NULL, 'a', 'tables', NULL`, "**3:1** Bramble Badgers ·"},
+	} {
+		s, _ := league(t)
+		d, h := testDiscord(t, status(http.StatusNoContent, ""))
+		n := &Notifier{Store: s, Mail: &fakeMail{}, Discord: d, PublicURL: "https://liga.example"}
+		exec(t, s, `INSERT INTO matches (id, season_id, stage, matchday_id, team_a, team_b) VALUES (21, 1, 'regular', 1, 2, 1)`)
+		run(t, n, t0)
+		publishDuel(t, s, 1, c.values)
+		run(t, n, t0.Add(time.Minute))
+		if body, _ := h.last.Load().(string); !strings.Contains(body, c.want) {
+			t.Errorf("posted %s, want %s", body, c.want)
+		}
+	}
+}
+
+// values are the scores, no_show, winner, decided_by and ruling_note of match 20.
+func publishDuel(t *testing.T, s *store.Store, revision int, values string) {
+	t.Helper()
+	exec(t, s, `UPDATE matches SET competition_format = 'dach2027', has_result = 1, published = 1, score_a = 2, score_b = 2 WHERE id = 20;
+		UPDATE dach_results SET superseded_at = '2026-12-02T00:00:00Z' WHERE match_id = 20`)
+	exec(t, s, fmt.Sprintf(`INSERT INTO dach_results (match_id, revision, source, source_revision, digest, points_a, points_b, published_at,
+			tables_a, tables_b, tables_drawn, games_a, games_b, no_show, winner, decided_by, ruling_note)
+		VALUES (20, %[1]d, 'admin', %[1]d, 'x%[1]d', 0, 0, '2026-12-01T00:00:00Z', %[2]s)`, revision, values))
+}
+
+func TestNotifyDiscordPostsARulingAfterTheLevelDuel(t *testing.T) {
+	s, _ := league(t)
+	d, h := testDiscord(t, status(http.StatusNoContent, ""))
+	n := &Notifier{Store: s, Mail: &fakeMail{}, Discord: d, PublicURL: "https://liga.example"}
+	exec(t, s, `INSERT INTO matches (id, season_id, stage, matchday_id, team_a, team_b) VALUES (21, 1, 'regular', 1, 2, 1)`)
+	run(t, n, t0)
+	for i, c := range []struct{ values, want string }{
+		{`2, 2, 0, 4, 4, NULL, NULL, 'pending_ruling', NULL`, "Entscheidung der Ligaleitung steht aus"},
+		{`2, 2, 0, 4, 4, NULL, 'a', 'ruling', 'Los'`, "Ligaleitung entscheidet für Soot Crows"},
+	} {
+		publishDuel(t, s, i+1, c.values)
+		run(t, n, t0.Add(time.Duration(i+1)*time.Minute))
+		run(t, n, t0.Add(time.Duration(i+1)*time.Minute+time.Second))
+		if body, _ := h.last.Load().(string); !strings.Contains(body, c.want) || int(h.calls.Load()) != i+1 {
+			t.Errorf("%d posts, last %s, want %s", h.calls.Load(), body, c.want)
+		}
 	}
 }
 

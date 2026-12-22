@@ -193,7 +193,7 @@ test("shows a finished postseason's results", async () => {
           divisionNo: 1,
           top4: div1.slice(0, 4).map(entry),
           semi1: match("semi1", c, o, 4, 2),
-          semi2: match("semi2", b, d, 2, 4),
+          semi2: { ...match("semi2", b, d, 2, 2), winner: d.team, decidedBy: "captain", deciders: 1 },
           final: match("final", c, d, 3, 4, 1),
           third: match("third", o, b, 3, 3),
           hasPlayoffs: true,
@@ -214,8 +214,9 @@ test("shows a finished postseason's results", async () => {
           scheduledAt: 1769971800000,
           resolvedAt: null,
           notes: null,
-          scoreA: 3,
-          scoreB: 4,
+          scoreA: 2,
+          scoreB: 2,
+          decidedBy: "ruling",
           isLive: false,
         },
       ],
@@ -226,7 +227,10 @@ test("shows a finished postseason's results", async () => {
   expect(final).toHaveTextContent("mit Decider");
   expect(within(final).getByText("Playing Ducks").parentElement).toHaveClass("font-semibold");
   expect(screen.queryByText("Stand jetzt")).not.toBeInTheDocument();
-  expect(screen.getByRole("region", { name: "Division 1 und 2" })).toHaveTextContent("Steel Hearts spielt in Division 1");
+  expect(screen.getByRole("region", { name: "Division 1 und 2" })).toHaveTextContent("Ligaentscheid · Steel Hearts spielt in Division 1");
+  const semi = screen.getByRole("region", { name: "Halbfinale 2" });
+  expect(semi).toHaveTextContent("Kapitäns-Bo1");
+  expect(within(semi).getByText(d.team).parentElement).toHaveClass("font-semibold");
 });
 
 test("says so when there is no season yet", async () => {

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { getJSON, postJSON } from "./client";
-import type { Stage } from "./matches";
+import type { DuelDecision, Stage } from "./matches";
 import type { RoomPhase } from "./room";
 import type { TeamRef } from "./streams";
 import type { FormResult } from "./table";
@@ -20,7 +20,7 @@ export type BriefingTeam = {
   form: FormResult[];
   roster: BriefingPlayer[];
   inks: { combo: string; games: number }[];
-  lastMatches: { matchId: number; date: string | null; opponent: TeamRef; scoreFor: number; scoreAgainst: number }[];
+  lastMatches: { matchId: number; date: string | null; opponent: TeamRef; scoreFor: number; scoreAgainst: number; result: FormResult | null; decidedBy?: DuelDecision }[];
 };
 
 export type BriefingDeck = {
@@ -42,7 +42,7 @@ export type Briefing = {
     phase: RoomPhase | null;
   };
   teams: BriefingTeam[];
-  headToHead: { matchId: number; date: string | null; season: string; scoreA: number; scoreB: number }[];
+  headToHead: { matchId: number; date: string | null; season: string; scoreA: number; scoreB: number; result: FormResult | null; decidedBy?: DuelDecision }[];
   decks: BriefingDeck[];
   streamer: { name: string } | null;
   coStreamer: string | null;

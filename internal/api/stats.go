@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"inkwell/internal/league"
 	"inkwell/internal/store"
 )
 
@@ -31,6 +32,8 @@ type statsSummary struct {
 	OvertimePercent     float64 `json:"overtimePercent"`
 
 	DrawnSingleGames int `json:"drawnSingleGames"`
+	// Bo3s of dach2027 duels that time ended without a winner.
+	TimedDraws int `json:"timedDraws"`
 }
 
 type overtimeByMatchday struct {
@@ -58,6 +61,8 @@ type statsResponse struct {
 
 	SeasonOptions []store.Season `json:"seasonOptions"`
 	Divisions     []int          `json:"divisions"`
+	// A dach2027 season records no overtime.
+	Format string `json:"format"`
 }
 
 // percent1 is a percentage with one decimal, as the original's overtime shares.
@@ -115,7 +120,7 @@ func (a *API) stats(w http.ResponseWriter, r *http.Request) error {
 		CurrentSeason: seasonID(sc.current), AvailableSeasons: sc.ids(), AvailableSpieltage: []int{},
 		AvailableSets: []statsSet{}, InkCombos: []inkStat{}, HighlightMinDecks: highlightMinDecks,
 		OvertimeBySpieltag: []overtimeByMatchday{}, SeasonOptions: sc.all, Divisions: []int{},
-		GeneratedAt: time.Now().UnixMilli()}
+		GeneratedAt: time.Now().UnixMilli(), Format: formatName(league.FormatLegacy)}
 	if set != nil {
 		resp.Set = *set
 	}
@@ -125,6 +130,11 @@ func (a *API) stats(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 
+	format, err := a.store.SeasonCompetitionFormat(ctx, sc.selected.ID)
+	if err != nil {
+		return err
+	}
+	resp.Format = formatName(format)
 	matchdays, err := a.store.Matchdays(ctx, &sc.selected.ID)
 	if err != nil {
 		return err
@@ -199,6 +209,9 @@ func (a *API) stats(w http.ResponseWriter, r *http.Request) error {
 		sum.TotalSingleGames += ap.Games()
 		sum.OvertimeSingleGames += ap.Overtime
 		sum.DrawnSingleGames += ap.Drawn
+		if ap.TimedDraw {
+			sum.TimedDraws++
+		}
 		o := byMatchday[*ap.MatchdayNo]
 		if o == nil {
 			o = &overtimeByMatchday{Spieltag: *ap.MatchdayNo}

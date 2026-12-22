@@ -9,17 +9,22 @@ import (
 )
 
 type Season struct {
-	ID      int64        `json:"id"`
-	Name    string       `json:"name"`
-	Current bool         `json:"current"`
-	Rules   league.Rules `json:"-"`
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	Current bool   `json:"current"`
+	// The format's own in a dach2027 season, whatever its settings say.
+	Rules league.Rules `json:"-"`
 }
 
-const seasonColumns = "id, name, is_current, playoff_divisions, direct_moves"
+const seasonColumns = "id, name, is_current, playoff_divisions, direct_moves, competition_format"
 
 func scanSeason(row interface{ Scan(...any) error }) (Season, error) {
 	var se Season
-	err := row.Scan(&se.ID, &se.Name, &se.Current, &se.Rules.PlayoffDivisions, &se.Rules.DirectMoves)
+	var format string
+	err := row.Scan(&se.ID, &se.Name, &se.Current, &se.Rules.PlayoffDivisions, &se.Rules.DirectMoves, &format)
+	if format == string(league.FormatDACH2027) {
+		se.Rules = league.DACH2027Rules
+	}
 	return se, err
 }
 
@@ -54,7 +59,27 @@ type DivisionTable struct {
 	Rows     []league.StandingRow `json:"rows"`
 }
 
+// Standings ranks a season's divisions by the rules of its format. A dach2027
+// row counts duels as matches; its table columns are only in DachStandings.
 func (s *Store) Standings(ctx context.Context, seasonID int64) ([]DivisionTable, error) {
+	format, err := s.SeasonCompetitionFormat(ctx, seasonID)
+	if err != nil {
+		return nil, err
+	}
+	if format == league.FormatDACH2027 {
+		ranked, _, err := s.DachStandings(ctx, seasonID, league.DefaultDACH2027Policy())
+		if err != nil {
+			return nil, err
+		}
+		tables := make([]DivisionTable, len(ranked))
+		for i, d := range ranked {
+			tables[i] = DivisionTable{Division: d.Division, Rows: make([]league.StandingRow, len(d.Rows))}
+			for j, r := range d.Rows {
+				tables[i].Rows[j] = r.StandingRow
+			}
+		}
+		return tables, nil
+	}
 	deductions, err := deductionsBySlug(ctx, s.db, seasonID)
 	if err != nil {
 		return nil, err
@@ -142,16 +167,17 @@ type Knockout struct {
 	GamesA      int
 	GamesB      int
 	Deciders    int
+	DuelResult
 }
 
 func (k Knockout) Final() bool { return k.HasResult && k.Published }
 
-// Winner is "a", "b" or "" while the result isn't final or the match is level.
+// Winner is "a", "b" or "" while the result isn't final or nobody has won.
 func (k Knockout) Winner() string {
 	if !k.Final() {
 		return ""
 	}
-	return league.KnockoutWinner(k.GamesA, k.GamesB)
+	return k.winner(k.GamesA, k.GamesB)
 }
 
 func (s *Store) Knockouts(ctx context.Context, seasonID int64) ([]Knockout, error) {
@@ -161,12 +187,12 @@ func (s *Store) Knockouts(ctx context.Context, seasonID int64) ([]Knockout, erro
 		       m.scheduled_at, m.stream_url, m.is_live AND NOT m.in_review, m.is_live AND m.in_review, m.published, m.has_result,
 		       COALESCE(m.score_a, COUNT(CASE WHEN g.winner = 'a' THEN 1 END)),
 		       COALESCE(m.score_b, COUNT(CASE WHEN g.winner = 'b' THEN 1 END)),
-		       COUNT(DISTINCT CASE WHEN g.table_no > 3 THEN g.table_no END)
+		       COUNT(DISTINCT CASE WHEN g.table_no > 3 THEN g.table_no END), `+duelColumns+`
 		FROM matches m
 		JOIN season_teams sa ON sa.season_id = m.season_id AND sa.team_id = m.team_a
 		JOIN teams ta ON ta.id = m.team_a
 		JOIN teams tb ON tb.id = m.team_b
-		LEFT JOIN games g ON g.match_id = m.id
+		LEFT JOIN games g ON g.match_id = m.id`+duelJoin+`
 		WHERE m.season_id = ? AND m.stage <> 'regular'
 		GROUP BY m.id
 		ORDER BY m.scheduled_at, m.id`, seasonID)
@@ -177,13 +203,15 @@ func (s *Store) Knockouts(ctx context.Context, seasonID int64) ([]Knockout, erro
 	out := []Knockout{}
 	for rows.Next() {
 		var k Knockout
-		err := rows.Scan(&k.ID, &k.Stage, &k.Division,
+		err := rows.Scan(append([]any{&k.ID, &k.Stage, &k.Division,
 			&k.TeamA.Slug, &k.TeamA.Name, &k.TeamA.HasLogo, &k.TeamB.Slug, &k.TeamB.Name, &k.TeamB.HasLogo,
 			&k.ScheduledAt, &k.StreamURL, &k.IsLive, &k.InReview, &k.Published, &k.HasResult,
-			&k.GamesA, &k.GamesB, &k.Deciders)
+			&k.GamesA, &k.GamesB, &k.Deciders}, k.scanInto()...)...)
 		if err != nil {
 			return nil, err
 		}
+		k.HasResult, k.GamesA, k.GamesB = k.score(k.HasResult, k.GamesA, k.GamesB)
+		k.Deciders += k.captainDeciders()
 		out = append(out, k)
 	}
 	return out, rows.Err()

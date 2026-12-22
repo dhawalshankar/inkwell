@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getJSON } from "./client";
-import type { SeasonOption } from "./table";
+import type { SeasonOption, TableFormat } from "./table";
 
 export type ComboStat = {
   combo: string;
@@ -33,6 +33,7 @@ export type StatsResponse = {
     overtimeSingleGames: number;
     overtimePercent: number;
     drawnSingleGames: number;
+    timedDraws: number;
   };
   inkCombos: ComboStat[];
   highlightCombo: ComboStat | null;
@@ -40,6 +41,7 @@ export type StatsResponse = {
   overtimeBySpieltag: OvertimeByMatchday[];
   seasonOptions: SeasonOption[];
   divisions: number[];
+  format: TableFormat;
   generatedAt: number;
 };
 

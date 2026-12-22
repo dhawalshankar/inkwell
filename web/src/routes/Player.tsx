@@ -97,8 +97,9 @@ function RecentRow({ r }: { r: RecentTable }) {
         <InkPair combo={r.ink} className="mt-1" />
       </div>
       <div className="flex items-center gap-2">
+        {r.timedDraw && <span className="text-xs text-muted">{de.matchDach.timedDraw}</span>}
         {r.hadOvertime && <Badge tone="amethyst">{de.status.overtime}</Badge>}
-        <span className={cn("font-display text-lg font-semibold tabular-nums", decided && !won && "text-muted")}>
+        <span className={cn("font-display text-lg font-semibold tabular-nums", decided && !won && !r.timedDraw && "text-muted")}>
           {r.gamesWon}:{r.gamesLost}
           {r.gamesDrawn > 0 && <span className="ml-1 text-xs font-normal text-muted">{t.drawn(r.gamesDrawn)}</span>}
         </span>
@@ -198,7 +199,7 @@ function PlayerView({ d }: { d: PlayerDetail }) {
       <BackLink />
       <Header d={d} />
       <Stats d={d} />
-      <div className="grid gap-6 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Recent d={d} />
         <div className="space-y-6">
           <Card>

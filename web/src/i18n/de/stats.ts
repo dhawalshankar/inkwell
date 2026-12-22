@@ -2,6 +2,7 @@ export const stats = {
   stats: {
     title: "Statistik",
     intro: "Wie sich die Ink-Kombinationen in der Liga schlagen und wie oft Games in die Overtime gehen. Gezählt werden die beendeten Matches der regulären Saison.",
+    introDuels: "Wie sich die Ink-Kombinationen in der Liga schlagen. Gezählt werden die Bo3 der regulären Saison, die zu Ende gespielt wurden; aufgegebene Tische zählen nicht.",
     season: "Saison",
     division: "Division",
     allDivisions: "Alle Divisionen",
@@ -21,6 +22,8 @@ export const stats = {
     overtimeHint: (n: number) => `${n} Games in der Overtime`,
     draws: "Remis",
     drawsHint: "Games, die nach der Overtime unentschieden endeten",
+    timedDraws: "Remis auf Zeit",
+    timedDrawsHint: "Bo3, die nach Ablauf der Zeit keinen Sieger hatten",
     withoutInks: (n: number) => (n === 1 ? "1 Match ohne eingetragene Inks." : `${n} Matches ohne eingetragene Inks.`),
     highlight: "Stärkste Kombination",
     highlightHint: (n: number) => `Höchste Siegquote unter den Kombinationen mit mindestens ${n} Tischen.`,

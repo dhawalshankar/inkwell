@@ -130,6 +130,7 @@ type ResultRow struct {
 	// The official score if there is one, else games won over all tables.
 	GamesA, GamesB int
 	Official       bool
+	DuelResult
 }
 
 var (
@@ -356,12 +357,12 @@ const resultRowQuery = `
 	       m.scheduled_at, m.published, m.has_result, m.is_live, m.is_live AND m.in_review, m.source_id IS NOT NULL,
 	       m.score_a IS NOT NULL,
 	       COALESCE(m.score_a, (SELECT count(*) FROM games g WHERE g.match_id = m.id AND g.winner = 'a')),
-	       COALESCE(m.score_b, (SELECT count(*) FROM games g WHERE g.match_id = m.id AND g.winner = 'b'))
+	       COALESCE(m.score_b, (SELECT count(*) FROM games g WHERE g.match_id = m.id AND g.winner = 'b')), ` + duelColumns + `
 	FROM matches m
 	LEFT JOIN matchdays md ON md.id = m.matchday_id
 	JOIN season_teams sa ON sa.season_id = m.season_id AND sa.team_id = m.team_a
 	JOIN teams ta ON ta.id = m.team_a
-	JOIN teams tb ON tb.id = m.team_b`
+	JOIN teams tb ON tb.id = m.team_b` + duelJoin
 
 // ResultMatches lists a season's matches of every stage by date; undated ones come last.
 func (s *Store) ResultMatches(ctx context.Context, seasonID int64) ([]ResultRow, error) {
@@ -378,11 +379,15 @@ func (s *Store) ResultMatches(ctx context.Context, seasonID int64) ([]ResultRow,
 	out := []ResultRow{}
 	for rows.Next() {
 		var m ResultRow
-		err := rows.Scan(&m.ID, &m.Stage, &m.MatchdayNo, &m.MatchdayEnd, &m.Division,
+		err := rows.Scan(append([]any{&m.ID, &m.Stage, &m.MatchdayNo, &m.MatchdayEnd, &m.Division,
 			&m.TeamA.ID, &m.TeamA.Slug, &m.TeamA.Name, &m.TeamB.ID, &m.TeamB.Slug, &m.TeamB.Name,
-			&m.ScheduledAt, &m.Published, &m.HasResult, &m.IsLive, &m.InReview, &m.Imported, &m.Official, &m.GamesA, &m.GamesB)
+			&m.ScheduledAt, &m.Published, &m.HasResult, &m.IsLive, &m.InReview, &m.Imported, &m.Official, &m.GamesA, &m.GamesB}, m.scanInto()...)...)
 		if err != nil {
 			return nil, err
+		}
+		m.HasResult, m.GamesA, m.GamesB = m.score(m.HasResult, m.GamesA, m.GamesB)
+		if m.IsDuel {
+			m.Official = m.NoShow != ""
 		}
 		out = append(out, m)
 	}

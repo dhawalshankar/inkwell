@@ -54,6 +54,8 @@ type recapTotals struct {
 	DrawnGames      int     `json:"drawnGames"`
 	Deciders        int     `json:"deciders"`
 	Players         int     `json:"players"`
+	// Bo3s of dach2027 duels that time ended without a winner.
+	TimedDraws int `json:"timedDraws"`
 }
 
 type recapInks struct {
@@ -76,6 +78,7 @@ type recapResponse struct {
 	BiggestWins   []matchListItem `json:"biggestWins"`
 	SeasonOptions []store.Season  `json:"seasonOptions"`
 	GeneratedAt   int64           `json:"generatedAt"`
+	Format        string          `json:"format"`
 }
 
 // recap is /api/public/recap?season=, ours (the original's /rueckblick is a
@@ -91,13 +94,18 @@ func (a *API) recap(w http.ResponseWriter, r *http.Request) error {
 	}
 	resp := recapResponse{Season: seasonID(sc.selected), CurrentSeason: seasonID(sc.current),
 		Divisions: []recapDivision{}, Inks: recapInks{MinDecks: highlightMinDecks}, BiggestWins: []matchListItem{},
-		SeasonOptions: sc.all, GeneratedAt: time.Now().UnixMilli()}
+		SeasonOptions: sc.all, GeneratedAt: time.Now().UnixMilli(), Format: formatName(league.FormatLegacy)}
 	if sc.selected == nil {
 		writeJSON(w, resp)
 		return nil
 	}
 	season := sc.selected
 	resp.SeasonName, resp.IsCurrent = &season.Name, season.Current
+	format, err := a.store.SeasonCompetitionFormat(ctx, season.ID)
+	if err != nil {
+		return err
+	}
+	resp.Format = formatName(format)
 
 	tables, err := a.store.Standings(ctx, season.ID)
 	if err != nil {
@@ -165,8 +173,9 @@ func (a *API) recap(w http.ResponseWriter, r *http.Request) error {
 		resp.Totals.Deciders += m.Deciders
 	}
 	margin := func(m store.MatchSummary) int { return max(m.GamesA-m.GamesB, m.GamesB-m.GamesA) }
-	// Clearest first; among those as clear, the earliest. Awarded results weren't played.
-	final = slices.DeleteFunc(final, func(m store.MatchSummary) bool { return m.Awarded || m.GamesA == m.GamesB })
+	// Clearest first; among those as clear, the earliest. Awarded results weren't
+	// played, and a duel level on tables is no clear win.
+	final = slices.DeleteFunc(final, func(m store.MatchSummary) bool { return m.Awarded || margin(m) == 0 })
 	slices.SortStableFunc(final, func(x, y store.MatchSummary) int { return cmp.Compare(margin(y), margin(x)) })
 	for _, m := range final[:min(recapTop, len(final))] {
 		resp.BiggestWins = append(resp.BiggestWins, newMatchListItem(m))
@@ -191,6 +200,9 @@ func (a *API) recap(w http.ResponseWriter, r *http.Request) error {
 		resp.Totals.Games += ap.Games()
 		resp.Totals.OvertimeGames += ap.Overtime
 		resp.Totals.DrawnGames += ap.Drawn
+		if ap.TimedDraw {
+			resp.Totals.TimedDraws++
+		}
 	}
 	resp.Totals.Players = len(players)
 	resp.Totals.OvertimePercent = percent1(resp.Totals.OvertimeGames, resp.Totals.Games)
