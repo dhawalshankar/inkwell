@@ -86,3 +86,36 @@ func TestAdminTransitionFixture(t *testing.T) {
 		t.Errorf("legacy relegation: %s", rec.Body.String())
 	}
 }
+
+func TestRelegationDuelsOnPublicPages(t *testing.T) {
+	a, s := newTestAPI(t)
+	transitionSeasons(t, s)
+	_, session := loggedIn(t, s, "admin@example.org", "admin")
+	c := []string{"Cookie", cookie + "=" + session}
+	plan := func() relegationPlan {
+		return getJSON[postseasonResponse](t, a, "/api/public/postseason?season=3").RelegationPreview.Plan
+	}
+	if p := plan(); p.Expansion || len(p.Down) != 2 || len(p.Out) != 2 {
+		t.Errorf("before the transition is frozen: %+v", p)
+	}
+	tr := decode[adminTransitionJSON](t, post(t, a, "/api/admin/transition", `{"from":3,"to":4}`, c...).Body.Bytes())
+	path := fmt.Sprintf("/api/admin/transition/%d", tr.ID)
+	wantStatus(t, post(t, a, path+"/qualifier", `{"teams":["q1","q2","q3","q4","q5"],"finalize":true}`, c...), http.StatusOK, "")
+	wantStatus(t, post(t, a, path+"/ties/division1_division2/fixture", `{}`, c...), http.StatusOK, "")
+
+	p := plan()
+	duels := getJSON[postseasonResponse](t, a, "/api/public/postseason?season=3").Relegation
+	if len(duels) != 1 || !p.Expansion || len(p.Down)+len(p.Out) != 0 || p.RelegationUpper.Slug != duels[0].SlugA || p.RelegationLower.Slug != duels[0].SlugB {
+		t.Fatalf("season 3: duels %+v, plan %+v", duels, p)
+	}
+	if next := getJSON[postseasonResponse](t, a, "/api/public/postseason?season=4").Relegation; len(next) != 0 {
+		t.Errorf("season 4: %+v", next)
+	}
+
+	exec(t, s, "UPDATE seasons SET is_current = 0; UPDATE seasons SET is_current = 1 WHERE id = 4;")
+	d := getJSON[teamDetailResponse](t, a, "/api/public/team/"+duels[0].SlugA)
+	if d.Season == nil || *d.Season != 3 || d.Rank == nil || *d.Rank != 10 || d.Record == nil || d.Team.Division != "Division 1" ||
+		d.RosterSeasonName == nil || *d.RosterSeasonName == *d.SeasonName {
+		t.Errorf("team page %+v", d)
+	}
+}

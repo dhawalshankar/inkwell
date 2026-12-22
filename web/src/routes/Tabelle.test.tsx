@@ -71,6 +71,7 @@ function postseason(extra: Partial<PostseasonResponse> = {}): PostseasonResponse
     relegationPreview: {
       plan: {
         directMoves: 1,
+        expansion: false,
         down: [entry(div1[5])],
         up: [entry(div2[0])],
         out: [entry(div2[2])],
@@ -80,6 +81,7 @@ function postseason(extra: Partial<PostseasonResponse> = {}): PostseasonResponse
       },
     },
     generatedAt: 0,
+    format: "legacy",
     ...extra,
   };
 }
@@ -159,6 +161,25 @@ test("projects the bracket and the relegation from the running table", async () 
   expect(boundary).toHaveTextContent(/Relegation.*Glimmer Gang.*gegen.*Steel Hearts/);
   expect(screen.getByRole("region", { name: "Division 2 und Qualifikation" })).toHaveTextContent(/Team aus der Qualifikation.*Scheidet aus.*Last Lamps/);
   expect(screen.getAllByText("Stand jetzt")).toHaveLength(2);
+  expect(screen.getByRole("region", { name: "Spiel um Platz 3" })).toHaveTextContent(/Verlierer Halbfinale 1.*Verlierer Halbfinale 2/);
+});
+
+test("before the league grows nobody goes down directly", async () => {
+  const data = postseason();
+  const plan = { ...data.relegationPreview!.plan, expansion: true, down: [], out: [] };
+  stubAPI({ "/api/table/1": table(1, div1), "/api/public/postseason": { ...data, relegationPreview: { plan } } });
+  renderWithProviders(<Tabelle />, { route: "/tabelle" });
+  expect(await screen.findByText(/keines steigt direkt ab/)).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Division 1 und 2" })).toHaveTextContent(/Direkter Abstieg—/);
+  expect(screen.getByRole("region", { name: "Division 2 und Qualifikation" })).toHaveTextContent(/Scheidet aus—/);
+});
+
+test("a Season 4 bracket has no third-place match", async () => {
+  stubAPI({ "/api/table/1": table(1, div1), "/api/public/postseason": postseason({ format: "dach2027" }) });
+  renderWithProviders(<Tabelle />, { route: "/tabelle" });
+  expect(await screen.findByRole("region", { name: "Finale" })).toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Spiel um Platz 3" })).not.toBeInTheDocument();
+  expect(screen.getByText("Je zwei Teams steigen direkt auf und ab. Platz 10 spielt Relegation.")).toBeInTheDocument();
 });
 
 test("shows a finished postseason's results", async () => {

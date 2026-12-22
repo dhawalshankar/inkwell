@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -459,5 +460,78 @@ func TestPreparedFixtureSurvivesPlayoffAndScheduleDeletion(t *testing.T) {
 				t.Fatalf("fixture state lost: %v", err)
 			}
 		})
+	}
+}
+
+func TestRelegationDuelsBelongToTheSeasonBefore(t *testing.T) {
+	ctx := context.Background()
+	s, id := tieMatchFixture(t)
+	duel := fixtureOf(t, s, id, league.TieDivision1Division2)
+	mustExec(t, s, "INSERT INTO matches (id, season_id, stage, team_a, team_b) VALUES (900, 3, 'qualifier_relegation', 20, 25)")
+
+	ids := func(season int64) []int64 {
+		t.Helper()
+		list, err := s.Relegations(ctx, season)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := []int64{}
+		for _, k := range list {
+			out = append(out, k.ID)
+		}
+		slices.Sort(out)
+		return out
+	}
+	if got := ids(3); !slices.Equal(got, []int64{duel, 900}) {
+		t.Errorf("after season 3: %v, want the duel %d and the match 900", got, duel)
+	}
+	if got := ids(4); len(got) != 0 {
+		t.Errorf("after season 4: %v", got)
+	}
+}
+
+func TestTeamProfileKeepsTheSeasonItPlayed(t *testing.T) {
+	ctx := context.Background()
+	s, id := tieMatchFixture(t)
+	fixtureOf(t, s, id, league.TieDivision1Division2)
+	if _, err := s.JoinDACHRoster(ctx, DACHJoin{SeasonID: 4, TeamID: 10, PlayerID: 101, AttestMinAge: true}, ptr[int64](1),
+		time.Date(2027, 2, 1, 12, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, s, "INSERT INTO season_teams (season_id, team_id, division) SELECT 4, id, 1 FROM teams WHERE slug = 'a2'")
+
+	for _, tc := range []struct {
+		name                  string
+		current, main, roster int64
+		slug                  string
+		division              int // 0 for none in the current season
+	}{
+		{"before the next season", 3, 3, 3, "a10", 1},
+		{"once the next season is current", 4, 3, 4, "a10", 1},
+		{"in a division of both seasons", 3, 3, 3, "a2", 1},
+		{"a team without a duel", 4, 3, 3, "a1", 0},
+	} {
+		mustExec(t, s, "UPDATE seasons SET is_current = 0")
+		mustExec(t, s, "UPDATE seasons SET is_current = 1 WHERE id = ?", tc.current)
+		p, err := s.TeamProfile(ctx, tc.slug)
+		if err != nil {
+			t.Fatal(err)
+		}
+		division := 0
+		if p.Division != nil {
+			division = *p.Division
+		}
+		if p.Main.Season.ID != tc.main || p.Main.IsQualifier || p.RosterSeason.Season.ID != tc.roster || division != tc.division {
+			t.Errorf("%s: rank of season %d, roster of %d, division %d", tc.name, p.Main.Season.ID, p.RosterSeason.Season.ID, division)
+		}
+		if tc.roster == 4 && len(p.Roster) != 1 {
+			t.Errorf("%s: %d players", tc.name, len(p.Roster))
+		}
+	}
+
+	// Only ever entered for a relegation.
+	p, err := s.TeamProfile(ctx, "q5")
+	if err != nil || p.Main == nil || !p.Main.IsQualifier {
+		t.Errorf("qualifier team: %+v, %v", p.Main, err)
 	}
 }

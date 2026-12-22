@@ -33,8 +33,9 @@ func newRecapTeam(t league.Team) *recapTeam {
 }
 
 type recapDivision struct {
-	Division   string `json:"division"`
-	DivisionNo int    `json:"divisionNo"`
+	Division    string `json:"division"`
+	DivisionNo  int    `json:"divisionNo"`
+	HasPlayoffs bool   `json:"hasPlayoffs"`
 	// First after the regular season (or so far, while it runs).
 	Leader *recapStanding `json:"leader"`
 	// From the final and the 3rd-place match, once their results are out.
@@ -120,7 +121,8 @@ func (a *API) recap(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	for _, t := range tables {
-		d := recapDivision{Division: divisionLabel(t.Division), DivisionNo: t.Division, TopPlayers: []eloPlayer{}}
+		d := recapDivision{Division: divisionLabel(t.Division), DivisionNo: t.Division,
+			HasPlayoffs: t.Division <= season.Rules.PlayoffDivisions, TopPlayers: []eloPlayer{}}
 		if len(t.Rows) > 0 && t.Rows[0].Played > 0 {
 			row := t.Rows[0]
 			d.Leader = &recapStanding{teamEntry: entry(row), Wins: row.Wins, Draws: row.Draws, Losses: row.Losses,

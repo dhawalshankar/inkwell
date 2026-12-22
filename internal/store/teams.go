@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 
@@ -71,8 +72,33 @@ type TeamProfile struct {
 	Discord *string
 	Links   TeamLinks
 	Seasons []TeamSeason
-	// The roster of Seasons[0], captains first.
-	Roster []RosterEntry
+	// The season whose rank and record stand for the team: the current one, or else
+	// the latest, that it plays in a division. An entry for a relegation alone only
+	// counts if there is no other. Nil without any season.
+	Main *TeamSeason
+	// The current season's roster, or Main's if the team isn't entered in it;
+	// captains first.
+	Roster       []RosterEntry
+	RosterSeason *TeamSeason
+}
+
+func (p *TeamProfile) pickSeasons() {
+	var current, division *TeamSeason
+	for i := range p.Seasons {
+		ts := &p.Seasons[i]
+		if ts.Season.Current {
+			current = ts
+		}
+		if !ts.IsQualifier && (division == nil || ts.Season.Current) {
+			division = ts
+		}
+	}
+	p.Main = cmp.Or(division, current, &p.Seasons[0])
+	p.RosterSeason = cmp.Or(current, p.Main)
+	// A team that isn't in the current season has no division.
+	if current != nil {
+		p.Division, p.IsQualifier = &p.Main.Division, p.Main.IsQualifier
+	}
 }
 
 // TeamProfile is nil if no team has this slug.
@@ -119,17 +145,13 @@ func (s *Store) TeamProfile(ctx context.Context, slug string) (*TeamProfile, err
 	if len(p.Seasons) == 0 {
 		return p, nil
 	}
-	// Like Teams for the current season: a team that isn't in it has no division.
-	latest := p.Seasons[0]
-	if latest.Season.Current {
-		p.Division, p.IsQualifier = &latest.Division, latest.IsQualifier
-	}
+	p.pickSeasons()
 
 	roster, err := s.db.QueryContext(ctx, `
 		SELECT pl.slug, pl.name, pl.nickname, `+shownPhoto+`, pl.role, r.role
 		FROM `+seasonRosters+` r JOIN players pl ON pl.id = r.player_id
 		WHERE r.season_id = ? AND r.team_id = ?
-		ORDER BY r.role <> 'captain', r.role = 'sub', pl.name`, latest.Season.ID, p.ID)
+		ORDER BY r.role <> 'captain', r.role = 'sub', pl.name`, p.RosterSeason.Season.ID, p.ID)
 	if err != nil {
 		return nil, err
 	}

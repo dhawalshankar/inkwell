@@ -70,6 +70,8 @@ export const league = {
       direct === 1
         ? "Bisheriges Modell: je ein Team steigt direkt auf und ab."
         : "Modell ab Saison 3: je zwei Teams steigen direkt auf und ab.",
+    modelExpansion: "Zur Saison 4 wächst die Liga: Zwei Teams steigen direkt auf, keines steigt direkt ab. Platz 10 spielt Relegation.",
+    modelDach: "Je zwei Teams steigen direkt auf und ab. Platz 10 spielt Relegation.",
     betweenDivisions: "Division 1 und 2",
     qualifierBoundary: "Division 2 und Qualifikation",
     directDown: "Direkter Abstieg",
