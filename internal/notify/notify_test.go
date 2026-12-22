@@ -9,10 +9,12 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"inkwell/internal/store"
 )
@@ -409,6 +411,68 @@ func TestNotifyDiscordCorrectsADuel(t *testing.T) {
 		if body, _ := h.last.Load().(string); int(h.calls.Load()) != posts || !strings.Contains(body, c.heading) || !strings.Contains(body, c.line) {
 			t.Errorf("step %d: %d posts, want %d; last %s", i+1, h.calls.Load(), posts, body)
 		}
+	}
+}
+
+// Each step publishes a duel result, with the webhook on, off or failing.
+func TestNotifyDiscordKnowsWhatItShowed(t *testing.T) {
+	const correction, plain = "**Korrigierte Ergebnisse**", "**Ergebnisse**"
+	const tables, turned, level, pending, ruled, ruledB = `3, 1, 0, 6, 3, NULL, 'a', 'tables', NULL`, `1, 3, 0, 3, 6, NULL, 'b', 'tables', NULL`,
+		`2, 2, 0, 4, 5, NULL, 'b', 'games', NULL`, `2, 2, 0, 4, 4, NULL, NULL, 'pending_ruling', NULL`,
+		`2, 2, 0, 4, 4, NULL, 'a', 'ruling', 'Los'`, `2, 2, 0, 4, 4, NULL, 'b', 'ruling', 'Los'`
+	type step struct{ webhook, values, heading, line string }
+	for name, steps := range map[string][]step{
+		"first post failed for good": {{"failing", tables, "", ""}, {"on", turned, plain, "**1:3**"}, {"on", level, correction, "(4:5 nach Spielen) · vorher 1:3"}},
+		"changed back after a change without the webhook": {{"on", tables, plain, "**3:1**"}, {"off", turned, "", ""}, {"on", turned, "", ""}, {"on", tables, "", ""},
+			{"off", turned, "", ""}, {"on", level, correction, "· vorher 3:1"}},
+		"wrong table behind a level duel":              {{"on", pending, plain, "steht aus"}, {"on", tables, correction, "**3:1** Bramble Badgers · vorher 2:2"}},
+		"level duel decided by games":                  {{"on", pending, plain, "steht aus"}, {"on", level, correction, "(4:5 nach Spielen) ·"}},
+		"never shown, then level":                      {{"off", tables, "", ""}, {"on", pending, "", ""}, {"on", ruled, "", ""}},
+		"ruling on a level duel never shown":           {{"off", pending, "", ""}, {"on", ruled, plain, "entscheidet für Soot Crows"}},
+		"ruling changed after one without the webhook": {{"on", pending, plain, "steht aus"}, {"off", ruled, "", ""}, {"on", ruledB, plain, "entscheidet für Bramble Badgers"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _ := league(t)
+			on, h := testDiscord(t, status(http.StatusNoContent, ""))
+			failing, _ := testDiscord(t, status(http.StatusInternalServerError, ""), status(http.StatusInternalServerError, ""), status(http.StatusInternalServerError, ""))
+			n := &Notifier{Store: s, Mail: &fakeMail{}, Discord: on}
+			exec(t, s, `INSERT INTO matches (id, season_id, stage, matchday_id, team_a, team_b) VALUES (21, 1, 'regular', 1, 2, 1)`)
+			run(t, n, t0)
+			posts, now := 0, t0
+			for i, c := range steps {
+				n.Discord = map[string]Webhooks{"on": on, "failing": failing}[c.webhook]
+				publishDuel(t, s, i+1, c.values)
+				for range MaxAttempts {
+					now = now.Add(time.Minute)
+					if _, err := n.Run(context.Background(), now); (err != nil) != (c.webhook == "failing") {
+						t.Fatal(err)
+					}
+				}
+				if c.heading != "" {
+					posts++
+				}
+				if body, _ := h.last.Load().(string); int(h.calls.Load()) != posts || !strings.Contains(body, c.heading) || !strings.Contains(body, c.line) {
+					t.Fatalf("step %d: %d posts, want %d; last %s", i+1, h.calls.Load(), posts, body)
+				}
+			}
+		})
+	}
+}
+
+func TestGroupedPostsFitIntoAMessage(t *testing.T) {
+	var msgs []message
+	for i := range 30 {
+		msgs = append(msgs, message{keys: []string{strconv.Itoa(i)}, group: "corrections", body: strings.Repeat("ä", 190)})
+	}
+	keys := 0
+	for _, m := range grouped(msgs) {
+		keys += len(m.keys)
+		if n := utf8.RuneCountInString(m.body); n > discordMax || strings.Count(m.body, "\n") != len(m.keys) {
+			t.Errorf("%d characters for %d results", n, len(m.keys))
+		}
+	}
+	if keys != len(msgs) {
+		t.Errorf("%d of %d results posted", keys, len(msgs))
 	}
 }
 

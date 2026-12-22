@@ -76,7 +76,8 @@ func ResultKey(matchID int64, pendingRuling bool) string {
 	return resultKind + strconv.FormatInt(matchID, 10)
 }
 
-// ResultScoreKey records which score was posted. A match keeps only its latest.
+// ResultScoreKey records which score was posted. A match keeps only its latest,
+// and the last one Discord showed if that one was skipped.
 func ResultScoreKey(matchID int64, score string) string {
 	return scoreKind + strconv.FormatInt(matchID, 10) + ":" + score
 }
@@ -85,11 +86,14 @@ func ResultScoreKey(matchID int64, score string) string {
 type PostedResult struct {
 	// By ResultKey, without failed posts.
 	Status map[string]string
-	// The score as given to ResultScoreKey, "" if none was recorded.
+	// The score it shows, as given to ResultScoreKey, "" if that isn't recorded.
 	Score string
 }
 
 func (p PostedResult) Sent() bool {
+	if p.Score != "" {
+		return true
+	}
 	for _, status := range p.Status {
 		if status == NotificationSent {
 			return true
@@ -122,10 +126,10 @@ func (s *Store) PostedResults(ctx context.Context) (map[int64]PostedResult, erro
 		if !ok {
 			p.Status = map[string]string{}
 		}
-		if len(parts) == 3 {
-			p.Score = parts[2]
-		} else {
+		if len(parts) == 2 {
 			p.Status[key] = status
+		} else if status == NotificationSent {
+			p.Score = parts[2]
 		}
 		out[id] = p
 	}
@@ -133,17 +137,22 @@ func (s *Store) PostedResults(ctx context.Context) (map[int64]PostedResult, erro
 }
 
 // RecordNotification notes how sending key went; another attempt counts up.
-// A posted score replaces the match's former one.
+// A score replaces the match's former one (ResultScoreKey).
 func (s *Store) RecordNotification(ctx context.Context, key, channel, status string, sendErr *string, now time.Time) error {
 	return s.writeAuth(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO notifications_sent (key, channel, status, error, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)
 			ON CONFLICT (key) DO UPDATE SET status = excluded.status, error = excluded.error, updated_at = excluded.updated_at,
 				attempts = attempts + 1`, key, channel, status, sendErr, stamp(now))
-		if err != nil || status == NotificationError || !strings.HasPrefix(key, scoreKind) {
+		if err != nil || status == NotificationError {
 			return err
 		}
-		match := key[:len(scoreKind)+strings.Index(key[len(scoreKind):], ":")+1]
-		_, err = tx.ExecContext(ctx, "DELETE FROM notifications_sent WHERE key GLOB ? || '*' AND key <> ?", match, key)
+		rest, isScore := strings.CutPrefix(key, scoreKind)
+		match, _, ok := strings.Cut(rest, ":")
+		if !isScore || !ok {
+			return nil
+		}
+		_, err = tx.ExecContext(ctx, "DELETE FROM notifications_sent WHERE key GLOB ?1 || ':*' AND key <> ?2 AND (?3 = ?4 OR status <> ?4)",
+			scoreKind+match, key, status, NotificationSent)
 		return err
 	})
 }

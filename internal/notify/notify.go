@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"inkwell/internal/mail"
 	"inkwell/internal/store"
@@ -62,8 +63,8 @@ type message struct {
 	to      string
 	subject string
 	body    string
-	// Only noted as skipped, never sent.
-	silent bool
+	// Only noted with this status, never sent.
+	recordAs string
 }
 
 var berlin = func() *time.Location {
@@ -113,12 +114,12 @@ func (n *Notifier) Run(ctx context.Context, now time.Time) (string, error) {
 		if m.keys = pending(m.keys, states); len(m.keys) == 0 {
 			continue
 		}
-		if !m.silent {
+		if m.recordAs == "" {
 			due = append(due, m)
 			continue
 		}
 		for _, k := range m.keys {
-			if err := n.Store.RecordNotification(ctx, k, m.channel, store.NotificationSkipped, nil, now); err != nil {
+			if err := n.Store.RecordNotification(ctx, k, m.channel, m.recordAs, nil, now); err != nil {
 				return "", err
 			}
 		}
@@ -150,10 +151,7 @@ func (n *Notifier) Run(ctx context.Context, now time.Time) (string, error) {
 	return detail, errors.Join(errs...)
 }
 
-// groupLines is how many grouped messages share one post, well within
-// Discord's 2000 characters.
-const groupLines = 12
-
+// grouped joins the messages of a group, as many as fit into one post.
 func grouped(msgs []message) []message {
 	var out []message
 	open := map[string]int{}
@@ -163,7 +161,7 @@ func grouped(msgs []message) []message {
 			continue
 		}
 		i, ok := open[m.group]
-		if !ok || strings.Count(out[i].body, "\n") >= groupLines {
+		if !ok || utf8.RuneCountInString(out[i].body+"\n"+m.body) > discordMax {
 			open[m.group] = len(out)
 			m.body = groupHeadings[m.group] + "\n" + m.body
 			out = append(out, m)
@@ -509,19 +507,24 @@ func (n *Notifier) league(ctx context.Context, now, since time.Time) ([]message,
 
 // result announces a match's result, or that the one posted before was wrong.
 func (n *Notifier) result(m store.MatchSummary, posted store.PostedResult, recent bool) (message, bool) {
-	if !m.Final() || !recent && !posted.Sent() {
+	score := postedScore(m)
+	if !m.Final() || posted.Score == score || !recent && !posted.Sent() {
 		return message{}, false
 	}
 	key := store.ResultKey(m.ID, m.DecidedBy == store.DachPendingRuling)
-	score := postedScore(m)
 	msg := message{keys: []string{key, store.ResultScoreKey(m.ID, score)}, channel: channelDiscord, group: "results", purpose: "results"}
-	// Discord never showed the result, or it did before scores were recorded.
-	status := posted.Status[key]
-	msg.silent = status == store.NotificationSkipped || status == store.NotificationSent && posted.Score == ""
+	switch {
+	case posted.Status[key] == store.NotificationSent && posted.Score == "":
+		// Posted before scores were recorded.
+		msg.recordAs = store.NotificationSent
+	case !posted.Sent() && (posted.Status[key] == store.NotificationSkipped || posted.Status[store.ResultKey(m.ID, false)] == store.NotificationSkipped):
+		msg.recordAs = store.NotificationSkipped
+	}
 
 	var before string
 	// The ruling a level duel waited for is a result of its own.
-	if posted.Sent() && posted.Score != "" && posted.Score != score && !strings.HasSuffix(posted.Score, string(store.DachPendingRuling)) {
+	ruled := m.DecidedBy == store.DachByRuling && strings.HasSuffix(posted.Score, string(store.DachPendingRuling))
+	if posted.Score != "" && !ruled {
 		msg.group = "corrections"
 		if games, _, _ := strings.Cut(posted.Score, " "); games != fmt.Sprintf("%d:%d", m.GamesA, m.GamesB) {
 			before = " · vorher " + games
