@@ -88,6 +88,8 @@ type PostedResult struct {
 	Status map[string]string
 	// The score it shows, as given to ResultScoreKey, "" if that isn't recorded.
 	Score string
+	// Another score was skipped or failed since.
+	Unshown bool
 }
 
 func (p PostedResult) Sent() bool {
@@ -102,11 +104,10 @@ func (p PostedResult) Sent() bool {
 	return false
 }
 
-// PostedResults are the results Discord was told or that were skipped, by match id.
+// PostedResults are the results Discord was told, that were skipped or that failed, by match id.
 func (s *Store) PostedResults(ctx context.Context) (map[int64]PostedResult, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT key, status FROM notifications_sent
-		WHERE (key GLOB ?1 || '*' OR key GLOB ?2 || '*' OR key GLOB ?3 || '*') AND status <> ?4`,
-		resultKind, rulingKind, scoreKind, NotificationError)
+		WHERE key GLOB ?1 || '*' OR key GLOB ?2 || '*' OR key GLOB ?3 || '*'`, resultKind, rulingKind, scoreKind)
 	if err != nil {
 		return nil, err
 	}
@@ -126,10 +127,13 @@ func (s *Store) PostedResults(ctx context.Context) (map[int64]PostedResult, erro
 		if !ok {
 			p.Status = map[string]string{}
 		}
-		if len(parts) == 2 {
-			p.Status[key] = status
-		} else if status == NotificationSent {
+		switch {
+		case len(parts) == 3 && status == NotificationSent:
 			p.Score = parts[2]
+		case len(parts) == 3:
+			p.Unshown = true
+		case status != NotificationError:
+			p.Status[key] = status
 		}
 		out[id] = p
 	}
@@ -147,8 +151,8 @@ func (s *Store) RecordNotification(ctx context.Context, key, channel, status str
 			return err
 		}
 		rest, isScore := strings.CutPrefix(key, scoreKind)
-		match, _, ok := strings.Cut(rest, ":")
-		if !isScore || !ok {
+		match, _, _ := strings.Cut(rest, ":")
+		if _, err := strconv.ParseInt(match, 10, 64); !isScore || err != nil {
 			return nil
 		}
 		_, err = tx.ExecContext(ctx, "DELETE FROM notifications_sent WHERE key GLOB ?1 || ':*' AND key <> ?2 AND (?3 = ?4 OR status <> ?4)",

@@ -428,6 +428,9 @@ func TestNotifyDiscordKnowsWhatItShowed(t *testing.T) {
 		"wrong table behind a level duel":              {{"on", pending, plain, "steht aus"}, {"on", tables, correction, "**3:1** Bramble Badgers · vorher 2:2"}},
 		"level duel decided by games":                  {{"on", pending, plain, "steht aus"}, {"on", level, correction, "(4:5 nach Spielen) ·"}},
 		"never shown, then level":                      {{"off", tables, "", ""}, {"on", pending, "", ""}, {"on", ruled, "", ""}},
+		"changed back, then changed again":             {{"on", tables, plain, "**3:1**"}, {"off", turned, "", ""}, {"on", tables, "", ""}, {"on", turned, correction, "**1:3** Bramble Badgers · vorher 3:1"}},
+		"failed, changed back, then again":             {{"on", tables, plain, "**3:1**"}, {"failing", turned, "", ""}, {"on", tables, "", ""}, {"on", turned, correction, "**1:3** Bramble Badgers · vorher 3:1"}},
+		"never shown, wrong table":                     {{"off", pending, "", ""}, {"on", tables, "", ""}},
 		"ruling on a level duel never shown":           {{"off", pending, "", ""}, {"on", ruled, plain, "entscheidet für Soot Crows"}},
 		"ruling changed after one without the webhook": {{"on", pending, plain, "steht aus"}, {"off", ruled, "", ""}, {"on", ruledB, plain, "entscheidet für Bramble Badgers"}},
 	} {

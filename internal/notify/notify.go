@@ -65,6 +65,8 @@ type message struct {
 	body    string
 	// Only noted with this status, never sent.
 	recordAs string
+	// Noted again although its keys are known.
+	again bool
 }
 
 var berlin = func() *time.Location {
@@ -111,7 +113,10 @@ func (n *Notifier) Run(ctx context.Context, now time.Time) (string, error) {
 	}
 	var due []message
 	for _, m := range msgs {
-		if m.keys = pending(m.keys, states); len(m.keys) == 0 {
+		if !m.again {
+			m.keys = pending(m.keys, states)
+		}
+		if len(m.keys) == 0 {
 			continue
 		}
 		if m.recordAs == "" {
@@ -508,8 +513,13 @@ func (n *Notifier) league(ctx context.Context, now, since time.Time) ([]message,
 // result announces a match's result, or that the one posted before was wrong.
 func (n *Notifier) result(m store.MatchSummary, posted store.PostedResult, recent bool) (message, bool) {
 	score := postedScore(m)
-	if !m.Final() || posted.Score == score || !recent && !posted.Sent() {
+	if !m.Final() || !recent && !posted.Sent() {
 		return message{}, false
+	}
+	if posted.Score == score {
+		// Changed back to what Discord shows: forgets the score in between,
+		// which is news again should it return.
+		return message{keys: []string{store.ResultScoreKey(m.ID, score)}, channel: channelDiscord, recordAs: store.NotificationSent, again: true}, posted.Unshown
 	}
 	key := store.ResultKey(m.ID, m.DecidedBy == store.DachPendingRuling)
 	msg := message{keys: []string{key, store.ResultScoreKey(m.ID, score)}, channel: channelDiscord, group: "results", purpose: "results"}
@@ -517,7 +527,8 @@ func (n *Notifier) result(m store.MatchSummary, posted store.PostedResult, recen
 	case posted.Status[key] == store.NotificationSent && posted.Score == "":
 		// Posted before scores were recorded.
 		msg.recordAs = store.NotificationSent
-	case !posted.Sent() && (posted.Status[key] == store.NotificationSkipped || posted.Status[store.ResultKey(m.ID, false)] == store.NotificationSkipped):
+	case !posted.Sent() && (posted.Status[store.ResultKey(m.ID, false)] == store.NotificationSkipped ||
+		m.DecidedBy != store.DachByRuling && posted.Status[store.ResultKey(m.ID, true)] == store.NotificationSkipped):
 		msg.recordAs = store.NotificationSkipped
 	}
 
