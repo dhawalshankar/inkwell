@@ -143,6 +143,7 @@ test("optional areas and empty pages stay out of the menus and the footer until 
   const footer = screen.getByRole("navigation", { name: "Infoseiten" });
   expect(within(footer).queryByRole("link", { name: "Sponsoren" })).not.toBeInTheDocument();
   expect(within(footer).queryByRole("link", { name: "Impressum" })).not.toBeInTheDocument();
+  expect(within(footer).getByRole("link", { name: "Quellcode" })).toHaveAttribute("href", "https://github.com/teamliga/inkwell");
 });
 
 test("an area with content gets its links", async () => {
