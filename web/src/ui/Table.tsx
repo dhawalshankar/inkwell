@@ -21,7 +21,7 @@ export function Table({ className, ...props }: ComponentProps<"table">) {
   const box = useRef<HTMLDivElement>(null);
   const scrolls = useScrollsSideways(box);
   return (
-    <div ref={box} tabIndex={scrolls ? 0 : undefined} className="overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
+    <div ref={box} tabIndex={scrolls ? 0 : undefined} className="relative overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
       <table className={cn("w-full border-collapse text-sm tabular-nums", className)} {...props} />
     </div>
   );

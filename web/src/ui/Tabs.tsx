@@ -12,7 +12,7 @@ export function TabsTrigger({ className, ...props }: ComponentProps<typeof T.Tri
   return (
     <T.Trigger
       className={cn(
-        "min-h-11 rounded-full px-4 py-1.5 text-sm font-semibold text-muted transition duration-150",
+        "min-h-11 rounded-full px-3 py-1.5 sm:px-4 text-sm font-semibold text-muted transition duration-150",
         "hover:text-text data-[state=active]:bg-surface-2 data-[state=active]:text-text",
         className,
       )}
