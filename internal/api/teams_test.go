@@ -130,6 +130,25 @@ func TestTeamPage(t *testing.T) {
 	}
 }
 
+// A relegation into the next season: the rank and its chart stay with the last
+// season in a division, the roster and its figures go with the new one.
+func TestTeamPageWithARosterOfTheNextSeason(t *testing.T) {
+	a := seededAPI(t)
+	before := getJSON[teamDetailResponse](t, a, "/api/public/team/tintenfische-koeln")
+	exec(t, a.store, `
+		UPDATE seasons SET is_current = 0;
+		INSERT INTO seasons (id, name, starts_on, is_current) VALUES (90, 'Saison 90', '2030-01-01', 1);
+		INSERT INTO season_teams (season_id, team_id, division, is_qualifier) SELECT 90, id, 2, 1 FROM teams WHERE slug = 'tintenfische-koeln';
+		INSERT INTO rosters (season_id, player_id, team_id) SELECT 90, p.id, t.id FROM players p, teams t WHERE p.slug = 'anton-wolf' AND t.slug = 'tintenfische-koeln';`)
+	tm := getJSON[teamDetailResponse](t, a, "/api/public/team/tintenfische-koeln")
+	if *tm.Season != 2 || !slices.Equal(tm.Positions, before.Positions) {
+		t.Errorf("season %d, positions %+v, want %+v", *tm.Season, tm.Positions, before.Positions)
+	}
+	if *tm.RosterSeasonName != "Saison 90" || len(tm.Players) != 1 || tm.Players[0].Stats != nil {
+		t.Errorf("roster of %s: %+v", *tm.RosterSeasonName, tm.Players)
+	}
+}
+
 func TestTeamPageOfAnArchivedTeam(t *testing.T) {
 	a := seededAPI(t)
 	tm := getJSON[teamDetailResponse](t, a, "/api/public/team/die-zauberlehrlinge")

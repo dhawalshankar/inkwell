@@ -361,7 +361,6 @@ func (a *API) team(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// addRosterStats fills in each player's games among the team's tables in the season.
 func (a *API) addRosterStats(ctx context.Context, players []rosterPlayer, apps []store.Appearance, seasonID int64) error {
 	type tally struct{ games, won int }
 	played := map[string]tally{}

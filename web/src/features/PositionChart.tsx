@@ -10,8 +10,6 @@ const t = de.team.positions;
 const H = 220;
 const PAD = 24;
 
-// PositionChart shows a team's rank after each matchday, first place at the top,
-// with a tooltip per matchday and a table view.
 export function PositionChart({ points, teams }: { points: TablePosition[]; teams: number }) {
   const [asTable, setAsTable] = useState(false);
   const last = points[points.length - 1];
@@ -52,7 +50,7 @@ export function PositionChart({ points, teams }: { points: TablePosition[]; team
               ))}
             </svg>
             <div className="relative min-w-0 flex-1">
-              <svg width="100%" height={H} aria-hidden className="block">
+              <svg width="100%" height={H} aria-hidden className="block overflow-visible">
                 {Array.from({ length: lowest }, (_, i) => (
                   <line key={i} x1="0" x2="100%" y1={y(i + 1)} y2={y(i + 1)} className="stroke-border" />
                 ))}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"slices"
+	"time"
 
 	"inkwell/internal/league"
 )
@@ -82,7 +83,7 @@ func positions[T any](d *divisionPlay[T], deductions []datedDeduction, slug stri
 			for j := range teams {
 				teams[j].Deduction = 0
 				for _, x := range deductions {
-					if x.slug == teams[j].Slug && x.matchday.Valid && x.matchday.Int64 <= int64(no) {
+					if x.slug == teams[j].Slug && x.matchday > 0 && x.matchday <= no {
 						teams[j].Deduction += x.points
 					}
 				}
@@ -102,32 +103,44 @@ func positions[T any](d *divisionPlay[T], deductions []datedDeduction, slug stri
 }
 
 // datedDeduction counts from the first matchday that ends on or after the day it
-// was issued; without one, only in the newest position.
+// was issued (in Germany); without one (0), only in the newest position.
 type datedDeduction struct {
 	slug     string
 	points   int
-	matchday sql.NullInt64
+	matchday int
 }
 
 func (s *Store) datedDeductions(ctx context.Context, seasonID int64) ([]datedDeduction, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT t.slug, d.points,
-		       (SELECT min(no) FROM matchdays md WHERE md.season_id = d.season_id AND md.date_to >= substr(d.created_at, 1, 10))
-		FROM point_deductions d JOIN teams t ON t.id = d.team_id
-		WHERE d.season_id = ?`, seasonID)
+	rows, err := s.db.QueryContext(ctx, `SELECT t.slug, d.points, d.created_at
+		FROM point_deductions d JOIN teams t ON t.id = d.team_id WHERE d.season_id = ?`, seasonID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []datedDeduction
+	var issued []string
 	for rows.Next() {
 		var d datedDeduction
-		if err := rows.Scan(&d.slug, &d.points, &d.matchday); err != nil {
+		var at string
+		if err := rows.Scan(&d.slug, &d.points, &at); err != nil {
 			return nil, err
 		}
-		out = append(out, d)
+		t, err := time.Parse(time.RFC3339, at)
+		if err != nil {
+			return nil, err
+		}
+		out, issued = append(out, d), append(issued, t.In(scheduleZone).Format(time.DateOnly))
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if err := s.db.QueryRowContext(ctx, "SELECT coalesce(min(no), 0) FROM matchdays WHERE season_id = ? AND date_to >= ?",
+			seasonID, issued[i]).Scan(&out[i].matchday); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // MatchdayProgress is how far a division has got: its newest matchday with a
