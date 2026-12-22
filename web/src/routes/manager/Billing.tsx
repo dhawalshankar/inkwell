@@ -15,7 +15,7 @@ export default function Billing() {
   const query = useManagerBilling(slug);
   return (
     <div className="flex flex-col gap-4">
-      <p className="max-w-prose text-sm text-muted">{query.data?.format === "dach2027" ? t.introDach : t.intro}</p>
+      {query.data && <p className="max-w-prose text-sm text-muted">{query.data.format === "dach2027" ? t.introDach : t.intro}</p>}
       <Query query={query} loading={<Skeleton className="h-48" />}>
         {(data) =>
           !data.season ? (

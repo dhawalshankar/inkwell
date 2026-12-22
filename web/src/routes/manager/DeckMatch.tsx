@@ -296,7 +296,7 @@ function DeckDialog({ slug, data, slot, deck, onDone }: { slug: string; data: Ma
   return (
     <DialogContent title={t.dialogTitle(slot)} description={t.dialogIntro} className="max-h-[calc(100dvh-2rem)] max-w-2xl overflow-y-auto" dirty={dirty}>
       <form className="flex flex-col gap-4" onSubmit={onSubmit(submit)}>
-        {late && <p className="rounded-lg border border-warning bg-surface-2 p-3 text-sm">{t.lateWarning}</p>}
+        {late && <p className="rounded-lg border border-warning bg-surface-2 p-3 text-sm">{data.slots === 4 ? t.lateWarningDach : t.lateWarning}</p>}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-1">
             {players.length === 0 ? (

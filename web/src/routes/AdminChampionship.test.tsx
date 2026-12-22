@@ -113,6 +113,8 @@ test("a dach2027 season freezes Liga 1 and seeds the semis it was shown, without
   expect(screen.getByText("1. Eins · 12 Punkte · Matches +16 · Spiele +32")).toBeInTheDocument();
   expect(screen.queryByText("Relegation")).not.toBeInTheDocument();
   expect(screen.queryByText("Spiel um Platz 3")).not.toBeInTheDocument();
+  expect(screen.getByText(/Die Relegationen stehen unter Saisonübergang/)).toBeInTheDocument();
+  expect(screen.queryByText(/Finale und Spiel um Platz 3 aus den Halbfinals/)).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Finale setzen" })).toBeDisabled();
 
   await user.click(screen.getByRole("button", { name: "Tabelle einfrieren und Halbfinals setzen" }));

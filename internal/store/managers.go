@@ -424,20 +424,14 @@ func (s *Store) ManagerDashboard(ctx context.Context, teamID int64) (*ManagerDas
 // dachReadiness says whether the team's country is set, and whether its roster
 // has 6 to 12 players who all have the 13+ attestation.
 func (s *Store) dachReadiness(ctx context.Context, seasonID, teamID int64) (country, rosterReady bool, err error) {
-	team, err := dachTeamEntry(ctx, s.db, seasonID, teamID)
-	if errors.Is(err, ErrTeamNotEntered) {
-		return false, false, nil
-	}
-	if err != nil {
-		return false, false, err
-	}
 	var players, attested int
 	err = s.db.QueryRowContext(ctx, `
-		SELECT count(*), count(a.player_id)
-		FROM roster_memberships rm LEFT JOIN player_attestations a ON a.player_id = rm.player_id AND a.kind = 'min_age_13'
-		WHERE rm.season_id = ? AND rm.team_id = ? AND rm.left_at IS NULL`, seasonID, teamID).Scan(&players, &attested)
+		SELECT (SELECT country IS NOT NULL FROM teams WHERE id = ?2), count(*), count(a.player_id)
+		FROM roster_memberships rm JOIN players p ON p.id = rm.player_id
+		LEFT JOIN player_attestations a ON a.player_id = rm.player_id AND a.kind = 'min_age_13'
+		WHERE rm.season_id = ?1 AND rm.team_id = ?2 AND rm.left_at IS NULL AND p.erased_at IS NULL`, seasonID, teamID).Scan(&country, &players, &attested)
 	rules := roster.DACH2027
-	return team.country != nil, players >= rules.MinPlayers && players <= rules.MaxPlayers && attested == players, err
+	return country, players >= rules.MinPlayers && players <= rules.MaxPlayers && attested == players, err
 }
 
 func filled(p *string) bool { return p != nil && strings.TrimSpace(*p) != "" }

@@ -14,12 +14,13 @@ const status = de.quali.status;
 export default function Qualifikation() {
   useTitle(t.title);
   const query = useTournamentCurrent();
-  const dach = query.data?.tournament?.format === "dach2027";
   return (
     <>
       <header className="mb-6">
         <h1 className="text-4xl sm:text-5xl">{t.title}</h1>
-        <p className="mt-2 max-w-prose text-muted">{dach ? t.introDach : t.intro}</p>
+        {query.data && (
+          <p className="mt-2 max-w-prose text-muted">{query.data.tournament?.format === "dach2027" ? t.introDach : t.intro}</p>
+        )}
       </header>
       <Query query={query} loading={<Skeleton className="h-64" />}>
         {(data) =>
@@ -42,11 +43,13 @@ export default function Qualifikation() {
 function Info({ tournament, standings }: { tournament: Tournament; standings: Standing[] }) {
   const open = tournament.status === "setup" && registrationOpen(tournament);
   const dach = tournament.format === "dach2027";
+  // The council has adopted no format for the qualifier (docs/season-4.md).
+  const pending = dach && tournament.status === "setup";
   const facts: [string, string][] = [
     [t.startsAt, tournament.startsAt ? (formatLongMatchDate(tournament.startsAt) ?? t.tbd) : t.tbd],
     [t.registrationUntil, tournament.registrationUntil ? (formatLongMatchDate(tournament.registrationUntil) ?? t.tbd) : t.tbd],
-    [t.format, t.formatValue(tournament.roundsTotal)],
-    [t.roundLength, t.minutes(tournament.roundMinutes)],
+    [t.format, pending ? t.formatPending : t.formatValue(tournament.roundsTotal)],
+    ...(pending ? [] : [[t.roundLength, t.minutes(tournament.roundMinutes)] as [string, string]]),
     [t.season, dach ? t.seasonValueDach : tournament.seasonName ? t.seasonValue(tournament.seasonName) : t.tbd],
   ];
   return (
@@ -81,8 +84,8 @@ function Info({ tournament, standings }: { tournament: Tournament; standings: St
           <CardBody>
             <h2 className="text-xl">{t.howTitle}</h2>
             <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">
-              {t.how.map((step) => (
-                <li key={step}>{step}</li>
+              {t.how.map((step, i) => (
+                <li key={step}>{pending && i === 2 ? t.howPending : step}</li>
               ))}
             </ol>
           </CardBody>

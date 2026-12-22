@@ -171,6 +171,13 @@ test("/admin opens the overview, with what needs doing linked to its section", a
   expect(quali.getByRole("link", { name: "Zur Qualifikation" })).toHaveAttribute("href", "/admin/qualifikation");
 });
 
+test("the overview names no due day for fees in a season under the 2027 concept", async () => {
+  fakeAdmin({ overview: { ...emptyOverview, dach2027: true, unpaidFees: [{ id: 7, slug: "glimmer-gang", name: "Glimmer Gang", status: "open", overdue: false }] } });
+  render("/admin");
+  expect(await screen.findByText(/ein Beitrag zu zahlen ist, ist noch nicht entschieden/)).toBeInTheDocument();
+  expect(screen.queryByText(/Fällig vor dem ersten Spieltag/)).not.toBeInTheDocument();
+});
+
 test("without a season the overview asks for one first", async () => {
   fakeAdmin({ overview: { ...emptyOverview, season: null } });
   render("/admin");

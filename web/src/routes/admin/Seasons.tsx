@@ -136,7 +136,9 @@ function SeasonTable({ seasons, dialog }: { seasons: AdminSeason[]; dialog: Dial
                 {s.imported && <ImportedBadge hint={t.importedHint} />}
               </div>
               <div className="text-xs text-muted">{s.startsOn ? t.startsOn(formatDay(s.startsOn) ?? s.startsOn) : t.noStart}</div>
-              <div className="mt-1 text-xs text-muted md:hidden">{t.rulesSummary(s.playoffDivisions, s.directMoves)}</div>
+              {s.competitionFormat === "legacy" && (
+                <div className="mt-1 text-xs text-muted md:hidden">{t.rulesSummary(s.playoffDivisions, s.directMoves)}</div>
+              )}
               {s.competitionFormat !== "legacy" && (
                 <Badge tone="amethyst" className="mt-1 md:hidden">
                   {t.competitionNames[s.competitionFormat]}
@@ -144,8 +146,8 @@ function SeasonTable({ seasons, dialog }: { seasons: AdminSeason[]; dialog: Dial
               )}
             </TD>
             <TD align="left" wrap className="text-sm max-md:hidden">
-              <div>{t.rulesSummary(s.playoffDivisions, s.directMoves)}</div>
-              <div className="text-xs text-muted">{t.eloSummary(s.startElo, s.kFactor, s.eloIncludesPlayoffs)}</div>
+              {s.competitionFormat === "legacy" && <div>{t.rulesSummary(s.playoffDivisions, s.directMoves)}</div>}
+              <div className="text-xs text-muted">{t.eloSummary(s.startElo, s.kFactor, s.competitionFormat === "dach2027" || s.eloIncludesPlayoffs)}</div>
               <div className="text-xs text-muted">{formatSummary(s.format)}</div>
               <div className="text-xs text-muted">{t.competitionNames[s.competitionFormat]}</div>
             </TD>
@@ -216,7 +218,7 @@ function SeasonDialog({ season, initial, onDone }: { season?: AdminSeason; initi
   const dach = form.competitionFormat === "dach2027";
 
   const save = () => {
-    const prizes = dach ? [] : parsePrizes(form.prizes);
+    const prizes = !dach ? parsePrizes(form.prizes) : season ? season.eloPrizes : [];
     if (!prizes) return setInvalid(t.prizesInvalid);
     setInvalid(undefined);
     const settings: SeasonSettings = {
@@ -262,29 +264,31 @@ function SeasonDialog({ season, initial, onDone }: { season?: AdminSeason; initi
             <p className="-mt-3 text-xs text-muted">{t.competitionHints[form.competitionFormat]}</p>
           </>
         )}
-        <fieldset className="flex flex-col gap-4">
-          <legend className="mb-1 text-sm font-semibold">{t.rulesLegend}</legend>
-          <Field
-            label={t.playoffDivisionsLabel}
-            type="number"
-            inputMode="numeric"
-            min={0}
-            max={10}
-            required
-            value={form.playoffDivisions}
-            error={fieldError(err, "playoffDivisions")}
-            onChange={(e) => set("playoffDivisions", e.target.value)}
-            hint={t.playoffDivisionsHint}
-          />
-          <Select
-            label={t.directMovesLabel}
-            value={String(form.directMoves)}
-            onValueChange={(v) => set("directMoves", v === "1" ? 1 : 2)}
-            options={([1, 2] as const).map((n) => ({ value: String(n), label: t.directMovesOptions[n] }))}
-            className="w-full"
-          />
-          <p className="-mt-3 text-xs text-muted">{t.directMovesHint}</p>
-        </fieldset>
+        {!dach && (
+          <fieldset className="flex flex-col gap-4">
+            <legend className="mb-1 text-sm font-semibold">{t.rulesLegend}</legend>
+            <Field
+              label={t.playoffDivisionsLabel}
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={10}
+              required
+              value={form.playoffDivisions}
+              error={fieldError(err, "playoffDivisions")}
+              onChange={(e) => set("playoffDivisions", e.target.value)}
+              hint={t.playoffDivisionsHint}
+            />
+            <Select
+              label={t.directMovesLabel}
+              value={String(form.directMoves)}
+              onValueChange={(v) => set("directMoves", v === "1" ? 1 : 2)}
+              options={([1, 2] as const).map((n) => ({ value: String(n), label: t.directMovesOptions[n] }))}
+              className="w-full"
+            />
+            <p className="-mt-3 text-xs text-muted">{t.directMovesHint}</p>
+          </fieldset>
+        )}
         <fieldset className="flex flex-col gap-4">
           <legend className="mb-1 text-sm font-semibold">{t.eloLegend}</legend>
           <div className="grid grid-cols-2 gap-4">
@@ -311,15 +315,17 @@ function SeasonDialog({ season, initial, onDone }: { season?: AdminSeason; initi
               onChange={(e) => set("kFactor", e.target.value)}
             />
           </div>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="size-4 accent-[var(--accent)]"
-              checked={form.eloIncludesPlayoffs}
-              onChange={(e) => set("eloIncludesPlayoffs", e.target.checked)}
-            />
-            {t.eloPlayoffsLabel}
-          </label>
+          {!dach && (
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="size-4 accent-[var(--accent)]"
+                checked={form.eloIncludesPlayoffs}
+                onChange={(e) => set("eloIncludesPlayoffs", e.target.checked)}
+              />
+              {t.eloPlayoffsLabel}
+            </label>
+          )}
           {!dach && (
             <Field
               label={t.prizesLabel}
@@ -405,7 +411,7 @@ function FormatDialog({ season, sets, onDone }: { season: AdminSeason; sets: Car
     </label>
   );
   return (
-    <DialogContent title={f.title(season.name)} description={f.intro} className="max-h-[calc(100dvh-2rem)] overflow-y-auto" dirty={dirty}>
+    <DialogContent title={f.title(season.name)} description={season.competitionFormat === "dach2027" ? f.introDach : f.intro} className="max-h-[calc(100dvh-2rem)] overflow-y-auto" dirty={dirty}>
       <form className="flex flex-col gap-4" onSubmit={onSubmit(submit)}>
         <fieldset className="flex flex-col gap-3">
           <legend className="mb-1 text-sm font-semibold">{f.mode}</legend>

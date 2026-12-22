@@ -112,7 +112,9 @@ test("/qualifikation names no format and no single place under the 2027 concept"
   render("/qualifikation");
   expect(await screen.findByText("Plätze in Division 2 der kommenden Saison")).toBeInTheDocument();
   expect(screen.getByText(/Die besten steigen direkt in Division 2 auf/)).toBeInTheDocument();
-  expect(screen.queryByText(/drei Tische mit je zwei Spielen|Relegationsplatz/)).not.toBeInTheDocument();
+  expect(screen.getByText("Noch nicht entschieden")).toBeInTheDocument();
+  expect(screen.getByText("Wie gespielt wird, hat der Ligarat noch nicht entschieden.")).toBeInTheDocument();
+  expect(screen.queryByText(/drei Tische mit je zwei Spielen|Relegationsplatz|Swiss|OMW|60 Minuten/)).not.toBeInTheDocument();
 });
 
 test("/qualifikation shows dates, status and the teams, and links to the registration while it's open", async () => {
