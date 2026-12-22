@@ -26,6 +26,7 @@ export type ScheduleMatch = {
   hasResult: boolean;
   official: boolean;
   isLive: boolean;
+  inReview?: boolean;
   featured: boolean;
   blindMode: boolean;
   streamUrl: string | null;

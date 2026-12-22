@@ -84,6 +84,7 @@ export const league = {
   status: {
     scheduled: "Geplant",
     live: "LIVE",
+    review: "Bestätigung ausstehend",
     pending: "Ergebnis ausstehend",
     finished: "Beendet",
     overtime: "OT",
@@ -140,6 +141,7 @@ export const league = {
     deckPdf: (deck: string) => `${deck} als PDF`,
     preview: "Die Aufstellung und die Inks erscheinen, sobald das Match läuft.",
     pending: "Das Ergebnis ist eingetragen und wird nach der Prüfung veröffentlicht.",
+    review: "Alle Spiele sind gespielt. Das Ergebnis erscheint, sobald beide Teams es bestätigt haben.",
     watch: "Live ansehen",
     vod: "Aufzeichnung ansehen",
     notFound: "Dieses Match gibt es nicht.",

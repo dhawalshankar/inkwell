@@ -376,6 +376,9 @@ func (s *Store) duelCommand(ctx context.Context, tx *sql.Tx, matchID int64, cmd 
 	if err := withdrawChangedRoomResult(ctx, tx, r.Match.ID, st, next, evs, actor); err != nil {
 		return out, next, err
 	}
+	if err := markDuelReview(ctx, tx, matchID, next); err != nil {
+		return out, next, err
+	}
 	for _, e := range evs {
 		switch e.Type {
 		case draft.EvTableStart:
@@ -398,6 +401,11 @@ func (s *Store) duelCommand(ctx context.Context, tx *sql.Tx, matchID int64, cmd 
 		return out, next, err
 	}
 	return out, next, nil
+}
+
+func markDuelReview(ctx context.Context, tx *sql.Tx, matchID int64, st draft.DuelState) error {
+	_, err := tx.ExecContext(ctx, "UPDATE matches SET in_review = ?2 WHERE id = ?1 AND in_review <> ?2", matchID, st.Phase == draft.DuelPhaseReview)
+	return err
 }
 
 // appendDuelEvents writes evs, which ValidateDuel numbered after st.Seq;
@@ -439,7 +447,7 @@ func duelReset(ctx context.Context, tx *sql.Tx, r draft.DuelRoom, actor draft.Du
 	if err := appendRoomEvents(ctx, tx, r.Match.ID, e); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE matches SET is_live = 0, published = 0 WHERE id = ?", r.Match.ID); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE matches SET is_live = 0, in_review = 0, published = 0 WHERE id = ?", r.Match.ID); err != nil {
 		return err
 	}
 	return auditDuel(ctx, tx, &actor.Account, r.Match.ID, e)

@@ -55,6 +55,8 @@ function Played({ match, winnerDivision }: { match: RelegationMatch; winnerDivis
       <span className="text-xs text-muted">
         {match.isLive ? (
           <LiveBadge />
+        ) : match.inReview ? (
+          de.status.review
         ) : match.winnerTeam ? (
           t.stays(match.winnerTeam, winnerDivision)
         ) : (

@@ -200,7 +200,7 @@ function StreamRow({ match: m, onOpen }: { match: StreamMatch; onOpen: (kind: ke
   const wantsStats = started && m.format !== "dach2027";
   const badges = (
     <>
-      {m.isLive && <Badge tone="live">{t.overview.live}</Badge>}
+      {m.isLive && (m.inReview ? <Badge tone="warning">{de.status.review}</Badge> : <Badge tone="live">{t.overview.live}</Badge>)}
       {m.active && <Badge tone="accent">{t.overview.active}</Badge>}
       {m.channel && <Badge>{t.channels[m.channel]}</Badge>}
       {m.hasResult && <Badge tone="steel">{t.overview.played}</Badge>}

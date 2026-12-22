@@ -19,6 +19,7 @@ export type ResultRow = {
   published: boolean;
   hasResult: boolean;
   isLive: boolean;
+  inReview?: boolean;
   imported: boolean;
   gamesA: number;
   gamesB: number;
@@ -67,6 +68,7 @@ export type AdminResult = {
   published: boolean;
   hasResult: boolean;
   isLive: boolean;
+  inReview?: boolean;
   imported: boolean;
   scoreA: number | null;
   scoreB: number | null;

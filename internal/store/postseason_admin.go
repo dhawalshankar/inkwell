@@ -51,6 +51,7 @@ type KnockoutAdmin struct {
 	TeamB       league.Team
 	ScheduledAt *string
 	IsLive      bool
+	InReview    bool
 	Published   bool
 	HasResult   bool
 	GamesA      int
@@ -141,7 +142,7 @@ func knockoutsAdmin(ctx context.Context, q querier, where string, args ...any) (
 	rows, err := q.QueryContext(ctx, `
 		SELECT m.id, m.stage, sa.division,
 		       ta.slug, ta.name, ta.logo_path IS NOT NULL, tb.slug, tb.name, tb.logo_path IS NOT NULL,
-		       m.scheduled_at, m.is_live, m.published, m.has_result,
+		       m.scheduled_at, m.is_live, m.is_live AND m.in_review, m.published, m.has_result,
 		       COALESCE(m.score_a, (SELECT COUNT(*) FROM games g WHERE g.match_id = m.id AND g.winner = 'a')),
 		       COALESCE(m.score_b, (SELECT COUNT(*) FROM games g WHERE g.match_id = m.id AND g.winner = 'b')),
 		       (SELECT COUNT(DISTINCT g.table_no) FROM games g WHERE g.match_id = m.id AND g.table_no > 3),
@@ -163,7 +164,7 @@ func knockoutsAdmin(ctx context.Context, q querier, where string, args ...any) (
 		var k KnockoutAdmin
 		err := rows.Scan(&k.ID, &k.Stage, &k.Division,
 			&k.TeamA.Slug, &k.TeamA.Name, &k.TeamA.HasLogo, &k.TeamB.Slug, &k.TeamB.Name, &k.TeamB.HasLogo,
-			&k.ScheduledAt, &k.IsLive, &k.Published, &k.HasResult,
+			&k.ScheduledAt, &k.IsLive, &k.InReview, &k.Published, &k.HasResult,
 			&k.GamesA, &k.GamesB, &k.Deciders, &k.Games, &k.Decks, &k.Imported)
 		if err != nil {
 			return nil, err

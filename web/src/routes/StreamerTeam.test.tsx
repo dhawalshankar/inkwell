@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import App from "../App";
-import type { PublicStream, PublicStreamer, StreamerProfile } from "../api/streams";
+import { featuredStream, type PublicStream, type PublicStreamer, type StreamerProfile } from "../api/streams";
 import { renderWithProviders } from "../test/render";
 import { fullSite, stubAPI } from "../test/stubAPI";
 
@@ -139,4 +139,14 @@ test("an unknown streamer gets a not-found page", async () => {
   stubAPI({});
   renderWithProviders(<App />, { route: "/streamer-team/niemand" });
   expect(await screen.findByRole("heading", { level: 1, name: "Diesen Streamer gibt es hier nicht." })).toBeInTheDocument();
+});
+
+test("a stream of a duel waiting for its confirmation stays listed, not as live", async () => {
+  const played = stream(126, { inReview: true, scheduledAt: new Date(Date.now() - 3 * 3600_000).toISOString() });
+  stubAPI({ "/api/public/streamers": { streamers: [demo] }, "/api/public/streams": { streams: [played] } });
+  renderWithProviders(<App />, { route: "/streamer-team" });
+  const next = within(await screen.findByRole("region", { name: "Demnächst live" }));
+  expect(next.getByText("Bestätigung ausstehend")).toBeInTheDocument();
+  expect(next.queryByText("LIVE")).not.toBeInTheDocument();
+  expect(featuredStream([played])).toBeUndefined();
 });

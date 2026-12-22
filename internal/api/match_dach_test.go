@@ -160,7 +160,21 @@ func TestMatchDetailDACH2027(t *testing.T) {
 		t.Errorf("unpublished duel: %s %+v %d tables", scoreOf(un), un.Dach, len(un.Tables))
 	}
 
-	exec(t, s, `UPDATE matches SET published = 1, has_result = 1, score_a = 3, score_b = 1 WHERE id = 5`)
+	exec(t, s, `UPDATE matches SET published = 1, is_live = 1, in_review = 1 WHERE id = 5;
+		INSERT INTO streamers (id, slug, name, created_at) VALUES (1, 'nova', 'Nova', '2026-12-01T00:00:00Z'); INSERT INTO streams (match_id, streamer_id, claimed_at) VALUES (5, 1, '2026-12-01T00:00:00Z')`)
+	if rv := getJSON[matchDetailResponse](t, a, "/api/public/match/5"); rv.Status != "review" || rv.IsLive || rv.ScoreA != nil {
+		t.Errorf("awaiting the confirmations: %s, live %v, %s", rv.Status, rv.IsLive, scoreOf(rv))
+	}
+	for _, m := range getJSON[matchesResponse](t, a, "/api/public/matches").Matches {
+		if m.ID == 5 && (m.Status != "review" || m.IsLive) {
+			t.Errorf("listed while awaiting the confirmations: %s, live %v", m.Status, m.IsLive)
+		}
+	}
+	if body := get(t, a, "/api/public/streams").Body.String(); !strings.Contains(body, `"isLive":false,"inReview":true`) {
+		t.Errorf("stream while awaiting the confirmations: %s", body)
+	}
+
+	exec(t, s, `UPDATE matches SET is_live = 0, in_review = 0, published = 1, has_result = 1, score_a = 3, score_b = 1 WHERE id = 5`)
 	if st := getJSON[matchDetailResponse](t, a, "/api/public/match/5"); st.ScoreA != nil || st.Status != "scheduled" || st.Dach != nil {
 		t.Errorf("stale score on the match row: %s %s", scoreOf(st), st.Status)
 	}

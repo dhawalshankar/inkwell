@@ -37,6 +37,7 @@ type publicStreamJSON struct {
 	VodURL       *string      `json:"vodUrl"`
 	ScheduledAt  *string      `json:"scheduledAt"`
 	IsLive       bool         `json:"isLive"`
+	InReview     bool         `json:"inReview,omitempty"`
 	HasResult    bool         `json:"hasResult"`
 	Streamer     *teamRefJSON `json:"streamer"`
 	TeamA        teamRefJSON  `json:"teamA"`
@@ -68,7 +69,7 @@ func toPublicStream(p store.PublicStream) publicStreamJSON {
 		ID: p.MatchID, MatchID: p.MatchID, StreamDate: berlinDate(p.ScheduledAt), Division: itoaPtr(p.Division), Spieltag: itoaPtr(p.MatchdayNo),
 		TeamAName: p.TeamA.Name, TeamBName: p.TeamB.Name, Pairing: p.TeamA.Name + " - " + p.TeamB.Name, MainStreamer: p.Streamer.Name,
 		CoStreamer: p.CoStreamer, ChannelType: p.Channel, StreamURL: p.StreamURL, VodURL: p.VodURL, ScheduledAt: p.ScheduledAt,
-		IsLive: p.IsLive, HasResult: p.HasResult,
+		IsLive: p.IsLive, InReview: p.InReview, HasResult: p.HasResult,
 		TeamA: teamRefJSON{p.TeamA.Slug, p.TeamA.Name}, TeamB: teamRefJSON{p.TeamB.Slug, p.TeamB.Name},
 	}
 	if p.Public {

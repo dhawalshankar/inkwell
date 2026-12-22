@@ -26,6 +26,7 @@ type bracketMatch struct {
 	ScheduledAt *string `json:"scheduledAt"`
 	StreamURL   *string `json:"streamUrl"`
 	IsLive      bool    `json:"isLive"`
+	InReview    bool    `json:"inReview,omitempty"`
 	ScoreA      *int    `json:"scoreA"`
 	ScoreB      *int    `json:"scoreB"`
 	Deciders    int     `json:"deciders"`
@@ -37,7 +38,7 @@ func newBracketMatch(k store.Knockout) *bracketMatch {
 		TeamA: k.TeamA.Name, TeamB: k.TeamB.Name, SlugA: k.TeamA.Slug, SlugB: k.TeamB.Slug,
 		LogoA: logoSlug(k.TeamA), LogoB: logoSlug(k.TeamB),
 		Published: k.Published, HasResult: k.HasResult,
-		MatchDate: localMatchDate(k.ScheduledAt), ScheduledAt: k.ScheduledAt, StreamURL: k.StreamURL, IsLive: k.IsLive,
+		MatchDate: localMatchDate(k.ScheduledAt), ScheduledAt: k.ScheduledAt, StreamURL: k.StreamURL, IsLive: k.IsLive, InReview: k.InReview,
 	}
 	if k.Final() {
 		m.ScoreA, m.ScoreB, m.Deciders = &k.GamesA, &k.GamesB, k.Deciders
@@ -79,13 +80,14 @@ type relegationMatch struct {
 	ScoreA      *int    `json:"scoreA"`
 	ScoreB      *int    `json:"scoreB"`
 	IsLive      bool    `json:"isLive"`
+	InReview    bool    `json:"inReview,omitempty"`
 }
 
 func newRelegationMatch(k store.Knockout) relegationMatch {
 	m := relegationMatch{
 		ID: k.ID, Type: k.Stage,
 		TeamA: k.TeamA.Name, TeamB: k.TeamB.Name, SlugA: k.TeamA.Slug, SlugB: k.TeamB.Slug,
-		LogoA: logoSlug(k.TeamA), LogoB: logoSlug(k.TeamB), IsLive: k.IsLive,
+		LogoA: logoSlug(k.TeamA), LogoB: logoSlug(k.TeamB), IsLive: k.IsLive, InReview: k.InReview,
 	}
 	if k.ScheduledAt != nil {
 		if t, err := time.Parse(time.RFC3339, *k.ScheduledAt); err == nil {

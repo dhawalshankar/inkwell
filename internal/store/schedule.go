@@ -62,6 +62,7 @@ type ScheduleMatch struct {
 	// An official score (score_a) is set.
 	Official bool
 	IsLive   bool
+	InReview bool
 	Judge    *ScheduleAccount
 	Streamer *ScheduleAccount
 	Imported bool
@@ -170,7 +171,7 @@ func (s *Store) ScheduleAccounts(ctx context.Context, role string) ([]ScheduleAc
 
 const scheduleMatchQuery = `
 	SELECT m.id, m.stage, m.matchday_id, md.no, m.team_a, ta.slug, ta.name, sa.division, m.team_b, tb.slug, tb.name, sb.division,
-	       m.scheduled_at, m.stream_url, m.vod_url, m.featured, m.blind_mode, m.published, m.has_result, m.score_a IS NOT NULL, m.is_live,
+	       m.scheduled_at, m.stream_url, m.vod_url, m.featured, m.blind_mode, m.published, m.has_result, m.score_a IS NOT NULL, m.is_live, m.is_live AND m.in_review,
 	       m.judge_id, coalesce(nullif(j.name, ''), j.email, ''), x.streamer_id, coalesce(xs.name, ''),
 	       m.source_id IS NOT NULL,
 	       (SELECT count(*) FROM games g WHERE g.match_id = m.id),
@@ -193,7 +194,7 @@ func scanScheduleMatch(row interface{ Scan(...any) error }) (ScheduleMatch, int6
 	var matchday *int64
 	err := row.Scan(&m.ID, &m.Stage, &matchday, &m.MatchdayNo,
 		&m.A.ID, &m.A.Slug, &m.A.Name, &m.A.Division, &m.B.ID, &m.B.Slug, &m.B.Name, &m.B.Division,
-		&m.ScheduledAt, &m.StreamURL, &m.VodURL, &m.Featured, &m.BlindMode, &m.Published, &m.HasResult, &m.Official, &m.IsLive,
+		&m.ScheduledAt, &m.StreamURL, &m.VodURL, &m.Featured, &m.BlindMode, &m.Published, &m.HasResult, &m.Official, &m.IsLive, &m.InReview,
 		&m.JudgeID, &judge, &m.StreamerID, &streamer, &m.Imported, &m.Games, &m.Decks, &season)
 	m.TeamA, m.TeamB = m.A.ID, m.B.ID
 	if matchday != nil {
