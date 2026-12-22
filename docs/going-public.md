@@ -40,7 +40,7 @@ How it is set up:
 
 Still to do:
 
-1. [ ] Organization: require two-factor login, and name a second owner so that one lost account doesn't lock everyone out.
+1. [ ] Organization: name a second owner so that one lost account doesn't lock everyone out. Two-factor login is required since 2026-12-22.
 2. [ ] Switch the staging deploy to a Gitea mirror ([deployment.md](deployment.md)): rename the old Gitea repository, remove its webhook and archive it, then create a pull mirror of the GitHub repository under the old name. Set its interval to 0, so that it syncs only by hand. Turn Actions off there, or Gitea runs `.github/workflows` on its own runner. Give the mirror the webhook to doco-cd.
 3. [ ] After the first sync, check that doco-cd deployed `staging`: the rewritten history shares no commits with the old one.
 4. [ ] Renovate: install the GitHub app for this repository.
