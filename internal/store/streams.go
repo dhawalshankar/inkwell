@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"time"
+
+	"inkwell/internal/league"
 )
 
 // Streams: a streamed match's streams row, claimed by its streamer or set by
@@ -17,13 +19,17 @@ var (
 	ErrChannelBusy      = errors.New("another stream is on the channel then")
 	ErrStreamNotStarted = errors.New("match hasn't started yet")
 	ErrChannelLocked    = errors.New("the channel is fixed from the deck check on")
+	ErrOwnChannelOnly   = errors.New("dach2027 matches are streamed on the streamer's own channel")
+	ErrNoStreamStats    = errors.New("dach2027 streams report no stats")
 )
 
 // ChannelGap is how far apart two streams on one league channel must start.
 const ChannelGap = 3 * time.Hour
 
 // Channels a stream can be on: the league's two and the streamer's own.
-var Channels = []string{"ltd1", "ltd2", "own"}
+var Channels = []string{"ltd1", "ltd2", ownChannel}
+
+const ownChannel = "own"
 
 type StreamStats struct {
 	StartedAt, EndedAt                                                     string
@@ -32,6 +38,8 @@ type StreamStats struct {
 
 type StreamMatch struct {
 	JudgeMatch
+	// DACH streams run on the streamer's own channel, unpaid and without stats.
+	DACH       bool
 	IsLive     bool
 	StreamerID *int64
 	Channel    *string
@@ -46,7 +54,7 @@ const streamMatchQuery = `
 	SELECT m.id, m.stage, md.no, (SELECT division FROM season_teams WHERE season_id = m.season_id AND team_id = m.team_a),
 	       m.scheduled_at, ta.id, ta.slug, ta.name, tb.id, tb.slug, tb.name, m.has_result,
 	       EXISTS (SELECT 1 FROM streamer_slots s WHERE s.streamer_id = ?1 AND s.starts_at <= m.scheduled_at AND s.ends_at > m.scheduled_at),
-	       m.is_live, x.streamer_id, x.channel, x.co_streamer, x.stats_at IS NOT NULL, coalesce(x.started_at, ''), coalesce(x.ended_at, ''),
+	       m.competition_format IS 'dach2027', m.is_live, x.streamer_id, x.channel, x.co_streamer, x.stats_at IS NOT NULL, coalesce(x.started_at, ''), coalesce(x.ended_at, ''),
 	       coalesce(x.peak_viewers, 0), coalesce(x.unique_viewers, 0), coalesce(x.unique_chatters, 0), coalesce(x.live_views, 0),
 	       coalesce(x.followers, 0), coalesce(x.subs, 0),
 	       EXISTS (SELECT 1 FROM twitch_channels tc WHERE tc.channel = x.channel)
@@ -69,7 +77,7 @@ func streamMatches(ctx context.Context, q querier, query string, args ...any) ([
 		var hasStats bool
 		var st StreamStats
 		if err := rows.Scan(&m.ID, &m.Stage, &m.MatchdayNo, &m.Division, &m.ScheduledAt, &m.TeamA.ID, &m.TeamA.Slug, &m.TeamA.Name,
-			&m.TeamB.ID, &m.TeamB.Slug, &m.TeamB.Name, &m.HasResult, &m.Fits, &m.IsLive, &m.StreamerID, &m.Channel, &m.CoStreamer,
+			&m.TeamB.ID, &m.TeamB.Slug, &m.TeamB.Name, &m.HasResult, &m.Fits, &m.DACH, &m.IsLive, &m.StreamerID, &m.Channel, &m.CoStreamer,
 			&hasStats, &st.StartedAt, &st.EndedAt, &st.PeakViewers, &st.UniqueViewers, &st.UniqueChatters, &st.LiveViews,
 			&st.Followers, &st.Subs, &m.TwitchConnected); err != nil {
 			return nil, err
@@ -108,17 +116,30 @@ func ownStream(ctx context.Context, q querier, streamerID, matchID int64) (Strea
 	return ms[0], nil
 }
 
-// channelBusy is whether another stream on a league channel starts within
-// ChannelGap of the match.
-func channelBusy(ctx context.Context, q querier, matchID int64, channel *string) (bool, error) {
-	if channel == nil || *channel == "own" {
-		return false, nil
+func dachStream(ctx context.Context, q querier, matchID int64) (bool, error) {
+	f, err := matchCompetitionFormat(ctx, q, matchID)
+	return f == league.FormatDACH2027, err
+}
+
+// checkChannel refuses a league channel for a dach2027 match, and while
+// another stream on it starts within ChannelGap of the match.
+func checkChannel(ctx context.Context, q querier, matchID int64, channel *string) error {
+	if channel == nil || *channel == ownChannel {
+		return nil
+	}
+	if dach, err := dachStream(ctx, q, matchID); err != nil {
+		return err
+	} else if dach {
+		return ErrOwnChannelOnly
 	}
 	var busy bool
 	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM streams x JOIN matches o ON o.id = x.match_id, matches m
 		WHERE m.id = ?1 AND x.match_id <> ?1 AND x.channel = ?2 AND m.scheduled_at IS NOT NULL AND o.scheduled_at IS NOT NULL
 		AND abs(unixepoch(o.scheduled_at) - unixepoch(m.scheduled_at)) < ?3)`, matchID, *channel, int(ChannelGap.Seconds())).Scan(&busy)
-	return busy, err
+	if err == nil && busy {
+		err = ErrChannelBusy
+	}
+	return err
 }
 
 func (s *Store) ClaimStream(ctx context.Context, streamerID, matchID int64, channel string, by *int64, now time.Time) error {
@@ -139,10 +160,7 @@ func (s *Store) ClaimStream(ctx context.Context, streamerID, matchID int64, chan
 		case closed || !current || scheduledAt == nil || *scheduledAt <= stamp(now):
 			return ErrMatchClosed
 		}
-		if busy, err := channelBusy(ctx, tx, matchID, &channel); err != nil || busy {
-			if err == nil {
-				err = ErrChannelBusy
-			}
+		if err := checkChannel(ctx, tx, matchID, &channel); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO streams (match_id, streamer_id, channel, claimed_at) VALUES (?, ?, ?, ?)",
@@ -199,18 +217,18 @@ func (s *Store) UpdateStream(ctx context.Context, streamerID, matchID int64, cha
 		if err != nil {
 			return err
 		}
+		if m.DACH && channel != ownChannel {
+			return ErrOwnChannelOnly
+		}
 		diff := changed(auditStreamSettings(m.Channel, m.CoStreamer), auditStreamSettings(&channel, coStreamer))
 		if len(diff["to"].(map[string]any)) == 0 {
 			return nil
 		}
 		if _, moved := diff["to"].(map[string]any)["channel"]; moved {
-			if !admin && !m.JudgeMatch.CanRelease(now) {
+			if !admin && !m.DACH && !m.JudgeMatch.CanRelease(now) {
 				return ErrChannelLocked
 			}
-			if busy, err := channelBusy(ctx, tx, matchID, &channel); err != nil || busy {
-				if err == nil {
-					err = ErrChannelBusy
-				}
+			if err := checkChannel(ctx, tx, matchID, &channel); err != nil {
 				return err
 			}
 		}
@@ -250,12 +268,16 @@ func auditStats(st *StreamStats) map[string]any {
 	}
 }
 
-// ReportStreamStats stores the stats of the streamer's match once it has started.
+// ReportStreamStats stores the stats of the streamer's match once it has
+// started. Only the pay needs them, which dach2027 matches don't have.
 func (s *Store) ReportStreamStats(ctx context.Context, streamerID, matchID int64, st StreamStats, by *int64, now time.Time) error {
 	return s.writeAuth(ctx, func(tx *sql.Tx) error {
 		m, err := ownStream(ctx, tx, streamerID, matchID)
 		if err != nil {
 			return err
+		}
+		if m.DACH {
+			return ErrNoStreamStats
 		}
 		if m.ScheduledAt == nil || *m.ScheduledAt > stamp(now) {
 			return ErrStreamNotStarted
@@ -374,6 +396,7 @@ type StreamRef struct {
 
 type AdminStream struct {
 	MatchID     int64
+	DACH        bool
 	ScheduledAt *string
 	Stage       string
 	MatchdayNo  *int
@@ -388,7 +411,7 @@ type AdminStream struct {
 
 // AdminStreams are a season's streams by date, undated last.
 func (s *Store) AdminStreams(ctx context.Context, seasonID int64) ([]AdminStream, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT m.id, m.scheduled_at, m.stage, md.no,
+	rows, err := s.db.QueryContext(ctx, `SELECT m.id, m.competition_format IS 'dach2027', m.scheduled_at, m.stage, md.no,
 		(SELECT division FROM season_teams WHERE season_id = m.season_id AND team_id = m.team_a),
 		ta.id, ta.slug, ta.name, tb.id, tb.slug, tb.name, st.id, st.slug, st.name, x.channel, x.co_streamer,
 		x.stats_at IS NOT NULL, coalesce(x.started_at, ''), coalesce(x.ended_at, ''), coalesce(x.peak_viewers, 0),
@@ -406,7 +429,7 @@ func (s *Store) AdminStreams(ctx context.Context, seasonID int64) ([]AdminStream
 		var x AdminStream
 		var hasStats bool
 		var st StreamStats
-		if err := rows.Scan(&x.MatchID, &x.ScheduledAt, &x.Stage, &x.MatchdayNo, &x.Division, &x.TeamA.ID, &x.TeamA.Slug, &x.TeamA.Name,
+		if err := rows.Scan(&x.MatchID, &x.DACH, &x.ScheduledAt, &x.Stage, &x.MatchdayNo, &x.Division, &x.TeamA.ID, &x.TeamA.Slug, &x.TeamA.Name,
 			&x.TeamB.ID, &x.TeamB.Slug, &x.TeamB.Name, &x.Streamer.ID, &x.Streamer.Slug, &x.Streamer.Name, &x.Channel, &x.CoStreamer,
 			&hasStats, &st.StartedAt, &st.EndedAt, &st.PeakViewers, &st.UniqueViewers, &st.UniqueChatters, &st.LiveViews,
 			&st.Followers, &st.Subs); err != nil {
@@ -470,6 +493,12 @@ func setStream(ctx context.Context, tx *sql.Tx, matchID int64, want *streamRow, 
 		return err
 	}
 	if want != nil {
+		if dach, err := dachStream(ctx, tx, matchID); err != nil {
+			return err
+		} else if dach {
+			own := ownChannel
+			want.channel = &own
+		}
 		if err := tx.QueryRowContext(ctx, "SELECT name FROM streamers WHERE id = ?", want.streamerID).Scan(&want.streamer); errors.Is(err, sql.ErrNoRows) {
 			return ErrNoStreamer
 		} else if err != nil {
@@ -534,10 +563,7 @@ func (s *Store) AssignStream(ctx context.Context, matchID int64, streamerID *int
 		if streamerID == nil {
 			return setStream(ctx, tx, matchID, nil, by, now)
 		}
-		if busy, err := channelBusy(ctx, tx, matchID, channel); err != nil || busy {
-			if err == nil {
-				err = ErrChannelBusy
-			}
+		if err := checkChannel(ctx, tx, matchID, channel); err != nil {
 			return err
 		}
 		return setStream(ctx, tx, matchID, &streamRow{streamerID: *streamerID, channel: channel, coStreamer: coStreamer}, by, now)

@@ -25,7 +25,10 @@ export type AdminStreamer = {
 
 export type AdminStreamers = {
   kitEnabled: boolean;
+  // The season with the rate and pay: during a dach2027 season the one before
+  // it. paid is false once there is nothing left to show from that one.
   season: { id: number; name: string; rateCents: number } | null;
+  paid: boolean;
   streamers: AdminStreamer[];
 };
 
@@ -33,6 +36,7 @@ export type AdminStreamerSettings = StreamerLinks & { name: string; bio: string;
 
 export type AdminStream = {
   matchId: number;
+  format?: "dach2027";
   scheduledAt: string | null;
   stage: Stage;
   matchday: string | null;

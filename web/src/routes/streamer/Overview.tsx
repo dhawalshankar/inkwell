@@ -197,6 +197,7 @@ function StreamRow({ match: m, onOpen }: { match: StreamMatch; onOpen: (kind: ke
   const toast = useToast();
   const id = useId();
   const started = hasStarted(m);
+  const wantsStats = started && m.format !== "dach2027";
   const badges = (
     <>
       {m.isLive && <Badge tone="live">{t.overview.live}</Badge>}
@@ -252,7 +253,7 @@ function StreamRow({ match: m, onOpen }: { match: StreamMatch; onOpen: (kind: ke
         <Button variant="ghost" size="sm" onClick={() => onOpen("edit")}>
           {t.overview.edit}
         </Button>
-        {started && (
+        {wantsStats && (
           <span className="flex items-center gap-2">
             <Button variant={m.stats ? "ghost" : "primary"} size="sm" onClick={() => onOpen("stats")}>
               {m.stats ? t.overview.statsEdit : t.overview.stats}
@@ -266,7 +267,7 @@ function StreamRow({ match: m, onOpen }: { match: StreamMatch; onOpen: (kind: ke
           </Button>
         )}
       </div>
-      {started && !m.stats && <p className="mt-1 text-xs text-muted">{t.overview.statsMissing}</p>}
+      {wantsStats && !m.stats && <p className="mt-1 text-xs text-muted">{t.overview.statsMissing}</p>}
       {!m.canRelease && !started && !m.hasResult && <p className="mt-1 text-xs text-muted">{t.overview.locked}</p>}
     </MatchRow>
   );

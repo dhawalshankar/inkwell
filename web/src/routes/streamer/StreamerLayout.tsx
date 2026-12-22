@@ -11,7 +11,7 @@ import type { StreamerContext } from "./context";
 const t = de.streamer;
 
 const overview: Section = { to: "/streamer", label: t.sections.overview };
-const groups: SectionGroup[] = [
+const groupsFor = (paid: boolean): SectionGroup[] => [
   {
     label: t.sectionGroups.stream,
     sections: [
@@ -27,7 +27,7 @@ const groups: SectionGroup[] = [
   {
     label: t.sectionGroups.org,
     sections: [
-      { to: "/streamer/verguetung", label: t.sections.compensation },
+      ...(paid ? [{ to: "/streamer/verguetung", label: t.sections.compensation }] : []),
       { to: "/streamer/versand", label: t.sections.kit },
     ],
   },
@@ -77,6 +77,6 @@ function StreamerDashboard({ isAdmin }: { isAdmin: boolean }) {
     );
   }
   const search = sel ? `?streamer=${encodeURIComponent(sel)}` : "";
-  const context: StreamerContext = { sel, search, isAdmin };
-  return <DashboardLayout title={t.title} overview={overview} groups={groups} search={search} tools={picker} context={context} />;
+  const context: StreamerContext = { sel, search, isAdmin, paid: me.data.paid };
+  return <DashboardLayout title={t.title} overview={overview} groups={groupsFor(me.data.paid)} search={search} tools={picker} context={context} />;
 }

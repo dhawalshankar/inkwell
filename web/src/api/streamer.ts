@@ -30,6 +30,8 @@ export type StreamerProfile = StreamerLinks & {
   // The streamer's own Twitch channel for the stream buttons; enabled while
   // the league has a Twitch app.
   twitchConnection: { enabled: boolean; login: string | null; connectedAt: string | null };
+  // False once streams earn nothing (dach2027) and nothing from before is on record.
+  paid: boolean;
 };
 
 export type ProfileSettings = StreamerLinks & { name: string; bio: string; discord: string; public: boolean };
@@ -49,6 +51,8 @@ export type StreamStats = {
 
 export type StreamMatch = {
   id: number;
+  // Set for a dach2027 match only: streamed on the own channel, without stats or pay.
+  format?: "dach2027";
   stage: Stage;
   matchday: string | null;
   division: number | null;

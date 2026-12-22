@@ -122,6 +122,7 @@ func (s *Store) SetCompetitionFormat(ctx context.Context, seasonID int64, f leag
 		stmts := []string{"tournaments SET rating_season_id = NULL WHERE rating_season_id = ?2 AND ?1 <> 'dach2027'",
 			"seasons SET competition_format = ?1 WHERE id = ?2",
 			"matches SET competition_format = ?1 WHERE season_id = ?2",
+			"streams SET channel = 'own' WHERE ?1 = 'dach2027' AND match_id IN (SELECT id FROM matches WHERE season_id = ?2)",
 			"tournaments SET competition_format = ?1 WHERE coalesce(rating_season_id, season_id) = ?2",
 			`tournaments SET rating_season_id = season_id WHERE season_id = ?2 AND rating_season_id IS NULL AND ?1 = 'dach2027'
              AND COALESCE((SELECT json_extract(l.detail, '$.to.ratingSeason') IS NOT NULL FROM audit_log l

@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useLocation } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
@@ -31,6 +31,7 @@ const streamer = (id: number, over: Partial<AdminStreamer> = {}): AdminStreamer 
 const list = (): AdminStreamers => ({
   kitEnabled: true,
   season: { id: 2, name: "Saison 2", rateCents: 1500 },
+  paid: true,
   streamers: [
     streamer(3, {
       slug: "demo-streamer",
@@ -76,9 +77,9 @@ const twitch = (): AdminTwitch => ({
   ],
 });
 
-function fake() {
+function fake(over: { list?: AdminStreamers; streams?: AdminStreams } = {}) {
   const calls: Call[] = [];
-  const state = { list: list(), streams: streams(), twitch: twitch() };
+  const state = { list: list(), streams: streams(), twitch: twitch(), ...over };
   const json = (b: unknown, status = 200) => Response.json(b, { status });
   vi.stubGlobal(
     "fetch",
@@ -259,4 +260,27 @@ test("audit labels name the kit and streamer actions", async () => {
   ]) {
     expect(actions[a], a).toBeTruthy();
   }
+});
+
+test("a dach2027 season has no rate, pay, stats or channel to pick", async () => {
+  const s4 = streams();
+  s4.streams[0] = { ...s4.streams[0], format: "dach2027", channel: "own" };
+  const calls = fake({ list: { ...list(), season: null, paid: false }, streams: s4 });
+  const user = userEvent.setup();
+  renderWithProviders(<App />, { route: "/admin/streamer" });
+  await user.click(await screen.findByRole("button", { name: /Demo-Streamer/ }));
+  expect(await screen.findByRole("menuitem", { name: "Profil bearbeiten" })).toBeInTheDocument();
+  expect(screen.queryByRole("menuitem", { name: "Auszahlung eintragen" })).not.toBeInTheDocument();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByText("Satz pro Stream")).not.toBeInTheDocument();
+  expect(screen.queryByRole("columnheader", { name: "Vergütung" })).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("tab", { name: "Streams" }));
+  await user.click(await screen.findByRole("button", { name: /^Stream für .* zuteilen$/ }));
+  expect(screen.queryByRole("link", { name: "Zahlen als CSV" })).not.toBeInTheDocument();
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.queryByRole("combobox", { name: "Kanal" })).not.toBeInTheDocument();
+  await user.type(dialog.getByLabelText("Co-Streamer (optional)"), "Kim");
+  await user.click(dialog.getByRole("button", { name: "Speichern" }));
+  await waitFor(() => expect(calls.find((c) => c.url === "/api/admin/streams/127")?.body).toEqual({ streamerId: 3, channel: "own", coStreamer: "Kim" }));
 });
