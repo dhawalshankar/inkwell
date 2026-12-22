@@ -122,6 +122,81 @@ func TestDuelOverHTTP(t *testing.T) {
 	}
 }
 
+func TestDuelDecksStayHiddenUntilPublication(t *testing.T) {
+	f := duelAPI(t)
+	do := func(who []string, cmds ...string) {
+		t.Helper()
+		for _, c := range cmds {
+			wantStatus(t, post(t, f.a, "/api/duel/1", c, who...), http.StatusOK, "")
+		}
+	}
+	revision := func() int64 {
+		t.Helper()
+		return decode[draft.DuelView](t, get(t, f.a, "/api/duel/1").Body.Bytes()).Result.Revision
+	}
+	decks := func(when string, public bool) {
+		t.Helper()
+		want := http.StatusNotFound
+		if public {
+			want = http.StatusOK
+		}
+		// Who takes part gets no more here than anyone else.
+		for name, who := range map[string][]string{"visitor": nil, "opponent": f.mb, "admin": f.admin} {
+			for _, id := range []int{101, 104, 111, 114} {
+				for _, path := range []string{fmt.Sprintf("/api/public/deck/%d", id), fmt.Sprintf("/api/public/deck/%d/pdf", id)} {
+					if rec := get(t, f.a, path, who...); rec.Code != want {
+						t.Errorf("%s: GET %s as %s = %d, want %d", when, path, name, rec.Code, want)
+					}
+				}
+			}
+		}
+		if n := len(getJSON[decksResponse](t, f.a, "/api/public/decks?season=4").Decks); (n == 8) != public || !public && n != 0 {
+			t.Errorf("%s: %d decks listed", when, n)
+		}
+		if m := getJSON[matchDetailResponse](t, f.a, "/api/public/match/1"); (len(m.Decks["a"]) == 4) != public || !public && len(m.Decks["a"])+len(m.Decks["b"]) != 0 {
+			t.Errorf("%s: match page lists %+v", when, m.Decks)
+		}
+		if n := len(getJSON[playerDetailResponse](t, f.a, "/api/player/p1").PlayedDecks); (n == 1) != public {
+			t.Errorf("%s: player page lists %d decks", when, n)
+		}
+	}
+
+	do(f.ma, duelLineupJSON(0))
+	do(f.mb, duelLineupJSON(10))
+	decks("lineups in", false)
+	at(f.a, duelKickoff.Add(-10*time.Minute))
+	do(f.ma, `{"type":"check_in"}`)
+	do(f.mb, `{"type":"check_in"}`)
+	do(f.ma, `{"type":"roll","value":15}`)
+	do(f.mb, `{"type":"roll","value":3}`)
+	do(f.ma, `{"type":"seat","player":1}`)
+	decks("first seat", false)
+	do(f.mb, `{"type":"seat","player":11}`, `{"type":"seat","player":12}`)
+	do(f.ma, `{"type":"seat","player":2}`)
+	do(f.mb, `{"type":"seat","player":13}`)
+	do(f.ma, `{"type":"seat","player":3}`)
+	for i, observer := range []int{3, 4, 1, 2} {
+		do(f.ma, fmt.Sprintf(`{"type":"observer","table":%d,"player":%d}`, i+1, observer))
+		do(f.mb, fmt.Sprintf(`{"type":"observer","table":%d,"player":%d}`, i+1, 10+observer))
+	}
+	at(f.a, duelKickoff)
+	for table := 1; table <= 4; table++ {
+		do(f.ma, fmt.Sprintf(`{"type":"start","table":%d}`, table), fmt.Sprintf(`{"type":"game","table":%d,"game":1,"winner":"a"}`, table))
+		decks(fmt.Sprintf("table %d played", table), false)
+		do(f.mb, fmt.Sprintf(`{"type":"choose","table":%d,"game":2,"onPlay":"b"}`, table))
+		do(f.ma, fmt.Sprintf(`{"type":"game","table":%d,"game":2,"winner":"a"}`, table))
+	}
+	decks("all played", false)
+	do(f.ma, fmt.Sprintf(`{"type":"confirm","revision":%d}`, revision()))
+	decks("one team confirmed", false)
+	do(f.mb, fmt.Sprintf(`{"type":"confirm","revision":%d}`, revision()))
+	decks("published", true)
+
+	official := getJSON[matchDetailResponse](t, f.a, "/api/public/match/1").Dach.Revision
+	wantStatus(t, post(t, f.a, "/api/admin/results/1/reopen", fmt.Sprintf(`{"revision":%d,"reason":"Tippfehler"}`, official), f.admin...), http.StatusOK, "")
+	decks("reopened", false)
+}
+
 func TestDuelOptions(t *testing.T) {
 	f := duelAPI(t)
 	wantStatus(t, get(t, f.a, "/api/duel/1/options"), http.StatusForbidden, "")

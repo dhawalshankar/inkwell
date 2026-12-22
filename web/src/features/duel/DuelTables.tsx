@@ -284,9 +284,9 @@ function TableCard({ view, table, now, dialog }: { view: DuelView; table: DuelTa
             {missingObserver && <p className="text-sm text-muted">{t.needsObservers}</p>}
             {lapsedObserver && <p className="text-sm text-muted">{t.lapsedObserver}</p>}
             {earlierRoundOpen && <p className="text-sm text-muted">{t.waitsForRound}</p>}
-            <Button size="sm" className="self-start" disabled={send.isPending || earlierRoundOpen} aria-label={t.startFor(label)} onClick={() => send.mutate({ type: "start", table: table.no })}>
+            <Button size="sm" className="self-start" disabled={send.isPending || earlierRoundOpen} onClick={() => send.mutate({ type: "start", table: table.no })}>
               <Play />
-              {t.start}
+              {t.startFor(label)}
             </Button>
           </div>
         )}
