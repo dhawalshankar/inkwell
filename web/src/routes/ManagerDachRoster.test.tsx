@@ -21,6 +21,7 @@ const member = (id: number, name: string, over: Partial<DachMember> = {}): DachM
   leftAt: null,
   photoUrl: null,
   photoConsent: false,
+  attested: true,
   ...over,
 });
 
@@ -45,7 +46,7 @@ function fake(over: Partial<DachRoster> = {}) {
       member(1, "Anton Wolf"),
       member(2, "Bea Berg", { kind: "addition", effective: 3 }),
       member(3, "Cem Çelik", { kind: "transfer", effective: null }),
-      member(4, "Dana Dorn", { kind: "addition", effective: 12 }),
+      member(4, "Dana Dorn", { kind: "addition", effective: 12, attested: false }),
     ],
     former: [member(5, "Eli Ernst", { leftAt: "2027-03-01T10:00:00Z" })],
     issues: ["below_minimum", "no_country"],
@@ -97,6 +98,8 @@ test("a 2027 season shows dated memberships, eligibility and what is missing", a
   expect(await screen.findByText("Der Kader in Saison 4 · Liga 1.")).toBeInTheDocument();
   expect(screen.getByText("4 von 12")).toBeInTheDocument();
   expect(screen.getByText(/Nachnominierungen und Wechsel in dieser Saison: 1 von 2/)).toBeInTheDocument();
+  expect(within(screen.getByRole("row", { name: /Dana Dorn/ })).getByText("Altersbestätigung fehlt")).toBeInTheDocument();
+  expect(screen.getAllByText("Altersbestätigung fehlt")).toHaveLength(1);
   const issues = within(screen.getByRole("note", { name: "Noch nicht startklar" }));
   expect(issues.getByText(/Mindestens 6 müssen gemeldet sein/)).toBeInTheDocument();
   expect(issues.getByText("Das Land des Teams fehlt.")).toBeInTheDocument();

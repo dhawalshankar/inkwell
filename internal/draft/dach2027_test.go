@@ -36,11 +36,11 @@ func duelRoom(stage string) *DuelRoom {
 	for i := int64(1); i <= 6; i++ {
 		for _, side := range []struct{ team, base int64 }{{10, 0}, {20, 10}} {
 			p := side.base + i
-			r.Roster = append(r.Roster, Member{side.team, p, fmt.Sprintf("Spieler %d", p), fmt.Sprintf("spieler-%d", p), true})
+			r.Roster = append(r.Roster, Member{side.team, p, fmt.Sprintf("Spieler %d", p), fmt.Sprintf("spieler-%d", p), true, false})
 			r.Decks = append(r.Decks, DuelDeck{100 + p, side.team, p, "amber_steel", fmt.Sprintf("4 SECRET-%d", p), true})
 		}
 	}
-	r.Roster = append(r.Roster, Member{10, 7, "Neu", "neu", false})
+	r.Roster = append(r.Roster, Member{10, 7, "Neu", "neu", false, false})
 	r.Decks = append(r.Decks, DuelDeck{107, 10, 7, "ruby", "4 SECRET-7", true}, DuelDeck{199, 10, 1, "ruby", "59 cards", false})
 	for _, m := range r.Roster {
 		r.Observers = append(r.Observers, DuelObserver{Key: PlayerObserver(m.PlayerID), TeamID: m.TeamID, Name: m.Name})

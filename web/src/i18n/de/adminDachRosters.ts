@@ -85,6 +85,21 @@ export const adminDachRosters = {
     submitRuling: "Entscheiden",
     ruled: (name: string) => `Spielberechtigung für ${name} festgelegt`,
 
+    attestationTitle: "Altersbestätigungen",
+    attestationIntro:
+      "War eine Bestätigung des Mindestalters falsch, zieh sie hier zurück. Bis zu einer neuen kann die Person nicht aufgestellt werden und kein Deck abgeben. Steht sie schon in einer Aufstellung, muss vor dem Würfeln jemand anderes hinein; weniger als 60 Minuten vor Beginn trägt das die Ligaleitung ein. Veröffentlichte Ergebnisse bleiben.",
+    attestationMissing: "Ohne Altersbestätigung",
+    attestationSearch: "Person für die Altersbestätigung",
+    attestationRenew: "Bestätigen",
+    attestationRenewFor: (name: string) => `Alter von ${name} bestätigen`,
+    attestationState: (name: string, team: string, attested: boolean) => `${name} · ${team} · ${attested ? "Mindestalter bestätigt" : "ohne Altersbestätigung"}`,
+    attestationReason: "Grund",
+    attestationReasonHint: "Erscheint im Prüfprotokoll.",
+    attestationWithdraw: "Bestätigung zurückziehen",
+    attestationWithdrawn: (name: string) => `Altersbestätigung für ${name} zurückgezogen`,
+    attestationGive: "Neu bestätigen",
+    attestationGiven: (name: string) => `Mindestalter von ${name} bestätigt`,
+
     historyTitle: "Wechsel dieser Saison",
     historyNone: "Noch kein Wechsel.",
     history: (player: string, from: string | null, to: string) => `${player}: ${from ?? "?"} → ${to}`,

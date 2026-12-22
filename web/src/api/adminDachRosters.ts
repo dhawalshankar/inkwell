@@ -23,7 +23,7 @@ export type AdminDachTeam = DachRef & {
   issues: DachIssue[];
   review: boolean;
   lastDeparture: string | null;
-  players: { id: number; name: string }[];
+  players: { id: number; name: string; attested: boolean }[];
 };
 
 export type AdminDachTransfer = {
@@ -103,4 +103,12 @@ export const useAdminDachTransfer = () =>
 export const useAdminDachRuling = () =>
   useRosterMutation((v: { season: number; membership: number; slot: number; ruling: string }) =>
     postJSON<AdminDachRosters>(`${base}/memberships/${v.membership}/ruling`, { season: v.season, slot: v.slot, ruling: v.ruling }),
+  );
+
+export const useAdminDachAttest = () =>
+  useRosterMutation((v: { season: number; player: number }) => postJSON<AdminDachRosters>(`${base}/players/${v.player}/attest`, { season: v.season }));
+
+export const useAdminDachWithdrawAttestation = () =>
+  useRosterMutation((v: { season: number; player: number; reason: string }) =>
+    postJSON<AdminDachRosters>(`${base}/players/${v.player}/attest/withdraw`, { season: v.season, reason: v.reason }),
   );
