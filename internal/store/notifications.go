@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -59,12 +61,89 @@ func (s *Store) NotificationStates(ctx context.Context, keys []string) (map[stri
 	return out, rows.Err()
 }
 
+const (
+	resultKind = "discord.result:"
+	rulingKind = "discord.ruling:"
+	scoreKind  = "discord.score:"
+)
+
+// ResultKey names the post of a match's result. The level duel that waits for
+// a ruling has one of its own, so the ruling is announced after it.
+func ResultKey(matchID int64, pendingRuling bool) string {
+	if pendingRuling {
+		return rulingKind + strconv.FormatInt(matchID, 10)
+	}
+	return resultKind + strconv.FormatInt(matchID, 10)
+}
+
+// ResultScoreKey records which score was posted. A match keeps only its latest.
+func ResultScoreKey(matchID int64, score string) string {
+	return scoreKind + strconv.FormatInt(matchID, 10) + ":" + score
+}
+
+// PostedResult is what Discord was told about a match.
+type PostedResult struct {
+	// By ResultKey, without failed posts.
+	Status map[string]string
+	// The score as given to ResultScoreKey, "" if none was recorded.
+	Score string
+}
+
+func (p PostedResult) Sent() bool {
+	for _, status := range p.Status {
+		if status == NotificationSent {
+			return true
+		}
+	}
+	return false
+}
+
+// PostedResults are the results Discord was told or that were skipped, by match id.
+func (s *Store) PostedResults(ctx context.Context) (map[int64]PostedResult, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT key, status FROM notifications_sent
+		WHERE (key GLOB ?1 || '*' OR key GLOB ?2 || '*' OR key GLOB ?3 || '*') AND status <> ?4`,
+		resultKind, rulingKind, scoreKind, NotificationError)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]PostedResult{}
+	for rows.Next() {
+		var key, status string
+		if err := rows.Scan(&key, &status); err != nil {
+			return nil, err
+		}
+		parts := strings.SplitN(key, ":", 3)
+		id, err := strconv.ParseInt(parts[1], 10, 64)
+		if err != nil {
+			return nil, err
+		}
+		p, ok := out[id]
+		if !ok {
+			p.Status = map[string]string{}
+		}
+		if len(parts) == 3 {
+			p.Score = parts[2]
+		} else {
+			p.Status[key] = status
+		}
+		out[id] = p
+	}
+	return out, rows.Err()
+}
+
 // RecordNotification notes how sending key went; another attempt counts up.
+// A posted score replaces the match's former one.
 func (s *Store) RecordNotification(ctx context.Context, key, channel, status string, sendErr *string, now time.Time) error {
 	return s.writeAuth(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO notifications_sent (key, channel, status, error, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)
 			ON CONFLICT (key) DO UPDATE SET status = excluded.status, error = excluded.error, updated_at = excluded.updated_at,
 				attempts = attempts + 1`, key, channel, status, sendErr, stamp(now))
+		if err != nil || status == NotificationError || !strings.HasPrefix(key, scoreKind) {
+			return err
+		}
+		match := key[:len(scoreKind)+strings.Index(key[len(scoreKind):], ":")+1]
+		_, err = tx.ExecContext(ctx, "DELETE FROM notifications_sent WHERE key GLOB ? || '*' AND key <> ?", match, key)
 		return err
 	})
 }
@@ -87,7 +166,7 @@ func (s *Store) PruneNotifications(ctx context.Context, now time.Time) (int64, e
 				WHEN kind IN ('proposal.created', 'proposal.accepted', 'proposal.declined', 'proposal.default', 'survey.open', 'discord.streams') THEN 1
 				WHEN kind = 'survey.reminder' THEN id NOT IN (SELECT id FROM surveys)
 				WHEN kind = 'discord.news' THEN id NOT IN (SELECT id FROM news)
-				WHEN kind IN ('discord.result', 'discord.ruling') THEN id NOT IN (SELECT id FROM open_matches)
+				WHEN kind IN ('discord.result', 'discord.ruling', 'discord.score') THEN id NOT IN (SELECT id FROM open_matches)
 				WHEN kind = 'discord.recap' THEN id NOT IN (SELECT matchday_id FROM open_matches WHERE matchday_id IS NOT NULL)
 				WHEN kind IN ('fee.notice', 'fee.reminder') THEN id NOT IN (SELECT se.id FROM seasons se WHERE se.is_current
 					OR coalesce((SELECT min(date_from) FROM matchdays WHERE season_id = se.id), '9999') >= date(?1))

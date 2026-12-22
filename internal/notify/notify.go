@@ -62,6 +62,8 @@ type message struct {
 	to      string
 	subject string
 	body    string
+	// Only noted as skipped, never sent.
+	silent bool
 }
 
 var berlin = func() *time.Location {
@@ -96,7 +98,7 @@ func (n *Notifier) Run(ctx context.Context, now time.Time) (string, error) {
 		if err := n.Store.StartNotifications(ctx, keys, now); err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("Gestartet, bestehende übersprungen: %d", len(keys)), nil
+		return fmt.Sprintf("Gestartet, bestehende übersprungen: %d", len(msgs)), nil
 	}
 	var all []string
 	for _, m := range msgs {
@@ -108,8 +110,17 @@ func (n *Notifier) Run(ctx context.Context, now time.Time) (string, error) {
 	}
 	var due []message
 	for _, m := range msgs {
-		if m.keys = pending(m.keys, states); len(m.keys) > 0 {
+		if m.keys = pending(m.keys, states); len(m.keys) == 0 {
+			continue
+		}
+		if !m.silent {
 			due = append(due, m)
+			continue
+		}
+		for _, k := range m.keys {
+			if err := n.Store.RecordNotification(ctx, k, m.channel, store.NotificationSkipped, nil, now); err != nil {
+				return "", err
+			}
 		}
 	}
 	var sent, skipped, failed int
@@ -152,7 +163,7 @@ func grouped(msgs []message) []message {
 			continue
 		}
 		i, ok := open[m.group]
-		if !ok || len(out[i].keys) >= groupLines {
+		if !ok || strings.Count(out[i].body, "\n") >= groupLines {
 			open[m.group] = len(out)
 			m.body = groupHeadings[m.group] + "\n" + m.body
 			out = append(out, m)
@@ -164,7 +175,7 @@ func grouped(msgs []message) []message {
 	return out
 }
 
-var groupHeadings = map[string]string{"results": "**Ergebnisse**"}
+var groupHeadings = map[string]string{"results": "**Ergebnisse**", "corrections": "**Korrigierte Ergebnisse**"}
 
 func pending(keys []string, states map[string]store.NotificationState) []string {
 	var out []string
@@ -447,6 +458,10 @@ func (n *Notifier) league(ctx context.Context, now, since time.Time) ([]message,
 	if err != nil {
 		return nil, err
 	}
+	posted, err := n.Store.PostedResults(ctx)
+	if err != nil {
+		return nil, err
+	}
 	type matchday struct {
 		all, final int
 		recent     bool
@@ -476,21 +491,9 @@ func (n *Notifier) league(ctx context.Context, now, since time.Time) ([]message,
 				numbers[*m.MatchdayID] = *m.MatchdayNo
 			}
 		}
-		if !m.Final() || !recent {
-			continue
+		if msg, ok := n.result(m, posted[m.ID], recent); ok {
+			out = append(out, msg)
 		}
-		note := m.DecisionNote()
-		if note != "" {
-			note = " (" + note + ")"
-		}
-		// The ruling still to come is a result of its own.
-		key := "discord.result:"
-		if m.DecidedBy == store.DachPendingRuling {
-			key = "discord.ruling:"
-		}
-		out = append(out, message{keys: []string{key + strconv.FormatInt(m.ID, 10)}, channel: channelDiscord, group: "results", purpose: "results",
-			body: fmt.Sprintf("%s: %s **%d:%d** %s%s · %s", matchName(m), m.TeamA.Name, m.GamesA, m.GamesB, m.TeamB.Name, note,
-				n.link("/match/"+strconv.FormatInt(m.ID, 10), ""))})
 	}
 	for _, id := range slices.Sorted(maps.Keys(byMatchday)) {
 		if md := byMatchday[id]; md.final == md.all && md.recent {
@@ -502,6 +505,51 @@ func (n *Notifier) league(ctx context.Context, now, since time.Time) ([]message,
 		out = append(out, *stream)
 	}
 	return out, nil
+}
+
+// result announces a match's result, or that the one posted before was wrong.
+func (n *Notifier) result(m store.MatchSummary, posted store.PostedResult, recent bool) (message, bool) {
+	if !m.Final() || !recent && !posted.Sent() {
+		return message{}, false
+	}
+	key := store.ResultKey(m.ID, m.DecidedBy == store.DachPendingRuling)
+	score := postedScore(m)
+	msg := message{keys: []string{key, store.ResultScoreKey(m.ID, score)}, channel: channelDiscord, group: "results", purpose: "results"}
+	// Discord never showed the result, or it did before scores were recorded.
+	status := posted.Status[key]
+	msg.silent = status == store.NotificationSkipped || status == store.NotificationSent && posted.Score == ""
+
+	var before string
+	// The ruling a level duel waited for is a result of its own.
+	if posted.Sent() && posted.Score != "" && posted.Score != score && !strings.HasSuffix(posted.Score, string(store.DachPendingRuling)) {
+		msg.group = "corrections"
+		if games, _, _ := strings.Cut(posted.Score, " "); games != fmt.Sprintf("%d:%d", m.GamesA, m.GamesB) {
+			before = " · vorher " + games
+		}
+	}
+	note := m.DecisionNote()
+	if note != "" {
+		note = " (" + note + ")"
+	}
+	msg.body = fmt.Sprintf("%s: %s **%d:%d** %s%s%s · %s", matchName(m), m.TeamA.Name, m.GamesA, m.GamesB, m.TeamB.Name, note, before,
+		n.link("/match/"+strconv.FormatInt(m.ID, 10), ""))
+	return msg, true
+}
+
+// postedScore is what a post says about the result, without the team names: a
+// renamed team is no correction.
+func postedScore(m store.MatchSummary) string {
+	score := fmt.Sprintf("%d:%d", m.GamesA, m.GamesB)
+	switch m.DecidedBy {
+	case store.DachByGames:
+		score += fmt.Sprintf(" %d:%d", m.DuelGamesA, m.DuelGamesB)
+	case store.DachByCaptain, store.DachByRuling, store.DachByNoShow:
+		score += " " + m.Winner()
+	}
+	if m.DecidedBy != "" {
+		score += " " + string(m.DecidedBy)
+	}
+	return score
 }
 
 func (n *Notifier) streamsToday(ctx context.Context, seasonID int64, now time.Time) *message {
