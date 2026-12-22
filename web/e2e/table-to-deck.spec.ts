@@ -26,7 +26,8 @@ test("a visitor clicks from the table to a team, one of its matches and a deck",
   const matchLink = played.getByRole("list").first().getByRole("link").last();
   const label = (await matchLink.getAttribute("aria-label"))!;
   const [, matchday, opponent, own, other] = label.match(/^(.+), gegen (.+), (\d+):(\d+)$/)!;
-  const home = (await matchLink.textContent())!.includes(`· ${de.team.home}`);
+  const side = (await matchLink.textContent())!.match(new RegExp(`· (${de.team.home}|${de.team.away})`))![1];
+  const home = side === de.team.home;
 
   await matchLink.click();
   await expect(page).toHaveURL(/\/match\/\d+$/);
@@ -34,19 +35,24 @@ test("a visitor clicks from the table to a team, one of its matches and a deck",
   const [teamA, teamB] = home ? [team, opponent] : [opponent, team];
   await expect(page.getByRole("heading", { level: 1, name: de.match.title(teamA, teamB), exact: true })).toBeAttached();
   await expect(page.getByLabel(de.match.result, { exact: true })).toHaveText(home ? `${own}:${other}` : `${other}:${own}`);
-  await expect(page.getByText(matchday).first()).toBeVisible();
+  await expect(page.getByText(new RegExp(`${matchday}(?!\\d)`)).first()).toBeVisible();
+  const main = page.getByRole("main");
+  for (const name of [team, opponent]) await expect(main.getByRole("link", { name, exact: true }).first()).toBeVisible();
   for (const table of [1, 2, 3]) await expect(page.getByRole("group", { name: de.match.table(table), exact: true })).toBeVisible();
 
   const decks = page.getByRole("region", { name: de.match.deckOf(team), exact: true });
   await expect(decks.getByRole("listitem")).toHaveCount(3);
   const deckLink = decks.getByRole("listitem").first().getByRole("link").first();
-  const cards = (await deckLink.textContent())!.match(/(\d+) Karten/)![1];
+  const [deckName, details] = await deckLink.locator("span.block").allTextContents();
+  const [, named, cards] = details.match(/^(?:(.+) · )?(\d+) Karten$/)!;
+  const player = named ?? deckName;
+  await expect(page.getByRole("group", { name: /^Tisch \d$/ }).filter({ hasText: player })).toHaveCount(1);
   const deckPath = (await deckLink.getAttribute("href"))!;
 
   await deckLink.click();
   await expect(page).toHaveURL(new RegExp(`${deckPath}$`));
   await expect(page.getByText(de.deck.playedBy, { exact: true })).toBeVisible();
-  const main = page.getByRole("main");
+  await expect(main.getByRole("link", { name: player, exact: true })).toBeVisible();
   await expect(main.getByRole("link", { name: team, exact: true })).toBeVisible();
   await expect(tile(page, de.deck.cards)).toHaveText(cards);
   const characters = page.getByRole("region", { name: de.deck.types.Character, exact: true });
