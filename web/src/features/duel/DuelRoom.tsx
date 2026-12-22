@@ -86,7 +86,11 @@ function Room({ view, connection }: { view: DuelView; connection: DuelConnection
     void client.invalidateQueries({ queryKey: ["match", view.matchId] });
   }, [client, marker, view.matchId]);
   const started = view.tables.some((tb) => tb.startedAt !== null);
-  const showResult = view.result !== null && (started || view.result.noShow !== undefined || view.phase === "review" || view.phase === "published");
+  const reopenedNoShow = view.result?.noShow !== undefined && view.phase !== "published";
+  const showResult =
+    view.result !== null &&
+    (started || view.result.noShow !== undefined || view.phase === "review" || view.phase === "published") &&
+    !(reopenedNoShow && view.viewer.role === "spectator");
   const revision = view.result?.revision ?? 0;
   const noShow = view.result?.noShow;
   // The server refuses a reset while a result is current: the room's

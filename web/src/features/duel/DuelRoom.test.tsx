@@ -554,6 +554,18 @@ test("an admin voids a no-show only with a reason, for the current revision", as
   await waitFor(() => expect(posts(calls)).toEqual([{ type: "void_no_show", revision: 8, note: "Team war da, Discord fiel aus" }]));
 });
 
+test("a reopened no-show is no result for spectators, but teams still see it", async () => {
+  const reopened = view({ phase: "review", tables: [table(1)], result: result({ noShow: "b", winner: "a" }) });
+  stub({ "GET /api/duel/7": reopened });
+  const spectator = renderWithProviders(<DuelRoom matchId={7} />);
+  expect(await screen.findByRole("heading", { name: /Tisch 1/ })).toBeInTheDocument();
+  expect(screen.queryByText(/nicht angetreten/)).not.toBeInTheDocument();
+  spectator.unmount();
+  stub({ "GET /api/duel/7": { ...reopened, viewer: { role: "team", side: "a", can: [] } } });
+  renderWithProviders(<DuelRoom matchId={7} />);
+  expect(await screen.findByText(/nicht angetreten/)).toBeInTheDocument();
+});
+
 test("a published result locks the reset until it is reopened", async () => {
   stub({
     "GET /api/duel/7": view({

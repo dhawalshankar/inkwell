@@ -1,9 +1,12 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
+	"inkwell/internal/draft"
+	"inkwell/internal/league"
 	"inkwell/internal/store"
 )
 
@@ -18,13 +21,14 @@ type overlayTeamJSON struct {
 }
 
 type overlayMatchJSON struct {
-	ID          int64           `json:"id"`
-	Stage       string          `json:"stage"`
-	Matchday    *string         `json:"matchday"`
-	Division    *int            `json:"division"`
-	ScheduledAt *string         `json:"scheduledAt"`
-	TeamA       overlayTeamJSON `json:"teamA"`
-	TeamB       overlayTeamJSON `json:"teamB"`
+	ID          int64                    `json:"id"`
+	Format      league.CompetitionFormat `json:"format,omitempty"`
+	Stage       string                   `json:"stage"`
+	Matchday    *string                  `json:"matchday"`
+	Division    *int                     `json:"division"`
+	ScheduledAt *string                  `json:"scheduledAt"`
+	TeamA       overlayTeamJSON          `json:"teamA"`
+	TeamB       overlayTeamJSON          `json:"teamB"`
 }
 
 type overlayJSON struct {
@@ -33,6 +37,8 @@ type overlayJSON struct {
 	} `json:"streamer"`
 	Match *overlayMatchJSON `json:"match"`
 	Lore  []loreJSON        `json:"lore"`
+	// The duel room of a dach2027 match, as any spectator sees it.
+	Duel *draft.DuelView `json:"duel,omitempty"`
 }
 
 var errNoOverlay = NotFound("Diese Overlay-Adresse gilt nicht (mehr).")
@@ -65,11 +71,36 @@ func (a *API) overlay(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	format, err := a.store.MatchCompetitionFormat(r.Context(), id)
+	if err != nil {
+		return err
+	}
 	team := func(t store.OverlayTeam) overlayTeamJSON {
 		return overlayTeamJSON{t.Slug, t.Name, teamLogoURL(t.Slug, t.LogoPath)}
 	}
-	out.Match = &overlayMatchJSON{m.ID, m.Stage, matchdayLabel(m.MatchdayNo), m.Division, m.ScheduledAt, team(m.TeamA), team(m.TeamB)}
+	out.Match = &overlayMatchJSON{m.ID, format, m.Stage, matchdayLabel(m.MatchdayNo), m.Division, m.ScheduledAt, team(m.TeamA), team(m.TeamB)}
 	out.Lore = toLore(m.Lore)
+	if format == league.FormatDACH2027 {
+		if out.Duel, err = a.spectatorDuel(r.Context(), m.ID); err != nil {
+			return err
+		}
+	}
 	writeJSON(w, out)
 	return nil
+}
+
+// spectatorDuel is the duel as someone without an account sees it, whoever
+// asks: a stream must not show more. Nil while the room can't be played yet.
+func (a *API) spectatorDuel(ctx context.Context, id int64) (*draft.DuelView, error) {
+	dr, err := a.store.DuelRoom(ctx, id, a.now())
+	if errors.Is(err, store.ErrDuelRosterUnavailable) || errors.Is(err, store.ErrNoRoom) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	view, err := a.projectDuel(dr, draft.DuelActor{Role: draft.RoleSpectator})
+	// Polled, a clock set by whole seconds would jump by up to one each time.
+	view.ServerNow = a.now().UTC().Format(timerStamp)
+	return &view, err
 }

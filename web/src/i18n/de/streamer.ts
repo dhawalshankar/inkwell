@@ -181,7 +181,9 @@ export const streamer = {
   },
   overlay: {
     intro:
-      "Seiten für OBS: Spielstand, Decks, Lore und der Match-Timer, den der Judge bedient. Füge jede als Browserquelle mit 1920 × 1080 Pixeln hinzu; der Hintergrund ist durchsichtig. Sie zeigen dein aktives Match.",
+      "Seiten für OBS: Spielstand, Decks, Lore und Timer. Füge jede als Browserquelle mit 1920 × 1080 Pixeln hinzu; der Hintergrund ist durchsichtig. Sie zeigen dein aktives Match.",
+    timerHint:
+      "Der Timer läuft in Saison 3 über den Judge. Ab Saison 4 startet er mit jedem Tisch, und zwei Tische laufen gleichzeitig. Für einen einzelnen Tisch schreib ?tisch=1 vor das # im Link; das geht bei Decks, Lore und Timer.",
     linksTitle: "Overlay-Links",
     noSecret: "Du hast noch keine Overlay-Links.",
     hasSecret: "Deine Overlay-Links sind eingerichtet. Aus Sicherheitsgründen zeigen wir sie nur einmal; brauchst du sie neu, erzeug neue.",

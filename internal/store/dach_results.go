@@ -830,14 +830,18 @@ func withdrawDachResult(ctx context.Context, tx *sql.Tx, matchID, resultID int64
 	} else if n != 1 {
 		return ErrDachStaleRevision
 	}
-	// Back to what the room shows: live while it has started tables, which
-	// stay visible; otherwise nothing is left to publish.
-	live, err := roomStarted(ctx, tx, matchID)
+	// Back to what the room shows: live once a table started, public from the
+	// first seat on.
+	live, err := roomReached(ctx, tx, matchID, draft.EvTableStart)
+	if err != nil {
+		return err
+	}
+	seated, err := roomReached(ctx, tx, matchID, draft.EvSeat)
 	if err != nil {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE matches SET has_result = 0, score_a = NULL, score_b = NULL,
-			is_live = ?2, published = published AND ?2, `+markEdited+` WHERE id = ?1`, matchID, live)
+			is_live = ?2, published = published AND ?3, `+markEdited+` WHERE id = ?1`, matchID, live, seated)
 	if err != nil {
 		return err
 	}
@@ -906,14 +910,14 @@ func (s *Store) RecordDachRuling(ctx context.Context, matchID int64, revision in
 	return out, err
 }
 
-// roomStarted is whether the match's room has a started table since its
+// roomReached is whether the match's room has an event of the type since its
 // last reset.
-func roomStarted(ctx context.Context, q querier, matchID int64) (bool, error) {
-	var started bool
+func roomReached(ctx context.Context, q querier, matchID int64, event string) (bool, error) {
+	var reached bool
 	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM room_events WHERE match_id = ?1 AND type = ?2
 		AND seq > coalesce((SELECT max(seq) FROM room_events WHERE match_id = ?1 AND type = ?3), 0))`,
-		matchID, draft.EvTableStart, draft.EvReset).Scan(&started)
-	return started, err
+		matchID, event, draft.EvReset).Scan(&reached)
+	return reached, err
 }
 
 func dachOutcomeOf(ctx context.Context, q querier, matchID, resultID int64) (DachOutcome, error) {

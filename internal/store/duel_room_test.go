@@ -604,3 +604,49 @@ func TestDuelOptionsExcludeErasedPlayerWithSavedDeck(t *testing.T) {
 		}
 	}
 }
+
+func TestDuelIsPublicFromTheFirstSeat(t *testing.T) {
+	s := duelLeague(t)
+	want := func(when string, published bool) {
+		t.Helper()
+		if _, live, p := duelMatchFlags(t, s); live || p != published {
+			t.Errorf("%s: live %v, published %v", when, live, p)
+		}
+		if n := len(duelView(t, s, duelNobody, duelRolling).Tables); (n > 0) != published {
+			t.Errorf("%s: spectators see %d tables", when, n)
+		}
+	}
+	upToSeating := func() {
+		duelDo(t, s, duelMgrA, duelEarly, duelLineup(1, 2, 3, 4))
+		duelDo(t, s, duelMgrB, duelEarly, duelLineup(11, 12, 13, 14))
+		duelDo(t, s, duelMgrA, duelCheckIn, draft.DuelCommand{Type: draft.ActCheckIn})
+		duelDo(t, s, duelMgrB, duelCheckIn, draft.DuelCommand{Type: draft.ActCheckIn})
+		duelDo(t, s, duelMgrA, duelRolling, draft.DuelCommand{Type: draft.ActRoll, Value: 15})
+		duelDo(t, s, duelMgrB, duelRolling, draft.DuelCommand{Type: draft.ActRoll, Value: 3})
+	}
+	seat := func(p int64) draft.DuelCommand { return draft.DuelCommand{Type: draft.ActSeat, Player: p} }
+	upToSeating()
+	want("rolled", false)
+	duelDo(t, s, duelMgrA, duelRolling, seat(1))
+	want("first seat", true)
+
+	duelDo(t, s, duelAdmin, duelRolling, draft.DuelCommand{Type: draft.ActReset})
+	upToSeating()
+	want("after a reset", false)
+	duelDo(t, s, duelMgrA, duelRolling, seat(1))
+	want("seated again", true)
+
+	duelDo(t, s, duelMgrB, duelRolling, seat(11), seat(12))
+	duelDo(t, s, duelMgrA, duelRolling, seat(2))
+	duelDo(t, s, duelMgrB, duelRolling, seat(13))
+	duelDo(t, s, duelMgrA, duelRolling, seat(3))
+	duelDo(t, s, duelAdmin, duelRolling, draft.DuelCommand{Type: draft.ActNoShow, Team: draft.SideB, Revision: duelRevision(t, s, duelRolling)})
+	duelDo(t, s, duelAdmin, duelRolling, draft.DuelCommand{Type: draft.ActVoidNoShow, Note: "doch da", Revision: duelRevision(t, s, duelRolling)})
+	want("voided no-show", true)
+
+	duelDo(t, s, duelAdmin, duelRolling, draft.DuelCommand{Type: draft.ActNoShow, Team: draft.SideB, Revision: duelRevision(t, s, duelRolling)})
+	if err := s.ReopenDachResult(context.Background(), 10, 2, "geprüft", duelPtr(int64(1))); err != nil {
+		t.Fatal(err)
+	}
+	want("reopened no-show", true)
+}

@@ -16,7 +16,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
 // timerClock is what the timer reads receivedAt + … later: the time left, or
 // in overtime the time over, counted up.
-export function timerClock(timer: Timer, receivedAt: number, now: number) {
+export function timerClock(timer: Pick<Timer, "elapsedMs" | "running" | "durationMs">, receivedAt: number, now: number) {
   const elapsed = timer.elapsedMs + (timer.running ? Math.max(0, now - receivedAt) : 0);
   const overtime = elapsed >= timer.durationMs;
   const seconds = overtime ? Math.floor((elapsed - timer.durationMs) / 1000) : Math.ceil((timer.durationMs - elapsed) / 1000);

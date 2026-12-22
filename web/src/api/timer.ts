@@ -15,7 +15,11 @@ export type MatchTimer = {
   running: boolean;
   overtime: boolean;
   serverNow: string;
+  // Only for a Season 4 duel: the clocks of its round's open tables, in place of the above.
+  tables?: TableTimer[];
 };
+
+export type TableTimer = { table: number; durationMs: number; elapsedMs: number; running: boolean; extraTurns: number; extraTurnsTotal: number };
 
 export type TimerAction = "start" | "pause" | "resume" | "reset";
 

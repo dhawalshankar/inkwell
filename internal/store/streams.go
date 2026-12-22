@@ -295,11 +295,21 @@ func (s *Store) ReportStreamStats(ctx context.Context, streamerID, matchID int64
 
 type Lore struct{ Table, A, B int }
 
-// LoreTables is how many tables the lore counters show at least.
-const LoreTables = 3
+// loreTables is how many tables the lore counters show at least: a duel's four,
+// and the captains' Bo1 where one can decide it.
+func loreTables(ctx context.Context, q querier, matchID int64) (int, error) {
+	var n int
+	err := q.QueryRowContext(ctx, `SELECT CASE WHEN competition_format IS NOT 'dach2027' THEN 3
+		WHEN stage IN ('semi1', 'semi2', 'final') THEN 5 ELSE 4 END FROM matches WHERE id = ?`, matchID).Scan(&n)
+	return n, err
+}
 
 func streamLore(ctx context.Context, q querier, matchID int64) ([]Lore, error) {
-	out := make([]Lore, LoreTables)
+	n, err := loreTables(ctx, q, matchID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Lore, n)
 	for i := range out {
 		out[i].Table = i + 1
 	}
