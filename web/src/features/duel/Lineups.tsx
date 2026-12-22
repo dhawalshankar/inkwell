@@ -61,6 +61,12 @@ function LineupRow({ player }: { player: DuelLineupPlayer }) {
         <span className="min-w-0 truncate text-sm">{player.player.name}</span>
         {player.ink && <InkPair combo={player.ink.toLowerCase()} compact />}
       </div>
+      {player.notAttested && (
+        <div className="flex flex-col items-start gap-1">
+          <Badge tone="danger">{t.notAttested}</Badge>
+          <span className="text-xs text-muted">{t.notAttestedHint}</span>
+        </div>
+      )}
       {player.list && (
         <details className="text-xs">
           <summary className="cursor-pointer text-link">{t.showList}</summary>
@@ -78,7 +84,7 @@ function initialRows(view: DuelView, side: DuelSide, options: DuelOptions): Row[
   return [0, 1, 2, 3].map((i) => {
     const p = current[i];
     const roster = rosterPlayer(options, side, p?.player.slug);
-    return { player: roster ? String(roster.id) : "", deck: roster && p?.deck ? String(p.deck) : "" };
+    return roster?.eligible ? { player: String(roster.id), deck: p?.deck ? String(p.deck) : "" } : { player: "", deck: "" };
   });
 }
 

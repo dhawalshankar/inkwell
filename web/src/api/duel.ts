@@ -35,7 +35,7 @@ export type DuelAction =
 
 export type DuelPlayer = { slug: string; name: string };
 
-export type DuelLineupPlayer = { player: DuelPlayer; deck?: number; ink: string; inks: string[]; list?: string };
+export type DuelLineupPlayer = { player: DuelPlayer; deck?: number; ink: string; inks: string[]; list?: string; notAttested?: boolean };
 
 // players is null while the viewer may not see who plays.
 export type DuelLineup = { submitted: boolean; players: DuelLineupPlayer[] | null };

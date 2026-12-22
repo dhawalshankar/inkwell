@@ -24,6 +24,8 @@ func (a *API) routeAdminDACHRosters(admin func(handlerFunc) http.Handler) {
 	a.mux.Handle("GET "+base+"/candidates", admin(a.adminDACHTransferCandidates))
 	a.mux.Handle("POST "+base+"/transfers", admin(a.mutation(a.adminDACHTransfer)))
 	a.mux.Handle("POST "+base+"/memberships/{id}/ruling", admin(a.mutation(a.adminDACHRuling)))
+	a.mux.Handle("POST "+base+"/players/{id}/attest", admin(a.mutation(a.adminDACHAttest)))
+	a.mux.Handle("POST "+base+"/players/{id}/attest/withdraw", admin(a.mutation(a.adminDACHWithdrawAttestation)))
 }
 
 // Stakeholder decisions this page applies that the council hasn't sanctioned.
@@ -44,13 +46,15 @@ type adminDACHTeamJSON struct {
 	Issues        []string `json:"issues"`
 	Review        bool     `json:"review"`
 	LastDeparture *string  `json:"lastDeparture"`
-	// The active players, for the departure a full receiving roster needs.
+	// The active players, for the departure a full receiving roster needs and
+	// the missing attestations.
 	Players []adminDACHPlayerJSON `json:"players"`
 }
 
 type adminDACHPlayerJSON struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Attested bool   `json:"attested"`
 }
 
 type adminDACHPendingJSON struct {
@@ -178,7 +182,7 @@ func (a *API) writeAdminDACHRosters(w http.ResponseWriter, r *http.Request, want
 			LastDeparture: t.LastDeparture, Players: []adminDACHPlayerJSON{},
 		}
 		for _, m := range t.Roster.Active {
-			tj.Players = append(tj.Players, adminDACHPlayerJSON{m.PlayerID, m.Name})
+			tj.Players = append(tj.Players, adminDACHPlayerJSON{m.PlayerID, m.Name, m.Attested})
 		}
 		for _, is := range t.Roster.Issues {
 			tj.Issues = append(tj.Issues, string(is))
@@ -306,6 +310,58 @@ func (a *API) adminDACHRuling(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if err := a.store.RuleDACHEffective(r.Context(), id, *req.Slot, ruling, &accountFrom(r).ID, a.now()); err != nil {
+		return adminDACHError(err)
+	}
+	return a.writeAdminDACHRosters(w, r, seasonParam)
+}
+
+// adminDACHAttest records a new attestation, for instance after a withdrawal.
+func (a *API) adminDACHAttest(w http.ResponseWriter, r *http.Request) error {
+	var req struct {
+		Season *int64 `json:"season"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		return err
+	}
+	return a.changeAttestation(w, r, req.Season, func(stint store.DACHTransferCandidate) error {
+		return a.store.AttestMinimumAge(r.Context(), *req.Season, stint.Team.ID, stint.ID, &accountFrom(r).ID, a.now())
+	})
+}
+
+func (a *API) adminDACHWithdrawAttestation(w http.ResponseWriter, r *http.Request) error {
+	var req struct {
+		Season *int64 `json:"season"`
+		Reason string `json:"reason"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		return err
+	}
+	reason := strings.TrimSpace(req.Reason)
+	if reason == "" || utf8.RuneCountInString(reason) > maxRulingLength {
+		return BadRequest("Bitte gib einen Grund an (höchstens 500 Zeichen).").On("reason")
+	}
+	return a.changeAttestation(w, r, req.Season, func(stint store.DACHTransferCandidate) error {
+		return a.store.WithdrawAttestation(r.Context(), *req.Season, stint.Team.ID, stint.ID, reason, &accountFrom(r).ID, a.now())
+	})
+}
+
+func (a *API) changeAttestation(w http.ResponseWriter, r *http.Request, season *int64, change func(store.DACHTransferCandidate) error) error {
+	if season == nil {
+		return BadRequest("Bitte wähle eine Saison.").On("season")
+	}
+	seasonParam := strconv.FormatInt(*season, 10)
+	if _, _, err := a.dachSeasons(r, seasonParam); err != nil {
+		return err
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		return adminDACHError(store.ErrNoPlayer)
+	}
+	stint, err := a.store.DACHLatestStint(r.Context(), *season, id)
+	if err != nil {
+		return adminDACHError(err)
+	}
+	if err := change(stint); err != nil {
 		return adminDACHError(err)
 	}
 	return a.writeAdminDACHRosters(w, r, seasonParam)

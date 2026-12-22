@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
 import {
+  useAdminDachAttest,
   useAdminDachCandidates,
   useAdminDachRosters,
   useAdminDachRuling,
   useAdminDachTransfer,
+  useAdminDachWithdrawAttestation,
   type AdminDachCandidate,
   type AdminDachRosters,
   type AdminDachTeam,
@@ -40,6 +42,7 @@ function Page({ data, season }: { data: AdminDachRosters; season: number }) {
       <ReviewCard data={data} />
       <TransferCard data={data} season={season} />
       <PendingCard data={data} season={season} />
+      <AttestationCard data={data} season={season} />
       <HistoryCard data={data} />
       <TeamsCard data={data} />
     </>
@@ -279,6 +282,111 @@ function RulingForm({ data, season, pending }: { data: AdminDachRosters; season:
       <div className="flex justify-end">
         <Button type="submit" size="sm" disabled={!slot || !ruling.trim() || rule.isPending} aria-busy={rule.isPending || undefined}>
           {t.submitRuling}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+type Attested = { id: number; name: string; team: string; attested: boolean };
+
+function AttestationCard({ data, season }: { data: AdminDachRosters; season: number }) {
+  const [text, setText] = useState("");
+  const [chosen, setChosen] = useState<Attested | null>(null);
+  const candidates = useAdminDachCandidates(season, text, minCandidateQuery);
+  const short = text.trim().length < minCandidateQuery;
+  const options = useMemo(
+    () =>
+      short
+        ? []
+        : (candidates.data ?? []).map((c) => ({ value: String(c.id), label: c.name, hint: t.candidateHint(c.team.name, c.active), keywords: [c.nickname ?? "", c.slug] })),
+    [candidates.data, short],
+  );
+  const missing = data.teams.flatMap((tm) => tm.players.filter((p) => !p.attested).map((p) => ({ ...p, team: tm.name })));
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t.attestationTitle}</CardTitle>
+        {missing.length > 0 && <Badge tone="warning">{missing.length}</Badge>}
+      </CardHeader>
+      <CardBody className="flex flex-col gap-4">
+        <p className="max-w-prose text-sm text-muted">{t.attestationIntro}</p>
+        {missing.length > 0 && (
+          <ul className="flex flex-col gap-2 text-sm" aria-label={t.attestationMissing}>
+            {missing.map((p) => (
+              <li key={`${p.team}-${p.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="font-medium">{p.name}</span>
+                <span className="text-muted">{p.team}</span>
+                <Badge tone="warning">{t.attestationMissing}</Badge>
+                <Button variant="secondary" size="sm" onClick={() => setChosen(p)} aria-label={t.attestationRenewFor(p.name)}>
+                  {t.attestationRenew}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Combobox
+          label={t.attestationSearch}
+          placeholder={t.searchPlaceholder}
+          empty={short ? t.searchTooShort : t.searchNoMatch}
+          options={options}
+          onTextChange={setText}
+          onSelect={(v) => {
+            const c = candidates.data?.find((x) => String(x.id) === v);
+            setChosen(c ? { id: c.id, name: c.name, team: c.team.name, attested: c.attested } : null);
+          }}
+        />
+        {chosen && <AttestationForm key={`${chosen.id}-${chosen.attested}`} season={season} person={chosen} onDone={() => setChosen(null)} />}
+      </CardBody>
+    </Card>
+  );
+}
+
+function AttestationForm({ season, person, onDone }: { season: number; person: Attested; onDone: () => void }) {
+  const [reason, setReason] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const attest = useAdminDachAttest();
+  const withdraw = useAdminDachWithdrawAttestation();
+  const toast = useToast();
+  const change = person.attested ? withdraw : attest;
+  const done = (title: string) => ({
+    onSuccess: () => {
+      toast({ title, tone: "success" });
+      onDone();
+    },
+  });
+  const save = () =>
+    person.attested
+      ? withdraw.mutate({ season, player: person.id, reason: reason.trim() }, done(t.attestationWithdrawn(person.name)))
+      : attest.mutate({ season, player: person.id }, done(t.attestationGiven(person.name)));
+  return (
+    <form className="flex flex-col gap-3 rounded-xl border border-border p-3" onSubmit={onSubmit(save)}>
+      <p className="text-sm font-medium">{t.attestationState(person.name, person.team, person.attested)}</p>
+      {person.attested ? (
+        <TextArea
+          label={t.attestationReason}
+          hint={t.attestationReasonHint}
+          maxLength={500}
+          value={reason}
+          error={fieldError(change.error, "reason")}
+          onChange={(e) => setReason(e.target.value)}
+        />
+      ) : (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5 size-4 accent-[var(--accent)]" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+          <span>{t.attest(person.name)}</span>
+        </label>
+      )}
+      <FormError>{formError(change.error, ["reason"])}</FormError>
+      <div className="flex justify-end">
+        <Button
+          type="submit"
+          size="sm"
+          variant={person.attested ? "danger" : "primary"}
+          disabled={(person.attested ? !reason.trim() : !confirmed) || change.isPending}
+          aria-busy={change.isPending || undefined}
+        >
+          {person.attested ? t.attestationWithdraw : t.attestationGive}
         </Button>
       </div>
     </form>

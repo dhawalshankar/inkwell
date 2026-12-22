@@ -222,6 +222,25 @@ test("the roll names missing lineups and check-ins", async () => {
   expect(panel).toHaveTextContent("Check-in von Funkenflug");
 });
 
+test("a lineup whose player lost the age attestation says so and asks for a replacement", async () => {
+  const players = lineupPlayers(namesA, true).map((p, i) => (i === 0 ? { ...p, notAttested: true } : p));
+  stub({
+    "GET /api/duel/7": view({
+      phase: "roll",
+      viewer: { role: "admin", side: null, can: ["lineup"] },
+      blockers: ["attestation_a"],
+      lineups: { a: { submitted: true, players }, b: { submitted: true, players: lineupPlayers(namesB, true) } },
+    }),
+    "GET /api/duel/7/options": { ...options, a: options.a.map((p) => (p.name === "Anna Alt" ? { ...p, eligible: false } : p)) },
+  });
+  renderWithProviders(<DuelRoom matchId={7} />);
+  const lineups = await screen.findByRole("region", { name: "Aufstellungen" });
+  expect(within(lineups).getAllByText("Altersbestätigung fehlt")).toHaveLength(1);
+  expect(await within(lineups).findAllByRole("button", { name: "Aufstellung ändern" })).not.toHaveLength(0);
+  expect(within(lineups).getAllByRole("combobox", { name: "Spieler 1" })[0]).toHaveTextContent("Spieler wählen");
+  expect(screen.getByRole("region", { name: "Check-in" })).toHaveTextContent(/Altersbestätigung einer Person in der Aufstellung von/);
+});
+
 test("the team on turn seats a player after confirming; the other team waits", async () => {
   const seating = (side: "a" | "b") =>
     view({

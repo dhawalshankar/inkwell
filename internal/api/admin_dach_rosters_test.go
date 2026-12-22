@@ -192,3 +192,38 @@ func TestAdminDACHTransferRuling(t *testing.T) {
 	}
 	wantStatus(t, post(t, f.a, path, `{"season":4,"slot":3,"ruling":"Nochmal"}`, f.admin...), http.StatusConflict, "conflict")
 }
+
+func TestAdminDACHAttestation(t *testing.T) {
+	f := dachRosterAPI(t)
+	f.at(t, inMatchday1)
+	path := adminDACHBase + "/players/9/attest"
+	attested := func(got adminDACHRostersResponse) bool {
+		for _, p := range reviewTeam(t, got, "badgers").Players {
+			if p.ID == 9 {
+				return p.Attested
+			}
+		}
+		t.Fatal("player 9 isn't on the roster")
+		return false
+	}
+	before := reviewTeam(t, f.overview(t), "badgers").Eligible
+
+	wantStatus(t, post(t, f.a, path+"/withdraw", `{"season":4,"reason":"Falsch"}`, f.manager...), http.StatusForbidden, "forbidden")
+	wantStatus(t, post(t, f.a, path+"/withdraw", `{"season":4,"reason":" "}`, f.admin...), http.StatusBadRequest, "bad_request")
+	wantStatus(t, post(t, f.a, adminDACHBase+"/players/999/attest/withdraw", `{"season":4,"reason":"Falsch"}`, f.admin...), http.StatusNotFound, "not_found")
+
+	rec := post(t, f.a, path+"/withdraw", `{"season":4,"reason":"Falsch bestätigt"}`, f.admin...)
+	wantStatus(t, rec, http.StatusOK, "")
+	got := decode[adminDACHRostersResponse](t, rec.Body.Bytes())
+	if attested(got) || reviewTeam(t, got, "badgers").Eligible != before-1 {
+		t.Fatalf("after the withdrawal: %+v, %d eligible before", reviewTeam(t, got, "badgers"), before)
+	}
+	wantStatus(t, post(t, f.a, path+"/withdraw", `{"season":4,"reason":"Nochmal"}`, f.admin...), http.StatusConflict, "conflict")
+
+	wantStatus(t, post(t, f.a, path, `{"season":4}`, f.manager...), http.StatusForbidden, "forbidden")
+	rec = post(t, f.a, path, `{"season":4}`, f.admin...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if got := decode[adminDACHRostersResponse](t, rec.Body.Bytes()); !attested(got) || reviewTeam(t, got, "badgers").Eligible != before {
+		t.Fatalf("after a new attestation: %+v", reviewTeam(t, got, "badgers"))
+	}
+}

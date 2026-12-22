@@ -131,6 +131,8 @@ type Member struct {
 	// May play this matchday (§9, 13+ attestation, next-matchday rule); the
 	// store decides, the room only reads it.
 	Eligible bool
+	// Without the attestation a lineup that already names them doesn't count.
+	NotAttested bool
 }
 
 // DuelDeck is a deck a player registered for this match.
@@ -971,12 +973,15 @@ func (s DuelState) phaseAt(now time.Time) string {
 	return DuelPhaseRoll
 }
 
-// Blockers are what keeps the roll from starting: "lineup_a", "check_in_b", …
+// Blockers are what keeps the roll from starting: "lineup_a", "check_in_b",
+// "attestation_a" (a player's attestation was withdrawn after the lineup), …
 func (s DuelState) Blockers() []string {
 	out := []string{}
 	for _, side := range []string{SideA, SideB} {
 		if len(s.Lineups[side]) != DuelLineupSize {
 			out = append(out, "lineup_"+side)
+		} else if slices.ContainsFunc(s.Lineups[side], func(l LineupSlot) bool { return s.lacksAttestation(l.Player) }) {
+			out = append(out, "attestation_"+side)
 		}
 	}
 	for _, side := range []string{SideA, SideB} {
@@ -985,6 +990,12 @@ func (s DuelState) Blockers() []string {
 		}
 	}
 	return out
+}
+
+// lacksAttestation is false from the first roll on, when a lineup can't be
+// changed any more.
+func (s DuelState) lacksAttestation(player int64) bool {
+	return len(s.Rolls) == 0 && s.NoShow == "" && s.members[player].NotAttested
 }
 
 func (s DuelState) currentRound() int {

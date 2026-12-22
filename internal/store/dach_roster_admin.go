@@ -90,7 +90,7 @@ func (s *Store) DACHRosterOverview(ctx context.Context, seasonID int64, now time
 		for _, m := range ro.Active {
 			if m.Effective == nil {
 				out.Pending = append(out.Pending, DACHPendingRuling{team, m})
-			} else if *m.Effective <= out.NextSlot {
+			} else if m.Attested && *m.Effective <= out.NextSlot {
 				review.Eligible++
 			}
 		}
