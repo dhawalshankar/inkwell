@@ -271,14 +271,24 @@ func (a *API) duelEvents(w http.ResponseWriter, r *http.Request) error {
 	w.WriteHeader(http.StatusOK)
 
 	sentGen, sentSeq := int64(-1), int64(-1)
-	called := false
+	called := dr.JudgeCalled()
 	send := func(snap *roomSnap, gen int64) error {
 		// The hub may still hold an older room than the one this stream loaded.
 		if snap.seq < sentSeq {
 			return nil
 		}
 		sentGen, sentSeq = gen, snap.seq
-		called = len(snap.duel.state.Escalations) > 0
+		// The actor was worked out for a room with or without a call.
+		if calls := len(snap.duel.state.Escalations) > 0; calls != called && actor.Account != 0 {
+			_, who, err := a.duelWho(r)
+			if err != nil {
+				return err
+			}
+			if actor, err = a.store.DuelActor(r.Context(), snap.duel.room, who, a.now()); err != nil {
+				return err
+			}
+			called = calls
+		}
 		deadline()
 		view := draft.ProjectDuel(snap.duel.room, snap.duel.state, actor, a.now())
 		if err := writeSSE(w, "state", strconv.FormatInt(snap.seq, 10), view); err != nil {
@@ -291,22 +301,10 @@ func (a *API) duelEvents(w http.ResponseWriter, r *http.Request) error {
 		sentSeq = -1
 		return send(snap, gen)
 	}
-	reload := func() error {
-		if dr, actor, err = a.pathDuel(r); err != nil {
-			return err
-		}
-		if st, err = draft.ReplayDuel(dr, a.now()); err != nil {
-			return err
-		}
-		return sendFresh(dr, st)
-	}
 	sendState := func() error {
 		snap := a.hub.snapshot(id)
 		if snap == nil || snap.duel == nil || snap.gen == sentGen {
 			return nil
-		}
-		if actor.Account != 0 && called != (len(snap.duel.state.Escalations) > 0) {
-			return reload()
 		}
 		return send(snap, snap.gen)
 	}
@@ -335,7 +333,14 @@ func (a *API) duelEvents(w http.ResponseWriter, r *http.Request) error {
 				err = rc.Flush()
 			}
 		case <-recheck.C:
-			err = reload()
+			if dr, actor, err = a.pathDuel(r); err != nil {
+				return nil
+			}
+			called = dr.JudgeCalled()
+			if st, err = draft.ReplayDuel(dr, a.now()); err != nil {
+				return nil
+			}
+			err = sendFresh(dr, st)
 		}
 		if err != nil {
 			return nil

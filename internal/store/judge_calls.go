@@ -40,13 +40,10 @@ const inDuelTeams = `(EXISTS (SELECT 1 FROM team_managers tm JOIN account_roles 
 	OR EXISTS (SELECT 1 FROM player_accounts pa JOIN roster_memberships rm ON rm.player_id = pa.player_id
 	           WHERE pa.account_id = ?1 AND pa.revoked_at IS NULL AND rm.season_id = m.season_id AND rm.team_id IN (m.team_a, m.team_b) AND rm.left_at IS NULL))`
 
-// answersCalls says whether the judge may act in the duel without being
-// assigned to it: a team called for one, and the judge is neutral.
-func answersCalls(ctx context.Context, q querier, judgeID, matchID int64) (bool, error) {
-	var ok bool
-	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM room_events e WHERE `+callEvents+`) AND NOT `+inDuelTeams+`
-		FROM matches m WHERE m.id = ?2`, judgeID, matchID).Scan(&ok)
-	return ok, err
+// inDuelTeam says whether the account belongs to one of the duel's teams.
+func inDuelTeam(ctx context.Context, q querier, accountID, matchID int64) (own bool, err error) {
+	err = q.QueryRowContext(ctx, `SELECT `+inDuelTeams+` FROM matches m WHERE m.id = ?2`, accountID, matchID).Scan(&own)
+	return own, err
 }
 
 // JudgeCalls are all open calls as accountID sees them, oldest first.

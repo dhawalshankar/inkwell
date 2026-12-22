@@ -262,7 +262,8 @@ func duelDecks(ctx context.Context, q querier, m draft.Match, legal deckLegality
 // duelActor is who's in the room: an admin, the match's judge, a team member
 // with the rights the manager role or a deputy grant gives at now, any
 // neutral judge once a team called for one, or a spectator.
-func duelActor(ctx context.Context, q querier, m draft.Match, who DuelWho, now time.Time) (draft.DuelActor, error) {
+func duelActor(ctx context.Context, q querier, r draft.DuelRoom, who DuelWho, now time.Time) (draft.DuelActor, error) {
+	m := r.Match
 	a := draft.DuelActor{Role: draft.RoleSpectator}
 	if who.Account == nil {
 		return a, nil
@@ -299,21 +300,21 @@ func duelActor(ctx context.Context, q querier, m draft.Match, who DuelWho, now t
 			return a, nil
 		}
 	}
-	if who.Judge {
-		answers, err := answersCalls(ctx, q, a.Account, m.ID)
+	if who.Judge && r.JudgeCalled() {
+		own, err := inDuelTeam(ctx, q, a.Account, m.ID)
 		if err != nil {
 			return a, err
 		}
-		if answers {
+		if !own {
 			a.Role = draft.RoleJudge
 		}
 	}
 	return a, nil
 }
 
-// DuelActor is who the account is in the duel at now.
+// DuelActor is who the account is in the duel at now, as far as the events in r go.
 func (s *Store) DuelActor(ctx context.Context, r draft.DuelRoom, who DuelWho, now time.Time) (draft.DuelActor, error) {
-	return duelActor(ctx, s.db, r.Match, who, now)
+	return duelActor(ctx, s.db, r, who, now)
 }
 
 // DuelCommand runs cmd in the duel at now, acting as who, and in the same
@@ -353,7 +354,7 @@ func (s *Store) duelCommand(ctx context.Context, tx *sql.Tx, matchID int64, cmd 
 	if err != nil {
 		return out, next, err
 	}
-	actor, err := duelActor(ctx, tx, r.Match, who, now)
+	actor, err := duelActor(ctx, tx, r, who, now)
 	if err != nil {
 		return out, next, err
 	}

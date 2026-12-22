@@ -952,6 +952,8 @@ func TestDuelEscalation(t *testing.T) {
 	if !duelState(t, r, kickoff).Escalations[0].Closed {
 		t.Error("not closed")
 	}
+	duelMust(t, r, onCall, kickoff, DuelCommand{Type: ActTakeEscalation, Escalation: duelState(t, r, kickoff).Escalations[1].Seq})
+	duelIs(t, duelDo(r, onCall, kickoff, take), ErrEscalation)
 }
 
 func TestDuelReplayAndReset(t *testing.T) {

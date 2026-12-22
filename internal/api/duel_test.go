@@ -6,11 +6,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"inkwell/internal/draft"
+	"inkwell/internal/store"
 )
 
 var duelKickoff = time.Date(2027, 3, 25, 18, 0, 0, 0, time.UTC)
@@ -377,7 +379,9 @@ func TestDuelStreamFollowsCallsAndResets(t *testing.T) {
 	at(f.a, duelKickoff.Add(-15*time.Minute))
 	judge := duelStream(t, srv, cookieOf(session))
 	role := func(want string) func(draft.DuelView, string) bool {
-		return func(v draft.DuelView, _ string) bool { return v.Viewer.Role == want && (v.Escalations != nil) == (want == draft.RoleJudge) }
+		return func(v draft.DuelView, _ string) bool {
+			return v.Viewer.Role == want && (v.Escalations != nil) == (want == draft.RoleJudge)
+		}
 	}
 	awaitDuel(t, judge, "watching", role(draft.RoleSpectator))
 	wantStatus(t, post(t, f.a, "/api/duel/1", `{"type":"escalate","note":"Regelfrage"}`, f.ma...), http.StatusOK, "")
@@ -386,6 +390,51 @@ func TestDuelStreamFollowsCallsAndResets(t *testing.T) {
 	reset := next(t, judge)
 	if v := decode[draft.DuelView](t, []byte(reset.data)); v.Viewer.Role != draft.RoleSpectator {
 		t.Errorf("right after the reset the judge is %s", v.Viewer.Role)
+	}
+}
+
+// A stream can load a room and be handed a newer one by the hub: a judge's
+// rights fit the room that is sent.
+func TestDuelStreamRightsFitTheRoomSent(t *testing.T) {
+	const call, reset = `{"type":"escalate","note":"Regelfrage"}`, `{"type":"reset","note":"Neustart"}`
+	for _, tc := range []struct {
+		name            string
+		before, between string
+		want            string
+	}{
+		{"a call in between", "", call, draft.RoleJudge},
+		{"a reset in between", call, reset, draft.RoleSpectator},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := duelAPI(t)
+			_, session := loggedInAt(t, f.a.store, duelKickoff.Add(-24*time.Hour), "judge@example.org", "judge")
+			command := func(body string, who []string) {
+				wantStatus(t, post(t, f.a, "/api/duel/1", body, who...), http.StatusOK, "")
+			}
+			command(duelLineupJSON(0), f.ma)
+			command(duelLineupJSON(10), f.mb)
+			at(f.a, duelKickoff.Add(-15*time.Minute))
+			if tc.before != "" {
+				command(tc.before, f.ma)
+			}
+			// The hub loads its own copy after the stream loaded the room.
+			load, once := f.a.hub.loadDuel, sync.Once{}
+			f.a.hub.loadDuel = func(ctx context.Context, id int64, now time.Time) (draft.DuelRoom, error) {
+				once.Do(func() {
+					if _, err := f.a.store.DuelCommand(ctx, 1, decode[draft.DuelCommand](t, []byte(tc.between)), store.DuelWho{Account: ptrTo(int64(1)), Admin: true}, now); err != nil {
+						t.Error(err)
+					}
+				})
+				return load(ctx, id, now)
+			}
+			srv := httptest.NewServer(f.a)
+			t.Cleanup(srv.Close)
+			t.Cleanup(f.a.Close)
+			e := next(t, duelStream(t, srv, cookieOf(session)))
+			if v := decode[draft.DuelView](t, []byte(e.data)); v.Viewer.Role != tc.want || (v.Escalations != nil) != (tc.want == draft.RoleJudge) {
+				t.Errorf("first event %s: %s, escalations %v", e.id, v.Viewer.Role, v.Escalations)
+			}
+		})
 	}
 }
 

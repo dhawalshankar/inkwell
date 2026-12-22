@@ -161,6 +161,19 @@ type DuelRoom struct {
 	Correction int
 }
 
+// JudgeCalled says whether someone called for a judge since the last reset.
+func (r DuelRoom) JudgeCalled() bool {
+	for _, e := range slices.Backward(r.Events) {
+		switch e.Type {
+		case EvEscalate:
+			return true
+		case EvReset:
+			return false
+		}
+	}
+	return false
+}
+
 type LineupEntry struct {
 	Player int64 `json:"player"`
 	Deck   int64 `json:"deck"`
@@ -1218,18 +1231,7 @@ func (s DuelState) allowed(act string, a DuelActor, now time.Time) error {
 		if in(DuelPhaseLineup, DuelPhaseLocked, DuelPhasePublished) {
 			return ErrPhase
 		}
-	case ActTakeEscalation:
-		if a.Role != RoleJudge && !admin {
-			return ErrForbidden
-		}
-		open := func(e Escalation) bool { return !e.Closed }
-		if !slices.ContainsFunc(s.Escalations, open) {
-			return ErrEscalation
-		}
-		if !slices.ContainsFunc(s.Escalations, func(e Escalation) bool { return open(e) && !e.Taken }) {
-			return ErrTaken
-		}
-	case ActCloseEscalation:
+	case ActTakeEscalation, ActCloseEscalation:
 		if a.Role != RoleJudge && !admin {
 			return ErrForbidden
 		}

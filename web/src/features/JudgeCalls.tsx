@@ -41,7 +41,7 @@ function CallRow({ call: c }: { call: JudgeCall }) {
   const take = useTakeCall();
   const pairing = de.judge.pairing(c.teamA.name, c.teamB.name);
   const stage = c.stage === "regular" ? c.matchday !== null && de.admin.overview.matchday(c.matchday) : (de.admin.overview.stage[c.stage] ?? c.stage);
-  const detail = [c.table !== null && de.duel.tables.table(c.table), formatDateTime(c.at)].filter(Boolean).join(", ");
+  const detail = [c.table !== null && de.duel.tables.table(c.table), c.team && de.duel.escalations.from(c.team), formatDateTime(c.at)].filter(Boolean).join(", ");
   const meta = [stage, c.table !== null && de.duel.tables.table(c.table), c.team && de.duel.escalations.from(c.team), formatDateTime(c.at)];
   return (
     <li className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
