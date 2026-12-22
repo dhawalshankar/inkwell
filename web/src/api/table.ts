@@ -65,7 +65,11 @@ export type TableResponse = {
   format: TableFormat;
   held?: HeldDuel[];
   policy?: TablePolicy;
+  // The division's newest matchday with a result; null before the first one.
+  progress: MatchdayProgress | null;
 };
+
+export type MatchdayProgress = { matchday: number; matchdays: number; played: number; matches: number };
 
 export function seasonQuery(season?: number) {
   return season === undefined ? "" : `?season=${season}`;

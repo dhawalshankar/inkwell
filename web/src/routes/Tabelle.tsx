@@ -67,14 +67,25 @@ function DivisionTabs({ divisions, division, onDivision }: { divisions: number[]
   );
 }
 
+function progressText({ progress: p, format }: TableResponse) {
+  if (!p) return null;
+  return p.played === p.matches
+    ? t.afterMatchday(p.matchday, p.matchdays)
+    : t.duringMatchday(p.matchday, p.matchdays, p.played, p.matches, format === "dach2027");
+}
+
 function Standings({ data }: { data: TableResponse }) {
   if (data.season === null) return <EmptyState title={t.noSeason} />;
   if (data.divisions.length === 0) return <EmptyState title={t.noTeams} />;
+  const progress = progressText(data);
   return (
     <Card aria-label={data.division} role="region">
       <div className="flex items-baseline justify-between gap-3 px-5 pt-5 sm:px-6">
-        <h2 className="text-2xl">{data.division}</h2>
-        <span className="text-sm text-muted tabular-nums">{t.teamCount(data.rows.length)}</span>
+        <div>
+          <h2 className="text-2xl">{data.division}</h2>
+          {progress && <p className="mt-1 text-sm text-muted tabular-nums">{progress}</p>}
+        </div>
+        <span className="shrink-0 text-sm text-muted tabular-nums">{t.teamCount(data.rows.length)}</span>
       </div>
       <div className="px-1 pt-2 sm:px-3">
         <StandingsTable rows={data.rows} format={data.format} held={data.held} policy={data.policy} />
