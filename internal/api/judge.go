@@ -18,6 +18,7 @@ func (a *API) routeJudge() {
 	a.mux.Handle("GET /api/judge/matches", judge(a.judgeMatches))
 	a.mux.Handle("POST /api/judge/matches/{id}/claim", judge(a.mutation(a.judgeClaim)))
 	a.mux.Handle("POST /api/judge/matches/{id}/release", judge(a.mutation(a.judgeRelease)))
+	a.mux.Handle("GET /api/judge/calls", judge(a.judgeCalls))
 	a.mux.Handle("GET /api/judge/slots", judge(a.judgeSlots))
 	a.mux.Handle("POST /api/judge/slots", judge(a.mutation(a.judgeCreateSlot)))
 	a.mux.Handle("POST /api/judge/slots/{id}/delete", judge(a.mutation(a.judgeDeleteSlot)))
@@ -132,6 +133,49 @@ func (a *API) judgeMatches(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	writeJSON(w, judgeMatchesJSON{a.toJudgeMatches(mine, id), a.toJudgeMatches(open, id), a.toJudgeMatches(all, id), judged})
+	return nil
+}
+
+type judgeCallJSON struct {
+	MatchID  int64       `json:"matchId"`
+	Seq      int64       `json:"seq"`
+	At       string      `json:"at"`
+	Table    *int        `json:"table"`
+	Team     *string     `json:"team"`
+	TeamA    teamRefJSON `json:"teamA"`
+	TeamB    teamRefJSON `json:"teamB"`
+	Stage    string      `json:"stage"`
+	Matchday *int        `json:"matchday"`
+	// nil for a judge of one of the teams, who can't take the call either.
+	Note     *string `json:"note"`
+	Conflict bool    `json:"conflict"`
+	// Who took it (name nil for an account without one), nil while nobody has.
+	TakenBy *judgeRefJSON `json:"takenBy"`
+}
+
+// judgeCalls are the open calls for a judge from all Season 4 duels.
+func (a *API) judgeCalls(w http.ResponseWriter, r *http.Request) error {
+	acc := accountFrom(r)
+	calls, err := a.store.JudgeCalls(r.Context(), acc.ID)
+	if err != nil {
+		return err
+	}
+	out := make([]judgeCallJSON, len(calls))
+	for i, c := range calls {
+		out[i] = judgeCallJSON{MatchID: c.MatchID, Seq: c.Seq, At: stampOf(c.At), Team: c.Team, Stage: c.Stage, Matchday: c.MatchdayNo,
+			TeamA: teamRefJSON{c.TeamA.Slug, c.TeamA.Name}, TeamB: teamRefJSON{c.TeamB.Slug, c.TeamB.Name},
+			Conflict: c.Conflict && !acc.HasRole("admin")}
+		if c.Table != 0 {
+			out[i].Table = &c.Table
+		}
+		if !out[i].Conflict {
+			out[i].Note = &c.Note
+		}
+		if c.Taken {
+			out[i].TakenBy = &judgeRefJSON{c.TakenByName, c.TakenBy != nil && *c.TakenBy == acc.ID}
+		}
+	}
+	writeJSON(w, out)
 	return nil
 }
 

@@ -20,7 +20,7 @@ export type MailSettings = {
   error: string | null;
 };
 
-export const discordPurposes = ["default", "results", "news", "streams"] as const;
+export const discordPurposes = ["default", "results", "news", "streams", "judges"] as const;
 export type DiscordPurpose = (typeof discordPurposes)[number];
 
 export type DiscordSettings = {

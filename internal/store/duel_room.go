@@ -260,8 +260,8 @@ func duelDecks(ctx context.Context, q querier, m draft.Match, legal deckLegality
 }
 
 // duelActor is who's in the room: an admin, the match's judge, a team member
-// with the rights the manager role or a deputy grant gives at now, or a
-// spectator.
+// with the rights the manager role or a deputy grant gives at now, any
+// neutral judge once a team called for one, or a spectator.
 func duelActor(ctx context.Context, q querier, m draft.Match, who DuelWho, now time.Time) (draft.DuelActor, error) {
 	a := draft.DuelActor{Role: draft.RoleSpectator}
 	if who.Account == nil {
@@ -297,6 +297,15 @@ func duelActor(ctx context.Context, q querier, m draft.Match, who DuelWho, now t
 		if rights != 0 {
 			a.Role, a.Side, a.Rights = draft.RoleTeam, side.name, rights
 			return a, nil
+		}
+	}
+	if who.Judge {
+		answers, err := answersCalls(ctx, q, a.Account, m.ID)
+		if err != nil {
+			return a, err
+		}
+		if answers {
+			a.Role = draft.RoleJudge
 		}
 	}
 	return a, nil

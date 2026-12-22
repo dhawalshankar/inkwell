@@ -56,6 +56,7 @@ const (
 	EvExtraTurn        = "extra_turn"
 	EvTime             = "time"
 	EvEscalate         = "escalate"
+	EvEscalationTaken  = "escalation_taken"
 	EvEscalationClosed = "escalation_closed"
 	EvCaptain          = "captain"
 	EvConfirm          = "confirm"
@@ -75,7 +76,7 @@ const (
 
 // DuelEventTypes is every type a duel room writes, for the room_events check.
 var DuelEventTypes = []string{EvOpen, EvLineup, EvCheckIn, EvObserver, EvRoll, EvRollResult, EvSeat, EvTableStart,
-	EvPlayChoice, EvGame, EvGameVoid, EvExtraTurn, EvTime, EvEscalate, EvEscalationClosed, EvCaptain, EvConfirm,
+	EvPlayChoice, EvGame, EvGameVoid, EvExtraTurn, EvTime, EvEscalate, EvEscalationTaken, EvEscalationClosed, EvCaptain, EvConfirm,
 	EvDispute, EvDisputeClosed, EvNoShow, EvNoShowVoid, EvPublish, EvReopen, EvReset, EvConcede, EvConcedeVoid}
 
 const (
@@ -88,6 +89,7 @@ const (
 	ActExtraTurn       = "extra_turn"
 	ActTime            = "time"
 	ActEscalate        = "escalate"
+	ActTakeEscalation  = "take_escalation"
 	ActCloseEscalation = "close_escalation"
 	ActCaptain         = "captain"
 	ActConfirm         = "confirm"
@@ -100,7 +102,7 @@ const (
 )
 
 var duelActions = []string{ActOpen, ActLineup, ActCheckIn, ActObserver, ActRoll, ActSeat, ActStart, ActChoose, ActGame,
-	ActVoid, ActExtraTurn, ActTime, ActEscalate, ActCloseEscalation, ActCaptain, ActConfirm, ActDispute, ActCloseDispute,
+	ActVoid, ActExtraTurn, ActTime, ActEscalate, ActTakeEscalation, ActCloseEscalation, ActCaptain, ActConfirm, ActDispute, ActCloseDispute,
 	ActNoShow, ActVoidNoShow, ActConcede, ActVoidConcession, ActReset}
 
 // Right is what a team member may do for their side; the store derives it
@@ -185,7 +187,7 @@ type DuelCommand struct {
 	// stale.
 	Revision int64
 	Note     string
-	// Escalation is the seq of the escalate event to close.
+	// Escalation is the seq of the escalate event to take or close.
 	Escalation int64
 }
 
@@ -206,6 +208,7 @@ var (
 	// One account confirms the result for one side at most, an admin's too.
 	ErrSameConfirmer = errors.New("draft: the other side's confirmation is by the same account")
 	ErrEscalation    = errors.New("draft: no such open escalation")
+	ErrTaken         = errors.New("draft: a judge took the escalation already")
 	ErrPolicy        = errors.New("draft: the league hasn't decided this case; an admin acts")
 	ErrNoShowLater   = errors.New("draft: a no-show is recorded only before any table starts")
 	ErrNoShow        = errors.New("draft: no no-show is recorded")
@@ -425,11 +428,14 @@ func other(side string) string {
 }
 
 type Escalation struct {
-	Seq    int64
-	At     time.Time
-	Team   string
-	Table  int
-	Note   string
+	Seq   int64
+	At    time.Time
+	Team  string
+	Table int
+	Note  string
+	// Taken: a judge is on it. By is their account, 0 once it is gone.
+	Taken  bool
+	By     int64
 	Closed bool
 }
 
@@ -812,6 +818,19 @@ func (s *DuelState) apply(e Event) error {
 			side = s.room.sideOf(*e.Team)
 		}
 		s.Escalations = append(s.Escalations, Escalation{Seq: e.Seq, At: e.At, Team: side, Table: p.Table, Note: p.Note})
+	case EvEscalationTaken:
+		var p closeP
+		if err := decode(e, &p); err != nil {
+			return err
+		}
+		for i := range s.Escalations {
+			if s.Escalations[i].Seq == p.Escalation {
+				s.Escalations[i].Taken = true
+				if e.Account != nil {
+					s.Escalations[i].By = *e.Account
+				}
+			}
+		}
 	case EvEscalationClosed:
 		var p closeP
 		if err := decode(e, &p); err != nil {
@@ -1117,7 +1136,7 @@ func (s DuelState) allowed(act string, a DuelActor, now time.Time) error {
 	phase := s.phaseAt(now)
 	in := func(phases ...string) bool { return slices.Contains(phases, phase) }
 	admin := a.Role == RoleAdmin
-	if s.room.Correction != 0 && !slices.Contains([]string{ActCloseEscalation, ActCloseDispute, ActReset}, act) {
+	if s.room.Correction != 0 && !slices.Contains([]string{ActTakeEscalation, ActCloseEscalation, ActCloseDispute, ActReset}, act) {
 		return ErrCorrected
 	}
 	need := func(r Right, phases ...string) error {
@@ -1198,6 +1217,13 @@ func (s DuelState) allowed(act string, a DuelActor, now time.Time) error {
 		}
 		if in(DuelPhaseLineup, DuelPhaseLocked, DuelPhasePublished) {
 			return ErrPhase
+		}
+	case ActTakeEscalation:
+		if a.Role != RoleJudge && !admin {
+			return ErrForbidden
+		}
+		if !slices.ContainsFunc(s.Escalations, func(e Escalation) bool { return !e.Closed && !e.Taken }) {
+			return ErrEscalation
 		}
 	case ActCloseEscalation:
 		if a.Role != RoleJudge && !admin {
@@ -1552,6 +1578,15 @@ func (s DuelState) command(cmd DuelCommand, a DuelActor, now time.Time) (Event, 
 			team = ptr(s.room.teamOf(cmd.Team))
 		}
 		return event(EvEscalate, team, by, now, noteP{cmd.Table, note}), nil
+	case ActTakeEscalation:
+		i := slices.IndexFunc(s.Escalations, func(e Escalation) bool { return e.Seq == cmd.Escalation && !e.Closed })
+		switch {
+		case i < 0:
+			return Event{}, ErrEscalation
+		case s.Escalations[i].Taken:
+			return Event{}, ErrTaken
+		}
+		return event(EvEscalationTaken, nil, by, now, closeP{Escalation: cmd.Escalation}), nil
 	case ActCloseEscalation:
 		note, ok := text(cmd.Note)
 		if !ok {

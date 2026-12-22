@@ -52,9 +52,12 @@ const (
 	DiscordResults = "results"
 	DiscordNews    = "news"
 	DiscordStreams = "streams"
+	// Calls for a judge. Only a duel's participants see those on the site, and
+	// the default channel may be public, so this one has no fallback.
+	DiscordJudges = "judges"
 )
 
-var DiscordPurposes = []string{DiscordDefault, DiscordResults, DiscordNews, DiscordStreams}
+var DiscordPurposes = []string{DiscordDefault, DiscordResults, DiscordNews, DiscordStreams, DiscordJudges}
 
 // DiscordSecrets are the webhook URLs by purpose: each holds the webhook's
 // token, so all of them are secrets.
@@ -149,7 +152,7 @@ func (m Mailer) On(ctx context.Context) bool {
 }
 
 // Webhook is the Discord webhook for a purpose: its own, else the stored
-// default, else DISCORD_WEBHOOK_URL; nil when there is none.
+// default, else DISCORD_WEBHOOK_URL (DiscordJudges only its own); nil when there is none.
 func (s *Settings) Webhook(ctx context.Context, purpose string) *notify.Discord {
 	_, hooks, _, err := Load[struct{}, DiscordSecrets](ctx, s, "discord")
 	if err != nil {
@@ -157,6 +160,9 @@ func (s *Settings) Webhook(ctx context.Context, purpose string) *notify.Discord 
 	}
 	if u := hooks[purpose]; u != "" {
 		return notify.NewDiscord(u)
+	}
+	if purpose == DiscordJudges {
+		return nil
 	}
 	if u := hooks[DiscordDefault]; u != "" {
 		return notify.NewDiscord(u)

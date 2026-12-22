@@ -241,7 +241,7 @@ function HookRow(props: {
         placeholder={t.discord.placeholder}
         disabled={disabled}
         value={value}
-        hint={secretHint(stored)}
+        hint={[purpose === "judges" && t.discord.judgesHint, secretHint(stored)].filter(Boolean).join(" ") || undefined}
         error={error}
         onChange={(e) => onChange(e.target.value)}
       />

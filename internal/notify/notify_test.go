@@ -605,6 +605,44 @@ func TestNotifyPicksTheWebhookPerPurpose(t *testing.T) {
 	}
 }
 
+func TestNotifyJudgeCalls(t *testing.T) {
+	s, _ := league(t)
+	judges, h := testDiscord(t, status(http.StatusNoContent, ""))
+	others, oh := testDiscord(t, status(http.StatusNoContent, ""))
+	hooks := purposeHooks{"results": others, "news": others, "streams": others}
+	n := &Notifier{Store: s, Mail: &fakeMail{}, Discord: hooks, PublicURL: "https://liga.example"}
+	run(t, n, t0)
+	exec(t, s, "UPDATE matches SET competition_format = 'dach2027' WHERE id = 20")
+	event := func(seq int, kind, team, payload string, at time.Time) {
+		t.Helper()
+		exec(t, s, "INSERT INTO room_events (match_id, seq, type, team_id, payload, created_at) VALUES (20, ?, ?, nullif(?, ''), ?, ?)",
+			seq, kind, team, payload, at.Format(time.RFC3339))
+	}
+	event(1, "escalate", "1", `{"table":3,"note":"Geheime Notiz"}`, t0.Add(time.Minute))
+	event(2, "escalate", "2", `{"note":"Schon in Arbeit"}`, t0.Add(time.Minute))
+	event(3, "escalation_taken", "", `{"escalation":2}`, t0.Add(time.Minute))
+	event(4, "escalate", "2", `{"note":"Schon geklärt"}`, t0.Add(time.Minute))
+	event(5, "escalation_closed", "", `{"escalation":4}`, t0.Add(time.Minute))
+
+	// Without a webhook of its own a call goes nowhere, and isn't lost.
+	run(t, n, t0.Add(2*time.Minute))
+	if h.calls.Load() != 0 || oh.calls.Load() != 0 {
+		t.Fatal("posted without a judges webhook")
+	}
+	event(6, "escalate", "2", `{"note":"Kamera"}`, t0.Add(3*time.Minute))
+	hooks["judges"] = judges
+	run(t, n, t0.Add(4*time.Minute))
+	run(t, n, t0.Add(6*time.Minute))
+	last, _ := h.last.Load().(string)
+	if h.calls.Load() != 1 || oh.calls.Load() != 0 || !strings.Contains(last, "**Judge gerufen:** Soot Crows – Bramble Badgers") ||
+		!strings.Contains(last, "Gerufen von Bramble Badgers") || !strings.Contains(last, "https://liga.example/match/20") {
+		t.Fatalf("%d posts to the judges, %d elsewhere, last %q", h.calls.Load(), oh.calls.Load(), last)
+	}
+	if strings.Contains(last, "Kamera") {
+		t.Errorf("the team's note went to Discord: %q", last)
+	}
+}
+
 func TestNotifyDACHProposalSaysItLapses(t *testing.T) {
 	s, _ := league(t)
 	m := &fakeMail{}
@@ -667,7 +705,7 @@ func TestNothingGoesOutTwiceAfterPruning(t *testing.T) {
 		INSERT INTO streams (match_id, streamer_id, channel, claimed_at) VALUES (21, 1, 'own', ?1);
 		UPDATE matches SET has_result = 1, published = 1, score_a = 4, score_b = 2 WHERE id = 20`,
 		at(time.Minute), at(2*time.Minute), at(5*24*time.Hour))
-	for _, key := range []string{"proposal.accepted:7:account:1", "proposal.default:7:account:1", "discord.ruling:21", "twitch.title:21", "later.kind:1"} {
+	for _, key := range []string{"proposal.accepted:7:account:1", "proposal.default:7:account:1", "discord.ruling:21", "discord.call:21:3", "twitch.title:21", "later.kind:1"} {
 		if err := s.RecordNotification(ctx, key, "discord", store.NotificationSent, nil, t0); err != nil {
 			t.Fatal(err)
 		}

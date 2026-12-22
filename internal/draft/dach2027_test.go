@@ -921,7 +921,32 @@ func TestDuelEscalation(t *testing.T) {
 	if v := ProjectDuel(*r, s, viewer, kickoff); v.Escalations != nil {
 		t.Error("spectators see escalations")
 	}
-	duelIs(t, duelDo(r, mgrA, kickoff, DuelCommand{Type: ActCloseEscalation, Escalation: s.Escalations[0].Seq}), ErrForbidden)
+	call := s.Escalations[0].Seq
+	take := DuelCommand{Type: ActTakeEscalation, Escalation: call}
+	duelIs(t, duelDo(r, mgrA, kickoff, take), ErrForbidden)
+	duelIs(t, duelDo(r, viewer, kickoff, take), ErrForbidden)
+	duelIs(t, duelDo(r, onCall, kickoff, DuelCommand{Type: ActTakeEscalation, Escalation: 1}), ErrEscalation)
+	duelMust(t, r, onCall, kickoff, take)
+	s = duelState(t, r, kickoff)
+	if e := s.Escalations[0]; !e.Taken || e.By != onCall.Account || e.Closed {
+		t.Fatalf("taken %+v", e)
+	}
+	for _, c := range []struct {
+		who  DuelActor
+		mine bool
+	}{{onCall, true}, {mgrA, false}, {duelAdmin, false}} {
+		if e := ProjectDuel(*r, s, c.who, kickoff).Escalations; !(*e)[0].Taken || (*e)[0].Mine != c.mine {
+			t.Errorf("account %d sees %+v", c.who.Account, e)
+		}
+	}
+	for _, le := range ProjectDuel(*r, s, viewer, kickoff).Log {
+		if le.Type == EvEscalationTaken || le.Type == EvEscalate {
+			t.Errorf("spectators see %s in the log", le.Type)
+		}
+	}
+	duelMust(t, r, memberA, kickoff, DuelCommand{Type: ActEscalate, Table: 2, Note: "Noch etwas"})
+	duelIs(t, duelDo(r, duelAdmin, kickoff, take), ErrTaken)
+	duelIs(t, duelDo(r, mgrA, kickoff, DuelCommand{Type: ActCloseEscalation, Escalation: call}), ErrForbidden)
 	duelIs(t, duelDo(r, onCall, kickoff, DuelCommand{Type: ActCloseEscalation, Escalation: 1}), ErrEscalation)
 	duelMust(t, r, onCall, kickoff, DuelCommand{Type: ActCloseEscalation, Escalation: s.Escalations[0].Seq, Note: "erlaubt"})
 	if !duelState(t, r, kickoff).Escalations[0].Closed {

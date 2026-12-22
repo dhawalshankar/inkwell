@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getJSON, postJSON } from "./client";
+import { storeDuel, type DuelView } from "./duel";
 import type { Stage } from "./matches";
 
 // The judge dashboard (/judge) and the public judge test (/judge-test#<token>).
@@ -56,12 +57,52 @@ export type Address = { name: string; street: string; extra: string; zip: string
 
 export type Kit = { enabled: boolean; address: Address | null; updatedAt: string | null; shippedAt: string | null };
 
+// An open call for a judge from a Season 4 duel room.
+export type JudgeCall = {
+  matchId: number;
+  seq: number;
+  at: string;
+  table: number | null;
+  // The name of the team that called; null when an admin did.
+  team: string | null;
+  teamA: TeamRef;
+  teamB: TeamRef;
+  stage: Stage;
+  matchday: number | null;
+  // null for a judge of one of the two teams, who can't take the call either.
+  note: string | null;
+  conflict: boolean;
+  takenBy: { name: string | null; mine: boolean } | null;
+};
+
 const matchesKey = ["judge", "matches"] as const;
+const callsKey = ["judge", "calls"] as const;
 const slotsKey = ["judge", "slots"] as const;
 const kitKey = ["judge", "kit"] as const;
 
 export function useJudgeMatches() {
   return useQuery({ queryKey: matchesKey, queryFn: ({ signal }) => getJSON<JudgeMatches>("/api/judge/matches", signal) });
+}
+
+const callsPollMs = 20_000;
+
+export function useJudgeCalls() {
+  return useQuery({
+    queryKey: callsKey,
+    queryFn: ({ signal }) => getJSON<JudgeCall[]>("/api/judge/calls", signal),
+    staleTime: 0,
+    refetchInterval: callsPollMs,
+  });
+}
+
+export function useTakeCall() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ matchId, seq }: Pick<JudgeCall, "matchId" | "seq">) =>
+      postJSON<DuelView>(`/api/duel/${matchId}`, { type: "take_escalation", escalation: seq }),
+    onSuccess: (view) => storeDuel(client, view),
+    onSettled: () => client.invalidateQueries({ queryKey: callsKey }),
+  });
 }
 
 // A claim changes who judges the match, which its draft room shows.

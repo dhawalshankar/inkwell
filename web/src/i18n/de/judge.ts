@@ -9,6 +9,18 @@ export const judge = {
   division: (n: number) => `Division ${n}`,
   pairing: (a: string, b: string) => `${a} – ${b}`,
   noDate: "Noch kein Termin",
+  calls: {
+    title: "Judge-Rufe",
+    none: "Gerade ruft kein Team nach einem Judge.",
+    waiting: "Wartet",
+    takenBy: (name: string | null) => `Übernommen von ${name ?? "einem Account ohne Namen"}`,
+    takenByMe: "Von dir übernommen",
+    take: "Übernehmen",
+    takeLabel: (pairing: string) => `Ruf aus ${pairing} übernehmen`,
+    toRoom: "Zum Duell",
+    toRoomLabel: (pairing: string) => `Zum Duell ${pairing}`,
+    conflict: "Du gehörst zu einem der beiden Teams. Das übernimmt jemand anderes.",
+  },
   overview: {
     intro: "Die Matches, die du betreust. Der Draft-Raum öffnet 60 Minuten vor Beginn mit dem Deck-Check.",
     mineTitle: "Deine Matches",

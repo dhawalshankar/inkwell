@@ -161,7 +161,7 @@ func (a *API) duelPost(w http.ResponseWriter, r *http.Request) error {
 		return duelError(err)
 	}
 	a.hub.Notify(id)
-	if done.Published != nil && done.Published.Changed {
+	if cmd.Type == draft.ActEscalate || done.Published != nil && done.Published.Changed {
 		a.kickNotify()
 	}
 	actor, err := a.store.DuelActor(ctx, done.Room, who, a.now())
@@ -418,6 +418,8 @@ func duelRefusal(err error) error {
 		return Conflict("Dieser Ergebnisstand ist nicht mehr aktuell. Lade den Raum neu.").On("revision")
 	case errors.Is(err, draft.ErrDisputed):
 		return Conflict("Das Ergebnis ist angefochten. Die Ligaleitung klärt es.")
+	case errors.Is(err, draft.ErrTaken):
+		return Conflict("Um diese Meldung kümmert sich schon jemand.").On("escalation")
 	case errors.Is(err, draft.ErrEscalation):
 		return Conflict("Diese Meldung gibt es nicht oder sie ist schon geschlossen.").On("escalation")
 	case errors.Is(err, draft.ErrPolicy):
