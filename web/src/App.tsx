@@ -11,6 +11,7 @@ import Match from "./routes/Match";
 import News from "./routes/News";
 import NewsPost from "./routes/NewsPost";
 import NotFound from "./routes/NotFound";
+import OldLink from "./routes/OldLink";
 import PasswordReset from "./routes/PasswordReset";
 import Player from "./routes/Player";
 import Players from "./routes/Players";
@@ -193,6 +194,7 @@ export default function App() {
               <Route index element={<StellvertretungStart />} />
               <Route path="decks/:id" element={<StellvertretungDeckMatch />} />
             </Route>
+            <Route path="/alter-link/:kind" element={<OldLink />} />
             <Route path="/passwort-reset" element={<PasswordReset />} />
             <Route path="/account-signup" element={<Signup />} />
             <Route path="/manager-signup" element={<ManagerSignup />} />

@@ -30,12 +30,14 @@ The original is a React SPA (Tailwind, Radix-style dialogs, Recharts, Leaflet) w
 |---|---|
 | League (public) | `/` `/home` `/tabelle` `/kalender` `/match/:id` `/teamuebersicht` `/team/:slug` `/players` `/player/:slug` `/decklisten` `/deck/:id` `/statistik` `/ranking` `/news` `/rueckblick` |
 | Info | `/regelwerk` `/mitmachen` `/ueber-uns` `/partner` `/sponsoren` `/sponsoren/:slug` `/mediakit` `/impressum` `/datenschutz` |
-| Accounts | `/login` `/passwort-reset/:token` `/account-signup/:token` `/manager-signup/:token` `/roster/:token` (dropped: managers keep the roster) `/r/:token` (recruit) |
+| Accounts | `/login` `/passwort-reset/:token` `/account-signup/:token` `/manager-signup/:token` `/roster/:token` (dropped: managers keep the roster) `/r/:token` (draft room) |
 | Dashboards | `/admin` `/manager` `/judge` `/judge-test/:token` (ours: `/judge-test#<token>`) `/streamer` `/caster/:token` (ours: `/caster#<token>`); ours also `/overlay/{scoreboard,decks,lore}#<secret>` |
 | Streamers | `/streamer-team` `/streamer-team/:slug` |
 | Tournaments | `/qualifikation` `/qualifikation/anmelden` `/quali-turnier` `/quali-turnier/decklisten` `/quali-turnier/team/:name` `/set-champs` `/set-champs/ergebnisse` `/set-champs/rangliste` |
 | Community | `/community` `/community/termine` `/community/statistik` `/community/stores` `/community/stores/:id` `/community/events/:id` `/community/spieler/:id` |
 | Giveaways | `/gewinnspiel` `/gewinnspiel/:slug` |
+
+The server redirects the original's addresses with a token in the path to `/alter-link/<kind>`, a short page that says where to go now. The redirect drops the token, so it is in no later request, page count or log line of ours; a proxy in front that logs addresses still sees the first request.
 
 The live draft room has no route of its own. `/match/:id` returns `mode` (`recap` for finished matches, preview/draft while a match runs) and renders a `DraftRoom` on `/api/room/:id/*` with an `EventSource`.
 

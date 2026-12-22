@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -146,3 +148,51 @@ func TestSPACountsOnlyServedPages(t *testing.T) {
 type countFunc func(r *http.Request, p string)
 
 func (f countFunc) Count(r *http.Request, p string) { f(r, p) }
+
+func TestOldSiteLinksLoseTheirToken(t *testing.T) {
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	views := api.NewViews(st)
+	cfg := config{dataDir: t.TempDir(), webDir: t.TempDir(), publicURL: "https://liga.example", views: views}
+	writeFile(t, filepath.Join(cfg.webDir, "index.html"), testIndex)
+	h := routes(st, cfg, cfg.images(st))
+	do := func(method, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("User-Agent", browserUA)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	const token = "geheim123"
+	for _, kind := range oldLinks {
+		for _, path := range []string{"/" + kind + "/" + token, "/" + kind + "/" + token + "/", "/" + kind + "/" + token + "/mehr?x=1"} {
+			rec := do(http.MethodGet, path, "")
+			if to := rec.Header().Get("Location"); rec.Code != http.StatusFound || to != "/alter-link/"+kind || strings.Contains(rec.Body.String(), token) {
+				t.Errorf("%s: %d to %q", path, rec.Code, to)
+			}
+			do(http.MethodPost, "/api/public/view", `{"path":"`+path+`"}`)
+		}
+		for _, path := range []string{"/" + kind, "/" + kind + "/", "/alter-link/" + kind} {
+			if rec := do(http.MethodGet, path, ""); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `rel="canonical"`) {
+				t.Errorf("%s: %d %s", path, rec.Code, rec.Body)
+			}
+		}
+	}
+	if err := views.Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	counted, err := st.PageViewsByDay(context.Background(), "2000-01-01", "2100-01-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(counted) != 0 || strings.Contains(logged.String(), token) {
+		t.Errorf("counted %v, logged %s", counted, &logged)
+	}
+}
