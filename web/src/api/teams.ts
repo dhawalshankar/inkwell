@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getJSON } from "./client";
-import type { Stage, MatchStatus } from "./matches";
+import type { DuelDecision, Stage, MatchStatus } from "./matches";
 import { seasonQuery } from "./table";
 
 export type TeamListItem = {
@@ -82,6 +82,7 @@ export type TeamMatch = {
   awarded: boolean;
   deciders: number;
   overtime: number;
+  decidedBy?: DuelDecision;
 };
 
 export type InkStat = {

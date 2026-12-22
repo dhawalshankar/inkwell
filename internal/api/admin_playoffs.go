@@ -67,6 +67,8 @@ type adminKnockoutJSON struct {
 	Deciders    int     `json:"deciders"`
 	Games       int     `json:"games"`
 	Imported    bool    `json:"imported"`
+	// As in matchListItem.
+	DecidedBy store.DachDecision `json:"decidedBy,omitempty"`
 	// Why it can't be deleted: "result" (games, decks or a result) or "next"
 	// (a semi with the final or third after it); null if it can.
 	Blocked *string `json:"blocked"`
@@ -77,7 +79,7 @@ func toAdminKnockout(k store.KnockoutAdmin, blocked string) *adminKnockoutJSON {
 		ID: k.ID, Stage: k.Stage, TeamA: playoffTeam(k.TeamA), TeamB: playoffTeam(k.TeamB),
 		ScheduledAt: k.ScheduledAt, LocalDate: localMatchDate(k.ScheduledAt),
 		IsLive: k.IsLive, InReview: k.InReview, HasResult: k.HasResult, Published: k.Published,
-		Deciders: k.Deciders, Games: k.Games, Imported: k.Imported,
+		Deciders: k.Deciders, Games: k.Games, Imported: k.Imported, DecidedBy: k.DecidedBy,
 	}
 	if k.HasResult {
 		m.ScoreA, m.ScoreB = &k.GamesA, &k.GamesB

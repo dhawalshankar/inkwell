@@ -1,6 +1,7 @@
 import { Pin } from "lucide-react";
 import { Link, useSearchParams } from "react-router";
 import { useNews, type NewsMatch, type NewsPost, type NewsRecap, type NewsResponse } from "../api/content";
+import { decisionHint } from "../features/DecisionHint";
 import { Markdown } from "../features/Markdown";
 import { TeamCrest } from "../features/TeamCrest";
 import { de } from "../i18n/de";
@@ -56,12 +57,12 @@ export function PostCard({ post, headingLevel = 3 }: { post: NewsPost; headingLe
 }
 
 function MatchRow({ m, headline }: { m: NewsMatch; headline: boolean }) {
-  const decided = m.winsA !== m.winsB;
+  const hint = decisionHint(m.decidedBy) ?? (m.awarded ? t.awarded : undefined);
   return (
     <li>
       <Link
         to={`/match/${m.id}`}
-        aria-label={`${m.teamA} ${m.winsA}:${m.winsB} ${m.teamB}`}
+        aria-label={`${m.teamA} ${m.winsA}:${m.winsB} ${m.teamB}${hint ? ` (${hint})` : ""}`}
         className={cn(
           "grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 rounded-lg px-2 py-1.5 text-sm text-text no-underline",
           "hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-accent",
@@ -70,17 +71,17 @@ function MatchRow({ m, headline }: { m: NewsMatch; headline: boolean }) {
       >
         <span className="flex min-w-0 items-center gap-2">
           <TeamCrest slug={m.slugA} name={m.teamA} className="size-6" />
-          <span className={cn("truncate", decided && m.winsA > m.winsB && "font-semibold")}>{m.teamA}</span>
+          <span className={cn("truncate", m.winner === "A" && "font-semibold")}>{m.teamA}</span>
         </span>
         <span className="flex flex-col items-center">
           <span className="font-display text-base font-semibold tabular-nums">
             {m.winsA}:{m.winsB}
           </span>
-          {m.awarded && <span className="text-[0.7rem] text-muted">{t.awarded}</span>}
+          {hint && <span className="text-[0.7rem] whitespace-nowrap text-muted">{hint}</span>}
         </span>
         <span className="flex min-w-0 flex-row-reverse items-center gap-2 text-right">
           <TeamCrest slug={m.slugB} name={m.teamB} className="size-6" />
-          <span className={cn("truncate", decided && m.winsB > m.winsA && "font-semibold")}>{m.teamB}</span>
+          <span className={cn("truncate", m.winner === "B" && "font-semibold")}>{m.teamB}</span>
         </span>
       </Link>
     </li>

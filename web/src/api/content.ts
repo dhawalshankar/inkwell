@@ -2,9 +2,9 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { SiteContent } from "../shell/nav";
 import { getJSON } from "./client";
 import type { EloPlayer } from "./elo";
-import type { MatchListItem } from "./matches";
+import type { DuelDecision, MatchListItem } from "./matches";
 import type { ComboStat } from "./stats";
-import type { SeasonOption } from "./table";
+import type { SeasonOption, TableFormat } from "./table";
 import { seasonQuery } from "./table";
 
 export type NewsMatch = {
@@ -22,6 +22,8 @@ export type NewsMatch = {
   divisionNo: number;
   overtime: number;
   awarded: boolean;
+  winner: MatchListItem["winner"];
+  decidedBy?: DuelDecision;
 };
 
 export type NewsRecap = {
@@ -122,6 +124,7 @@ export type RecapDivision = {
 export type RecapResponse = {
   season: number | null;
   seasonName: string | null;
+  format: TableFormat;
   currentSeason: number | null;
   isCurrent: boolean;
   complete: boolean;
@@ -135,6 +138,7 @@ export type RecapResponse = {
     drawnGames: number;
     deciders: number;
     players: number;
+    timedDraws: number;
   };
   inks: { mostPlayed: ComboStat | null; best: ComboStat | null; minDecks: number };
   biggestWins: MatchListItem[];

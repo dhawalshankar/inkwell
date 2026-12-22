@@ -219,6 +219,9 @@ type briefingResultJSON struct {
 	Opponent     teamRefJSON `json:"opponent"`
 	ScoreFor     int         `json:"scoreFor"`
 	ScoreAgainst int         `json:"scoreAgainst"`
+	// "W", "D" or "L"; null for a relegation duel awaiting its ruling.
+	Result    *string            `json:"result"`
+	DecidedBy store.DachDecision `json:"decidedBy,omitempty"`
 }
 
 type briefingTeamJSON struct {
@@ -241,6 +244,9 @@ type headToHeadJSON struct {
 	Season  string  `json:"season"`
 	ScoreA  int     `json:"scoreA"`
 	ScoreB  int     `json:"scoreB"`
+	// From team A's view, as in briefingResultJSON.
+	Result    *string            `json:"result"`
+	DecidedBy store.DachDecision `json:"decidedBy,omitempty"`
 }
 
 // briefingDeckJSON: Table is nil before the decks are seated.
@@ -383,9 +389,10 @@ func (a *API) briefingTeam(ctx context.Context, side string, t store.BriefingTea
 			continue
 		}
 		r := briefingResultJSON{MatchID: h.ID, Date: h.ScheduledAt, Opponent: teamRefJSON{h.TeamB.Slug, h.TeamB.Name},
-			ScoreFor: h.GamesA, ScoreAgainst: h.GamesB}
+			ScoreFor: h.GamesA, ScoreAgainst: h.GamesB, Result: resultFor(h, "a"), DecidedBy: h.DecidedBy}
 		if h.TeamB.Slug == t.Slug {
 			r.Opponent, r.ScoreFor, r.ScoreAgainst = teamRefJSON{h.TeamA.Slug, h.TeamA.Name}, h.GamesB, h.GamesA
+			r.Result = resultFor(h, "b")
 		}
 		out.LastMatches = append(out.LastMatches, r)
 	}
@@ -408,9 +415,10 @@ func (a *API) headToHead(ctx context.Context, history []store.MatchSummary, m *s
 		if !h.Final() || h.ID == m.ID || (h.TeamA.Slug != opponent && h.TeamB.Slug != opponent) {
 			continue
 		}
-		e := headToHeadJSON{MatchID: h.ID, Date: h.ScheduledAt, Season: names[h.SeasonID], ScoreA: h.GamesA, ScoreB: h.GamesB}
+		e := headToHeadJSON{MatchID: h.ID, Date: h.ScheduledAt, Season: names[h.SeasonID], ScoreA: h.GamesA, ScoreB: h.GamesB,
+			Result: resultFor(h, "a"), DecidedBy: h.DecidedBy}
 		if h.TeamA.Slug == opponent {
-			e.ScoreA, e.ScoreB = h.GamesB, h.GamesA
+			e.ScoreA, e.ScoreB, e.Result = h.GamesB, h.GamesA, resultFor(h, "b")
 		}
 		out = append(out, e)
 	}

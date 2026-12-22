@@ -31,7 +31,7 @@ function briefing(over: Partial<Briefing> = {}): Briefing {
           { slug: "bea-berg", name: "Bea Berg", role: "player", elo: null, games: 0, wins: 0 },
         ],
         inks: [{ combo: "amber_steel", games: 4 }],
-        lastMatches: [{ matchId: 101, date: "2026-11-01T15:00:00Z", opponent: { slug: "lore-owls", name: "Lore Owls" }, scoreFor: 4, scoreAgainst: 2 }],
+        lastMatches: [{ matchId: 101, date: "2026-11-01T15:00:00Z", opponent: { slug: "lore-owls", name: "Lore Owls" }, scoreFor: 2, scoreAgainst: 2, result: "W", decidedBy: "games" }],
       },
       {
         side: "b",
@@ -47,7 +47,7 @@ function briefing(over: Partial<Briefing> = {}): Briefing {
         lastMatches: [],
       },
     ],
-    headToHead: [{ matchId: 55, date: "2025-10-12T14:00:00Z", season: "Saison 1", scoreA: 3, scoreB: 3 }],
+    headToHead: [{ matchId: 55, date: "2025-10-12T14:00:00Z", season: "Saison 1", scoreA: 3, scoreB: 3, result: "D" }],
     decks: hiddenDecks,
     streamer: { name: "Demo-Streamer" },
     coStreamer: "Kim",

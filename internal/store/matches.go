@@ -65,6 +65,8 @@ type MatchSummary struct {
 	Deciders int
 	// Games that went to overtime, drawn ones included.
 	Overtime int
+	// For a duel, GamesA and GamesB are its tables won.
+	DuelResult
 }
 
 func (m MatchSummary) Final() bool { return m.HasResult && m.Published }
@@ -77,23 +79,29 @@ const matchSummaryQuery = `
 	       COALESCE(m.score_a, COUNT(CASE WHEN g.winner = 'a' THEN 1 END)),
 	       COALESCE(m.score_b, COUNT(CASE WHEN g.winner = 'b' THEN 1 END)),
 	       COUNT(DISTINCT CASE WHEN g.table_no > 3 THEN g.table_no END),
-	       COUNT(CASE WHEN g.overtime THEN 1 END)
+	       COUNT(CASE WHEN g.overtime THEN 1 END), ` + duelColumns + `
 	FROM matches m
 	LEFT JOIN matchdays md ON md.id = m.matchday_id
 	JOIN season_teams sa ON sa.season_id = m.season_id AND sa.team_id = m.team_a
 	JOIN teams ta ON ta.id = m.team_a
 	JOIN teams tb ON tb.id = m.team_b
-	LEFT JOIN games g ON g.match_id = m.id AND m.published`
+	LEFT JOIN games g ON g.match_id = m.id AND m.published` + duelJoin
 
 func scanMatchSummary(row interface{ Scan(...any) error }) (MatchSummary, error) {
 	var m MatchSummary
-	err := row.Scan(&m.ID, &m.SeasonID, &m.Stage, &m.MatchdayID, &m.MatchdayNo, &m.Division,
+	err := row.Scan(append([]any{&m.ID, &m.SeasonID, &m.Stage, &m.MatchdayID, &m.MatchdayNo, &m.Division,
 		&m.TeamA.Slug, &m.TeamA.Name, &m.TeamA.HasLogo, &m.TeamB.Slug, &m.TeamB.Name, &m.TeamB.HasLogo,
 		&m.ScheduledAt, &m.StreamURL, &m.VodURL, &m.Published, &m.HasResult, &m.IsLive, &m.InReview, &m.Featured,
-		&m.Awarded, &m.GamesA, &m.GamesB, &m.Deciders, &m.Overtime)
+		&m.Awarded, &m.GamesA, &m.GamesB, &m.Deciders, &m.Overtime}, m.scanInto()...)...)
+	m.HasResult, m.GamesA, m.GamesB = m.score(m.HasResult, m.GamesA, m.GamesB)
+	if m.IsDuel {
+		m.Awarded = m.NoShow != ""
+		m.Deciders = m.captainDeciders()
+	}
 	if !m.Published {
 		// score_a/score_b aren't public before the result is either.
-		m.Awarded, m.GamesA, m.GamesB = false, 0, 0
+		m.Awarded, m.GamesA, m.GamesB, m.Deciders = false, 0, 0, 0
+		m.DuelResult = DuelResult{IsDuel: m.IsDuel}
 	}
 	return m, err
 }

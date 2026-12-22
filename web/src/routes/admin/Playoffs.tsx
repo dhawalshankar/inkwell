@@ -20,6 +20,7 @@ import {
 } from "../../api/adminPlayoffs";
 import { fieldError, formError } from "../../api/client";
 import { ChampionshipCard, ChampionshipDialog, type ChampionshipStep } from "./PlayoffsChampionship";
+import { DecisionHint } from "../../features/DecisionHint";
 import { DangerItem, RowMenu } from "../../features/admin/AdminTable";
 import { ConfirmDialog } from "../../features/admin/ConfirmDialog";
 import { ImportedBadge } from "../../features/admin/Imported";
@@ -192,8 +193,9 @@ function KnockoutRow({ match: k, dialog }: { match: AdminKnockout; dialog: Dialo
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span className="break-words">{pairing(k)}</span>
           {k.scoreA != null && k.scoreB != null && <span className="font-medium tabular-nums">{t.score(k.scoreA, k.scoreB)}</span>}
-          {k.deciders > 0 && <span className="text-xs text-muted">{t.deciders(k.deciders)}</span>}
-          {k.hasResult && !k.winner && <span className="text-xs text-warning">{t.level}</span>}
+          <DecisionHint by={k.decidedBy} />
+          {k.deciders > 0 && !k.decidedBy && <span className="text-xs text-muted">{t.deciders(k.deciders)}</span>}
+          {k.hasResult && !k.winner && !k.decidedBy && <span className="text-xs text-warning">{t.level}</span>}
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
           <span>{date ?? t.noDate}</span>

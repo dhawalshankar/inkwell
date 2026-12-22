@@ -125,6 +125,23 @@ function renderTeam(path: string) {
   );
 }
 
+test("a duel level on tables counts as decided, one awaiting its ruling as open", async () => {
+  stubAPI({
+    "/api/public/team/ink-crows": detail({
+      played: [
+        match(21, { ownScore: 2, oppScore: 2, result: "W", decidedBy: "games" }),
+        match(20, { ownScore: 2, oppScore: 2, result: undefined, decidedBy: "pending_ruling", opponent: "Playing Ducks", opponentSlug: "playing-ducks" }),
+      ],
+    }),
+  });
+  renderTeam("/team/ink-crows");
+  const won = await screen.findByRole("link", { name: /2:2, nach Spielen$/ });
+  expect(within(won).getByTitle("Sieg")).toBeInTheDocument();
+  const open = screen.getByRole("link", { name: /Playing Ducks, 2:2, Entscheidung offen$/ });
+  expect(open).toHaveTextContent("2:2");
+  expect(within(open).queryByTitle(/Sieg|Unentschieden|Niederlage|Remis/)).not.toBeInTheDocument();
+});
+
 test("shows a team's season, roster, inks, matches and history", async () => {
   stubAPI({ "/api/public/team/ink-crows": detail() });
   renderTeam("/team/ink-crows");

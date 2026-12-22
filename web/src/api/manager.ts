@@ -1,6 +1,7 @@
 import { hashKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getJSON, postFile, postJSON } from "./client";
-import type { Stage } from "./matches";
+import type { DuelDecision, Stage } from "./matches";
+import type { FormResult } from "./table";
 import type { RosterRole } from "./teams";
 
 export type ManagerTeamRef = { slug: string; name: string; logoUrl: string | null };
@@ -21,6 +22,8 @@ export type ManagerMatch = {
   hasResult: boolean;
   scoreFor: number | null;
   scoreAgainst: number | null;
+  result: FormResult | null;
+  decidedBy?: DuelDecision;
   // Who judges and streams it, and where to watch: the stream, and the recording once there is one.
   judge: string | null;
   streamer: string | null;

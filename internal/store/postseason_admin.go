@@ -60,14 +60,15 @@ type KnockoutAdmin struct {
 	Games       int
 	Decks       int
 	Imported    bool
+	DuelResult
 }
 
-// Winner is "a", "b" or "" while there is no result or the match is level.
+// Winner is "a", "b" or "" while there is no result or nobody has won.
 func (k KnockoutAdmin) Winner() string {
 	if !k.HasResult {
 		return ""
 	}
-	return league.KnockoutWinner(k.GamesA, k.GamesB)
+	return k.winner(k.GamesA, k.GamesB)
 }
 
 // Final says the result is out: entered and published. Before that a final or
@@ -148,11 +149,11 @@ func knockoutsAdmin(ctx context.Context, q querier, where string, args ...any) (
 		       (SELECT COUNT(DISTINCT g.table_no) FROM games g WHERE g.match_id = m.id AND g.table_no > 3),
 		       (SELECT COUNT(*) FROM games g WHERE g.match_id = m.id),
 		       (SELECT COUNT(*) FROM deck_submissions d WHERE d.match_id = m.id),
-		       m.source_id IS NOT NULL
+		       m.source_id IS NOT NULL, `+duelColumns+`
 		FROM matches m
 		JOIN season_teams sa ON sa.season_id = m.season_id AND sa.team_id = m.team_a
 		JOIN teams ta ON ta.id = m.team_a
-		JOIN teams tb ON tb.id = m.team_b
+		JOIN teams tb ON tb.id = m.team_b`+duelJoin+`
 		WHERE m.stage <> 'regular' AND `+where+`
 		ORDER BY m.id`, args...)
 	if err != nil {
@@ -162,13 +163,15 @@ func knockoutsAdmin(ctx context.Context, q querier, where string, args ...any) (
 	out := []KnockoutAdmin{}
 	for rows.Next() {
 		var k KnockoutAdmin
-		err := rows.Scan(&k.ID, &k.Stage, &k.Division,
+		err := rows.Scan(append([]any{&k.ID, &k.Stage, &k.Division,
 			&k.TeamA.Slug, &k.TeamA.Name, &k.TeamA.HasLogo, &k.TeamB.Slug, &k.TeamB.Name, &k.TeamB.HasLogo,
 			&k.ScheduledAt, &k.IsLive, &k.InReview, &k.Published, &k.HasResult,
-			&k.GamesA, &k.GamesB, &k.Deciders, &k.Games, &k.Decks, &k.Imported)
+			&k.GamesA, &k.GamesB, &k.Deciders, &k.Games, &k.Decks, &k.Imported}, k.scanInto()...)...)
 		if err != nil {
 			return nil, err
 		}
+		k.HasResult, k.GamesA, k.GamesB = k.score(k.HasResult, k.GamesA, k.GamesB)
+		k.Deciders += k.captainDeciders()
 		out = append(out, k)
 	}
 	return out, rows.Err()

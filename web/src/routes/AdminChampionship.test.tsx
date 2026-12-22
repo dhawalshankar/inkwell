@@ -152,7 +152,7 @@ test("the final is drawn from the semis' confirmed revisions", async () => {
   );
   const user = userEvent.setup();
   render();
-  expect(await screen.findByText("per Kapitäns-Bo1")).toBeInTheDocument();
+  expect(await screen.findByText("Kapitäns-Bo1")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Halbfinals zurückziehen" })).toBeDisabled();
   await user.click(screen.getByRole("button", { name: "Finale setzen" }));
   const dialog = within(await screen.findByRole("dialog", { name: "Finale setzen?" }));

@@ -129,6 +129,9 @@ type managerMatchJSON struct {
 	HasResult    bool        `json:"hasResult"`
 	ScoreFor     *int        `json:"scoreFor"`
 	ScoreAgainst *int        `json:"scoreAgainst"`
+	// "W", "D" or "L"; null while the result isn't out or its ruling is pending.
+	Result    *string            `json:"result"`
+	DecidedBy store.DachDecision `json:"decidedBy,omitempty"`
 	// Who judges and streams it, and where to watch: the stream, and the
 	// recording once there is one.
 	Judge     *string `json:"judge"`
@@ -162,9 +165,9 @@ func deref(p *string) string {
 
 func toManagerMatch(m store.MatchSummary, teamSlug string) managerMatchJSON {
 	isA := m.TeamA.Slug == teamSlug
-	opp, scoreFor, scoreAgainst := m.TeamB, m.GamesA, m.GamesB
+	opp, scoreFor, scoreAgainst, side := m.TeamB, m.GamesA, m.GamesB, "a"
 	if !isA {
-		opp, scoreFor, scoreAgainst = m.TeamA, m.GamesB, m.GamesA
+		opp, scoreFor, scoreAgainst, side = m.TeamA, m.GamesB, m.GamesA, "b"
 	}
 	out := managerMatchJSON{
 		ID: m.ID, Stage: m.Stage, ScheduledAt: m.ScheduledAt, Opponent: teamRefJSON{opp.Slug, opp.Name},
@@ -176,6 +179,7 @@ func toManagerMatch(m store.MatchSummary, teamSlug string) managerMatchJSON {
 	}
 	if m.Final() {
 		out.ScoreFor, out.ScoreAgainst = &scoreFor, &scoreAgainst
+		out.Result, out.DecidedBy = resultFor(m, side), m.DecidedBy
 	}
 	return out
 }

@@ -8,6 +8,7 @@ import { InkStats } from "../features/InkStats";
 import { StatusBadge } from "../features/MatchCard";
 import { MyTeamButton } from "../features/MyTeamButton";
 import { PlayerAvatar } from "../features/PlayerAvatar";
+import { DecisionHint, decisionHint } from "../features/DecisionHint";
 import { ResultBadge } from "../features/ResultBadge";
 import { TeamCrest } from "../features/TeamCrest";
 import { de } from "../i18n/de";
@@ -127,12 +128,13 @@ function RosterCard({ p }: { p: RosterPlayer }) {
 
 function MatchRow({ m }: { m: TeamMatch }) {
   const date = m.scheduledAt ? formatMatchDate(m.scheduledAt) : null;
-  const played = m.result !== undefined;
+  const played = m.ownScore !== undefined;
+  const hint = decisionHint(m.decidedBy);
   return (
     <li>
       <Link
         to={`/match/${m.id}`}
-        aria-label={`${t.matchday(m.spieltag)}, ${t.versus(m.opponent)}${played ? `, ${m.ownScore}:${m.oppScore}` : ""}`}
+        aria-label={`${t.matchday(m.spieltag)}, ${t.versus(m.opponent)}${played ? `, ${m.ownScore}:${m.oppScore}` : ""}${hint ? `, ${hint}` : ""}`}
         className={cn(
           "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 bg-surface px-4 py-3 text-sm text-text no-underline transition duration-150",
           "hover:bg-surface-2 hover:[--frame-bg:var(--surface-2)] focus-visible:outline-2 focus-visible:outline-accent",
@@ -158,10 +160,13 @@ function MatchRow({ m }: { m: TeamMatch }) {
           )}
           {played ? (
             <>
-              <span className="font-display text-2xl leading-none font-semibold tabular-nums">
-                {m.ownScore}:{m.oppScore}
+              <span className="flex flex-col items-center gap-1">
+                <span className="font-display text-2xl leading-none font-semibold tabular-nums">
+                  {m.ownScore}:{m.oppScore}
+                </span>
+                <DecisionHint by={m.decidedBy} />
               </span>
-              <ResultBadge result={m.result!} />
+              {m.result && <ResultBadge result={m.result} />}
             </>
           ) : (
             <StatusBadge status={m.status} />

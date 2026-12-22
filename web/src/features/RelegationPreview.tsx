@@ -4,6 +4,7 @@ import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
 import { formatMatchDate } from "../lib/format";
 import { Badge } from "../ui";
+import { decisionHint } from "./DecisionHint";
 import { LiveBadge } from "./MatchCard";
 import { TeamLink } from "./NameLink";
 import { TeamCrest } from "./TeamCrest";
@@ -58,9 +59,9 @@ function Played({ match, winnerDivision }: { match: RelegationMatch; winnerDivis
         ) : match.inReview ? (
           de.status.review
         ) : match.winnerTeam ? (
-          t.stays(match.winnerTeam, winnerDivision)
+          [decisionHint(match.decidedBy), t.stays(match.winnerTeam, winnerDivision)].filter(Boolean).join(" · ")
         ) : (
-          (date ?? t.scheduled)
+          (decisionHint(match.decidedBy) ?? date ?? t.scheduled)
         )}
       </span>
     </>

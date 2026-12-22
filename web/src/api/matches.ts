@@ -7,6 +7,8 @@ import type { SeasonOption } from "./table";
 export type MatchStatus = "scheduled" | "live" | "review" | "pending" | "finished";
 export type Stage = "regular" | "semi1" | "semi2" | "final" | "third" | "div1_relegation" | "qualifier_relegation";
 
+export type DuelDecision = "tables" | "games" | "draw" | "no_show" | "captain" | "ruling" | "pending_ruling";
+
 export type MatchListItem = {
   id: number;
   teamA: string;
@@ -36,6 +38,10 @@ export type MatchListItem = {
   vodUrl: string | null;
   deciders: number;
   overtime: number;
+  // Not to be derived from winsA and winsB: a Season 4 duel level on tables can have a winner.
+  winner: "A" | "B" | "D" | null;
+  // Only on Season 4 duels with a result.
+  decidedBy?: DuelDecision;
 };
 
 export type Matchday = {
@@ -162,7 +168,7 @@ export type MatchDetail = {
 
 export type DachResult = {
   revision: number;
-  decidedBy: "tables" | "games" | "draw" | "no_show" | "captain" | "ruling" | "pending_ruling";
+  decidedBy: DuelDecision;
   // For a no-show, tables and games are the league's no-show score.
   noShow: Side | null;
   tablesA: number;

@@ -191,6 +191,8 @@ The list ends at 022. Later files say at their top what they are for.
 - Full decklists show once their match is finished and published (`/api/public/deck/{id}/pdf` too). Before that only the two teams see anything: own decks always, the opponent's inks from 30 minutes before the start.
 - Player stats count only finished, published matches. They leave out awarded games and count drawn games as played.
 - `/statistik` counts regular matches only.
+- A Season 4 duel level on tables can still have a winner. Its winner and how it was decided come from `store.DuelResult`, never from comparing the two scores: the API sends `winner` (or `result`) and `decidedBy`. Outside the table, a duel's score is its tables won, 4:0 for a no-show.
+- `Store.Standings` ranks a season by its own format, so every page that names a rank or points agrees with `/tabelle`. `Store.Appearances` lists the tables behind the play statistics: for Season 4 the individual Bo3s played to an end, without conceded or forfeited tables and without the captains' Bo1. There is no overtime in Season 4; the pages show Bo3s drawn on time instead.
 - Player `discord` is never public.
 
 ## CI

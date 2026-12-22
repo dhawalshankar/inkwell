@@ -168,7 +168,8 @@ func (s *Store) TeamMatches(ctx context.Context, slug string) ([]MatchSummary, e
 
 // Appearance is one side of one table of a finished, published match, as the
 // player and team at that side saw it. Awarded games aren't counted, since they
-// weren't played.
+// weren't played. Of a duel only the individual Bo3s played to an end are
+// listed: neither conceded or forfeited tables nor the captains' Bo1.
 type Appearance struct {
 	MatchID     int64
 	SeasonID    int64
@@ -190,6 +191,10 @@ type Appearance struct {
 	Drawn          int
 	// Games that went to overtime, drawn ones included.
 	Overtime int
+	Decider  bool
+	// A duel's Bo3 that time ended without a winner. Won and Lost are the games
+	// finished until then.
+	TimedDraw bool
 }
 
 func (a Appearance) Games() int { return a.Won + a.Lost + a.Drawn }
@@ -207,22 +212,33 @@ func (s *Store) Appearances(ctx context.Context, f AppearanceFilter) ([]Appearan
 		WITH sides AS (
 			SELECT m.id AS match_id, m.season_id, m.stage, m.matchday_id, m.scheduled_at, p.table_no, 'a' AS side,
 			       m.team_a AS team_id, m.team_b AS opp_id, p.player_a AS player_id, p.player_b AS opp_player_id,
-			       p.ink_a AS ink
+			       p.ink_a AS ink, NULL AS won, NULL AS lost, p.table_no > 3 AS decider, 0 AS timed_draw
 			FROM matches m JOIN pairings p ON p.match_id = m.id
 			WHERE m.published AND m.has_result
 			UNION ALL
 			SELECT m.id, m.season_id, m.stage, m.matchday_id, m.scheduled_at, p.table_no, 'b',
-			       m.team_b, m.team_a, p.player_b, p.player_a, p.ink_b
+			       m.team_b, m.team_a, p.player_b, p.player_a, p.ink_b, NULL, NULL, p.table_no > 3, 0
 			FROM matches m JOIN pairings p ON p.match_id = m.id
 			WHERE m.published AND m.has_result
+			UNION ALL
+			SELECT m.id, m.season_id, m.stage, m.matchday_id, m.scheduled_at, d.table_no, side.name,
+			       iif(side.name = 'a', m.team_a, m.team_b), iif(side.name = 'a', m.team_b, m.team_a),
+			       iif(side.name = 'a', d.player_a, d.player_b), iif(side.name = 'a', d.player_b, d.player_a), deck.inks,
+			       iif(side.name = 'a', d.games_a, d.games_b), iif(side.name = 'a', d.games_b, d.games_a), 0, d.outcome = 'draw'
+			FROM matches m
+			JOIN dach_results r ON r.match_id = m.id AND r.superseded_at IS NULL
+			JOIN dach_result_tables d ON d.result_id = r.id AND d.kind = 'table' AND d.status = 'completed'
+			JOIN (SELECT 'a' AS name UNION ALL SELECT 'b') side
+			LEFT JOIN deck_submissions deck ON deck.id = iif(side.name = 'a', d.deck_a, d.deck_b)
+			WHERE m.published AND m.competition_format = 'dach2027'
 		)
 		SELECT s.match_id, s.season_id, s.stage, md.no, s.scheduled_at, s.table_no, st.division, s.side = 'a',
 		       t.slug, t.name, t.logo_path IS NOT NULL, o.slug, o.name, o.logo_path IS NOT NULL,
 		       pl.slug, pl.name, pl.nickname, op.slug, op.name, op.nickname, s.ink,
-		       COUNT(CASE WHEN NOT g.awarded AND g.winner = s.side THEN 1 END),
-		       COUNT(CASE WHEN NOT g.awarded AND g.winner NOT IN (s.side, 'draw') THEN 1 END),
+		       COALESCE(s.won, COUNT(CASE WHEN NOT g.awarded AND g.winner = s.side THEN 1 END)),
+		       COALESCE(s.lost, COUNT(CASE WHEN NOT g.awarded AND g.winner NOT IN (s.side, 'draw') THEN 1 END)),
 		       COUNT(CASE WHEN NOT g.awarded AND g.winner = 'draw' THEN 1 END),
-		       COUNT(CASE WHEN NOT g.awarded AND g.overtime THEN 1 END)
+		       COUNT(CASE WHEN NOT g.awarded AND g.overtime THEN 1 END), s.decider, s.timed_draw
 		FROM sides s
 		JOIN teams t ON t.id = s.team_id
 		JOIN teams o ON o.id = s.opp_id
@@ -246,7 +262,7 @@ func (s *Store) Appearances(ctx context.Context, f AppearanceFilter) ([]Appearan
 		err := rows.Scan(&a.MatchID, &a.SeasonID, &a.Stage, &a.MatchdayNo, &a.ScheduledAt, &a.TableNo, &a.Division, &a.Home,
 			&a.Team.Slug, &a.Team.Name, &a.Team.HasLogo, &a.Opponent.Slug, &a.Opponent.Name, &a.Opponent.HasLogo,
 			&pSlug, &pName, &pNick, &oSlug, &oName, &oNick, &a.Ink,
-			&a.Won, &a.Lost, &a.Drawn, &a.Overtime)
+			&a.Won, &a.Lost, &a.Drawn, &a.Overtime, &a.Decider, &a.TimedDraw)
 		if err != nil {
 			return nil, err
 		}

@@ -55,7 +55,11 @@ func (a *API) calendar(w http.ResponseWriter, r *http.Request) error {
 		}
 		summary := m.TeamA.Name + " – " + m.TeamB.Name
 		if m.Final() {
-			summary += fmt.Sprintf(" (%d:%d)", m.GamesA, m.GamesB)
+			score := fmt.Sprintf("%d:%d", m.GamesA, m.GamesB)
+			if note := m.DecisionNote(); note != "" {
+				score += ", " + note
+			}
+			summary += " (" + score + ")"
 		}
 		cal.line("BEGIN:VEVENT")
 		cal.line("UID:match-" + strconv.FormatInt(m.ID, 10) + "@inkwell")

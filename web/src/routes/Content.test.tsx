@@ -37,8 +37,8 @@ const news: NewsResponse = {
       headline: "Spieltag 2: Night Owls gewinnt 4:0 gegen Playing Ducks",
       intro: "Vom 2. Spieltag sind 2 von 3 Matches gespielt, in Division 1 und 2.",
       matches: [
-        { teamA: "Ink Crows", teamB: "Battle Bears", winsA: 3, winsB: 3, division: "1", matchDate: "2026-09-22T20:00", id: 11, slugA: "crows", slugB: "bears", logoA: null, logoB: null, divisionNo: 1, overtime: 0, awarded: false },
-        { teamA: "Playing Ducks", teamB: "Night Owls", winsA: 0, winsB: 4, division: "2", matchDate: "2026-09-23T20:00", id: 12, slugA: "ducks", slugB: "owls", logoA: null, logoB: null, divisionNo: 2, overtime: 1, awarded: false },
+        { teamA: "Ink Crows", teamB: "Battle Bears", winner: "D", winsA: 3, winsB: 3, division: "1", matchDate: "2026-09-22T20:00", id: 11, slugA: "crows", slugB: "bears", logoA: null, logoB: null, divisionNo: 1, overtime: 0, awarded: false },
+        { teamA: "Playing Ducks", teamB: "Night Owls", winner: "B", winsA: 0, winsB: 4, division: "2", matchDate: "2026-09-23T20:00", id: 12, slugA: "ducks", slugB: "owls", logoA: null, logoB: null, divisionNo: 2, overtime: 1, awarded: false },
       ],
       matchdayId: 5,
       matchdayNo: 2,
@@ -83,7 +83,7 @@ test("the news season comes from the URL", async () => {
 function match(id: number, status: MatchListItem["status"], scheduledAt: string | null, extra: Partial<MatchListItem> = {}): MatchListItem {
   return {
     id, teamA: "Ink Crows", teamB: "Battle Bears", division: "1", logoA: null, logoB: null, matchDate: null, published: status === "finished",
-    spieltag: "1", isPlayoff: false, stageLabel: null, streamUrl: null, isLive: status === "live", featured: false, winsA: 4, winsB: 2,
+    spieltag: "1", isPlayoff: false, stageLabel: null, streamUrl: null, isLive: status === "live", featured: false, winner: "A", winsA: 4, winsB: 2,
     hasResult: status === "finished", season: 2, slugA: "crows", slugB: "bears", divisionNo: 1, stage: "regular", matchdayId: 1,
     status, scheduledAt, vodUrl: null, deciders: 0, overtime: 0, ...extra,
   };
@@ -92,6 +92,7 @@ function match(id: number, status: MatchListItem["status"], scheduledAt: string 
 const recap: RecapResponse = {
   season: 1,
   seasonName: "Saison 1",
+  format: "legacy",
   currentSeason: 2,
   isCurrent: false,
   complete: true,
@@ -109,13 +110,13 @@ const recap: RecapResponse = {
     },
     { division: "Division 2", divisionNo: 2, leader: null, champion: null, runnerUp: null, third: null, topPlayers: [] },
   ],
-  totals: { matches: 100, scheduled: 100, games: 586, overtimeGames: 35, overtimePercent: 6, drawnGames: 16, deciders: 6, players: 113 },
+  totals: { matches: 100, scheduled: 100, games: 586, overtimeGames: 35, overtimePercent: 6, drawnGames: 16, deciders: 6, players: 113, timedDraws: 0 },
   inks: {
     mostPlayed: { combo: "emerald_sapphire", label: "Emerald / Sapphire", decks: 55, games: 109, wins: 48, losses: 57, draws: 4, winrate: 44.04, inks: ["Emerald", "Sapphire"] },
     best: { combo: "amber_emerald", label: "Amber / Emerald", decks: 20, games: 38, wins: 22, losses: 15, draws: 1, winrate: 57.89, inks: ["Amber", "Emerald"] },
     minDecks: 5,
   },
-  biggestWins: [match(7, "finished", "2025-09-08T18:00:00Z", { winsA: 6, winsB: 0 })],
+  biggestWins: [match(7, "finished", "2025-09-08T18:00:00Z", { winsA: 6, winsB: 0, winner: "A" })],
   seasonOptions: seasons,
   generatedAt: 0,
 };

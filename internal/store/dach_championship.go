@@ -61,23 +61,13 @@ const (
 type DachKnockout struct {
 	KnockoutAdmin
 	// 0 while there is no current result (never published, or reopened).
-	Revision  int
-	DecidedBy DachDecision
-	// "a", "b", or "" without a winner.
-	DuelWinner string
+	Revision int
 	// Room events and result revisions, which keep the match from being deleted.
 	RoomEvents int
 	Results    int
 }
 
 func (k DachKnockout) played() bool { return k.RoomEvents > 0 || k.Results > 0 || k.IsLive }
-
-func (k DachKnockout) winnerTeam() league.Team {
-	if k.DuelWinner == "a" {
-		return k.TeamA
-	}
-	return k.TeamB
-}
 
 // decided says the current result names a winner the bracket may advance:
 // regulation, a no-show or the captains' Bo1 the result needed.
@@ -187,19 +177,14 @@ func dachKnockouts(ctx context.Context, q querier, seasonID int64) (map[string]D
 	out := map[string]DachKnockout{}
 	for _, k := range list {
 		d := DachKnockout{KnockoutAdmin: k}
-		var winner sql.NullString
-		var decided sql.NullString
 		err := q.QueryRowContext(ctx, `SELECT
 				coalesce((SELECT revision FROM dach_results WHERE match_id = ?1 AND superseded_at IS NULL), 0),
-				(SELECT decided_by FROM dach_results WHERE match_id = ?1 AND superseded_at IS NULL),
-				(SELECT winner FROM dach_results WHERE match_id = ?1 AND superseded_at IS NULL),
 				(SELECT count(*) FROM room_events WHERE match_id = ?1),
 				(SELECT count(*) FROM dach_results WHERE match_id = ?1)`, k.ID).
-			Scan(&d.Revision, &decided, &winner, &d.RoomEvents, &d.Results)
+			Scan(&d.Revision, &d.RoomEvents, &d.Results)
 		if err != nil {
 			return nil, err
 		}
-		d.DecidedBy, d.DuelWinner = DachDecision(decided.String), winner.String
 		out[k.Stage] = d
 	}
 	return out, nil

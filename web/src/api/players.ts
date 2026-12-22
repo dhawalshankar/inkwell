@@ -58,6 +58,7 @@ export type RecentTable = {
   teamSlug: string;
   season: number;
   spieltag: string;
+  timedDraw?: boolean;
   stageLabel: string | null;
   scheduledAt: string | null;
 };

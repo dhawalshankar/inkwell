@@ -135,6 +135,8 @@ type recentTable struct {
 	Spieltag           string  `json:"spieltag"`
 	StageLabel         *string `json:"stageLabel"`
 	ScheduledAt        *string `json:"scheduledAt"`
+	// Time ended the Bo3 without a winner, whoever led in games.
+	TimedDraw bool `json:"timedDraw,omitempty"`
 }
 
 type playedDeck struct {
@@ -165,7 +167,7 @@ func newRecentTable(ap store.Appearance) recentTable {
 	rt := recentTable{
 		MatchID: ap.MatchID, Date: localMatchDate(ap.ScheduledAt), Opponent: ap.Opponent.Name, TableIndex: ap.TableNo - 1,
 		Ink: ap.Ink, GamesWon: ap.Won, GamesLost: ap.Lost, HadOvertime: ap.Overtime > 0,
-		TableNo: ap.TableNo, IsDecider: ap.TableNo > 3, GamesDrawn: ap.Drawn, OpponentSlug: ap.Opponent.Slug,
+		TableNo: ap.TableNo, IsDecider: ap.Decider, TimedDraw: ap.TimedDraw, GamesDrawn: ap.Drawn, OpponentSlug: ap.Opponent.Slug,
 		Team: ap.Team.Name, TeamSlug: ap.Team.Slug, Season: ap.SeasonID, Spieltag: spieltagOf(ap.Stage, ap.MatchdayNo),
 		StageLabel: stageLabel(ap.Stage), ScheduledAt: ap.ScheduledAt,
 	}

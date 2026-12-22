@@ -4,6 +4,7 @@ import { InkPair } from "../features/InkPair";
 import { InkStats } from "../features/InkStats";
 import { OvertimeChart } from "../features/OvertimeChart";
 import { de } from "../i18n/de";
+import { cn } from "../lib/cn";
 import { useTitle } from "../lib/useTitle";
 import { Button, Card, CardBody, CardHeader, CardTitle, EmptyState, Query, Select, Skeleton, StatTile } from "../ui";
 
@@ -69,18 +70,26 @@ function Results({ data, minDecks, onMinDecks, onReset }: {
       </EmptyState>
     );
   }
+  // Season 4 plays on time: there is no overtime to show.
+  const duels = data.format === "dach2027";
   const combos = data.inkCombos.filter((c) => c.decks >= minDecks);
   return (
     <>
-      <dl className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <dl className={cn("mb-6 grid grid-cols-2 gap-2", duels ? "sm:grid-cols-3" : "sm:grid-cols-4")}>
         <StatTile label={t.matches} value={s.publishedMatches} />
         <StatTile label={t.games} value={s.totalSingleGames} />
-        <StatTile label={t.overtime} value={`${pct.format(s.overtimePercent)} %`} hint={t.overtimeHint(s.overtimeSingleGames)} />
-        <StatTile label={t.draws} value={s.drawnSingleGames} hint={t.drawsHint} />
+        {duels ? (
+          <StatTile label={t.timedDraws} value={s.timedDraws} hint={t.timedDrawsHint} />
+        ) : (
+          <>
+            <StatTile label={t.overtime} value={`${pct.format(s.overtimePercent)} %`} hint={t.overtimeHint(s.overtimeSingleGames)} />
+            <StatTile label={t.draws} value={s.drawnSingleGames} hint={t.drawsHint} />
+          </>
+        )}
       </dl>
       {s.matchesWithoutInks > 0 && <p className="-mt-3 mb-6 text-xs text-muted">{t.withoutInks(s.matchesWithoutInks)}</p>}
       <Highlight data={data} />
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className={cn("grid grid-cols-1 gap-6", !duels && "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]")}>
         <Card>
           <CardHeader className="flex-wrap">
             <div>
@@ -99,14 +108,16 @@ function Results({ data, minDecks, onMinDecks, onReset }: {
             <InkStats rows={combos} shown={Infinity} empty={t.noCombos} />
           </CardBody>
         </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>{t.overtimeTitle}</CardTitle>
-          </CardHeader>
-          <CardBody>
-            <OvertimeChart rows={data.overtimeBySpieltag} />
-          </CardBody>
-        </Card>
+        {!duels && (
+          <Card>
+            <CardHeader>
+              <CardTitle>{t.overtimeTitle}</CardTitle>
+            </CardHeader>
+            <CardBody>
+              <OvertimeChart rows={data.overtimeBySpieltag} />
+            </CardBody>
+          </Card>
+        )}
       </div>
     </>
   );
@@ -150,7 +161,7 @@ export default function Statistik() {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-3xl">{t.title}</h1>
-          <p className="mt-2 max-w-xl text-muted">{t.intro}</p>
+          <p className="mt-2 max-w-xl text-muted">{data?.format === "dach2027" ? t.introDuels : t.intro}</p>
         </div>
         {options.length > 1 && data?.season != null && (
           <Select

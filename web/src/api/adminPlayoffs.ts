@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AdminChampionship } from "./adminChampionship";
 import { getJSON, postJSON } from "./client";
+import type { DuelDecision } from "./matches";
 
 // Playoffs and relegation (/admin/playoffs).
 
@@ -28,6 +29,8 @@ export type AdminKnockout = {
   deciders: number;
   games: number;
   imported: boolean;
+  // "" on a championship duel without a result.
+  decidedBy?: DuelDecision | "";
   // Why it can't be deleted; null if it can.
   blocked: "result" | "next" | null;
 };

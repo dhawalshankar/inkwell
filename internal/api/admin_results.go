@@ -49,6 +49,8 @@ type resultRowJSON struct {
 	GamesB      int            `json:"gamesB"`
 	// The score is the official one, not the games.
 	Official bool `json:"official"`
+	// As in matchListItem.
+	DecidedBy store.DachDecision `json:"decidedBy,omitempty"`
 	// "open" (no result though the match is due), "unpublished" (a result
 	// nobody sees yet) or null.
 	Todo *string `json:"todo"`
@@ -155,7 +157,7 @@ func (a *API) adminResults(w http.ResponseWriter, r *http.Request) error {
 			ID: m.ID, Stage: m.Stage, StageLabel: stageLabel(m.Stage), MatchdayNo: m.MatchdayNo, Division: m.Division,
 			TeamA: resultTeamJSON{m.TeamA.ID, m.TeamA.Name, m.TeamA.Slug}, TeamB: resultTeamJSON{m.TeamB.ID, m.TeamB.Name, m.TeamB.Slug},
 			ScheduledAt: m.ScheduledAt, Published: m.Published, HasResult: m.HasResult, IsLive: m.IsLive, InReview: m.InReview, Imported: m.Imported,
-			GamesA: m.GamesA, GamesB: m.GamesB, Official: m.Official, Todo: todo,
+			GamesA: m.GamesA, GamesB: m.GamesB, Official: m.Official, DecidedBy: m.DecidedBy, Todo: todo,
 		})
 	}
 	slices.SortStableFunc(resp.Matches, func(x, y resultRowJSON) int { return todoRank(x.Todo) - todoRank(y.Todo) })

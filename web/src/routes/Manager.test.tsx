@@ -47,8 +47,10 @@ const body = (slug: string, name: string, over: Partial<ManagerTeam> = {}): Mana
       isA: true,
       published: true,
       hasResult: true,
-      scoreFor: 4,
+      scoreFor: 2,
       scoreAgainst: 2,
+      result: "W",
+      decidedBy: "games",
       judge: "Conny",
       streamer: "Lumi",
       streamUrl: "https://www.twitch.tv/ltd1",
@@ -65,6 +67,7 @@ const body = (slug: string, name: string, over: Partial<ManagerTeam> = {}): Mana
       hasResult: false,
       scoreFor: null,
       scoreAgainst: null,
+      result: null,
       judge: null,
       streamer: "Lumi",
       streamUrl: "https://www.twitch.tv/ltd1",
@@ -199,7 +202,9 @@ test("the overview lists upcoming matches before results", async () => {
   expect(matches.getByText("gegen Funkenflug Hamburg")).toBeInTheDocument();
   expect(matches.getByText(/Spieltag 5 ·/)).toBeInTheDocument();
   expect(matches.queryByText("Ergebnis noch nicht veröffentlicht")).not.toBeInTheDocument();
-  expect(matches.getByText("4:2")).toBeInTheDocument();
+  expect(matches.getByText("2:2")).toBeInTheDocument();
+  expect(matches.getByText("nach Spielen")).toBeInTheDocument();
+  expect(matches.getByTitle("Sieg")).toBeInTheDocument();
   expect(matches.getByRole("link", { name: /^gegen Kartenkobolde/ })).toHaveAttribute("href", "/match/11");
 });
 
