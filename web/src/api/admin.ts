@@ -63,6 +63,9 @@ export const useSetDisabled = () =>
     postJSON<AdminAccount>(`/api/admin/accounts/${v.id}/disabled`, { disabled: v.disabled }),
   );
 
+export const useEraseAccount = () =>
+  useAccountMutation((id: number) => postJSON<null>(`/api/admin/accounts/${id}/erase`, {}));
+
 export const useNewLink = () =>
   useAccountMutation((id: number) => postJSON<AdminLink>(`/api/admin/accounts/${id}/reset`, {}));
 

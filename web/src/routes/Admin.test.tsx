@@ -53,6 +53,10 @@ function fakeAdmin({ me = kim as Account | null, mail = false, overview = emptyO
         if (m[2] === "roles") acc.roles = body.roles;
         if (m[2] === "disabled") acc.state = body.disabled ? "disabled" : "active";
         if (m[2] === "reset") return json({ account: acc, link: "https://liga.example/passwort-reset#neu", mailed: mail });
+        if (m[2] === "erase") {
+          accounts.splice(accounts.indexOf(acc), 1);
+          return json(null);
+        }
         return json(acc);
       }
       switch (`${method} ${url.replace(/\?.*/, "")}`) {
@@ -253,10 +257,17 @@ test("roles are changed and an account is locked after a confirmation", async ()
   expect(await screen.findByText("Gesperrt")).toBeInTheDocument();
   expect(calls.find((c) => c.url === "/api/admin/accounts/2/disabled")?.body).toEqual({ disabled: true });
 
-  // Your own account can't be locked, nor given a new link, from here.
+  await user.click(screen.getByRole("button", { name: "Aktionen für Alex" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Löschen" }));
+  dialog = within(await screen.findByRole("dialog", { name: "Konto von Alex löschen?" }));
+  await user.click(dialog.getByRole("button", { name: "Löschen" }));
+  await vi.waitFor(() => expect(screen.queryByRole("button", { name: "Aktionen für Alex" })).not.toBeInTheDocument());
+
+  // Your own account can't be locked, erased, nor given a new link, from here.
   await user.click(screen.getByRole("button", { name: "Aktionen für Kim" }));
   const menu = within(await screen.findByRole("menu"));
   expect(menu.queryByRole("menuitem", { name: "Sperren" })).not.toBeInTheDocument();
+  expect(menu.queryByRole("menuitem", { name: "Löschen" })).not.toBeInTheDocument();
   expect(menu.queryByRole("menuitem", { name: "Link zum Zurücksetzen" })).not.toBeInTheDocument();
 });
 

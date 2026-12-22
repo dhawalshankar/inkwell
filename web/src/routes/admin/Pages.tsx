@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useAdminPage, useAdminPages, useUpdatePage, type AdminPage, type AdminPageRow } from "../../api/adminContent";
+import { useAdminPage, useAdminPages, usePageDraft, useUpdatePage, type AdminPage, type AdminPageRow } from "../../api/adminContent";
 import { fieldError, formError } from "../../api/client";
 import { AdminTable, RowMenu } from "../../features/admin/AdminTable";
 import { MarkdownEditor } from "../../features/admin/MarkdownEditor";
@@ -92,6 +92,7 @@ function EditDialog({ row, onDone }: { row: AdminPageRow; onDone: () => void }) 
 
 function EditForm({ page, onDone }: { page: AdminPage; onDone: () => void }) {
   const update = useUpdatePage();
+  const draft = usePageDraft();
   const toast = useToast();
   const [title, setTitle] = useState(page.title);
   const [body, setBody] = useState(page.body);
@@ -113,6 +114,15 @@ function EditForm({ page, onDone }: { page: AdminPage; onDone: () => void }) {
     <DialogContent title={t.editTitle(page.title)} description={t.editIntro} dirty={dirty} className="max-h-[calc(100dvh-2rem)] max-w-3xl overflow-y-auto">
       <form className="flex flex-col gap-4" onSubmit={onSubmit(save)}>
         <Field label={t.titleLabel} required maxLength={80} value={title} error={fieldError(err, "title")} onChange={(e) => setTitle(e.target.value)} />
+        {page.hasDraft && body.trim() === "" && (
+          <div className="flex flex-col items-start gap-2 rounded-lg border border-border p-3">
+            <p className="text-sm text-muted">{t.draftHint}</p>
+            <Button type="button" variant="secondary" disabled={draft.isPending} onClick={() => draft.mutate(page.slug, { onSuccess: (d) => setBody(d.body) })}>
+              {t.insertDraft}
+            </Button>
+            <FormError>{draft.error?.message}</FormError>
+          </div>
+        )}
         <MarkdownEditor label={t.bodyLabel} value={body} onChange={setBody} max={MAX_BODY} error={err} />
         <FormError>{formError(err, ["title", "body"])}</FormError>
         <div className="flex justify-end gap-2">

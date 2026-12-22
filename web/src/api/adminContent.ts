@@ -3,7 +3,8 @@ import { getJSON, postJSON } from "./client";
 
 export type AdminPageRow = { slug: string; title: string; bodyLength: number; updatedAt: string | null; updatedBy: string | null };
 
-export type AdminPage = AdminPageRow & { body: string };
+// hasDraft: the server has a draft of this page to start from (usePageDraft).
+export type AdminPage = AdminPageRow & { body: string; hasDraft: boolean };
 
 export function useAdminPages() {
   return useQuery({
@@ -19,6 +20,9 @@ export function useAdminPage(slug: string) {
     gcTime: 0,
   });
 }
+
+export const usePageDraft = () =>
+  useMutation({ mutationFn: (slug: string) => getJSON<{ body: string }>(`/api/admin/pages/${slug}/draft`) });
 
 // What an admin writes shows on the public pages, so everything is refetched.
 function useContentMutation<V, R>(fn: (vars: V) => Promise<R>) {

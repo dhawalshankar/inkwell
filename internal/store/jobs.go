@@ -16,9 +16,10 @@ const (
 	// job, so the frequent ones don't fill the table within those days.
 	JobRunDays  = 90
 	JobRunsKept = 500
-	// An unsubmitted judge test link is deleted this long after it expired;
-	// submitted ones are kept, admins look at their answers.
+	// An unsubmitted judge test link is deleted this long after it expired, a
+	// submitted one this long after it was answered: admins look at the answers.
 	JudgeTestExpiredDays = 30
+	JudgeTestKeepDays    = 365
 )
 
 const (
@@ -174,8 +175,7 @@ func (c Cleaned) Total() int64 {
 
 // CleanupExpired deletes what can't be used any more: expired sessions, used
 // or expired invite and reset links, expired Twitch OAuth states, caster links
-// past their end, and judge test links that were never answered, a while
-// after they expired.
+// past their end, and judge tests past their retention.
 func (s *Store) CleanupExpired(ctx context.Context, now time.Time) (Cleaned, error) {
 	var c Cleaned
 	at := stamp(now)
@@ -189,8 +189,8 @@ func (s *Store) CleanupExpired(ctx context.Context, now time.Time) (Cleaned, err
 		{&c.TwitchStates, "DELETE FROM twitch_oauth_states WHERE expires_at <= ?", []any{at}},
 		{&c.CasterLinks, `DELETE FROM caster_links WHERE id IN (SELECT l.id FROM caster_links l JOIN matches m ON m.id = l.match_id
 			WHERE ` + casterExpiry + ` <= ?)`, []any{at}},
-		{&c.JudgeTests, "DELETE FROM judge_tests WHERE submitted_at IS NULL AND expires_at <= ?",
-			[]any{stamp(now.AddDate(0, 0, -JudgeTestExpiredDays))}},
+		{&c.JudgeTests, "DELETE FROM judge_tests WHERE submitted_at IS NULL AND expires_at <= ? OR submitted_at <= ?",
+			[]any{stamp(now.AddDate(0, 0, -JudgeTestExpiredDays)), stamp(now.AddDate(0, 0, -JudgeTestKeepDays))}},
 	}
 	err := s.writeAuth(ctx, func(tx *sql.Tx) error {
 		for _, st := range steps {

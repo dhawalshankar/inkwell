@@ -18,8 +18,9 @@ const seasons = [
 function fakeContent() {
   const calls: Call[] = [];
   const pages: AdminPage[] = [
-    { slug: "regelwerk", title: "Regelwerk", body: "## Regeln\n\nSpielt fair.", bodyLength: 21, updatedAt: "2026-11-01T10:00:00Z", updatedBy: "Kim" },
-    { slug: "partner", title: "Partner", body: "", bodyLength: 0, updatedAt: null, updatedBy: null },
+    { slug: "regelwerk", title: "Regelwerk", body: "## Regeln\n\nSpielt fair.", bodyLength: 21, updatedAt: "2026-11-01T10:00:00Z", updatedBy: "Kim", hasDraft: false },
+    { slug: "partner", title: "Partner", body: "", bodyLength: 0, updatedAt: null, updatedBy: null, hasDraft: false },
+    { slug: "impressum", title: "Impressum", body: "", bodyLength: 0, updatedAt: null, updatedBy: null, hasDraft: true },
   ];
   const posts: AdminNewsPost[] = [
     { id: 1, slug: "saisonstart", title: "Saisonstart", body: "Es geht los.", season: 3, publishedAt: "2026-09-01T08:00:00Z", state: "published", pinned: true, createdAt: "2026-08-30T08:00:00Z", updatedAt: null, imported: false },
@@ -33,6 +34,7 @@ function fakeContent() {
       const method = init?.method ?? "GET";
       const body = init?.body ? JSON.parse(init.body as string) : undefined;
       calls.push({ method, url, body });
+      if (url === "/api/admin/pages/impressum/draft") return json({ body: "## Angaben\n\n[[Name]]" });
       const page = url.match(/^\/api\/admin\/pages\/([\w-]+)$/);
       if (page) {
         const p = pages.find((x) => x.slug === page[1])!;
@@ -211,4 +213,17 @@ test("/news/:slug shows the post, and a missing one says so", async () => {
 
   render("/news/weg");
   expect(await screen.findByRole("heading", { level: 1, name: "Diesen Beitrag gibt es nicht (mehr)." })).toBeInTheDocument();
+});
+
+test("an empty imprint offers a draft, which only fills the editor", async () => {
+  const calls = fakeContent();
+  const user = userEvent.setup();
+  render("/admin/seiten");
+  await user.click(await screen.findByRole("button", { name: "Aktionen für Impressum" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Bearbeiten" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  await user.click(await dialog.findByRole("button", { name: "Vorlage einfügen" }));
+  expect(await dialog.findByDisplayValue(/\[\[Name\]\]/)).toBeInTheDocument();
+  expect(dialog.queryByRole("button", { name: "Vorlage einfügen" })).not.toBeInTheDocument();
+  expect(calls.filter((c) => c.method === "POST")).toEqual([]);
 });

@@ -2,10 +2,12 @@ package importer
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestFetchReadsStreamersAndStreams(t *testing.T) {
@@ -167,6 +169,45 @@ func TestImportGivesStreamsToAStreamerCreatedHereWithTheSlug(t *testing.T) {
 	}
 	if again := run(t, db, opt); !again.Diff.Empty() {
 		t.Errorf("re-import:\n%s", again.Diff)
+	}
+}
+
+// Erased streamers stay erased when the original site still has them: one
+// imported from there, and one created here who got the original's streams.
+func TestImportLeavesErasedStreamersOut(t *testing.T) {
+	ctx := context.Background()
+	db := newTestDB(t)
+	must(t, db.st.AddAlias(ctx, "nova", "owl-nova", ""))
+	db.adminWrite(t, `INSERT INTO streamers (slug, name, created_at) VALUES ('quill-cast', 'Quill Cast', '2026-11-01T10:00:00Z')`)
+	var log strings.Builder
+	opt := fixtureOptions(t, t.TempDir(), &log)
+	run(t, db, opt)
+	for i, slug := range []string{"inky-fox", "quill-cast"} {
+		email := slug + "@example.org"
+		if _, err := db.st.Invite(ctx, email, nil, nil, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		a, err := db.st.AccountByEmail(ctx, email)
+		must(t, err)
+		db.adminWrite(t, fmt.Sprintf("UPDATE streamers SET account_id = %d WHERE slug = '%s'", a.ID, slug))
+		if i == 1 {
+			db.adminWrite(t, "UPDATE streams SET co_streamer = 'Quill Cast' WHERE source_id = 'stream:3'")
+		}
+		must(t, db.st.EraseAccount(ctx, a.ID, nil, time.Now()))
+	}
+	const state = `SELECT slug, name, coalesce(twitch, '-'), coalesce(photo_path, '-') FROM streamers ORDER BY id`
+	const streams = `SELECT s.match_id, st.slug, coalesce(s.co_streamer, '-'), coalesce(m.stream_url, '-'), coalesce(m.vod_url, '-')
+		FROM streams s JOIN streamers st ON st.id = s.streamer_id JOIN matches m ON m.id = s.match_id ORDER BY s.match_id`
+	before := db.query(t, state) + "\n" + db.query(t, streams)
+	if strings.Contains(strings.ToLower(before), "quill") || strings.Contains(strings.ToLower(before), "inky") {
+		t.Fatalf("after erasing:\n%s", before)
+	}
+	res := run(t, db, opt)
+	if after := db.query(t, state) + "\n" + db.query(t, streams); after != before {
+		t.Errorf("after importing again:\n%s\nwant:\n%s", after, before)
+	}
+	if out := res.Diff.String(); !strings.Contains(out, "streamer:3 not imported: erased here") || !strings.Contains(out, "streamer:5 not imported: erased here") {
+		t.Errorf("diff:\n%s", out)
 	}
 }
 

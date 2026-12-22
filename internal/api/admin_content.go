@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -9,6 +10,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"inkwell/internal/legal"
+	"inkwell/internal/settings"
 	"inkwell/internal/store"
 )
 
@@ -26,6 +29,7 @@ var newsSlugPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 func (a *API) routeAdminContent(admin func(handlerFunc) http.Handler) {
 	a.mux.Handle("GET /api/admin/pages", admin(a.adminPages))
 	a.mux.Handle("GET /api/admin/pages/{slug}", admin(a.adminPage))
+	a.mux.Handle("GET /api/admin/pages/{slug}/draft", admin(a.adminPageDraft))
 	a.mux.Handle("POST /api/admin/pages/{slug}", admin(a.mutationUpTo(maxContentRequest, a.adminUpdatePage)))
 	a.mux.Handle("GET /api/admin/news", admin(a.adminNews))
 	a.mux.Handle("POST /api/admin/news", admin(a.mutationUpTo(maxContentRequest, a.adminCreateNews)))
@@ -44,6 +48,8 @@ type adminPageJSON struct {
 type adminPageDetailJSON struct {
 	adminPageJSON
 	Body string `json:"body"`
+	// Whether there is a draft to start from (adminPageDraft).
+	HasDraft bool `json:"hasDraft"`
 }
 
 func toAdminPage(p store.PageAdmin) adminPageJSON {
@@ -75,12 +81,33 @@ func (a *API) writeAdminPage(w http.ResponseWriter, r *http.Request, slug string
 	if err != nil {
 		return pageError(err)
 	}
-	writeJSON(w, adminPageDetailJSON{toAdminPage(p), p.Body})
+	writeJSON(w, adminPageDetailJSON{toAdminPage(p), p.Body, legal.HasDraft(p.Slug)})
 	return nil
 }
 
 func (a *API) adminPage(w http.ResponseWriter, r *http.Request) error {
 	return a.writeAdminPage(w, r, r.PathValue("slug"))
+}
+
+// adminPageDraft is a draft of the imprint or the privacy policy for the
+// integrations that are set up now; nothing is saved.
+func (a *API) adminPageDraft(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	site := legal.Site{SessionCookie: a.cookieName(), Mail: a.mailOn(ctx), Twitch: a.twitchEnabled(ctx)}
+	if a.settings != nil {
+		for _, purpose := range settings.DiscordPurposes {
+			site.Discord = site.Discord || a.settings.Webhook(ctx, purpose) != nil
+		}
+	}
+	body, ok, err := legal.Draft(r.PathValue("slug"), site)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return NotFound("Für diese Seite gibt es keine Vorlage.")
+	}
+	writeJSON(w, map[string]string{"body": body})
+	return nil
 }
 
 type pageRequest struct {
@@ -103,6 +130,11 @@ func (a *API) adminUpdatePage(w http.ResponseWriter, r *http.Request) error {
 	}
 	if utf8.RuneCountInString(*req.Body) > maxBody {
 		return BadRequest("Der Text darf höchstens " + strconv.Itoa(maxBody) + " Zeichen lang sein.").On("body")
+	}
+	if legal.HasDraft(slug) {
+		if open := legal.Placeholders(*req.Body); len(open) > 0 {
+			return BadRequest(fmt.Sprintf("Es sind noch %d Platzhalter offen, der erste: %s", len(open), open[0])).On("body")
+		}
 	}
 	if err := a.store.UpdatePage(r.Context(), slug, title, *req.Body, &accountFrom(r).ID); err != nil {
 		return pageError(err)

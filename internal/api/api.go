@@ -65,6 +65,7 @@ func New(s *store.Store, publicURL string) *API {
 	a.mux.Handle("POST /api/auth/login", a.mutation(a.login))
 	a.mux.Handle("POST /api/auth/logout", a.mutation(a.logout))
 	a.mux.Handle("POST /api/auth/password", a.authed("", a.mutation(a.changePassword)))
+	a.mux.Handle("GET /api/auth/export", a.authed("", a.accountExport))
 	a.mux.Handle("POST /api/auth/reset-request", a.mutation(a.resetRequest))
 	a.mux.Handle("POST /api/auth/link", a.mutation(a.link))
 	a.mux.Handle("POST /api/auth/reset", a.mutation(a.useLink(store.TokenReset)))

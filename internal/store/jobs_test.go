@@ -30,6 +30,7 @@ func TestCleanupExpired(t *testing.T) {
 		INSERT INTO judge_tests (token_hash, name, questions, max_score, pass_percent, created_at, expires_at, submitted_at, answers, score) VALUES
 			(x'41', 'Alt offen', '[]', 1, 80, '2026-10-01T10:00:00Z', '2026-11-01T10:00:00Z', NULL, NULL, NULL),
 			(x'42', 'Alt beantwortet', '[]', 1, 80, '2026-10-01T10:00:00Z', '2026-11-01T10:00:00Z', '2026-10-02T10:00:00Z', '[]', 1),
+			(x'44', 'Vor einem Jahr', '[]', 1, 80, '2025-10-01T10:00:00Z', '2025-11-01T10:00:00Z', '2025-10-02T10:00:00Z', '[]', 1),
 			(x'43', 'Gerade abgelaufen', '[]', 1, 80, '2026-12-01T10:00:00Z', '2026-12-15T10:00:00Z', NULL, NULL, NULL);`,
 		acc.ID, past, future)
 	c, err := s.CleanupExpired(ctx, now)
@@ -37,7 +38,7 @@ func TestCleanupExpired(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The signup's own session (idle since t0) and used invite count too.
-	if c != (Cleaned{Sessions: 2, Tokens: 3, TwitchStates: 1, CasterLinks: 2, JudgeTests: 1}) {
+	if c != (Cleaned{Sessions: 2, Tokens: 3, TwitchStates: 1, CasterLinks: 2, JudgeTests: 2}) {
 		t.Fatalf("cleaned %+v", c)
 	}
 	left := func(query string) []string {
