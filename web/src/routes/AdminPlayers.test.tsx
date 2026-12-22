@@ -375,6 +375,8 @@ test("a role changes right in the roster's row", async () => {
   await user.click(await screen.findByRole("option", { name: "Ersatz" }));
   await vi.waitFor(() => expect(calls.find((c) => c.url === "/api/admin/players/1/seasons/3")?.body).toEqual({ team: 1, role: "sub" }));
   expect(await screen.findByText("Mira Tinte ist jetzt Ersatz")).toBeInTheDocument();
+  // The closing select blocks clicks a moment longer than the toast takes.
+  await vi.waitFor(() => expect(document.body.style.pointerEvents).not.toBe("none"));
   await user.click(screen.getByRole("button", { name: "Rückgängig" }));
   await vi.waitFor(() => expect(calls.filter((c) => c.url === "/api/admin/players/1/seasons/3").at(-1)?.body).toEqual({ team: 1, role: "captain" }));
 });
