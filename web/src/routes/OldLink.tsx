@@ -10,8 +10,8 @@ const t = de.oldLink;
 // links with a token in the path (oldLink in spa.go).
 export default function OldLink() {
   const { kind = "" } = useParams();
-  useTitle(t.title);
   const link = Object.hasOwn(t.kinds, kind) ? t.kinds[kind] : undefined;
+  useTitle(link ? t.title : de.notFound.title);
   if (!link) return <NotFound />;
   return (
     <div className="py-8">

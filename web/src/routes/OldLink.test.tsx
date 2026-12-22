@@ -16,4 +16,5 @@ test.each(Object.entries(t.kinds))("/alter-link/%s says where to go now", async 
 test("an unknown kind is not found", async () => {
   renderWithProviders(<App />, { route: "/alter-link/constructor" });
   expect(await screen.findByRole("heading", { level: 1, name: de.notFound.title })).toBeInTheDocument();
+  expect(document.title).toContain(de.notFound.title);
 });

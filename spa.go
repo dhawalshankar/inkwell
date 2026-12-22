@@ -180,9 +180,12 @@ var oldLinks = []string{"passwort-reset", "account-signup", "manager-signup", "r
 
 // oldLink is the kind of an original site's link. Its visitor is redirected
 // (web/src/routes/OldLink.tsx), so the token is in no further request, neither
-// as the path nor as the Referer.
-func oldLink(clean string) (string, bool) {
-	kind, token, _ := strings.Cut(strings.TrimPrefix(clean, "/"), "/")
+// as the path nor as the Referer. It takes the path uncleaned: an encoded
+// "/.." after the token would otherwise hide it. The original's routes ignored
+// case.
+func oldLink(path string) (string, bool) {
+	kind, token, _ := strings.Cut(strings.Trim(path, "/"), "/")
+	kind = strings.ToLower(kind)
 	return kind, token != "" && slices.Contains(oldLinks, kind)
 }
 
@@ -197,12 +200,12 @@ func (s *spa) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	clean := path.Clean("/" + r.URL.Path)
-	if kind, ok := oldLink(clean); ok {
+	if kind, ok := oldLink(r.URL.Path); ok {
 		w.Header().Set("Cache-Control", "no-store")
 		http.Redirect(w, r, "/alter-link/"+kind, http.StatusFound)
 		return
 	}
+	clean := path.Clean("/" + r.URL.Path)
 	name := filepath.Join(s.dir, filepath.FromSlash(clean))
 	isAsset := strings.HasPrefix(clean, "/assets/")
 	if clean != "/index.html" {

@@ -172,12 +172,20 @@ func TestOldSiteLinksLoseTheirToken(t *testing.T) {
 	}
 	const token = "geheim123"
 	for _, kind := range oldLinks {
-		for _, path := range []string{"/" + kind + "/" + token, "/" + kind + "/" + token + "/", "/" + kind + "/" + token + "/mehr?x=1"} {
-			rec := do(http.MethodGet, path, "")
-			if to := rec.Header().Get("Location"); rec.Code != http.StatusFound || to != "/alter-link/"+kind || strings.Contains(rec.Body.String(), token) {
-				t.Errorf("%s: %d to %q", path, rec.Code, to)
+		for _, path := range []string{
+			"/" + kind + "/" + token, "/" + kind + "/" + token + "/", "/" + kind + "/" + token + "/mehr?x=1",
+			"/" + strings.ToUpper(kind) + "/" + token, "/" + kind + "%2F" + token, "/" + kind + "/" + token + "%2F..",
+		} {
+			for _, method := range []string{http.MethodGet, http.MethodHead} {
+				rec := do(method, path, "")
+				if to := rec.Header().Get("Location"); rec.Code != http.StatusFound || to != "/alter-link/"+kind ||
+					rec.Header().Get("Cache-Control") != "no-store" || strings.Contains(rec.Body.String(), token) {
+					t.Errorf("%s %s: %d to %q", method, path, rec.Code, to)
+				}
 			}
-			do(http.MethodPost, "/api/public/view", `{"path":"`+path+`"}`)
+			if rec := do(http.MethodPost, "/api/public/view", `{"path":"`+path+`"}`); rec.Code != http.StatusNoContent {
+				t.Errorf("view of %s: %d", path, rec.Code)
+			}
 		}
 		for _, path := range []string{"/" + kind, "/" + kind + "/", "/alter-link/" + kind} {
 			if rec := do(http.MethodGet, path, ""); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `rel="canonical"`) {
