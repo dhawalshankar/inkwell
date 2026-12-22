@@ -428,6 +428,8 @@ function HistoryCard({ data, season }: { data: AdminDachRosters; season: number 
   );
 }
 
+const otherStarts = (c: AdminDachChange, last: number) => Array.from({ length: last + 2 }, (_, i) => i).filter((n) => n >= c.earliest && n !== c.effective);
+
 function ChangeRow({ change: c, last, onCorrect }: { change: AdminDachChange; last: number; onCorrect: (action: Correction["action"]) => void }) {
   const details = [
     t.kinds[c.kind],
@@ -447,7 +449,7 @@ function ChangeRow({ change: c, last, onCorrect }: { change: AdminDachChange; la
       </div>
       {!c.voidedAt && (
         <div className="flex flex-wrap gap-2">
-          {c.effective !== null && (
+          {c.effective !== null && otherStarts(c, last).length > 0 && (
             <Button size="sm" variant="secondary" aria-label={t.changeStartOf(c.player.name)} onClick={() => onCorrect("start")}>
               {t.changeStart}
             </Button>
@@ -466,7 +468,6 @@ function StartDialog({ change, season, last, onDone }: { change: AdminDachChange
   const [reason, setReason] = useState("");
   const correct = useAdminDachCorrectStart();
   const toast = useToast();
-  const slots = Array.from({ length: last + 2 }, (_, i) => i).filter((n) => n >= change.earliest && n !== change.effective);
   const save = () =>
     correct.mutate(
       { season, membership: change.membershipId, slot: Number(slot), reason: reason.trim() },
@@ -485,10 +486,10 @@ function StartDialog({ change, season, last, onDone }: { change: AdminDachChange
           value={slot}
           onValueChange={setSlot}
           placeholder={t.slotPlaceholder}
-          options={slots.map((n) => ({ value: String(n), label: t.slot(n, last) }))}
+          options={otherStarts(change, last).map((n) => ({ value: String(n), label: t.slot(n, last) }))}
         />
         {fieldError(correct.error, "slot") && <p className="text-xs text-danger">{fieldError(correct.error, "slot")}</p>}
-        <TextArea label={t.reasonLabel} hint={t.reasonHint} maxLength={500} value={reason} error={fieldError(correct.error, "reason")} onChange={(e) => setReason(e.target.value)} />
+        <TextArea label={t.reasonLabel} hint={t.rulingHint} maxLength={500} value={reason} error={fieldError(correct.error, "reason")} onChange={(e) => setReason(e.target.value)} />
         <FormError>{formError(correct.error, ["slot", "reason"])}</FormError>
         <div className="flex justify-end gap-2">
           <DialogCancel>{de.admin.cancel}</DialogCancel>

@@ -236,6 +236,12 @@ func TestAdminDACHCorrections(t *testing.T) {
 		t.Fatalf("after voiding = %+v", got)
 	}
 	wantStatus(t, post(t, f.a, base+"/void", `{"season":4,"reason":"x"}`, f.admin...), http.StatusConflict, "conflict")
+	wantStatus(t, post(t, f.a, adminDACHBase+"/transfers", `{"season":4,"player":1,"team":"ducks"}`, f.admin...), http.StatusConflict, "conflict")
+	rec = get(t, f.a, "/api/manager/team/crows/dach-roster", f.admin...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if strings.Contains(rec.Body.String(), "Falsche Person") {
+		t.Fatalf("the team's page says why it was voided: %s", rec.Body)
+	}
 }
 
 func TestAdminDACHAttestation(t *testing.T) {

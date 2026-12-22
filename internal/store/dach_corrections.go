@@ -45,15 +45,15 @@ type dachStint struct {
 	joinedAt                       string
 	leftAt                         *string
 	effective                      *int
-	transferFrom, createdBy        *int64
+	transferFrom, replaced         *int64
 }
 
 func correctableStint(ctx context.Context, q querier, id int64) (dachStint, error) {
 	st := dachStint{id: id}
 	var voided bool
-	err := q.QueryRowContext(ctx, `SELECT season_id, team_id, player_id, kind, joined_at, left_at, effective_matchday, transfer_from, created_by,
+	err := q.QueryRowContext(ctx, `SELECT season_id, team_id, player_id, kind, joined_at, left_at, effective_matchday, transfer_from, replaced_id,
 			voided_at IS NOT NULL FROM roster_memberships WHERE id = ?`, id).
-		Scan(&st.seasonID, &st.teamID, &st.playerID, &st.kind, &st.joinedAt, &st.leftAt, &st.effective, &st.transferFrom, &st.createdBy, &voided)
+		Scan(&st.seasonID, &st.teamID, &st.playerID, &st.kind, &st.joinedAt, &st.leftAt, &st.effective, &st.transferFrom, &st.replaced, &voided)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return st, ErrNoMembership
@@ -192,7 +192,7 @@ func (s *Store) CorrectDACHStart(ctx context.Context, membershipID int64, slot i
 
 // VoidDACHAddition undoes an addition or transfer that was a mistake: the
 // team gets the addition back, and whoever left in the same step returns, if
-// their roster has room and they are on no other by now.
+// their roster has room and they have been on no other since.
 func (s *Store) VoidDACHAddition(ctx context.Context, membershipID int64, reason string, by *int64, now time.Time) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		st, err := correctableStint(ctx, tx, membershipID)
@@ -243,44 +243,38 @@ func (s *Store) VoidDACHAddition(ctx context.Context, membershipID int64, reason
 }
 
 // restoreDeparted reopens the stints that ended in the step that created st:
-// the player's own on the team they came from, and the one of the player who
-// made room for them. A step stamps all its rows alike.
+// the player's own on the team they came from, unless that team had released
+// them before, and the one of the player who made room for them.
 func restoreDeparted(ctx context.Context, tx *sql.Tx, st dachStint, now time.Time) ([]int64, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT m.id, m.team_id, m.player_id FROM roster_memberships m JOIN players p ON p.id = m.player_id
-		WHERE m.season_id = ?1 AND m.left_at = ?2 AND m.left_by IS ?3 AND m.id <> ?4 AND m.voided_at IS NULL AND p.erased_at IS NULL
-		  AND (m.id = ?5 OR m.team_id = ?6 AND m.player_id <> ?7)
-		  AND NOT EXISTS (SELECT 1 FROM roster_memberships o WHERE o.season_id = m.season_id AND o.player_id = m.player_id AND o.left_at IS NULL)
-		  AND (SELECT count(*) FROM roster_memberships o WHERE o.season_id = m.season_id AND o.team_id = m.team_id AND o.left_at IS NULL) < ?8
-		ORDER BY m.id`, st.seasonID, st.joinedAt, st.createdBy, st.id, st.transferFrom, st.teamID, st.playerID, roster.DACH2027.MaxPlayers)
-	if err != nil {
-		return nil, err
-	}
-	var found []dachStint
-	for rows.Next() {
-		var d dachStint
-		if err := rows.Scan(&d.id, &d.teamID, &d.playerID); err != nil {
-			rows.Close()
+	out := []int64{}
+	for _, id := range []*int64{st.transferFrom, st.replaced} {
+		if id == nil {
+			continue
+		}
+		var teamID, playerID int64
+		err := tx.QueryRowContext(ctx, `SELECT m.team_id, m.player_id FROM roster_memberships m JOIN players p ON p.id = m.player_id
+			WHERE m.id = ?1 AND m.left_at = ?2 AND m.voided_at IS NULL AND p.erased_at IS NULL
+			  AND NOT EXISTS (SELECT 1 FROM roster_memberships o WHERE o.season_id = m.season_id AND o.player_id = m.player_id
+			                  AND (o.left_at IS NULL OR o.id > m.id AND o.voided_at IS NULL))
+			  AND (SELECT count(*) FROM roster_memberships o WHERE o.season_id = m.season_id AND o.team_id = m.team_id AND o.left_at IS NULL) < ?3`,
+			*id, st.joinedAt, roster.DACH2027.MaxPlayers).Scan(&teamID, &playerID)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
 			return nil, err
 		}
-		found = append(found, d)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	out := []int64{}
-	for _, d := range found {
-		err := checkJoinAuthority(ctx, tx, st.seasonID, d.teamID, d.playerID, now)
+		err = checkJoinAuthority(ctx, tx, st.seasonID, teamID, playerID, now)
 		if errors.Is(err, ErrStakeholderConflict) {
 			continue
 		}
 		if err != nil {
 			return nil, err
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE roster_memberships SET left_at = NULL, left_by = NULL WHERE id = ?", d.id); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE roster_memberships SET left_at = NULL, left_by = NULL WHERE id = ?", *id); err != nil {
 			return nil, err
 		}
-		out = append(out, d.playerID)
+		out = append(out, playerID)
 	}
 	return out, nil
 }

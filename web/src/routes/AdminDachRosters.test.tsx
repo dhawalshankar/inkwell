@@ -231,6 +231,7 @@ test("a mistaken addition is taken back and stays listed", async () => {
     page({
       changes: [
         change,
+        { ...change, membershipId: 42, player: { slug: "p6", name: "Person 6" }, effective: 12, earliest: 12 },
         { ...change, membershipId: 41, player: { slug: "p8", name: "Person 8" }, leftAt: "2027-02-21T12:00:00Z", voidedAt: "2027-02-21T12:00:00Z", voidReason: "Verwechselt" },
       ],
     }),
@@ -239,6 +240,7 @@ test("a mistaken addition is taken back and stays listed", async () => {
   render();
   expect(await screen.findByText(/Zurückgenommen am .*: Verwechselt/)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Meldung von Person 8 zurücknehmen" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Beginn von Person 6 ändern" })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Meldung von Person 7 zurücknehmen" }));
   const dialog = within(await screen.findByRole("dialog"));
   const submit = dialog.getByRole("button", { name: "Zurücknehmen" });

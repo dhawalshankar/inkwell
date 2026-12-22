@@ -299,7 +299,7 @@ func (a *API) adminDACHTransfer(w http.ResponseWriter, r *http.Request) error {
 	// Only a player with a stint on another team this season transfers;
 	// anyone else is an ordinary registration the team makes itself.
 	stint, err := a.store.DACHLatestStint(ctx, *req.Season, *req.Player)
-	if errors.Is(err, store.ErrNoRoster) {
+	if errors.Is(err, store.ErrNoRoster) || err == nil && stint.Voided {
 		return Conflict("Diese Person stand in dieser Saison in keinem Kader. Eine Erstmeldung oder Nachnominierung trägt das Team selbst ein.").On("player")
 	}
 	if err != nil {

@@ -478,14 +478,16 @@ func joinDACH(ctx context.Context, tx *sql.Tx, j DACHJoin, by *int64, now time.T
 		if join.AdditionsUsed, err = additionsUsed(ctx, tx, j.SeasonID, j.TeamID); err != nil {
 			return err
 		}
-		var departing int64
+		var replaced *int64
 		if j.Departing != nil {
 			if *j.Departing == j.PlayerID {
 				return ErrNoRoster
 			}
-			if departing, err = activeMembership(ctx, tx, j.SeasonID, j.TeamID, *j.Departing); err != nil {
+			departing, err := activeMembership(ctx, tx, j.SeasonID, j.TeamID, *j.Departing)
+			if err != nil {
 				return err
 			}
+			replaced = &departing
 		}
 		from, fromMembership, err := origin(ctx, tx, j.SeasonID, j.PlayerID, start)
 		if err != nil {
@@ -496,8 +498,8 @@ func joinDACH(ctx context.Context, tx *sql.Tx, j DACHJoin, by *int64, now time.T
 			return err
 		}
 		res.Effective = timing.Effective
-		if departing != 0 {
-			if err := endMembership(ctx, tx, departing, by, now); err != nil {
+		if replaced != nil {
+			if err := endMembership(ctx, tx, *replaced, by, now); err != nil {
 				return err
 			}
 		}
@@ -514,9 +516,9 @@ func joinDACH(ctx context.Context, tx *sql.Tx, j DACHJoin, by *int64, now time.T
 			return err
 		}
 		r, err := tx.ExecContext(ctx, `INSERT INTO roster_memberships
-			(season_id, team_id, player_id, kind, joined_at, effective_matchday, transfer_from, created_by)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			j.SeasonID, j.TeamID, j.PlayerID, res.Kind, stamp(now), res.Effective, transferFrom, by)
+			(season_id, team_id, player_id, kind, joined_at, effective_matchday, transfer_from, replaced_id, created_by)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			j.SeasonID, j.TeamID, j.PlayerID, res.Kind, stamp(now), res.Effective, transferFrom, replaced, by)
 		if err != nil {
 			return err
 		}

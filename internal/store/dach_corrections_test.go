@@ -183,6 +183,14 @@ func TestVoidDACHAdditionRestoresOnlyWhoCanReturn(t *testing.T) {
 			}
 			mustJoin(t, s, 1, inMD1.Add(2*time.Hour), 32)
 		}},
+		{"came back and left again", func(t *testing.T, s *Store) {
+			if _, err := join(t, s, 1, 12, ptr[int64](11), nil, inMD1.Add(time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.LeaveDACHRoster(context.Background(), 4, 1, 12, nil, inMD1.Add(2*time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := dachLeague(t)
@@ -359,5 +367,24 @@ func TestVoidedAdditionAndWithdrawnAttestation(t *testing.T) {
 	}
 	if c, err := s.DACHLatestStint(ctx, 4, 31); err != nil || c.Voided || c.Team.ID != 3 {
 		t.Fatalf("latest stint after joining: %+v %v", c, err)
+	}
+}
+
+func TestVoidRestoresOnlyItsOwnReplacement(t *testing.T) {
+	s := dachLeague(t)
+	mustJoin(t, s, 1, preseason, span(1, 12)...)
+	first, err := join(t, s, 1, 31, ptr[int64](11), nil, inMD1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := join(t, s, 1, 32, ptr[int64](12), nil, inMD1); err != nil {
+		t.Fatal(err)
+	}
+	if err := voidOf(t, s, first.MembershipID, ptr[int64](1), inMD2); err != nil {
+		t.Fatal(err)
+	}
+	ro, _ := s.DACHRoster(context.Background(), 4, 1)
+	if on := activeIDs(ro); !on[11] || on[12] || !on[32] || len(ro.Active) != 12 {
+		t.Fatalf("two replacements in the same second: %+v", ro)
 	}
 }
