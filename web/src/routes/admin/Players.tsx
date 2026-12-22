@@ -1,6 +1,6 @@
 import { Copy, ImageUp, Plus } from "lucide-react";
 import { useId, useMemo, useState, type ReactNode } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import {
   useAdminPlayers,
   useCopyRosters,
@@ -23,7 +23,7 @@ import { fieldError, formError } from "../../api/client";
 import { AdminTable, DangerItem, RowMenu } from "../../features/admin/AdminTable";
 import { ConfirmDialog } from "../../features/admin/ConfirmDialog";
 import { ImportedBadge, ImportedNotice } from "../../features/admin/Imported";
-import { SeasonPicker, useSeasonParam } from "../../features/admin/SeasonPicker";
+import { inSeason, SeasonPicker, useSeasonParam } from "../../features/admin/SeasonPicker";
 import { DialogSwitch, useDialog, type DialogControl } from "../../features/admin/useDialog";
 import { ImageField, useImagePick } from "../../features/admin/ImageField";
 import { onSubmit } from "../../features/AuthCard";
@@ -130,7 +130,7 @@ export default function Players() {
             <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
               {data.season && <SeasonPicker seasons={data.seasons} value={data.season.id} resets={["team"]} />}
               <div className="flex flex-wrap gap-2 sm:ml-auto">
-                {data.season && !data.seasonImported && !team && data.teams.length > 0 && (
+                {data.season && !data.dach2027 && !data.seasonImported && !team && data.teams.length > 0 && (
                   <Button variant="secondary" onClick={() => dialog.open("copy")}>
                     <Copy />
                     {t.copyAll}
@@ -143,7 +143,12 @@ export default function Players() {
               </div>
             </div>
             {data.season && data.seasonImported && <ImportedNotice>{t.seasonImported}</ImportedNotice>}
-            {data.season && rosterTeam && <RosterPanel data={data} season={data.season} team={rosterTeam} />}
+            {data.season && data.dach2027 && (
+              <p className="max-w-prose text-sm">
+                {t.rosterDach} <Link to={inSeason("/admin/kader", data.season)}>{t.toDachRosters}</Link>
+              </p>
+            )}
+            {data.season && rosterTeam && !data.dach2027 && <RosterPanel data={data} season={data.season} team={rosterTeam} />}
             {data.players.length === 0 ? (
               <EmptyState title={t.empty} />
             ) : (

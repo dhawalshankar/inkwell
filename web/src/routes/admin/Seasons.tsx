@@ -224,7 +224,7 @@ function SeasonDialog({ season, initial, onDone }: { season?: AdminSeason; initi
     const settings: SeasonSettings = {
       name: form.name,
       startsOn: form.startsOn,
-      playoffDivisions: Number(form.playoffDivisions),
+      playoffDivisions: dach ? initial.playoffDivisions : Number(form.playoffDivisions),
       directMoves: form.directMoves,
       startElo: Number(form.startElo),
       kFactor: Number(form.kFactor),

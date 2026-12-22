@@ -40,7 +40,7 @@ const player = (over: Partial<AdminPlayer>): AdminPlayer => ({
 });
 
 // fakePlayers answers the auth and player API from a little state and records every call.
-function fakePlayers() {
+function fakePlayers(dach2027 = false) {
   const calls: Call[] = [];
   const players: AdminPlayer[] = [
     player({ photo: "abc.jpg", imported: true, aliases: ["mira"] }),
@@ -73,7 +73,7 @@ function fakePlayers() {
       }
       if (method === "GET" && url.startsWith("/api/admin/players")) {
         const season = Number(new URL(url, "http://x").searchParams.get("season") ?? 3);
-        return json({ season: seasons.find((s) => s.id === season), seasonImported: season === 2, seasons, teams, players, minRoster: 5, maxRoster: 8 });
+        return json({ season: seasons.find((s) => s.id === season), seasonImported: season === 2, seasons, teams, players, minRoster: 5, maxRoster: 8, dach2027 });
       }
       if (method === "GET" && url.startsWith("/api/admin/teams")) {
         return json({ season: seasons[0], seasons, teams: [] });
@@ -97,6 +97,14 @@ function fakePlayers() {
 }
 
 const render = (route: string) => renderWithProviders(<App />, { route });
+
+test("/admin/spieler sends a Season 4 team's roster to Kader & Wechsel", async () => {
+  fakePlayers(true);
+  render("/admin/spieler?team=glimmer-gang");
+  expect(await screen.findByRole("link", { name: "Zu Kader & Wechsel" })).toHaveAttribute("href", expect.stringContaining("/admin/kader"));
+  expect(screen.queryByText(/Regelwerk §1\.0/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /übernehmen/ })).not.toBeInTheDocument();
+});
 
 test("/admin/spieler lists everyone with their roster", async () => {
   fakePlayers();

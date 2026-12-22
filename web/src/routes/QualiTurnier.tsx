@@ -34,13 +34,14 @@ export default function QualiTurnier() {
 
 function Live({ data }: { data: TournamentCurrent }) {
   const tournament = data.tournament!;
+  const pending = tournament.format === "dach2027" && tournament.status === "setup";
   return (
     <>
       <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <p className="label-caps text-accent">{t.title}</p>
           <h1 className="mt-1 text-4xl sm:text-5xl">{tournament.name}</h1>
-          <p className="mt-2 text-muted">{t.summary(tournament.currentRound, tournament.roundsTotal)}</p>
+          <p className="mt-2 text-muted">{pending ? t.summaryPending : t.summary(tournament.currentRound, tournament.roundsTotal)}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {tournament.status === "running" && <Countdown endsAt={tournament.timerEndsAt} />}
@@ -50,7 +51,7 @@ function Live({ data }: { data: TournamentCurrent }) {
         </div>
       </header>
       <div className="grid gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <Standings rows={data.standings} />
+        <Standings rows={data.standings} pending={pending} />
         <Rounds rounds={data.rounds} />
       </div>
     </>
@@ -71,7 +72,7 @@ function Countdown({ endsAt }: { endsAt: number | null }) {
   );
 }
 
-function Standings({ rows }: { rows: Standing[] }) {
+function Standings({ rows, pending }: { rows: Standing[]; pending: boolean }) {
   return (
     <Card aria-label={t.standingsTitle} role="region" className="min-w-0">
       <h2 className="px-5 pt-5 text-2xl sm:px-6">{t.standingsTitle}</h2>
@@ -121,7 +122,7 @@ function Standings({ rows }: { rows: Standing[] }) {
           </Table>
         </div>
       )}
-      <p className="px-5 pt-2 pb-5 text-xs text-muted sm:px-6">{t.tiebreakHint}</p>
+      <p className="px-5 pt-2 pb-5 text-xs text-muted sm:px-6">{pending ? de.quali.info.howPending : t.tiebreakHint}</p>
     </Card>
   );
 }

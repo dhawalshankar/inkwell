@@ -117,6 +117,14 @@ test("/qualifikation names no format and no single place under the 2027 concept"
   expect(screen.queryByText(/drei Tische mit je zwei Spielen|Relegationsplatz|Swiss|OMW|60 Minuten/)).not.toBeInTheDocument();
 });
 
+test("/quali-turnier names no format before a 2027 qualifier starts", async () => {
+  stubAPI({ "/api/public/tournament-current": { ...setup, tournament: { ...tournament, format: "dach2027" } } });
+  render("/quali-turnier");
+  expect(await screen.findByText("Noch nicht gestartet")).toBeInTheDocument();
+  expect(screen.getByText("Wie gespielt wird, hat der Ligarat noch nicht entschieden.")).toBeInTheDocument();
+  expect(screen.queryByText(/Swiss|OMW, dann/)).not.toBeInTheDocument();
+});
+
 test("/qualifikation shows dates, status and the teams, and links to the registration while it's open", async () => {
   stubAPI({ "/api/public/tournament-current": setup });
   render("/qualifikation");

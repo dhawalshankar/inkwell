@@ -426,7 +426,7 @@ func (s *Store) ManagerDashboard(ctx context.Context, teamID int64) (*ManagerDas
 func (s *Store) dachReadiness(ctx context.Context, seasonID, teamID int64) (country, rosterReady bool, err error) {
 	var players, attested int
 	err = s.db.QueryRowContext(ctx, `
-		SELECT (SELECT country IS NOT NULL FROM teams WHERE id = ?2), count(*), count(a.player_id)
+		SELECT EXISTS (SELECT 1 FROM teams WHERE id = ?2 AND country IS NOT NULL), count(*), count(a.player_id)
 		FROM roster_memberships rm JOIN players p ON p.id = rm.player_id
 		LEFT JOIN player_attestations a ON a.player_id = rm.player_id AND a.kind = 'min_age_13'
 		WHERE rm.season_id = ?1 AND rm.team_id = ?2 AND rm.left_at IS NULL AND p.erased_at IS NULL`, seasonID, teamID).Scan(&country, &players, &attested)

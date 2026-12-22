@@ -312,6 +312,8 @@ test("a Season 4 list explains agreement-only dates, marks them provisional and 
   overrideJSON<TeamSchedule>("/api/manager/team/glimmer-gang/schedule", (body) => ({
     ...body,
     season: { id: 4, name: "Saison 4" },
+    agreementOnly: true,
+    provisional: true,
     matches: [
       { ...dach, respondBy: "2027-10-31T23:00:00Z", status: "ruling" },
       { ...dach, id: 141, opponent: { slug: "kartenkobolde", name: "Kartenkobolde" }, respondBy: null, status: "postponed" },
@@ -326,6 +328,20 @@ test("a Season 4 list explains agreement-only dates, marks them provisional and 
   expect(ruling.getByText("Ligaleitung entscheidet")).toBeInTheDocument();
   expect(ruling.queryByText(/Frist/)).not.toBeInTheDocument();
   expect(within(matches.getByRole("link", { name: /Kartenkobolde/ })).getByText("Verschoben")).toBeInTheDocument();
+});
+
+test("a Season 4 list without matches yet explains the new rules, not the old ones", async () => {
+  fake();
+  overrideJSON<TeamSchedule>("/api/manager/team/glimmer-gang/schedule", (body) => ({
+    ...body,
+    season: { id: 4, name: "Saison 4" },
+    agreementOnly: true,
+    provisional: true,
+    matches: [],
+  }));
+  render("/manager/termine");
+  expect(await screen.findByText(/wird nie von selbst verbindlich/)).toBeInTheDocument();
+  expect(screen.queryByText(/§2\.5/)).not.toBeInTheDocument();
 });
 
 test("a postponed Season 4 match is proposed in the makeup week, and a lapsed proposal says so", async () => {

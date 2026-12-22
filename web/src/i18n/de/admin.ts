@@ -736,6 +736,8 @@ export const admin = {
     rosterLimits: (min: number, max: number) => `Regelwerk §1.0: ${min}–${max} Spieler, mit Manager höchstens 10 Personen.`,
     rosterShort: (min: number) => `Zu klein: Ein Kader braucht mindestens ${min} Spieler (Regelwerk §1.0).`,
     rosterLong: (max: number) => `Zu groß: Ein Kader hat höchstens ${max} Spieler (Regelwerk §1.0).`,
+    rosterDach: "In dieser Saison stehen Kader und Wechsel unter „Kader & Wechsel“, mit eigenen Regeln für Größe und Fristen.",
+    toDachRosters: "Zu Kader & Wechsel",
     addLabel: "Spieler hinzufügen",
     addPlaceholder: "Name oder Spitzname",
     playsFor: (team: string) => `spielt für ${team}`,

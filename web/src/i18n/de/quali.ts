@@ -71,6 +71,7 @@ export const quali = {
       title: "Quali-Turnier",
       none: "Gerade läuft kein Qualifikationsturnier.",
       summary: (round: number, rounds: number) => (round === 0 ? `${rounds} Runden Swiss · noch nicht gestartet` : `Runde ${round} von ${rounds}`),
+      summaryPending: "Noch nicht gestartet",
       timerLabel: "Restzeit der Runde",
       timerOver: "Zeit abgelaufen",
       timerOff: "Der Timer läuft noch nicht.",

@@ -325,4 +325,16 @@ func TestAdminTeamEntryRefusesSharedDACHManager(t *testing.T) {
 		t.Errorf("message: %s", rec.Body.String())
 	}
 	wantStatus(t, post(t, a, "/api/admin/teams/2/seasons/1", body, c...), http.StatusOK, "")
+
+	// The admin pages send a dach2027 season's rosters to /admin/kader.
+	for _, page := range []string{"teams", "players"} {
+		for season, want := range map[string]bool{"4": true, "1": false} {
+			got := decode[struct {
+				DACH bool `json:"dach2027"`
+			}](t, get(t, a, "/api/admin/"+page+"?season="+season, c...).Body.Bytes())
+			if got.DACH != want {
+				t.Errorf("%s of season %s: dach2027 = %v", page, season, got.DACH)
+			}
+		}
+	}
 }

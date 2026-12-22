@@ -83,11 +83,14 @@ test("a season under the 2027 concept has no ELO prizes", async () => {
   const dialog = within(await screen.findByRole("dialog", { name: "Neue Saison" }));
   await user.type(dialog.getByLabelText("Name"), "Saison 4");
   await user.type(dialog.getByLabelText("Saisonstart"), "2027-02-15");
+  // The format hides this field, so a value it would refuse must not go out.
+  await user.clear(dialog.getByLabelText("Divisionen mit Playoffs"));
+  await user.type(dialog.getByLabelText("Divisionen mit Playoffs"), "11");
   await user.click(dialog.getByRole("combobox", { name: "Wettbewerbsformat" }));
   await user.click(await screen.findByRole("option", { name: "Ligakonzept 2027 (DACH)" }));
   expect(dialog.queryByLabelText("Preise für die Plätze")).not.toBeInTheDocument();
   await user.click(dialog.getByRole("button", { name: "Anlegen" }));
-  await vi.waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ competitionFormat: "dach2027", eloPrizes: [] }));
+  await vi.waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ competitionFormat: "dach2027", eloPrizes: [], playoffDivisions: 2 }));
 });
 
 test("editing a season under the 2027 concept hides the old rules and keeps its stored prizes", async () => {

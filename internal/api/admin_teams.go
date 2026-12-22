@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"inkwell/internal/league"
 	"inkwell/internal/store"
 )
 
@@ -131,6 +132,8 @@ type adminTeamsResponse struct {
 	Season  *store.Season   `json:"season"`
 	Seasons []store.Season  `json:"seasons"`
 	Teams   []adminTeamJSON `json:"teams"`
+	// The season keeps its rosters in /admin/kader, not /admin/spieler.
+	DACH bool `json:"dach2027"`
 }
 
 // adminSeason picks the season an admin page shows: ?season=, else the
@@ -175,6 +178,13 @@ func (a *API) adminTeams(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	resp := adminTeamsResponse{Season: season, Seasons: seasons, Teams: make([]adminTeamJSON, len(list))}
+	if season != nil {
+		format, err := a.store.SeasonCompetitionFormat(r.Context(), seasonID)
+		if err != nil {
+			return err
+		}
+		resp.DACH = format == league.FormatDACH2027
+	}
 	for i, t := range list {
 		resp.Teams[i] = toAdminTeam(t)
 	}
