@@ -10,7 +10,7 @@ If you'd like to write code, please ask in the issue first and wait for an answe
 4. A new table or column needs a new migration (never edit an existing one) and a decision in `internal/sanitize/policy.go`.
 5. Storing something new about a person, or loading something from another host, also changes `internal/legal/datenschutz.md`.
 
-Contributions are under the repository's license, the [GNU AGPL, version 3](LICENSE).
+You keep the copyright to your contribution. By submitting it, you license it under the repository's license, the [GNU AGPL, version 3](LICENSE), and also give the maintainer, Sebastian Siebert, the permanent, worldwide and free right to use it and publish it under other licenses. Only submit what you have the right to license this way.
 
 Coding agents are welcome. Their instructions are in [AGENTS.md](AGENTS.md), which most of them read by themselves; point yours there if it doesn't. You answer for what you submit, so read it first.
 
