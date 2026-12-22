@@ -17,6 +17,13 @@ const (
 	NotificationSkipped = "skipped"
 )
 
+const (
+	// NotifyWindow is how long after an event its message may still go out.
+	NotifyWindow = 48 * time.Hour
+	// ResultNewsWindow is how long after a match its result is still news.
+	ResultNewsWindow = 7 * 24 * time.Hour
+)
+
 // notifyBaseline is the meta key holding the Unix time of the first
 // notification run: what happened before it is never announced.
 const notifyBaseline = "notify_baseline"
@@ -60,6 +67,39 @@ func (s *Store) RecordNotification(ctx context.Context, key, channel, status str
 				attempts = attempts + 1`, key, channel, status, sendErr, stamp(now))
 		return err
 	})
+}
+
+// PruneNotifications deletes the records whose message can't become due again.
+// NotifyWindow alone settles that only for events whose time never changes.
+// The others stay as long as an edit could bring them back: a post published
+// again, a survey reopened, a former season made current once more. A kind of
+// key not listed here is kept.
+func (s *Store) PruneNotifications(ctx context.Context, now time.Time) (int64, error) {
+	var n int64
+	err := s.writeAuth(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `WITH old AS (
+				SELECT key, substr(key, 1, instr(key, ':') - 1) AS kind, CAST(substr(key, instr(key, ':') + 1) AS INTEGER) AS id
+				FROM notifications_sent WHERE created_at < ?1),
+			open_matches AS (
+				SELECT m.id, m.matchday_id FROM matches m JOIN seasons se ON se.id = m.season_id
+				WHERE se.is_current OR m.scheduled_at IS NULL OR julianday(m.scheduled_at) >= julianday(?2))
+			DELETE FROM notifications_sent WHERE key IN (SELECT key FROM old WHERE CASE
+				WHEN kind IN ('proposal.created', 'proposal.accepted', 'proposal.declined', 'proposal.default', 'survey.open', 'discord.streams') THEN 1
+				WHEN kind = 'survey.reminder' THEN id NOT IN (SELECT id FROM surveys)
+				WHEN kind = 'discord.news' THEN id NOT IN (SELECT id FROM news)
+				WHEN kind IN ('discord.result', 'discord.ruling') THEN id NOT IN (SELECT id FROM open_matches)
+				WHEN kind = 'discord.recap' THEN id NOT IN (SELECT matchday_id FROM open_matches WHERE matchday_id IS NOT NULL)
+				WHEN kind IN ('fee.notice', 'fee.reminder') THEN id NOT IN (SELECT se.id FROM seasons se WHERE se.is_current
+					OR coalesce((SELECT min(date_from) FROM matchdays WHERE season_id = se.id), '9999') >= date(?1))
+				WHEN kind = 'twitch.title' THEN id NOT IN (SELECT id FROM matches WHERE NOT has_result)
+				ELSE 0 END)`, stamp(now.Add(-NotifyWindow)), stamp(now.Add(-ResultNewsWindow)))
+		if err != nil {
+			return err
+		}
+		n, err = res.RowsAffected()
+		return err
+	})
+	return n, err
 }
 
 // NotifyBaseline is when notifications started (zero before the first run).
