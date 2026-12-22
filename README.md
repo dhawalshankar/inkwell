@@ -22,9 +22,16 @@ Public JSON lives under `/api/public/`. Where the original site has an equivalen
 
 ## Development
 
+You need Go 1.26 or newer and Node 26 (CI uses Go 1.27 and Node 26). There is nothing else to install or sign up for. In two terminals:
+
 ```bash
-go run .                          # API + built SPA on :8080, data in ./data
-cd web && npm install && npm run dev   # Vite on :5173, proxies /api to :8080
+SEED=demo go run .                     # API on :8080, data in ./data; an empty ./data gets the fixture league
+cd web && npm ci && npm run dev        # the site on http://localhost:5173, proxies the API to :8080
+```
+
+The login page then offers the demo accounts (admin, managers, judge, streamer) with one click. To start over, stop the server and delete `./data`. Without `SEED` the server keeps whatever is in `./data`; after `npm run build` it also serves the site itself on :8080.
+
+```bash
 go run . seed                     # load the fixture league (testdata/demo/) into an empty ./data, or add new demo files
 go run . cards-sync               # sync cards from Lorcast (or: go run . cards-sync testdata/lorcast, offline)
 ```
