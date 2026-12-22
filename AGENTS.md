@@ -1,13 +1,21 @@
 # Working on Inkwell
 
-For coding agents of any kind, and useful for people too. [README.md](README.md) explains the code, [CONTRIBUTING.md](CONTRIBUTING.md) the rules for changes, [docs/PLAN.md](docs/PLAN.md) what is built and why, [docs/DESIGN.md](docs/DESIGN.md) the design.
+For coding agents of any kind, and useful for people too. [README.md](README.md) explains the code, [CONTRIBUTING.md](CONTRIBUTING.md) the rules for changes, [docs/architecture.md](docs/architecture.md) how the areas work and why, [docs/DESIGN.md](docs/DESIGN.md) the design.
 
 ## Branches and pull requests
 
-- The code lives at [github.com/teamliga/inkwell](https://github.com/teamliga/inkwell). Start every branch from its `staging` branch, not from `main`, and open the pull request against `staging`.
+- The code lives at [github.com/teamliga/inkwell](https://github.com/teamliga/inkwell). Start every branch from its default branch `staging` and open the pull request against it.
 - `main` only takes promotions: a pull request from `staging`, merged with a merge commit.
 - Nobody can push to `main` or `staging` directly, and nothing merges before CI is green. Only organization owners can merge into `staging`. Don't loosen these rules to get something in.
 - A pull request that changes only docs skips the slow CI jobs.
+
+## Open work goes into issues
+
+- Everything still to do is a [GitHub issue](https://github.com/teamliga/inkwell/issues): bugs, follow-ups, known gaps, open questions, work you leave out of a pull request. Don't write to-do lists, checkboxes, status notes, plans or `TODO` comments into the repository, and don't add Markdown files for them.
+- Search the existing issues first (`gh issue list --state all --search "…"`). One issue per piece of work, so that someone else can pick it up without asking: what is wrong or missing and for whom, where in the code, and how to tell that it is done. Check against the code that it really is open. Add a label.
+- Issues are public. Security problems go through [SECURITY.md](SECURITY.md) instead, and nothing private goes into an issue.
+- `Closes #12` in the pull request closes the issue when it is merged into `staging`. If you can't create issues, list the open points in the pull request instead.
+- The files in `docs/` say how things are and why. Change them in the pull request that changes the behaviour.
 
 ## Before you open a pull request
 
@@ -25,7 +33,7 @@ For coding agents of any kind, and useful for people too. [README.md](README.md)
 
 ## Older references
 
-- The project moved from Gitea on 22 December 2026 with a rewritten history. `gitea-42` in a commit message, and pull request numbers in docs/PLAN.md, mean the old Gitea repository, not a pull request on GitHub.
+- The project moved from Gitea on 22 December 2026 with a rewritten history. `gitea-42` in a commit message, and `PR #` numbers up to #99 in code or commits from before that day, mean the old Gitea repository, not a pull request on GitHub.
 - Clones from before the move don't fit this history. Clone again instead of merging or pushing their branches.
 
 This repository is public: no real players' data, no secrets and no private addresses in code, commits or pull requests.

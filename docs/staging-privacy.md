@@ -36,8 +36,4 @@ Companion to [staging-export.md](staging-export.md). That runbook covers how to 
 4. Start the export locally (step 4 of the runbook) and click through a team page, a player page, a match page and a deck page.
 5. Never paste a report, a log or an error of a failed run into Git, an issue, a chat or CI. The report of a passed run is safe to share: it holds counts and places, never values.
 
-## 19 December 2026 rehearsal
-
-The 18 December archive imported with 23 candidate aliases in a disposable database. Verification returned 366 checks, zero failures and 106 expected differences. With no catalogue, the leak scan flagged possible names and aliases. A second rehearsal with 3,519 public cards across 27 sets checked 11,900 deck lines against 2,741 card names. The export still failed, including six reported unknown-card lines. Neither run authorizes a transfer. All temporary data was removed.
-
-Before retrying, classify unknown lines locally against verified card data. Keep raw text out of reports. Never whitelist an unknown string solely to pass the check. Repeat every privacy and parity check before considering staging.
+If the check reports unknown card lines, classify them locally against verified card data. Never whitelist an unknown string only to pass the check, and repeat every check afterwards.

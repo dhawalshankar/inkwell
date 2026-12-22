@@ -2,7 +2,7 @@
 
 *Ink, starlight and a touch of magic.*
 
-The design language and UX direction for the whole site, public pages and dashboards. It replaces "ink on paper at night" (`docs/PLAN.md`) as the target. It was ported in PR #38.
+The design language and UX direction for the whole site, public pages and dashboards.
 
 The mockups live on the design canvas: https://claude.ai/artifact/RkxNvW5opaF8VDyaxUzEmk (boards: design language, navigation, Home, Tabelle, Match live, team page, admin results, phone home). It is private; share it from its Share menu if others need it.
 
@@ -91,8 +91,6 @@ Not used: gradient washes across cards, coloured left-border cards, emoji.
 
 ## Navigation
 
-The biggest UX change. Today there are nine flat links and everything else is in the footer.
-
 **Five sections in the header**, each with a mega-menu (Radix Navigation Menu: Tab, arrows, Esc, `aria-current` on the active section):
 
 | Section | Contents |
@@ -119,18 +117,10 @@ The biggest UX change. Today there are nine flat links and everything else is in
 ## Pages
 
 - **Home:** hero for the current matchday with the featured live match (pairings and running score), today's matches, the table excerpt with a division switch, player of the matchday, the season's ink meta, news.
-- **Tabelle:** title with "nach Spieltag N von M" and the update time, season select and division tabs, the full table (S/R/N, games, difference, form, points, zones, deductions) with a legend that states the tie-breaks; a side column with the next matchday and the ICS link. The "Rennen um die Playoffs" chances panel is a feature idea, not built.
+- **Tabelle:** title with "nach Spieltag N von M" and the update time, season select and division tabs, the full table (S/R/N, games, difference, form, points, zones, deductions) with a legend that states the tie-breaks; a side column with the next matchday and the ICS link.
 - **Match:** see the live scoreboard above; side column with the stream (click to load), head-to-head and the revealed decklists.
 - **Team:** banner with a large crest, division, founding year and Discord; tabs; stat tiles (position, record, games, favourite ink); roster cards (games, win rate, ELO); fixtures; the position-by-matchday chart.
 
 ## Layout and accessibility
 
-Unchanged from `docs/PLAN.md`: a 16 px gutter and no horizontal page scroll at 375 px, tables drop columns rather than becoming cards, every text/background pair passes WCAG AA, no dimming with `opacity`.
-
-## Porting it
-
-1. Replace the token values in `web/src/styles/tokens.css` (keep the `light-dark()` shape and names; add `--glow` and the status pairs) and run `contrast.test.ts`.
-2. Swap Inter for Plus Jakarta Sans in `@fontsource`.
-3. Add the frame, starfield and glow as utilities; restyle the `web/src/ui/` kit (Button, Badge, Card, Tabs, Field).
-4. Rebuild the shell: grouped mega-menus, ⌘K, live banner, "Mein Team", phone tab bar.
-5. Restyle the pages one by one, starting with Home, Tabelle and Match.
+A 16 px gutter and no horizontal page scroll at 375 px, tables drop columns rather than becoming cards, every text/background pair passes WCAG AA, no dimming with `opacity`.
