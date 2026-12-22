@@ -7,7 +7,7 @@ import { TeamCrest } from "../features/TeamCrest";
 import { de } from "../i18n/de";
 import { formatMatchDate, formatShortDay } from "../lib/format";
 import { useTitle } from "../lib/useTitle";
-import { EmptyState, Query, Skeleton } from "../ui";
+import { Badge, EmptyState, Query, Skeleton } from "../ui";
 
 const t = de.streams;
 
@@ -86,6 +86,7 @@ function StreamRow({ stream: s, next }: { stream: PublicStream; next: boolean })
             {s.pairing}
           </Link>
           {s.isLive && <LiveBadge />}
+          {s.inReview && <Badge tone="warning">{de.status.review}</Badge>}
         </p>
         <p className="text-xs text-muted tabular-nums">
           {[streamWhen(s), where, s.channelType ? t.channels[s.channelType] : null].filter(Boolean).join(" · ")}

@@ -637,7 +637,7 @@ func publishDachResult(ctx context.Context, tx *sql.Tx, p DachPublication) (Dach
 				}
 			}
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE matches SET has_result = 1, published = 1, is_live = 0, score_a = ?, score_b = ?, `+
+		_, err = tx.ExecContext(ctx, `UPDATE matches SET has_result = 1, published = 1, is_live = 0, in_review = 0, score_a = ?, score_b = ?, `+
 			markEdited+` WHERE id = ?`, o.TablesA, o.TablesB, p.MatchID)
 		if err != nil {
 			return err
@@ -801,7 +801,19 @@ func reopenRoom(ctx context.Context, tx *sql.Tx, matchID int64, revision int, by
 	if err != nil {
 		return err
 	}
-	return appendRoomEvents(ctx, tx, matchID, draft.Event{Type: draft.EvReopen, Account: by, Payload: payload, At: time.Now()})
+	now := time.Now()
+	if err := appendRoomEvents(ctx, tx, matchID, draft.Event{Type: draft.EvReopen, Account: by, Payload: payload, At: now}); err != nil {
+		return err
+	}
+	r, err := duelRoom(ctx, tx, matchID, now, nil)
+	if err != nil {
+		return err
+	}
+	st, err := draft.ReplayDuel(r, now)
+	if err != nil {
+		return err
+	}
+	return markDuelReview(ctx, tx, matchID, st)
 }
 
 // withdrawDachResult takes the current result resultID out of the standings,

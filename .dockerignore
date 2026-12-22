@@ -7,7 +7,6 @@ web/playwright-report
 web/e2e/.auth
 .env
 .claude
-.gitea
 .github
 docs
 *.db

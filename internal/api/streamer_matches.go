@@ -55,6 +55,7 @@ type streamMatchJSON struct {
 	TeamB       teamRefJSON      `json:"teamB"`
 	HasResult   bool             `json:"hasResult"`
 	IsLive      bool             `json:"isLive"`
+	InReview    bool             `json:"inReview,omitempty"`
 	Fits        bool             `json:"fits"`
 	Channel     *string          `json:"channel"`
 	CoStreamer  *string          `json:"coStreamer"`
@@ -92,7 +93,7 @@ func (a *API) toStreamMatches(list []store.StreamMatch, mine bool, active int64,
 		out[i] = streamMatchJSON{
 			ID: m.ID, Format: streamFormat(m.DACH), Stage: m.Stage, Matchday: matchdayLabel(m.MatchdayNo), Division: m.Division, ScheduledAt: m.ScheduledAt,
 			TeamA: teamRefJSON{m.TeamA.Slug, m.TeamA.Name}, TeamB: teamRefJSON{m.TeamB.Slug, m.TeamB.Name},
-			HasResult: m.HasResult, IsLive: m.IsLive, Fits: m.Fits, Channel: m.Channel, CoStreamer: m.CoStreamer,
+			HasResult: m.HasResult, IsLive: m.IsLive, InReview: m.InReview, Fits: m.Fits, Channel: m.Channel, CoStreamer: m.CoStreamer,
 			Active: mine && m.ID == active, CanRelease: mine && m.CanRelease(a.now()), Stats: toStreamStats(m.Stats),
 		}
 		out[i].Twitch.Connected = m.TwitchConnected && twitchOn

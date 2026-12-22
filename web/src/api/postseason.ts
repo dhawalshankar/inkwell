@@ -20,6 +20,7 @@ export type BracketMatch = {
   scheduledAt: string | null;
   streamUrl: string | null;
   isLive: boolean;
+  inReview?: boolean;
   scoreA: number | null;
   scoreB: number | null;
   deciders: number;
@@ -53,6 +54,7 @@ export type RelegationMatch = {
   scoreA: number | null;
   scoreB: number | null;
   isLive: boolean;
+  inReview?: boolean;
 };
 
 export type RelegationPlan = {

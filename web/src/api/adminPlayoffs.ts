@@ -19,6 +19,7 @@ export type AdminKnockout = {
   // The same moment in German time, as a datetime-local value ("2026-01-31T19:30").
   localDate: string | null;
   isLive: boolean;
+  inReview?: boolean;
   hasResult: boolean;
   published: boolean;
   scoreA: number | null;

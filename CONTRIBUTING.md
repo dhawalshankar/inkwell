@@ -2,7 +2,7 @@
 
 Issues and pull requests are welcome, in German or English. For anything larger than a fix, open an issue first.
 
-1. Branch off `staging` and open the pull request against `staging`. `main` is what production runs.
+1. Branch off `staging` and open the pull request against `staging`. The maintainer merges it, because `staging` deploys to their own server; `main` only takes promotions from `staging`.
 2. Run the checks: `go vet ./... && go test ./...`, and in `web/`: `npm run lint && npm test && npm run build`. CI also runs the browser tests (`npm run e2e`).
 3. The interface is German, and every string lives in `web/src/i18n/de.ts` and its parts. Code, comments and commits are English.
 4. A new table or column needs a new migration (never edit an existing one) and a decision in `internal/sanitize/policy.go`.

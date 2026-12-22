@@ -45,6 +45,8 @@ func applyDach(resp *matchDetailResponse, m *store.MatchDetail, policy league.DA
 	switch {
 	case m.IsLive:
 		resp.Mode, resp.Status = "live", "live"
+	case m.InReview:
+		resp.Mode, resp.Status = "live", "review"
 	case d != nil:
 		resp.Mode, resp.Status = "recap", "finished"
 	default:

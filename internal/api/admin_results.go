@@ -43,6 +43,7 @@ type resultRowJSON struct {
 	Published   bool           `json:"published"`
 	HasResult   bool           `json:"hasResult"`
 	IsLive      bool           `json:"isLive"`
+	InReview    bool           `json:"inReview,omitempty"`
 	Imported    bool           `json:"imported"`
 	GamesA      int            `json:"gamesA"`
 	GamesB      int            `json:"gamesB"`
@@ -153,7 +154,7 @@ func (a *API) adminResults(w http.ResponseWriter, r *http.Request) error {
 		resp.Matches = append(resp.Matches, resultRowJSON{
 			ID: m.ID, Stage: m.Stage, StageLabel: stageLabel(m.Stage), MatchdayNo: m.MatchdayNo, Division: m.Division,
 			TeamA: resultTeamJSON{m.TeamA.ID, m.TeamA.Name, m.TeamA.Slug}, TeamB: resultTeamJSON{m.TeamB.ID, m.TeamB.Name, m.TeamB.Slug},
-			ScheduledAt: m.ScheduledAt, Published: m.Published, HasResult: m.HasResult, IsLive: m.IsLive, Imported: m.Imported,
+			ScheduledAt: m.ScheduledAt, Published: m.Published, HasResult: m.HasResult, IsLive: m.IsLive, InReview: m.InReview, Imported: m.Imported,
 			GamesA: m.GamesA, GamesB: m.GamesB, Official: m.Official, Todo: todo,
 		})
 	}
@@ -216,6 +217,7 @@ type adminResultResponse struct {
 	Published   bool            `json:"published"`
 	HasResult   bool            `json:"hasResult"`
 	IsLive      bool            `json:"isLive"`
+	InReview    bool            `json:"inReview,omitempty"`
 	Imported    bool            `json:"imported"`
 	// The official score, null when the games count.
 	ScoreA *int                        `json:"scoreA"`
@@ -256,7 +258,7 @@ func toAdminResult(m *store.ResultMatch) adminResultResponse {
 	out := adminResultResponse{
 		ID: m.ID, Season: resultSeason{m.SeasonID, m.SeasonName}, Stage: m.Stage, StageLabel: stageLabel(m.Stage), Knockout: m.Knockout(),
 		Matchday: m.Matchday, Division: m.Division, ScheduledAt: m.ScheduledAt,
-		Published: m.Published, HasResult: m.HasResult, IsLive: m.IsLive, Imported: m.Imported, ScoreA: m.ScoreA, ScoreB: m.ScoreB,
+		Published: m.Published, HasResult: m.HasResult, IsLive: m.IsLive, InReview: m.InReview, Imported: m.Imported, ScoreA: m.ScoreA, ScoreB: m.ScoreB,
 		Tables: make([]resultTableJSON, len(m.Tables)), Decks: map[string][]resultDeckJSON{},
 		RoomSeated: m.RoomSeated, Followed: m.Followed, Format: m.Format, DachCorrection: m.DachCorrection,
 	}

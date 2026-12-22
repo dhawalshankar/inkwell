@@ -82,6 +82,7 @@ function SideLine({ side, decided }: { side: Side; decided: boolean }) {
 function Status({ match }: { match: BracketMatch | null }) {
   if (!match) return null;
   if (match.isLive) return <LiveBadge />;
+  if (match.inReview) return <span>{de.status.review}</span>;
   if (match.scoreA !== null) return match.deciders > 0 ? <span>{t.decider(match.deciders)}</span> : null;
   const date = match.scheduledAt ? formatMatchDate(match.scheduledAt) : null;
   return <span>{date ?? (match.hasResult ? t.pending : t.scheduled)}</span>;

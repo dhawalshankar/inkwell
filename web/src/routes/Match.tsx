@@ -330,7 +330,7 @@ function MatchBody({ m }: { m: MatchDetail }) {
         {m.tables.length > 0 ? (
           <Tables m={m} />
         ) : (
-          !m.awarded && <p className="text-center text-muted">{m.status === "pending" ? t.pending : t.preview}</p>
+          !m.awarded && <p className="text-center text-muted">{m.status === "pending" ? t.pending : m.status === "review" ? t.review : t.preview}</p>
         )}
       </div>
       {hasDecks && (
