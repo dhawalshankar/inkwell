@@ -381,6 +381,10 @@ func (s *Store) duelCommand(ctx context.Context, tx *sql.Tx, matchID int64, cmd 
 	}
 	for _, e := range evs {
 		switch e.Type {
+		case draft.EvSeat:
+			if _, err := tx.ExecContext(ctx, "UPDATE matches SET published = 1 WHERE id = ?", matchID); err != nil {
+				return out, next, err
+			}
 		case draft.EvTableStart:
 			if _, err := tx.ExecContext(ctx, "UPDATE matches SET is_live = 1 WHERE id = ? AND NOT has_result", matchID); err != nil {
 				return out, next, err

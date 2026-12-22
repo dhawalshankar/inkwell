@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { isClientError, postJSON } from "./client";
+import type { DuelView } from "./duel";
 import type { Stage } from "./matches";
 
 export type OverlayTeam = { slug: string; name: string; logoUrl: string | null };
@@ -10,6 +11,7 @@ export type OverlayState = {
   streamer: { name: string };
   match: {
     id: number;
+    format?: "dach2027";
     stage: Stage;
     matchday: string | null;
     division: number | null;
@@ -18,6 +20,8 @@ export type OverlayState = {
     teamB: OverlayTeam;
   } | null;
   lore: OverlayLore[];
+  // A Season 4 duel's room, as any spectator sees it.
+  duel?: DuelView;
 };
 
 export const overlayPollMs = 3000;

@@ -1,8 +1,10 @@
 import { ApiError } from "../../api/client";
-import { useMatchTimer } from "../../api/timer";
-import { useTimerClock } from "../../features/draft/MatchTimer";
+import { useMatchTimer, type TableTimer } from "../../api/timer";
+import { timerClock } from "../../features/draft/MatchTimer";
 import { de } from "../../i18n/de";
 import { cn } from "../../lib/cn";
+import { useNow } from "../../lib/countdown";
+import { duelTableLabel } from "./DuelOverlay";
 
 const t = de.overlay;
 
@@ -10,17 +12,44 @@ const pollMs = 2000;
 
 const tableName = (no: number) => (no > 3 ? de.room.tables.decider(no) : de.room.tables.table(no));
 
-// TimerOverlay is the judge's match timer as an OBS browser source: as a
-// panel with its table, or (numberOnly) just the digits on a clear page, to
-// set into a streamer's own layout. OBS keeps hidden sources running, so it
-// polls in the background too.
-export function TimerOverlay({ matchId, numberOnly }: { matchId: number; numberOnly: boolean }) {
+type Clock = ReturnType<typeof timerClock>;
+
+function duelTitle(table: TableTimer, clock: Clock) {
+  if (!clock.overtime) return duelTableLabel(table.table);
+  const over = table.extraTurns > 0 ? de.duel.tables.extraTurns(table.extraTurns, table.extraTurnsTotal) : de.duel.tables.timeUp;
+  return `${duelTableLabel(table.table)} · ${over}`;
+}
+
+// TimerOverlay is the judge's match timer, or the clocks of a duel's open
+// tables, as an OBS browser source: as panels with their table, or (numberOnly)
+// just the digits on a clear page, to set into a streamer's own layout. OBS
+// keeps hidden sources running, so it polls in the background too.
+export function TimerOverlay({ matchId, numberOnly, only }: { matchId: number; numberOnly: boolean; only: number | null }) {
   const query = useMatchTimer(matchId, pollMs, true);
-  const clock = useTimerClock(query.data, query.dataUpdatedAt);
+  const timer = query.data;
+  const now = Math.max(useNow(timer?.running === true || timer?.tables?.some((x) => x.running) === true), query.dataUpdatedAt);
   if (query.error instanceof ApiError && query.error.status === 404) {
     return <p className="fixed bottom-4 left-4 rounded-lg bg-surface px-3 py-1.5 text-sm text-muted">{t.invalid}</p>;
   }
-  if (!query.data || !clock) return null;
+  if (!timer) return null;
+  if (timer.tables) {
+    return (
+      <div className={cn("flex flex-wrap", numberOnly ? "gap-16" : "gap-4")}>
+        {timer.tables
+          .filter((x) => only === null || x.table === only)
+          .map((x) => {
+            const clock = timerClock(x, query.dataUpdatedAt, now);
+            return <Face key={x.table} clock={clock} title={duelTitle(x, clock)} numberOnly={numberOnly} />;
+          })}
+      </div>
+    );
+  }
+  const clock = timerClock(timer, query.dataUpdatedAt, now);
+  const title = clock.overtime ? de.room.timer.overtime : timer.table !== null ? tableName(timer.table) : de.room.timer.title;
+  return <Face clock={clock} title={title} numberOnly={numberOnly} />;
+}
+
+function Face({ clock, title, numberOnly }: { clock: Clock; title: string; numberOnly: boolean }) {
   const digits = (
     <span
       role="timer"
@@ -35,9 +64,7 @@ export function TimerOverlay({ matchId, numberOnly }: { matchId: number; numberO
   if (numberOnly) return digits;
   return (
     <div className="frame inline-flex flex-col items-center gap-2 bg-surface px-10 py-6 shadow-card">
-      <span className="text-base font-semibold tracking-[0.14em] text-accent uppercase">
-        {clock.overtime ? de.room.timer.overtime : query.data.table !== null ? tableName(query.data.table) : de.room.timer.title}
-      </span>
+      <span className="text-base font-semibold tracking-[0.14em] text-accent uppercase">{title}</span>
       {digits}
     </div>
   );

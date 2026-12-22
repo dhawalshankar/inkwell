@@ -2,16 +2,15 @@ import { useEffect, type ReactNode } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { useLinkToken } from "../../api/auth";
 import { ApiError } from "../../api/client";
-import { useOverlay, type OverlayLore, type OverlayState, type OverlayTeam } from "../../api/overlay";
-import { useRoom, type RoomGame, type RoomSide, type RoomTable, type RoomTableSide, type RoomView } from "../../api/room";
+import { useOverlay, type OverlayLore, type OverlayState } from "../../api/overlay";
+import { useRoom, type RoomGame, type RoomSide, type RoomTable, type RoomView } from "../../api/room";
 import { matchWhere } from "../../features/CasterBriefing";
 import { duration, useNextGate } from "../../features/draft/DraftRoom";
-import { InkIcon, inkLabel, type Ink } from "../../features/InkPair";
-import { TeamCrest } from "../../features/TeamCrest";
 import { de } from "../../i18n/de";
 import { cn } from "../../lib/cn";
-import { inks } from "../../lib/seed";
 import { useTitle } from "../../lib/useTitle";
+import { DuelDecks, DuelLore, DuelScoreboard } from "./DuelOverlay";
+import { caps, LoreCounter, LorePanels, Panel, ScoreHeader, SeatRow, SeatRows } from "./parts";
 import { TimerOverlay } from "./TimerOverlay";
 
 const t = de.overlay;
@@ -21,11 +20,9 @@ type Kind = (typeof kinds)[number];
 
 const isKind = (s: string | undefined): s is Kind => (kinds as readonly string[]).includes(s ?? "");
 
+const positive = (s: string | null) => (/^[1-9]\d*$/.test(s ?? "") ? Number(s) : null);
+
 const isTimer = (s: string | undefined) => s === "timer" || s === "timer-zahl";
-
-const maxLore = 20;
-
-const caps = "font-semibold uppercase tracking-[0.14em]";
 
 const tableLabel = (no: number) => (no > 3 ? de.room.tables.decider(no) : de.room.tables.table(no));
 
@@ -49,11 +46,13 @@ function useOverlayPage() {
 // It draws only its panels, on a transparent page without the site around it.
 // The timer kinds also take ?match=<id> instead of a secret: the judge's
 // timer is public, and the judge hands that link out from the draft room.
+// ?tisch=<n> limits decks, lore and timer to one table.
 export default function Overlay() {
   const { kind } = useParams();
   const secret = useLinkToken();
   const [params] = useSearchParams();
-  const timerMatch = isTimer(kind) && /^[1-9]\d*$/.test(params.get("match") ?? "") ? Number(params.get("match")) : null;
+  const only = positive(params.get("tisch"));
+  const timerMatch = isTimer(kind) ? positive(params.get("match")) : null;
   const query = useOverlay(timerMatch === null ? secret : "");
   useOverlayPage();
   useTitle(isKind(kind) ? t.title[kind] : undefined);
@@ -61,7 +60,7 @@ export default function Overlay() {
     return (
       <div className="relative min-h-screen w-full overflow-hidden p-12 font-sans text-text">
         <h1 className="sr-only">{t.title.timer}</h1>
-        <TimerOverlay matchId={timerMatch} numberOnly={kind === "timer-zahl"} />
+        <TimerOverlay matchId={timerMatch} numberOnly={kind === "timer-zahl"} only={only} />
       </div>
     );
   }
@@ -75,9 +74,11 @@ export default function Overlay() {
         query.data.match ? (
           isTimer(kind) ? (
             // Only the timer's own endpoint: no room stream for a few digits.
-            <TimerOverlay matchId={query.data.match.id} numberOnly={kind === "timer-zahl"} />
+            <TimerOverlay matchId={query.data.match.id} numberOnly={kind === "timer-zahl"} only={only} />
+          ) : query.data.match.format === "dach2027" ? (
+            <LiveDuel kind={kind} state={query.data} match={query.data.match} only={only} />
           ) : (
-            <Live kind={kind} state={query.data} match={query.data.match} />
+            <Live kind={kind} state={query.data} match={query.data.match} only={only} />
           )
         ) : (
           <Notice>{t.noMatch}</Notice>
@@ -93,25 +94,20 @@ function Notice({ children }: { children: ReactNode }) {
 
 type Match = NonNullable<OverlayState["match"]>;
 
-function Live({ kind, state, match }: { kind: Kind; state: OverlayState; match: Match }) {
+type LiveProps = { kind: Kind; state: OverlayState; match: Match; only: number | null };
+
+function LiveDuel({ kind, state, match, only }: LiveProps) {
+  if (kind === "scoreboard") return <DuelScoreboard match={match} view={state.duel} />;
+  if (kind === "decks") return <DuelDecks match={match} view={state.duel} only={only} />;
+  return <DuelLore match={match} view={state.duel} only={only} lore={state.lore} />;
+}
+
+function Live({ kind, state, match, only }: LiveProps) {
   const { query } = useRoom(match.id);
   const view = query.data;
   if (kind === "scoreboard") return <Scoreboard match={match} view={view} />;
-  if (kind === "decks") return <Decks match={match} view={view} />;
-  return <Lore match={match} view={view} lore={state.lore} />;
-}
-
-function Panel({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn("frame bg-surface shadow-card", className)}>{children}</div>;
-}
-
-function Team({ team, align }: { team: OverlayTeam; align: "left" | "right" }) {
-  return (
-    <div className={cn("flex min-w-0 items-center gap-5", align === "right" && "flex-row-reverse text-right")}>
-      <TeamCrest slug={team.slug} name={team.name} className="size-24" />
-      <span className="min-w-0 font-display text-[2.75rem] leading-tight font-semibold break-words">{team.name}</span>
-    </div>
-  );
+  if (kind === "decks") return <Decks match={match} view={view} only={only} />;
+  return <Lore match={match} view={view} lore={state.lore} only={only} />;
 }
 
 const wins = (table: RoomTable, side: RoomSide) => table.games.filter((g) => g.winner === side).length;
@@ -145,20 +141,9 @@ function Phase({ view }: { view: RoomView }) {
 }
 
 function Scoreboard({ match, view }: { match: Match; view: RoomView | undefined }) {
-  const score = view ? t.score(view.score.a, view.score.b) : undefined;
   return (
     <div className="mx-auto flex max-w-[1500px] flex-col items-stretch gap-3">
-      <Panel className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-10 px-10 py-6">
-        <Team team={match.teamA} align="left" />
-        <div className="flex flex-col items-center gap-1">
-          <span aria-hidden={score !== undefined} className="font-display text-8xl leading-none font-semibold tabular-nums">
-            {view ? `${view.score.a}:${view.score.b}` : "–"}
-          </span>
-          {score && <span className="sr-only">{score}</span>}
-          <span className={cn(caps, "text-base text-accent")}>{matchWhere(match)}</span>
-        </div>
-        <Team team={match.teamB} align="right" />
-      </Panel>
+      <ScoreHeader match={match} score={view?.score} where={matchWhere(match)} />
       {view && (
         <Panel className="flex flex-wrap items-center justify-center gap-x-12 gap-y-3 px-8 py-4">
           <Phase view={view} />
@@ -188,88 +173,31 @@ function Scoreboard({ match, view }: { match: Match; view: RoomView | undefined 
   );
 }
 
-function isInk(s: string): s is Ink {
-  return (inks as readonly string[]).includes(s);
-}
-
-function comboOf(side: RoomTableSide) {
-  return side.ink ?? side.inks?.map((ink) => ink.toLowerCase()).join("_") ?? null;
-}
-
-function Gems({ combo, align }: { combo: string | null; align: "left" | "right" }) {
-  const list = (combo ?? "").split("_").filter(isInk);
-  if (list.length === 0) return <span className="text-xl text-muted italic">{t.inksLater}</span>;
-  return (
-    <span className={cn("flex items-center gap-3", align === "right" && "flex-row-reverse")}>
-      <span className="inline-flex shrink-0 [--gem-gap:var(--surface)]">
-        {list.map((ink, i) => (
-          <InkIcon key={ink} ink={ink} outlined={i > 0} className={cn("size-12", i > 0 && "-ml-6")} />
-        ))}
-      </span>
-      <span className="text-xl">{inkLabel(combo)}</span>
-    </span>
-  );
-}
-
-function Seat({ side, fallback, align }: { side: RoomTableSide; fallback: string; align: "left" | "right" }) {
-  return (
-    <div className={cn("flex min-w-0 flex-col gap-2", align === "right" ? "items-end text-right" : "items-start")}>
-      <span className="max-w-full text-3xl font-semibold break-words">{side.player?.name ?? fallback}</span>
-      <Gems combo={comboOf(side)} align={align} />
-    </div>
-  );
-}
-
-function Decks({ match, view }: { match: Match; view: RoomView | undefined }) {
+function Decks({ match, view, only }: { match: Match; view: RoomView | undefined; only: number | null }) {
   const tables = view?.tables ?? [];
-  if (tables.length === 0) {
-    return (
-      <div className="absolute inset-x-12 bottom-12 flex justify-center">
-        <Panel className="px-8 py-4 text-2xl text-muted">{t.seatedLater}</Panel>
-      </div>
-    );
-  }
   return (
-    <div className="absolute inset-x-12 bottom-12 flex flex-col gap-3">
-      {tables.map((table) => (
-        <Panel key={table.no} className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-8 px-8 py-4">
-          <Seat side={table.a} fallback={match.teamA.name} align="left" />
-          <span className={cn(caps, "text-base text-accent")}>{tableLabel(table.no)}</span>
-          <Seat side={table.b} fallback={match.teamB.name} align="right" />
-        </Panel>
-      ))}
-    </div>
+    <SeatRows empty={tables.length === 0}>
+      {tables
+        .filter((table) => only === null || table.no === only)
+        .map((table) => (
+          <SeatRow key={table.no} label={tableLabel(table.no)} a={table.a} b={table.b} match={match} />
+        ))}
+    </SeatRows>
   );
 }
 
-function LoreCounter({ who, value, align }: { who: string; value: number; align: "left" | "right" }) {
-  const shown = Math.max(0, Math.min(maxLore, value));
-  return (
-    <div role="group" aria-label={t.lore(who, shown)} className={cn("flex min-w-0 flex-col gap-2", align === "right" && "items-end text-right")}>
-      <span className="max-w-full truncate text-2xl font-semibold">{who}</span>
-      <span className="font-display text-7xl leading-none font-semibold tabular-nums">{shown}</span>
-      <div aria-hidden className={cn("flex h-3 w-full overflow-hidden rounded-full bg-surface-2", align === "right" && "justify-end")}>
-        <span className="h-full rounded-full bg-accent transition-[width] duration-200" style={{ width: `${(shown / maxLore) * 100}%` }} />
-      </div>
-    </div>
-  );
-}
-
-function Lore({ match, view, lore }: { match: Match; view: RoomView | undefined; lore: OverlayLore[] }) {
-  const rows = [...lore].sort((x, y) => x.table - y.table);
+function Lore({ match, view, lore, only }: { match: Match; view: RoomView | undefined; lore: OverlayLore[]; only: number | null }) {
   const seat = (no: number, side: RoomSide) => view?.tables.find((x) => x.no === no)?.[side].player?.name ?? (side === "a" ? match.teamA.name : match.teamB.name);
-  if (rows.length === 0) return null;
   return (
-    <div className="absolute inset-x-12 bottom-12 flex flex-wrap justify-center gap-4">
-      {rows.map((row) => (
-        <Panel key={row.table} className="flex w-[560px] flex-col gap-3 px-6 py-4">
-          <span className={cn(caps, "text-sm text-accent")}>{tableLabel(row.table)}</span>
-          <div className="grid grid-cols-2 gap-8">
-            <LoreCounter who={seat(row.table, "a")} value={row.a} align="left" />
-            <LoreCounter who={seat(row.table, "b")} value={row.b} align="right" />
-          </div>
-        </Panel>
-      ))}
-    </div>
+    <LorePanels
+      rows={lore.filter((row) => only === null || row.table === only)}
+      label={tableLabel}
+      counters={(row) => (
+        <>
+          <LoreCounter who={seat(row.table, "a")} value={row.a} align="left" />
+          <LoreCounter who={seat(row.table, "b")} value={row.b} align="right" />
+        </>
+      )}
+    />
   );
 }

@@ -22,7 +22,10 @@ export default function Overlay() {
   const matches = useStreamMatches(sel);
   return (
     <div className="flex flex-col gap-6">
-      <p className="max-w-prose text-sm text-muted">{t.intro}</p>
+      <div className="max-w-prose space-y-2 text-sm text-muted">
+        <p>{t.intro}</p>
+        <p>{t.timerHint}</p>
+      </div>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2 xl:items-start">
         <Query query={me} loading={<Skeleton className="h-48" />}>
           {(profile) => <Links key={profile.slug} sel={sel} hasSecret={profile.overlay.hasSecret} />}
@@ -125,7 +128,7 @@ function LoreTables({ sel, match }: { sel: string; match: StreamMatch }) {
             <ul className="flex flex-col divide-y divide-border">
               {data.tables.map((row) => (
                 <li key={row.table} className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
-                  <p className="label-caps text-muted">{t.table(row.table)}</p>
+                  <p className="label-caps text-muted">{match.format === "dach2027" ? de.duel.tables.table(row.table) : t.table(row.table)}</p>
                   <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
                     <Counter team={match.teamA.name} table={row.table} value={row.a} pending={set.isPending} onChange={(by) => change(row, "a", by)} />
                     <Counter team={match.teamB.name} table={row.table} value={row.b} pending={set.isPending} onChange={(by) => change(row, "b", by)} />

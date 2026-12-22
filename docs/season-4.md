@@ -41,6 +41,7 @@ Published rules and guides must mark these items as pending.
 - **Seating:** at T−10 both roll, ties roll again, and the winner is A. Seats go blind and counter, A-B-B-A. The blind side starts game one, then the loser chooses. Tables 1 and 2 play first, then 3 and 4, 60 minutes each plus five extra turns, then a draw.
 - **Scoring:** compare tables won (a drawn table counts for nobody), then all games won, then it is a draw: 3, 1 or 0 points. The table ranks by points, match difference, game difference, head to head.
 - **Level knockouts:** a captain Bo1 in semifinals and final. A relegation duel level on tables and games waits for a recorded ruling by a league official.
+- **Spectators:** the room publishes the duel with the first seat. From then on everyone sees players and colours table by table as they are seated, then games and score. Lists stay hidden until the result is published.
 - **Confirmation:** both teams, by manager or authorised deputy, confirm the same revision of the result; an edit cancels confirmations. An admin can confirm for a team with a reason, which is audited. The result is published once, in one transaction.
 - **ELO:** each completed individual Bo3 once, timed draws included, over all Season 4 events. Concessions, forfeits, single games and captain Bo1s don't count. This concerns ELO only, not the standings.
 
