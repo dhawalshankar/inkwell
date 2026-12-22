@@ -22,6 +22,12 @@ function analytics(days: number): Analytics {
       { path: "/team/soot-crows", count: 12, share: 12 / total },
       { path: "(andere)", count: 3, share: 3 / total },
     ],
+    areas: [
+      { area: "players", pages: 200, count: 53, share: 53 / total },
+      { area: "table", pages: 1, count: 30, share: 30 / total },
+      { area: "teams", pages: 1, count: 12, share: 12 / total },
+      { area: "capped", pages: 1, count: 3, share: 3 / total },
+    ],
   };
 }
 
@@ -33,7 +39,7 @@ function fakeAnalytics(empty = false) {
       urls.push(url);
       if (url === "/api/auth/me") return Response.json({ account: { id: 1, email: "kim@example.org", name: "Kim", roles: ["admin"] } });
       const m = url.match(/^\/api\/admin\/analytics\?days=(\d+)$/);
-      if (m) return Response.json(empty ? { ...analytics(Number(m[1])), total: 0, top: [] } : analytics(Number(m[1])));
+      if (m) return Response.json(empty ? { ...analytics(Number(m[1])), total: 0, top: [], areas: [] } : analytics(Number(m[1])));
       return Response.json({ error: { code: "not_found", message: "Gibt es nicht" } }, { status: 404 });
     }),
   );
@@ -48,6 +54,14 @@ test("/admin/analyse shows the views per day and the most viewed pages", async (
   expect(chart.querySelectorAll("rect")).toHaveLength(30);
   expect(urls).toContain("/api/admin/analytics?days=30");
   expect(screen.getAllByRole("definition").map((d) => d.textContent)).toEqual(["98", "3", "40"]);
+
+  const areas = screen.getByRole("columnheader", { name: "Bereich" }).closest("table")!;
+  expect(within(areas).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell").map((c) => c.textContent))).toEqual([
+    ["Spieler", "200", "53", "54,1 %"],
+    ["Tabelle", "1", "30", "30,6 %"],
+    ["Teams", "1", "12", "12,2 %"],
+    ["Nicht zugeordnet", "–", "3", "3,1 %"],
+  ]);
 
   const top = screen.getByRole("link", { name: "/tabelle" }).closest("table")!;
   expect(within(top).getByRole("link", { name: "/team/soot-crows" })).toHaveAttribute("href", "/team/soot-crows");

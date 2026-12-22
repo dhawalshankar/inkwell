@@ -1,3 +1,5 @@
+import type { ViewArea } from "../../api/adminAnalytics";
+
 const nf = new Intl.NumberFormat("de-DE");
 
 export const adminAnalytics = {
@@ -16,6 +18,28 @@ export const adminAnalytics = {
     dayCol: "Tag",
     viewsCol: "Aufrufe",
     showTable: "Als Tabelle",
+    areasTitle: "Aufrufe nach Bereich",
+    areaCol: "Bereich",
+    pagesCol: "Seiten",
+    areas: {
+      home: "Startseite",
+      table: "Tabelle",
+      matches: "Kalender und Matches",
+      teams: "Teams",
+      players: "Spieler",
+      decks: "Decks",
+      stats: "Statistik und Ranking",
+      news: "News und Rückblick",
+      quali: "Qualifikation",
+      streams: "Streamer",
+      setChamps: "Set Champs",
+      community: "Community",
+      contests: "Gewinnspiele",
+      partners: "Partner und Sponsoren",
+      info: "Infoseiten",
+      other: "Sonstige",
+      capped: "Nicht zugeordnet",
+    } satisfies Record<ViewArea, string>,
     topTitle: "Meistbesuchte Seiten",
     pathCol: "Seite",
     shareCol: "Anteil",

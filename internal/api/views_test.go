@@ -96,7 +96,7 @@ func TestViewsBufferUntilFlush(t *testing.T) {
 	r.Header.Set("User-Agent", "Googlebot")
 	v.Count(r, "/tabelle")
 
-	if top, _ := s.TopPaths(ctx, "2026-11-08", "2026-11-08", 10); len(top) != 0 {
+	if top, _ := s.PathViews(ctx, "2026-11-08", "2026-11-08"); len(top) != 0 {
 		t.Fatalf("written before the flush: %v", top)
 	}
 	if err := v.Flush(ctx); err != nil {
@@ -105,7 +105,7 @@ func TestViewsBufferUntilFlush(t *testing.T) {
 	if err := v.Flush(ctx); err != nil {
 		t.Fatal(err)
 	}
-	top, _ := s.TopPaths(ctx, "2026-11-08", "2026-11-08", 10)
+	top, _ := s.PathViews(ctx, "2026-11-08", "2026-11-08")
 	if fmt.Sprint(top) != "[{/tabelle 2} {/team/crows 1}]" {
 		t.Fatalf("top = %v", top)
 	}
@@ -146,7 +146,7 @@ func TestViewBeacon(t *testing.T) {
 		t.Fatal(err)
 	}
 	today := time.Now().Format(time.DateOnly)
-	top, _ := s.TopPaths(ctx, today, today, 10)
+	top, _ := s.PathViews(ctx, today, today)
 	// The rate limit lets the address count viewsPerAddr views in all, unknown
 	// pages included.
 	if fmt.Sprint(top) != fmt.Sprintf("[{/news %d} {/kalender 1}]", viewsPerAddr-2) {
