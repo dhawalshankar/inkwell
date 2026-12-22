@@ -20,7 +20,7 @@ export const content = {
     fullRanking: "Ganzes Ranking",
     stream: "Stream ansehen",
     joinTitle: "Mit deinem Team dabei sein?",
-    joinBody: "Stell ein Team aus fünf bis acht Leuten zusammen und spiel in der nächsten Saison mit.",
+    joinBody: "Stell ein Team zusammen und spiel in der nächsten Saison mit.",
     join: "So geht's",
   },
   news: {
@@ -49,6 +49,7 @@ export const content = {
     noSeason: "Noch keine Saison angelegt.",
     running: (name: string) => `${name} läuft noch: Der Rückblick zeigt den Stand von heute und wird mit jedem Ergebnis vollständiger.`,
     champion: "Meister",
+    trophy: "Gewinnt den Wanderpokal der Liga",
     runnerUp: "Finalist",
     third: "Platz 3",
     noChampion: "Das Finale steht noch aus.",
@@ -58,6 +59,7 @@ export const content = {
       `${r.points} Punkte · ${r.wins}–${r.draws}–${r.losses} · Games ${r.gameWins}:${r.gameLosses}`,
     topPlayers: "Beste ELO",
     elo: (elo: number, games: number) => `${elo} ELO · ${games} ${games === 1 ? "Game" : "Games"}`,
+    eloBo3: (elo: number, bo3s: number) => `${elo} ELO · ${bo3s} ${bo3s === 1 ? "Bo3" : "Bo3s"}`,
     noPlayers: "Noch keine Games gespielt.",
     numbers: "Die Saison in Zahlen",
     tiles: {

@@ -6,7 +6,8 @@ import type { RosterRole } from "./teams";
 
 export type ManagerTeamRef = { slug: string; name: string; logoUrl: string | null };
 
-export type OnboardingStepName = "profile" | "logo" | "roster" | "rules" | "discord";
+// A season under the 2027 concept has its own steps for the roster and the rules.
+export type OnboardingStepName = "profile" | "logo" | "roster" | "rules" | "discord" | "country" | "dach_roster" | "helpers" | "dach_rules";
 
 // A manual step is ticked by the manager; the others follow from the team's data.
 export type OnboardingStep = { step: OnboardingStepName; done: boolean; manual: boolean; doneAt: string | null };

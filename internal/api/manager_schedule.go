@@ -115,6 +115,9 @@ type datesListJSON struct {
 	CalendarURL string               `json:"calendarUrl"`
 	Slots       []slotJSON           `json:"slots"`
 	Matches     []datesListMatchJSON `json:"matches"`
+	// As on the matches; here too, since a season starts without any.
+	AgreementOnly bool `json:"agreementOnly"`
+	Provisional   bool `json:"provisional"`
 }
 
 type proposalJSON struct {
@@ -259,6 +262,12 @@ func (a *API) writeSchedule(w http.ResponseWriter, r *http.Request, teamID int64
 	}
 	if ok {
 		out.Season = &managerSeasonJSON{season.ID, season.Name}
+		format, err := a.store.SeasonCompetitionFormat(ctx, season.ID)
+		if err != nil {
+			return err
+		}
+		out.AgreementOnly = store.AgreementOnly(store.MatchRef{Format: format})
+		out.Provisional = out.AgreementOnly && store.DACHSchedulingProvisional
 		list, err := a.store.TeamSchedule(ctx, teamID, season.ID)
 		if err != nil {
 			return err

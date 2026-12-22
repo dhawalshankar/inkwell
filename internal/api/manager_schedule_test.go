@@ -346,6 +346,13 @@ func TestManagerDACHScheduleNeedsAgreement(t *testing.T) {
 	rec := post(t, a, path+"/propose", `{"startsAt":"2027-11-03T19:00"}`, crows...)
 	wantStatus(t, rec, http.StatusOK, "")
 	d := decode[dachScheduleDetail](t, rec.Body.Bytes())
+	overview := decode[struct {
+		AgreementOnly bool `json:"agreementOnly"`
+		Provisional   bool `json:"provisional"`
+	}](t, get(t, a, "/api/manager/team/crows/schedule", crows...).Body.Bytes())
+	if !overview.AgreementOnly || !overview.Provisional {
+		t.Errorf("list = %+v", overview)
+	}
 	if !d.Match.AgreementOnly || !d.Match.Provisional || d.RespondBy == nil || *d.RespondBy != "2027-10-31T23:00:00Z" {
 		t.Fatalf("detail = %s", rec.Body)
 	}

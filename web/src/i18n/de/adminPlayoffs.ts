@@ -11,6 +11,7 @@ export const adminPlayoffs = {
   playoffs: {
     intro:
       "Die Halbfinals setzt du aus der Tabelle (1 gegen 4, 2 gegen 3, das besser platzierte Team zuerst), Finale und Spiel um Platz 3 aus den Halbfinals. Die Relegation folgt dem Modell der Saison. Ergebnisse trägst du unter Ergebnisse ein.",
+    introDach: "Hier setzt du Halbfinals und Finale der Saison an. Die Relegationen stehen unter Saisonübergang, Ergebnisse trägst du unter Ergebnisse ein.",
     noSeason: "Noch keine Saison. Playoffs gehören zu einer Saison: leg zuerst eine an.",
     noDivisions: "In dieser Saison spielt keine Division Playoffs, oder es sind noch keine Teams eingetragen.",
     division: (n: number) => `Division ${n}`,

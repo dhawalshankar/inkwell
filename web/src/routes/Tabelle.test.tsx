@@ -195,6 +195,7 @@ test("a Season 4 bracket has no third-place match", async () => {
   renderWithProviders(<Tabelle />, { route: "/tabelle" });
   expect(await screen.findByRole("region", { name: "Finale" })).toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "Spiel um Platz 3" })).not.toBeInTheDocument();
+  expect(screen.getByText("Der Meister erhält den Wanderpokal.")).toBeInTheDocument();
   expect(screen.getByText("Je zwei Teams steigen direkt auf und ab. Platz 10 spielt Relegation.")).toBeInTheDocument();
 });
 

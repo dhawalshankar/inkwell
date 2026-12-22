@@ -37,6 +37,9 @@ export type TeamSchedule = {
   calendarUrl: string;
   slots: ScheduleSlot[];
   matches: (ScheduleMatch & { status: ScheduleStatus })[];
+  // As on the matches; here too, since a season starts without any.
+  agreementOnly?: boolean;
+  provisional?: boolean;
 };
 
 export type ProposalStatus = "pending" | "accepted" | "declined" | "withdrawn" | "superseded";

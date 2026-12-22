@@ -64,7 +64,7 @@ export default function Playoffs() {
   const season = query.data?.season;
   return (
     <div className="flex flex-col gap-4">
-      <p className="max-w-prose text-sm text-muted">{t.intro}</p>
+      {query.data && <p className="max-w-prose text-sm text-muted">{query.data.championship ? t.introDach : t.intro}</p>}
       <Query query={query} loading={<Skeleton className="h-64" />}>
         {(data) =>
           !data.season ? <EmptyState title={t.noSeason} /> : <SeasonPlayoffs data={data} season={data.season} dialog={dialog} />

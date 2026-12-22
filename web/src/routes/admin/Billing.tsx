@@ -23,7 +23,7 @@ export default function Billing() {
   const dialog = useDialog<Dialogs>();
   return (
     <div className="flex flex-col gap-4">
-      <p className="max-w-prose text-sm text-muted">{t.intro}</p>
+      {query.data && <p className="max-w-prose text-sm text-muted">{query.data.format === "dach2027" ? t.introDach : t.intro}</p>}
       <Query query={query} loading={<Skeleton className="h-64" />}>
         {(data) =>
           !data.season ? (
@@ -32,7 +32,9 @@ export default function Billing() {
             <>
               <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                 <SeasonPicker seasons={data.seasons} value={data.season.id} />
-                <p className="text-sm text-muted">{data.dueOn ? t.dueOn(formatDay(data.dueOn) ?? data.dueOn) : t.dueUnknown}</p>
+                {data.format !== "dach2027" && (
+                  <p className="text-sm text-muted">{data.dueOn ? t.dueOn(formatDay(data.dueOn) ?? data.dueOn) : t.dueUnknown}</p>
+                )}
               </div>
               <BillingTable teams={data.teams} dialog={dialog} />
               <DialogSwitch dialog={dialog} views={{ edit: (row) => <BillingDialog season={data.season!} row={row} onDone={dialog.close} /> }} />

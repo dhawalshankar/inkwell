@@ -5,6 +5,8 @@ export const quali = {
       title: "Qualifikation",
       intro:
         "Über das Qualifikationsturnier kommt ein neues Team in die Liga: Wer vorne landet, spielt gegen ein Team aus Division 2 um dessen Platz.",
+      introDach:
+        "Über das Qualifikationsturnier kommen neue Teams aus Deutschland, Österreich und der Schweiz in die Liga: Die besten steigen direkt in Division 2 auf, das nächste spielt gegen ein Team aus Division 2 um dessen Platz.",
       none: "Gerade ist kein Qualifikationsturnier geplant.",
       noneHint: "Sobald die Ligaleitung das nächste ansetzt, steht es hier. Fragen beantworten wir gern über das Kontaktformular.",
       contact: "Zum Kontaktformular",
@@ -12,11 +14,13 @@ export const quali = {
       registrationUntil: "Anmeldeschluss",
       format: "Modus",
       formatValue: (rounds: number) => `Swiss über ${rounds} ${rounds === 1 ? "Runde" : "Runden"}`,
+      formatPending: "Noch nicht entschieden",
       formatHint: "Team gegen Team, drei Tische mit je zwei Spielen",
       roundLength: "Rundenzeit",
       minutes: (n: number) => `${n} Minuten`,
       season: "Spielt um",
       seasonValue: (name: string) => `den Relegationsplatz in ${name}`,
+      seasonValueDach: "Plätze in Division 2 der kommenden Saison",
       tbd: "Steht noch nicht fest",
       howTitle: "So läuft es",
       how: [
@@ -25,6 +29,7 @@ export const quali = {
         "Jede Runde paart Teams mit gleich vielen Punkten. Ein Sieg bringt 3 Punkte, ein Unentschieden 1; bei Gleichstand entscheiden die Werte der Gegner (OMW, GW, OGW).",
         "Nach jedem Match melden beide Teams das Ergebnis. Stimmen die Meldungen überein, steht es fest; sonst entscheidet die Turnierleitung.",
       ],
+      howPending: "Wie gespielt wird, hat der Ligarat noch nicht entschieden.",
       registerTitle: "Team anmelden",
       registerOpen: "Die Anmeldung ist offen.",
       registerOpenUntil: (at: string) => `Die Anmeldung ist offen bis ${at}.`,
@@ -66,6 +71,7 @@ export const quali = {
       title: "Quali-Turnier",
       none: "Gerade läuft kein Qualifikationsturnier.",
       summary: (round: number, rounds: number) => (round === 0 ? `${rounds} Runden Swiss · noch nicht gestartet` : `Runde ${round} von ${rounds}`),
+      summaryPending: "Noch nicht gestartet",
       timerLabel: "Restzeit der Runde",
       timerOver: "Zeit abgelaufen",
       timerOff: "Der Timer läuft noch nicht.",

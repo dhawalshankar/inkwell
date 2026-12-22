@@ -36,6 +36,7 @@ const closed: ManagerSurvey = {
 
 const fee: ManagerBilling = {
   season: { id: 3, name: "Saison 3" },
+  format: "legacy",
   division: 1,
   status: "invoiced",
   amountCents: 20000,
@@ -126,6 +127,16 @@ test("/manager/beitrag shows the fee, its status, the due day and the admin's no
   expect(card.getByText(/200,00/)).toBeInTheDocument();
   expect(card.getByText("9. November 2026")).toBeInTheDocument();
   expect(card.getByText("Rechnung kommt per Mail.")).toBeInTheDocument();
+  expect(card.getByText(/ist nicht spielberechtigt/)).toBeInTheDocument();
+  expect(screen.getByText(/Regelwerk §1.2/)).toBeInTheDocument();
+});
+
+test("/manager/beitrag quotes no old rules in a season under the 2027 concept", async () => {
+  fakeManager([], { ...fee, season: { id: 4, name: "Saison 4" }, format: "dach2027" });
+  renderWithProviders(<App />, { route: "/manager/beitrag" });
+  await screen.findByRole("region", { name: "Beitrag Saison 4" });
+  expect(screen.getByText(/entschieden ist das noch nicht/)).toBeInTheDocument();
+  expect(screen.queryByText(/Regelwerk §|nicht spielberechtigt/)).not.toBeInTheDocument();
 });
 
 test("a team that isn't entered sees that instead of a fee", async () => {
