@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -173,6 +174,21 @@ type spa struct {
 	views     viewCounter
 }
 
+// oldLinks are the original site's pages with a token in the path. Ours carry
+// it after the #.
+var oldLinks = []string{"passwort-reset", "account-signup", "manager-signup", "roster", "r", "caster", "judge-test"}
+
+// oldLink is the kind of an original site's link. Its visitor is redirected
+// (web/src/routes/OldLink.tsx), so the token is in no further request, neither
+// as the path nor as the Referer. It takes the path uncleaned: an encoded
+// "/.." after the token would otherwise hide it. The original's routes ignored
+// case.
+func oldLink(path string) (string, bool) {
+	kind, token, _ := strings.Cut(strings.Trim(path, "/"), "/")
+	kind = strings.ToLower(kind)
+	return kind, token != "" && slices.Contains(oldLinks, kind)
+}
+
 // viewCounter counts a page view; *api.Views implements it.
 type viewCounter interface {
 	Count(r *http.Request, path string)
@@ -182,6 +198,11 @@ func (s *spa) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if kind, ok := oldLink(r.URL.Path); ok {
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, "/alter-link/"+kind, http.StatusFound)
 		return
 	}
 	clean := path.Clean("/" + r.URL.Path)
