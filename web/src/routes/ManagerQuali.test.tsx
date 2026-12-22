@@ -37,6 +37,7 @@ const players = ["Wolke Eins", "Wolke Zwei", "Wolke Drei", "Wolke Vier", "Wolke 
   nickname: null,
   photoUrl: null,
   hasDeck: i === 0,
+  editable: i !== 1,
 }));
 
 function quali(over: Partial<ManagerQuali> = {}): ManagerQuali {
@@ -131,6 +132,13 @@ test("the Quali section shows only for a team in a tournament, with check-in, ro
 
   await user.click(screen.getByRole("button", { name: "Aktionen für Wolke Eins" }));
   expect(await screen.findByRole("menuitem", { name: /Aus dem Kader nehmen/ })).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByRole("menuitem", { name: "Bearbeiten" })).toBeInTheDocument();
+  await user.keyboard("{Escape}");
+
+  expect(screen.getAllByText(/Von einem anderen Team bekannt/)).toHaveLength(1);
+  await user.click(screen.getByRole("button", { name: "Aktionen für Wolke Zwei" }));
+  expect(await screen.findByRole("menuitem", { name: /Aus dem Kader nehmen/ })).toBeInTheDocument();
+  expect(screen.queryByRole("menuitem", { name: "Bearbeiten" })).not.toBeInTheDocument();
   await user.keyboard("{Escape}");
 
   await user.click(screen.getByRole("button", { name: "Jetzt einchecken" }));

@@ -44,6 +44,7 @@ export const managerQuali = {
     rosterShort: (min: number) => `Es fehlen noch Personen: mindestens ${min}.`,
     addPlayer: "Person hinzufügen",
     playerActions: (name: string) => `Aktionen für ${name}`,
+    keptElsewhere: "Von einem anderen Team bekannt: Name und Foto ändert die Ligaleitung.",
     editPlayer: "Bearbeiten",
     uploadPhoto: "Foto hochladen",
     deletePhoto: "Foto entfernen",

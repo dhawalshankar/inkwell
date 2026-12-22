@@ -387,6 +387,31 @@ func TestApproveMatchesKnownPlayers(t *testing.T) {
 		t.Errorf("the known player isn't on the roster under their own name: %+v", roster)
 	}
 
+	rename := func(id int64) error {
+		return s.UpdateTournamentPlayer(ctx, ap.ParticipantID, id, RegistrationPlayer{Name: "Umbenannt"}, &admin.ID)
+	}
+	if err := rename(*unused); err != nil {
+		t.Errorf("renaming a known player of no other team: %v", err)
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO rosters (season_id, team_id, player_id, role)
+		SELECT season_id, team_id, ?, 'player' FROM rosters LIMIT 1`, *known); err != nil {
+		t.Fatal(err)
+	}
+	if err := rename(*known); !errors.Is(err, ErrPlayerKeptElsewhere) {
+		t.Errorf("renaming another team's player: %v", err)
+	}
+	if _, err := s.SetTournamentPlayerPhoto(ctx, ap.ParticipantID, *known, ptr("private/players/x.webp"), &admin.ID); !errors.Is(err, ErrPlayerKeptElsewhere) {
+		t.Errorf("a photo for another team's player: %v", err)
+	}
+	if roster, err = s.TournamentRoster(ctx, ap.ParticipantID); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range roster {
+		if p.Kept != (p.ID != *known) {
+			t.Errorf("player %d kept = %v", p.ID, p.Kept)
+		}
+	}
+
 	exists := func(id int64) (ok bool) {
 		if err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM players WHERE id = ?)", id).Scan(&ok); err != nil {
 			t.Fatal(err)

@@ -56,6 +56,7 @@ export const adminQuali = {
     approveTeam: "Team",
     approveNewTeam: "Neues Team anlegen",
     approveNewTeamHint: "Hat das Team schon einmal mitgespielt, wähl es aus, sonst gibt es das Team doppelt.",
+    approveSimilarTeam: (team: string) => `Es gibt schon ein Team mit ähnlichem Namen: ${team}. Ist es dasselbe, wähl es aus.`,
     approveKnownTeamHint: "Die Kontaktperson kann danach alles verwalten, was zu diesem Team gehört.",
     approvePlayers: "Kader",
     approvePlayersHint: "Ordne jeden Namen zu, den es schon gibt. Alle anderen werden als neue Personen angelegt. Vorgeschlagen ist, wer genauso heißt.",

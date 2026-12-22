@@ -10,6 +10,9 @@ const t = de.admin.quali;
 const common = de.admin;
 const newTeam = "new";
 
+// The server's rule for a taken name (teamTaken). Looser matches are only
+// pointed out: the contact becomes the picked team's manager.
+const sameTeam = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const same = (a: string, b: string) => fold(a.trim()) === fold(b.trim());
 
 // Only a name exactly one person has is suggested.
@@ -51,12 +54,15 @@ function ApproveForm({ data, registration, onDone, onInvite, teams, players }: P
   const toast = useToast();
   const [initial] = useState(() => {
     const free = teams.filter((x) => !data.participants.some((p) => p.team.slug === x.slug));
-    const match = free.find((x) => same(x.name, registration.teamName));
-    return { teams: free, team: match ? String(match.id) : newTeam, players: suggestions(registration, players) };
+    const match = free.find((x) => sameTeam(x.name, registration.teamName));
+    const similar = match ? undefined : free.find((x) => same(x.name, registration.teamName));
+    return { teams: free, similar, team: match ? String(match.id) : newTeam, players: suggestions(registration, players) };
   });
   const [team, setTeam] = useState(initial.team);
-  const [chosen, setChosen] = useState(initial.players);
+  const [picked, setChosen] = useState(initial.players);
   const byID = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
+  // A refetch can drop a picked player.
+  const chosen = useMemo(() => picked.map((id) => (id !== null && byID.has(id) ? id : null)), [picked, byID]);
   const options = useMemo(
     () =>
       players
@@ -94,6 +100,7 @@ function ApproveForm({ data, registration, onDone, onInvite, teams, players }: P
             options={[{ value: newTeam, label: t.approveNewTeam }, ...initial.teams.map((x) => ({ value: String(x.id), label: x.name }))]}
           />
           <p className="text-xs text-muted">{team === newTeam ? t.approveNewTeamHint : t.approveKnownTeamHint}</p>
+          {team === newTeam && initial.similar && <p className="text-sm text-danger">{t.approveSimilarTeam(initial.similar.name)}</p>}
         </div>
         <section className="flex flex-col gap-2">
           <h3 className="font-semibold">{t.approvePlayers}</h3>

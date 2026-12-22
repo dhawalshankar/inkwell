@@ -201,6 +201,20 @@ test("the admin picks a known team and says who each name is", async () => {
   expect(posts(calls).map((c) => c.body)).toEqual([{ teamId: 5, players: [42, null] }]);
 });
 
+test("a team whose name only looks alike is pointed out, not picked", async () => {
+  const start = detail();
+  const calls = fake({ ...start, registrations: [{ ...start.registrations[0], teamName: "Glímmer Gang" }] });
+  const user = userEvent.setup();
+  render("/admin/qualifikation");
+  await user.click(await screen.findByRole("button", { name: "Aktionen für die Anmeldung von Glímmer Gang" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Annehmen" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Glímmer Gang annehmen?" }));
+  expect(await dialog.findByText(/Team mit ähnlichem Namen: Glimmer Gang/)).toBeInTheDocument();
+  await user.click(dialog.getByRole("button", { name: "Annehmen" }));
+  expect(await screen.findByRole("dialog", { name: "Einladung als Manager" })).toBeInTheDocument();
+  expect(posts(calls).map((c) => c.body)).toEqual([{ teamId: null, players: [null, 41] }]);
+});
+
 test("an admin checks a team in and pairs the first round", async () => {
   const calls = fake();
   const user = userEvent.setup();
