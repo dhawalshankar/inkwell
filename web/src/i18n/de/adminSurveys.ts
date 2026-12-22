@@ -69,6 +69,8 @@ export const adminSurveys = {
   },
   billing: {
     intro: "Wer den Beitrag der Saison bezahlt hat (Regelwerk §1.2). Bezahlt wird nicht über Inkwell; hier steht nur der Stand.",
+    introDach:
+      "Wer den Beitrag der Saison bezahlt hat. Das Ligakonzept 2027 will möglichst ohne Beiträge auskommen (§12), entschieden ist das noch nicht. Bezahlt wird nicht über Inkwell; hier steht nur der Stand.",
     noSeason: "Noch keine Saison.",
     empty: "In dieser Saison spielt noch kein Team mit.",
     dueOn: (day: string) => `Fällig vor dem ersten Spieltag, ${day}.`,

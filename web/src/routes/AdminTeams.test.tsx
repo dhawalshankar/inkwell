@@ -41,7 +41,7 @@ const team = (over: Partial<AdminTeam>): AdminTeam => ({
 });
 
 // fakeTeams answers the auth and team API from a little state and records every call.
-function fakeTeams() {
+function fakeTeams(dach2027 = false) {
   const calls: Call[] = [];
   const teams: AdminTeam[] = [
     team({ logo: "abc.png", imported: true, managers: 2, consent: { at: "2026-11-08T16:00:00Z", by: "Mo" }, homepage: "https://tfk.example" }),
@@ -89,7 +89,7 @@ function fakeTeams() {
       }
       if (method === "GET" && url.startsWith("/api/admin/teams")) {
         const season = Number(new URL(url, "http://x").searchParams.get("season") ?? 3);
-        return json({ season: seasons.find((s) => s.id === season), seasons, teams });
+        return json({ season: seasons.find((s) => s.id === season), seasons, teams, dach2027 });
       }
       switch (`${method} ${url}`) {
         case "GET /api/auth/me":
@@ -122,6 +122,15 @@ test("/admin/teams lists the teams with their division and logo", async () => {
   expect(within(kobolde).getByText("Inaktiv")).toBeInTheDocument();
   const adminNav = within(screen.getByRole("navigation", { name: "Verwaltung" }));
   expect(adminNav.getByRole("link", { name: "Teams" })).toHaveAttribute("aria-current", "page");
+});
+
+test("a Season 4 team's roster is in Kader & Wechsel", async () => {
+  fakeTeams(true);
+  const user = userEvent.setup();
+  render("/admin/teams");
+  await user.click(await screen.findByRole("button", { name: "Aktionen für Glimmer Gang" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Kader bearbeiten" }));
+  await vi.waitFor(() => expect(screen.getAllByRole("link", { name: "Kader & Wechsel" })[0]).toHaveAttribute("aria-current", "page"));
 });
 
 test("the teams are grouped by division, those not entered last", async () => {

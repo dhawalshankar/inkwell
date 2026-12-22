@@ -58,7 +58,12 @@ export type RosterPlayer = {
   imageUrl: string | null;
   nickname: string | null;
   rosterRole: RosterRole;
+  // In the roster's season, for this team; null without a game. winRate is 0 to 1.
+  stats: { games: number; winRate: number; elo: number | null } | null;
 };
+
+// The rank by the results up to and including the matchday.
+export type TablePosition = { matchday: number; rank: number };
 
 export type TeamMatch = {
   id: number;
@@ -128,6 +133,8 @@ export type TeamDetail = {
   founded: string | null;
   discord: string | null;
   history: TeamSeasonRow[];
+  // Of the season the rank is from, oldest first.
+  positions: TablePosition[];
 };
 
 export function useTeam(slug: string | undefined) {

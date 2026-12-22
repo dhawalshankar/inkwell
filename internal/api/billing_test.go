@@ -13,8 +13,9 @@ func TestAdminBilling(t *testing.T) {
 
 	wantStatus(t, get(t, a, "/api/admin/billing", manager...), http.StatusForbidden, "forbidden")
 	type billing struct {
-		DueOn *string
-		Teams []adminBillingJSON
+		DueOn  *string
+		Format string
+		Teams  []adminBillingJSON
 	}
 	got := decode[billing](t, get(t, a, "/api/admin/billing", admin...).Body.Bytes())
 	if got.DueOn == nil || *got.DueOn != "2026-11-09" || len(got.Teams) != 2 || got.Teams[0].Team.Slug != "bears" ||
@@ -46,6 +47,7 @@ func TestAdminBilling(t *testing.T) {
 
 	type view struct {
 		Season      *managerSeasonJSON
+		Format      string
 		Division    *int
 		Status      *string
 		AmountCents *int
@@ -70,5 +72,13 @@ func TestAdminBilling(t *testing.T) {
 	ducks := decode[view](t, get(t, a, "/api/manager/team/crows/billing", manager...).Body.Bytes())
 	if ducks.Overdue {
 		t.Fatal("a paid fee is overdue")
+	}
+
+	exec(t, a.store, "UPDATE seasons SET competition_format = 'dach2027' WHERE id = 1")
+	if got := decode[billing](t, get(t, a, "/api/admin/billing", admin...).Body.Bytes()); got.Format != "dach2027" || got.DueOn != nil {
+		t.Errorf("a dach2027 season = %+v", got)
+	}
+	if v := decode[view](t, get(t, a, "/api/manager/team/bears/billing", other...).Body.Bytes()); v.Format != "dach2027" || v.DueOn != nil || v.Overdue {
+		t.Errorf("the manager's view of a dach2027 season = %+v", v)
 	}
 }

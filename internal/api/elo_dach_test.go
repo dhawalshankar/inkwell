@@ -29,8 +29,8 @@ func TestEloRankingDACH2027(t *testing.T) {
 	a, s := newTestAPI(t)
 	exec(t, s, `
 		INSERT INTO accounts (id, email) VALUES (100, 'a@x.test'), (101, 'b@x.test');
-		INSERT INTO seasons (id, name, starts_on, is_current, start_elo, k_factor, competition_format, elo_includes_playoffs)
-			VALUES (4, 'Saison 4', '2027-02-15', 1, 1000, 20, 'dach2027', 1);
+		INSERT INTO seasons (id, name, starts_on, is_current, start_elo, k_factor, competition_format, elo_includes_playoffs, elo_prizes)
+			VALUES (4, 'Saison 4', '2027-02-15', 1, 1000, 20, 'dach2027', 1, '[25,15,10]');
 		INSERT INTO teams (id, slug, name) VALUES (1, 'crows', 'Crows'), (2, 'bears', 'Bears');
 		INSERT INTO account_roles (account_id, role) VALUES (100, 'manager'), (101, 'manager');
 		INSERT INTO team_managers (team_id, account_id, added_at) VALUES (1, 100, '2027-01-01T00:00:00Z'), (2, 101, '2027-01-01T00:00:00Z');
@@ -64,6 +64,10 @@ func TestEloRankingDACH2027(t *testing.T) {
 	resp := getJSON[eloResponse](t, a, "/api/public/elo")
 	if resp.Format != "dach2027" || resp.RatingMethod != "bo3" {
 		t.Fatalf("header %+v", resp)
+	}
+	// The 2027 concept has no prize pool, whatever the season still has stored.
+	if first := resp.Divisions[0].Players[0]; resp.Prizes != nil || first.Prize != nil {
+		t.Errorf("prizes %v, first place %v", resp.Prizes, first.Prize)
 	}
 	byslug := map[string]eloPlayer{}
 	for _, p := range resp.Divisions[0].Players {

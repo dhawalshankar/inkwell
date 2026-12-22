@@ -47,12 +47,11 @@ export default function Schedule() {
 }
 
 function Intro({ data }: { data: TeamSchedule }) {
-  const dach = data.matches.find((m) => m.agreementOnly);
-  if (!dach) return <p className="max-w-prose text-sm text-muted">{t.intro}</p>;
+  if (!data.agreementOnly) return <p className="max-w-prose text-sm text-muted">{t.intro}</p>;
   return (
     <div className="flex max-w-prose flex-col gap-2">
       <p className="text-sm text-muted">{t.dachIntro}</p>
-      {dach.provisional && <ProvisionalNote />}
+      {data.provisional && <ProvisionalNote />}
     </div>
   );
 }

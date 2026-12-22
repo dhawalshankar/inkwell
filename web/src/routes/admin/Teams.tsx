@@ -189,7 +189,7 @@ function TeamTable({ data, dialog }: { data: AdminTeams; dialog: DialogControl<D
               {season && <TD className="text-sm text-muted max-sm:hidden">{team.entry ? team.matches : "–"}</TD>}
               <TD className="text-sm text-muted max-sm:hidden">{team.managers}</TD>
               <TD>
-                <TeamMenu team={team} season={season} dialog={dialog} />
+                <TeamMenu team={team} season={season} dach={!!data.dach2027} dialog={dialog} />
               </TD>
             </TR>
           ))}
@@ -199,7 +199,7 @@ function TeamTable({ data, dialog }: { data: AdminTeams; dialog: DialogControl<D
   );
 }
 
-function TeamMenu({ team, season, dialog }: { team: AdminTeam; season: Season | null; dialog: DialogControl<Dialogs> }) {
+function TeamMenu({ team, season, dach, dialog }: { team: AdminTeam; season: Season | null; dach: boolean; dialog: DialogControl<Dialogs> }) {
   const navigate = useNavigate();
   return (
     <RowMenu label={common.actionsFor(team.name)}>
@@ -211,7 +211,7 @@ function TeamMenu({ team, season, dialog }: { team: AdminTeam; season: Season | 
         <>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => dialog.open("entry", team)}>{team.entry ? t.changeDivision : t.enter(season.name)}</DropdownMenuItem>
-          {team.entry && <DropdownMenuItem onSelect={() => navigate(inSeason("/admin/spieler", season, { team: team.slug }))}>{t.roster}</DropdownMenuItem>}
+          {team.entry && <DropdownMenuItem onSelect={() => navigate(dach ? inSeason("/admin/kader", season) : inSeason("/admin/spieler", season, { team: team.slug }))}>{t.roster}</DropdownMenuItem>}
           {team.entry &&
             (team.players > 0 || team.matches > 0 ? (
               <DropdownMenuItem disabled hint={t.leaveBlocked}>

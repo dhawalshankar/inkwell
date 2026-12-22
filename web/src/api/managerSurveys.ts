@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { BillingStatus } from "./adminBilling";
 import type { Answers, Question, SurveyState } from "./adminSurveys";
 import { getJSON, postJSON } from "./client";
+import type { TableFormat } from "./table";
 
 export type ManagerSurvey = {
   id: number;
@@ -16,6 +17,7 @@ export type ManagerSurvey = {
 
 export type ManagerBilling = {
   season: { id: number; name: string } | null;
+  format: TableFormat;
   // Null while the team isn't entered in the season.
   division: number | null;
   status: BillingStatus | null;

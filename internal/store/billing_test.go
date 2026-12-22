@@ -57,4 +57,12 @@ func TestBillingDefaultsDueDateAndOverdue(t *testing.T) {
 	if _, _, err := s.TeamBillingFor(ctx, 2, 4, after); !errors.Is(err, ErrNoEntry) {
 		t.Fatal(err)
 	}
+
+	if b, err := s.SetBilling(ctx, 2, 2, BillingSettings{Status: "open"}, nil, after); err != nil || !b.Overdue {
+		t.Fatalf("open = %+v %v", b, err)
+	}
+	mustExec(t, s, "UPDATE seasons SET competition_format = 'dach2027' WHERE id = 2")
+	if due, rows, err := s.SeasonBilling(ctx, 2, after); err != nil || due != nil || rows[1].Overdue {
+		t.Errorf("a dach2027 season has no due date: %v %+v %v", due, rows, err)
+	}
 }

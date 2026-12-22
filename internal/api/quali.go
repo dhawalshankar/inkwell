@@ -37,6 +37,7 @@ type tournamentJSON struct {
 	TimerEndsAt    *int64 `json:"timerEndsAt"`
 	DecksPublished bool   `json:"decksPublished"`
 
+	Format            string  `json:"format"`
 	SeasonName        *string `json:"seasonName"`
 	RatingSeasonID    *int64  `json:"ratingSeasonId"`
 	StartsAt          *string `json:"startsAt"`
@@ -126,7 +127,7 @@ func toTournament(st *store.TournamentState) *tournamentJSON {
 	out := &tournamentJSON{
 		ID: t.ID, Name: t.Name, Slug: t.Slug, Status: t.Status, CurrentRound: t.CurrentRound, RoundsTotal: t.RoundsTotal,
 		GamesPerMatch: store.GamesPerMatch, PublicVisible: t.Public, DecksPublished: t.Status == "complete",
-		SeasonName: t.SeasonName, RatingSeasonID: t.RatingSeasonID, StartsAt: t.StartsAt, RegistrationUntil: t.RegistrationUntil,
+		Format: t.Format, SeasonName: t.SeasonName, RatingSeasonID: t.RatingSeasonID, StartsAt: t.StartsAt, RegistrationUntil: t.RegistrationUntil,
 		RegistrationOpen: t.RegistrationOpen && t.Status == "setup", RoundMinutes: t.RoundMinutes, Info: t.Info,
 		Participants: len(st.Participants),
 	}

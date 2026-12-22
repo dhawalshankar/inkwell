@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"inkwell/internal/league"
 	"inkwell/internal/store"
 )
 
@@ -121,6 +122,8 @@ type adminPlayersResponse struct {
 	// Regelwerk §1.0's bounds on a roster's size.
 	MinRoster int `json:"minRoster"`
 	MaxRoster int `json:"maxRoster"`
+	// The season keeps its rosters in /admin/kader, not here.
+	DACH bool `json:"dach2027"`
 }
 
 func (a *API) adminPlayers(w http.ResponseWriter, r *http.Request) error {
@@ -142,6 +145,7 @@ func (a *API) adminPlayers(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		resp.SeasonImported = se.Imported
+		resp.DACH = se.CompetitionFormat == league.FormatDACH2027
 		teams, err := a.store.TeamsAdmin(ctx, seasonID)
 		if err != nil {
 			return err

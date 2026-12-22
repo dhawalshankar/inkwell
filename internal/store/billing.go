@@ -64,14 +64,16 @@ func scanBilling(row interface{ Scan(...any) error }, dueOn *string, now time.Ti
 	return b, err
 }
 
-// FeeDueOn is the first matchday's start; the fee is due before it (§1.2 (7)). Nil without dated matchdays.
+// FeeDueOn is the first matchday's start; the fee is due before it (§1.2 (7)). Nil without
+// dated matchdays, and in a dach2027 season: its concept sets no fee and no due date.
 func (s *Store) FeeDueOn(ctx context.Context, seasonID int64) (*string, error) {
 	return feeDueOn(ctx, s.db, seasonID)
 }
 
 func feeDueOn(ctx context.Context, q querier, seasonID int64) (*string, error) {
 	var due *string
-	err := q.QueryRowContext(ctx, "SELECT min(date_from) FROM matchdays WHERE season_id = ? AND date_from IS NOT NULL", seasonID).Scan(&due)
+	err := q.QueryRowContext(ctx, `SELECT min(md.date_from) FROM matchdays md JOIN seasons s ON s.id = md.season_id
+		WHERE md.season_id = ? AND s.competition_format <> 'dach2027'`, seasonID).Scan(&due)
 	return due, err
 }
 

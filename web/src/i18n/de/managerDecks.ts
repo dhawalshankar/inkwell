@@ -83,6 +83,7 @@ export const managerDecks = {
     },
     force: "Trotzdem speichern",
     forceHint: "Nur für Admins, etwa für Karten mit eigener Kopienregel.",
+    lateWarningDach: "Die Abgabefrist ist vorbei; das Deck gilt als verspätet.",
     lateWarning: "Die Abgabefrist ist vorbei; das Deck gilt als verspätet (Strafenkatalog 4.3.1).",
     save: "Speichern",
     saved: "Deck gespeichert.",

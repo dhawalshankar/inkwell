@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { getJSON, postJSON } from "./client";
+import type { TableFormat } from "./table";
 
 export type TournamentStatus = "setup" | "running" | "complete";
 
@@ -15,6 +16,7 @@ export type Tournament = {
   // Milliseconds since the epoch, like the original.
   timerEndsAt: number | null;
   decksPublished: boolean;
+  format: TableFormat;
   seasonName: string | null;
   ratingSeasonId: number | null;
   startsAt: string | null;

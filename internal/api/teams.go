@@ -2,6 +2,7 @@ package api
 
 import (
 	"cmp"
+	"context"
 	"math"
 	"net/http"
 	"slices"
@@ -119,6 +120,15 @@ type rosterPlayer struct {
 
 	Nickname   *string `json:"nickname"`
 	RosterRole string  `json:"rosterRole"`
+	// Their games for this team in the roster's season, counted as in playerStats,
+	// and their rating there; nil without a game.
+	Stats *rosterStats `json:"stats"`
+}
+
+type rosterStats struct {
+	Games   int     `json:"games"`
+	WinRate float64 `json:"winRate"` // 0 to 1
+	Elo     *int    `json:"elo"`
 }
 
 // teamMatch is a match from the team's side. The scores and result are only set
@@ -258,6 +268,8 @@ type teamDetailResponse struct {
 	Founded          *string         `json:"founded"`
 	Discord          *string         `json:"discord"`
 	History          []teamSeasonRow `json:"history"`
+	// The rank after each matchday of season, oldest first.
+	Positions []store.TablePosition `json:"positions"`
 }
 
 // team is a team's page: its roster, the rank and record of its main season, and
@@ -276,7 +288,7 @@ func (a *API) team(w http.ResponseWriter, r *http.Request) error {
 		Team: teamRef{Name: p.Team.Name, Short: p.Short, Division: teamDivision(p.Division), LogoSlug: logoSlug(p.Team),
 			Slug: p.Team.Slug, DivisionNo: p.Division},
 		Players: []rosterPlayer{}, Played: []teamMatch{}, Upcoming: []teamMatch{}, GeneratedAt: time.Now().UnixMilli(),
-		Active: p.Active, Founded: p.Founded, Discord: p.Discord, History: []teamSeasonRow{},
+		Active: p.Active, Founded: p.Founded, Discord: p.Discord, History: []teamSeasonRow{}, Positions: []store.TablePosition{},
 		Socials: teamSocials{p.Links.Homepage, p.Links.Instagram, p.Links.Twitch, p.Links.YouTube, p.Links.TwitterX},
 	}
 	for _, e := range p.Roster {
@@ -313,6 +325,11 @@ func (a *API) team(w http.ResponseWriter, r *http.Request) error {
 		if &p.Seasons[i] == p.Main {
 			resp.Season, resp.SeasonName = &ts.Season.ID, &ts.Season.Name
 			resp.Rank, resp.Record = row.Rank, row.Record
+			if !ts.IsQualifier {
+				if resp.Positions, err = a.store.TablePositions(ctx, ts.Season.ID, ts.Division, p.Team.Slug); err != nil {
+					return err
+				}
+			}
 		}
 		resp.History = append(resp.History, row)
 	}
@@ -335,7 +352,49 @@ func (a *API) team(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	resp.InkPreferences = inkStats(apps)
+	if p.RosterSeason != nil {
+		if err := a.addRosterStats(ctx, resp.Players, apps, p.RosterSeason.Season.ID); err != nil {
+			return err
+		}
+	}
 	writeJSON(w, resp)
+	return nil
+}
+
+func (a *API) addRosterStats(ctx context.Context, players []rosterPlayer, apps []store.Appearance, seasonID int64) error {
+	type tally struct{ games, won int }
+	played := map[string]tally{}
+	for _, ap := range apps {
+		if ap.SeasonID == seasonID && ap.Player != nil {
+			n := played[ap.Player.Slug]
+			played[ap.Player.Slug] = tally{n.games + ap.Games(), n.won + ap.Won}
+		}
+	}
+	if len(played) == 0 {
+		return nil
+	}
+	rating, err := a.eloSeason(ctx, seasonID)
+	if err != nil {
+		return err
+	}
+	ratings := map[string]int{}
+	for _, d := range rating.divisions {
+		for _, p := range d.Players {
+			if p.Games > 0 {
+				ratings[p.Slug] = p.Elo
+			}
+		}
+	}
+	for i := range players {
+		n := played[players[i].Slug]
+		if n.games == 0 {
+			continue
+		}
+		players[i].Stats = &rosterStats{Games: n.games, WinRate: percent(n.won, n.games) / 100}
+		if r, ok := ratings[players[i].Slug]; ok {
+			players[i].Stats.Elo = &r
+		}
+	}
 	return nil
 }
 

@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"inkwell/internal/league"
 	"inkwell/internal/store"
 )
 
@@ -59,11 +60,17 @@ func (a *API) adminBilling(w http.ResponseWriter, r *http.Request) error {
 	}
 	out := struct {
 		Season  *store.Season      `json:"season"`
+		Format  string             `json:"format"`
 		Seasons []store.Season     `json:"seasons"`
 		DueOn   *string            `json:"dueOn"`
 		Teams   []adminBillingJSON `json:"teams"`
-	}{season, seasons, nil, []adminBillingJSON{}}
+	}{season, formatName(league.FormatLegacy), seasons, nil, []adminBillingJSON{}}
 	if season != nil {
+		format, err := a.store.SeasonCompetitionFormat(r.Context(), season.ID)
+		if err != nil {
+			return err
+		}
+		out.Format = formatName(format)
 		due, rows, err := a.store.SeasonBilling(r.Context(), season.ID, a.now())
 		if err != nil {
 			return err

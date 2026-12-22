@@ -115,7 +115,13 @@ function Panel({ title, aside, children }: { title: string; aside?: ReactNode; c
   );
 }
 
-const fixPath: Partial<Record<OnboardingStep["step"], string>> = { profile: "/manager/profil", logo: "/manager/profil", roster: "/manager/kader" };
+const fixPath: Partial<Record<OnboardingStepName, string>> = {
+  profile: "/manager/profil",
+  logo: "/manager/profil",
+  roster: "/manager/kader",
+  country: "/manager/kader",
+  dach_roster: "/manager/kader",
+};
 
 function Checklist({ data, search }: { data: ManagerTeam; search: string }) {
   const set = useSetOnboarding(data.team.slug);
@@ -137,6 +143,7 @@ function Checklist({ data, search }: { data: ManagerTeam; search: string }) {
             {s.manual ? (
               <ManualStep
                 step={s}
+                search={search}
                 checked={isDone(s)}
                 disabled={pending !== undefined}
                 onChange={(checked) => {
@@ -151,7 +158,7 @@ function Checklist({ data, search }: { data: ManagerTeam; search: string }) {
                 }}
               />
             ) : (
-              <ComputedStep step={s} fix={fixPath[s.step] && `${fixPath[s.step]}${search}`} />
+              <ComputedStep step={s} search={search} fix={fixPath[s.step] && `${fixPath[s.step]}${search}`} />
             )}
           </li>
         ))}
@@ -193,8 +200,15 @@ function ObligationsPanel({ fee, waiting, search }: { fee: { status: keyof typeo
   );
 }
 
-function StepText({ step, labelFor }: { step: OnboardingStep; labelFor?: string }) {
+const readMore: Partial<Record<OnboardingStepName, { to: (search: string) => string; label: string }>> = {
+  rules: { to: () => "/regelwerk", label: t.onboarding.toRules },
+  dach_rules: { to: () => "/regelwerk", label: t.onboarding.toRules },
+  helpers: { to: (search) => `/manager/kader${search}`, label: t.onboarding.toRoster },
+};
+
+function StepText({ step, search, labelFor }: { step: OnboardingStep; search: string; labelFor?: string }) {
   const label = t.onboarding.steps[step.step];
+  const more = readMore[step.step];
   return (
     <div className="min-w-0 flex-1">
       {labelFor ? (
@@ -206,10 +220,10 @@ function StepText({ step, labelFor }: { step: OnboardingStep; labelFor?: string 
       )}
       <p className="text-xs text-muted">
         {t.onboarding.hints[step.step]}
-        {step.step === "rules" && (
+        {more && (
           <>
             {" "}
-            <Link to="/regelwerk" className="underline underline-offset-2">{t.onboarding.toRules}</Link>
+            <Link to={more.to(search)} className="underline underline-offset-2">{more.label}</Link>
           </>
         )}
       </p>
@@ -217,7 +231,7 @@ function StepText({ step, labelFor }: { step: OnboardingStep; labelFor?: string 
   );
 }
 
-function ManualStep({ step, checked, disabled, onChange }: { step: OnboardingStep; checked: boolean; disabled: boolean; onChange: (checked: boolean) => void }) {
+function ManualStep({ step, search, checked, disabled, onChange }: { step: OnboardingStep; search: string; checked: boolean; disabled: boolean; onChange: (checked: boolean) => void }) {
   const id = useId();
   return (
     <>
@@ -229,17 +243,17 @@ function ManualStep({ step, checked, disabled, onChange }: { step: OnboardingSte
         disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
       />
-      <StepText step={step} labelFor={id} />
+      <StepText step={step} search={search} labelFor={id} />
     </>
   );
 }
 
-function ComputedStep({ step, fix }: { step: OnboardingStep; fix?: string }) {
+function ComputedStep({ step, search, fix }: { step: OnboardingStep; search: string; fix?: string }) {
   const Icon = step.done ? Check : Circle;
   return (
     <>
       <Icon aria-hidden className={cn("mt-1 size-5 shrink-0", step.done ? "text-ink-emerald" : "text-muted")} />
-      <StepText step={step} />
+      <StepText step={step} search={search} />
       <div className="flex shrink-0 flex-col items-end gap-1">
         <Badge tone={step.done ? "success" : "warning"}>{step.done ? t.onboarding.done : t.onboarding.open}</Badge>
         {!step.done && fix && (

@@ -326,6 +326,8 @@ export type AdminTeams = {
   season: { id: number; name: string; current: boolean } | null;
   seasons: { id: number; name: string; current: boolean }[];
   teams: AdminTeam[];
+  // The season keeps its rosters in /admin/kader, not /admin/spieler.
+  dach2027?: boolean;
 };
 
 export function useAdminTeams(season: number | undefined) {
@@ -417,6 +419,8 @@ export type AdminPlayers = {
   // Regelwerk §1.0's bounds on a roster's size.
   minRoster: number;
   maxRoster: number;
+  // The season keeps its rosters in /admin/kader, not here.
+  dach2027?: boolean;
 };
 
 export function useAdminPlayers(season: number | undefined) {

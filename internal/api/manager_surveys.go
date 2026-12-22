@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"inkwell/internal/league"
 	"inkwell/internal/store"
 )
 
@@ -83,6 +84,7 @@ func (a *API) managerBilling(w http.ResponseWriter, r *http.Request) error {
 	}
 	out := struct {
 		Season      *managerSeasonJSON `json:"season"`
+		Format      string             `json:"format"`
 		Division    *int               `json:"division"`
 		Status      *string            `json:"status"`
 		AmountCents *int               `json:"amountCents"`
@@ -90,13 +92,18 @@ func (a *API) managerBilling(w http.ResponseWriter, r *http.Request) error {
 		Note        *string            `json:"note"`
 		DueOn       *string            `json:"dueOn"`
 		Overdue     bool               `json:"overdue"`
-	}{}
+	}{Format: formatName(league.FormatLegacy)}
 	season, ok, err := a.store.CurrentSeason(r.Context())
 	if err != nil {
 		return err
 	}
 	if ok {
 		out.Season = &managerSeasonJSON{season.ID, season.Name}
+		format, err := a.store.SeasonCompetitionFormat(r.Context(), season.ID)
+		if err != nil {
+			return err
+		}
+		out.Format = formatName(format)
 		due, b, err := a.store.TeamBillingFor(r.Context(), season.ID, team, a.now())
 		switch {
 		case errors.Is(err, store.ErrNoEntry):
