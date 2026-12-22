@@ -14,7 +14,33 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # GitHub counts a skipped required check as passed, so the jobs below run
+  # unless this one says for certain that a pull request changes only docs.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.diff.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          # The merge commit and its parents: the first is the base branch.
+          fetch-depth: 2
+          persist-credentials: false
+      - id: diff
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+          echo "$files"
+          if [ -n "$files" ] && ! grep -qvE '^(docs/|(README|CONTRIBUTING|SECURITY|AGENTS|CLAUDE)\.md$)' <<<"$files"; then
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          fi
+
   go:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container:
@@ -30,6 +56,8 @@ jobs:
       - run: go test -count=1 ./...
 
   web:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container:
@@ -47,6 +75,8 @@ jobs:
       - run: npm run build
 
   e2e:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container:
@@ -96,6 +126,8 @@ jobs:
       - run: SITE_PASSWORD=x docker compose -f compose.yaml -f deploy/pangolin.yaml -f deploy/pangolin-password.yaml config -q
 
   image:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

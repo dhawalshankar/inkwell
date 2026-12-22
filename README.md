@@ -2,11 +2,11 @@
 
 *Ink well, play well.*
 
-A reimplementation of the [Luminari Teamliga](https://luminariteamliga.de) site for a German Disney Lorcana team league: match days, standings, teams, players and decklists, and later the team managers' tools and the live draft room.
+A reimplementation of the [Luminari Teamliga](https://luminariteamliga.de) site for a German Disney Lorcana team league: match days, standings, teams, players and decklists, and the tools for team managers, judges and streamers, with a live room for each match.
 
 An unofficial fan project, not affiliated with Disney or Ravensburger.
 
-Feature branches go to `staging`, which the maintainer deploys to a test site, and `staging` is promoted to `main`. Production has no automatic deployment yet. How that works, and how to run your own copy, is in [docs/deployment.md](docs/deployment.md). What is still open before the site and this repository are public is in [docs/going-public.md](docs/going-public.md).
+Feature branches go to `staging`, the default branch, which the maintainer deploys to a test site, and `staging` is promoted to `main`. Production has no automatic deployment yet. How that works, and how to run your own copy, is in [docs/deployment.md](docs/deployment.md). Open work is in the [issues](https://github.com/teamliga/inkwell/issues).
 
 ## League format
 
@@ -22,9 +22,16 @@ Public JSON lives under `/api/public/`. Where the original site has an equivalen
 
 ## Development
 
+You need Go 1.26 or newer and Node 26 (CI uses Go 1.27 and Node 26). There is nothing else to install or sign up for. In two terminals:
+
 ```bash
-go run .                          # API + built SPA on :8080, data in ./data
-cd web && npm install && npm run dev   # Vite on :5173, proxies /api to :8080
+SEED=demo go run .                     # API on :8080, data in ./data; an empty ./data gets the fixture league
+cd web && npm ci && npm run dev        # the site on http://localhost:5173, proxies the API to :8080
+```
+
+The login page then offers the demo accounts (admin, managers, judge, streamer) with one click. To start over, stop the server and delete `./data`. Without `SEED` the server keeps whatever is in `./data`; after `npm run build` it also serves the site itself on :8080.
+
+```bash
 go run . seed                     # load the fixture league (testdata/demo/) into an empty ./data, or add new demo files
 go run . cards-sync               # sync cards from Lorcast (or: go run . cards-sync testdata/lorcast, offline)
 ```
@@ -54,7 +61,7 @@ Accounts exist only by invite; there is no open registration. An account has rol
 
 Links (`/account-signup#<token>`, valid 7 days; `/passwort-reset#<token>`, 1 hour) carry the token in the fragment, so it never reaches a server or proxy log. They are single-use, stored as hashes, and a new one replaces the previous one. Reset mails go out by SMTP (`SMTP_HOST`, `SMTP_PORT` default 587 with STARTTLS required, 465 for TLS, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`); without `SMTP_HOST` they are off, or written to the log with `MAIL_LOG=1` (staging). These are environment variables ([.env.example](.env.example)). An admin can instead set up the mail server in `/admin/integrationen` (System), which wins over the env file; the password is sealed with `INKWELL_SECRET_KEY` and never shown again, and a button sends a test mail to the admin.
 
-The first admin: put `ADMIN_BOOTSTRAP_EMAIL=you@example.org` in the env file. On a start with no accounts in the database, the server invites that address as admin and prints the link to its log, once. From then on admins manage accounts at `/admin/konten`: invite (with roles), change roles, make a new invite or reset link, lock and unlock. A new link is mailed when SMTP is set up and always shown to the admin once, to pass on by hand if the mail doesn't arrive. An admin can't remove their own admin role or lock themselves, so one admin always remains. `/admin/saisons` holds the seasons: rules, ELO settings, which season is current, and new seasons. `/admin/spieltage` holds each season's calendar: matchdays with dates and set, edited one by one or taken over from the original site's calendar (`/api/public/calendar-events`, sets from its stats), with a preview before anything changes. The import reads `ORIGINAL_URL` (default `https://luminariteamliga.de`; a directory recorded with `import --record` works too, `off` turns it off). `/admin/teams` holds the teams: details, logo (re-encoded and served at `/media/teams/{slug}`) and each season's division. `/admin/spieler` holds the players and each season's rosters: details and photo. Photos are stored in `private/players/` under the data directory and served at `/media/players/{slug}`, whether imported from the original site or uploaded by an admin or the team's manager; a photo removed there doesn't come back with another import run. They, the team's links and its Discord link are public only once one of the team's managers agreed to publish them on `/manager/profil` (a player's photo follows the team of their current league roster, else of their latest one, and without any league roster the team they last played a qualifier for); until then only admins and the team's managers see them. Streamers agree for their own photo, bio and links on `/streamer/profil`. Names, results, decklists and logos are always public. A player who asks to be deleted but has results is anonymised there (*Anonymisieren*): the results stay, under „Gelöschte Person“. Team managers keep a shipping and a billing address on `/manager/versand` (sealed with `INKWELL_SECRET_KEY` like the kit addresses; admins read them in the team's row menu on `/admin/teams`, each look audited) and download everything stored about their account and team there (DSGVO Art. 15). A season can limit how many matches managers put on one day (`/admin/saisons`, *Spiele pro Tag*; 0, the default, is no limit). These addresses are kept until a manager deletes them or the team is deleted. During the deck check the match's judge can correct a decklist in the draft room (a valid list only, until the seeding begins); the deck then waits for approval again. The judge's match timer runs in the draft room and is public at `/api/public/match/{id}/timer`; OBS shows it with `/overlay/timer?match=<id>` or `/overlay/timer-zahl?match=<id>`. `/admin/aktivitaet` shows the audit log. The same tasks also work with the image's binary, for when no admin can log in (the container is `<compose project>-app-1`):
+The first admin: put `ADMIN_BOOTSTRAP_EMAIL=you@example.org` in the env file. On a start with no accounts in the database, the server invites that address as admin and prints the link to its log, once. From then on admins manage accounts at `/admin/konten`: invite (with roles), change roles, make a new invite or reset link, lock and unlock. A new link is mailed when SMTP is set up and always shown to the admin once, to pass on by hand if the mail doesn't arrive. An admin can't remove their own admin role or lock themselves, so one admin always remains. `/admin/saisons` holds the seasons: rules, ELO settings, which season is current, and new seasons. `/admin/spieltage` holds each season's calendar: matchdays with dates and set, edited one by one or taken over from the original site's calendar (`/api/public/calendar-events`, sets from its stats), with a preview before anything changes. The import reads `ORIGINAL_URL` (default `https://luminariteamliga.de`; a directory recorded with `import --record` works too, `off` turns it off). `/admin/teams` holds the teams: details, logo (re-encoded and served at `/media/teams/{slug}`) and each season's division. `/admin/spieler` holds the players and each season's rosters: details and photo. Photos are stored in `private/players/` under the data directory and served at `/media/players/{slug}`, whether imported from the original site or uploaded by an admin or the team's manager; a photo removed there doesn't come back with another import run. A photo is public only with the player's own consent, recorded by an admin or a manager of their team, and never for players under 16. The team's links and its Discord link are public only once one of the team's managers agreed to publish them on `/manager/profil`. Until then only admins and the team's managers see them. Streamers agree for their own photo, bio and links on `/streamer/profil`. Names, results, decklists and logos are always public. A player who asks to be deleted but has results is anonymised there (*Anonymisieren*): the results stay, under „Gelöschte Person“. Team managers keep a shipping and a billing address on `/manager/versand` (sealed with `INKWELL_SECRET_KEY` like the kit addresses; admins read them in the team's row menu on `/admin/teams`, each look audited) and download everything stored about their account and team there (DSGVO Art. 15). A season can limit how many matches managers put on one day (`/admin/saisons`, *Spiele pro Tag*; 0, the default, is no limit). These addresses are kept until a manager deletes them or the team is deleted. During the deck check the match's judge can correct a decklist in the draft room (a valid list only, until the seeding begins); the deck then waits for approval again. The judge's match timer runs in the draft room and is public at `/api/public/match/{id}/timer`; OBS shows it with `/overlay/timer?match=<id>` or `/overlay/timer-zahl?match=<id>`. `/admin/aktivitaet` shows the audit log. The same tasks also work with the image's binary, for when no admin can log in (the container is `<compose project>-app-1`):
 
 ```bash
 docker exec inkwell-app-1 /server account list
@@ -90,18 +97,15 @@ Optional areas (sponsors, raffles, Set Champs, community, the streamer team, the
 
 `/robots.txt` keeps crawlers out of the dashboards, token pages and the API, and points to `/sitemap.xml`, which lists the public pages on `$PUBLIC_URL`.
 
-## Roadmap
+## Documentation
 
-The full plan, including the survey of the original's ~55 routes, the design system, data model, API surface and open questions, is in [docs/PLAN.md](docs/PLAN.md). Each phase is several reviewable PRs:
+- [docs/architecture.md](docs/architecture.md): the domain, the code, how each area behaves and why.
+- [docs/season-4.md](docs/season-4.md): the rules for Season 4 as built, on top of the [league's concept](docs/ligakonzept-2027.md).
+- [docs/DESIGN.md](docs/DESIGN.md): the design language.
+- [docs/deployment.md](docs/deployment.md): running it, our stacks and the repository's rules.
+- [docs/staging-export.md](docs/staging-export.md) and [docs/staging-privacy.md](docs/staging-privacy.md): making a copy of real data without real people.
 
-- **Done:** skeleton (Go API, SQLite schema, standings at `/tabelle`).
-0. **Foundations**: CI, `internal/` package layout, Tailwind design system and app shell, league schema extension and seed data.
-1. **Public league site**: table with postseason, calendar, match pages, teams, players, decklists, statistics, ELO ranking, news, season recap, info pages.
-2. **Importer and admin**: one-off import of the existing league's public data, accounts and roles, the admin dashboard.
-3. **Team managers**: invite signup, roster links, deck submission with closed-decklist reveal, scheduling.
-4. **Draft room**: live room per match over SSE.
-5. **Judges, casters, streamers**: dashboards, caster briefing, Twitch integration, OBS overlays.
-6. **Tournaments, community, extras**: qualifier (Swiss), set championships, community stores and events, giveaways, sponsors.
+What is planned or broken is in the [issues](https://github.com/teamliga/inkwell/issues), not in these files.
 
 ## Contributing
 

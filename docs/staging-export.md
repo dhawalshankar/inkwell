@@ -1,6 +1,6 @@
 # Sanitized staging export
 
-Runbook for the second step of [season 4, phase 1](season-4.md): turning a local import of the original site into a database that staging may hold. The tool is `cmd/staging-export` (code in `internal/sanitize`). It is not an `inkwell` subcommand, so it never ships in the server image. Run it only on the machine that holds the archive.
+Runbook for turning a local import of the original site into a database that staging may hold. The tool is `cmd/staging-export` (code in `internal/sanitize`). It is not an `inkwell` subcommand, so it never ships in the server image. Run it only on the machine that holds the archive.
 
 ## What it guarantees
 
@@ -30,11 +30,11 @@ Before the tool keeps an export, it checks it. If any check fails, the export is
 
 Synthetic names are handed out in the original alphabetical order, so standings and ELO ties break exactly as before. Values that are only a card name (from synced card data), or that an empty database already shows (the app's own name, for example), are not leak terms. The scan can't catch a value shorter than four characters, or part of a name on its own (a surname without the first name). Single words of names would flag every decklist that shares them with ink and card names. Without a synced card catalog, text that resembles a card line may survive. Record the [privacy checklist](staging-privacy.md) before transferring any export. Alphabetical ordering and public results can help identify teams and players. The report names only the class and place of a leak (`players.name in db tournaments.name (1)`), never the value.
 
-The export is pseudonymous, not anonymous. Anyone who knows the public results can match them to the real teams. So it may go only to a staging stack behind SSO (step 3 of phase 1), never to a public one.
+The export is pseudonymous, not anonymous. Anyone who knows the public results can match them to the real teams. So it may go only to a staging stack behind SSO, never to a public one.
 
 ## Run it
 
-1. Build the candidate revision and import into a fresh, private data directory (phase 1, step 1), without demo seeding. Sync only the public card catalogue before opening the private archive:
+1. Build the candidate revision and import into a fresh, private data directory, without demo seeding. Sync only the public card catalogue before opening the private archive:
 
    ```sh
    umask 077
@@ -83,6 +83,6 @@ The export is pseudonymous, not anonymous. Anyone who knows the public results c
 
 ## Not covered here
 
-Everything after the export belongs to phase 1, step 3, and needs the server: Pangolin SSO in front of staging, test accounts, isolated secrets, blocked mail, Discord and Twitch, the volume snapshot and switch, migration, smoke test and rollback. The simulation on top of the baseline is step 4.
+What follows the export needs the server: Pangolin SSO in front of staging, test accounts, isolated secrets, blocked mail, Discord and Twitch, the volume snapshot and switch, migration, smoke test and rollback.
 
 Season 4 data is not covered either: the export refuses it (see above) until `internal/sanitize` can copy duel results, dated rosters, qualifier Bo3s, calendars, transitions and championship records with checks of their own.
