@@ -113,7 +113,7 @@ func TestAdminScheduleCreateEditDelete(t *testing.T) {
 	}{
 		{`{"season":1,"matchday":11,"teamA":2,"teamB":1}`, "conflict", "teamB", "Paarung"},
 		{`{"season":1,"matchday":11,"teamA":1,"teamB":3}`, "conflict", "teamA", "Alpha spielt an diesem Spieltag schon"},
-		{`{"season":1,"matchday":12,"teamA":1,"teamB":5}`, "bad_request", "teamB", "Division"},
+		{`{"season":1,"matchday":12,"teamA":1,"teamB":5}`, "bad_request", "teamB", "Spielklasse"},
 		{`{"season":1,"matchday":12,"teamA":5,"teamB":6}`, "bad_request", "teamB", "Quali"},
 		{`{"season":1,"matchday":12,"teamA":1,"teamB":1}`, "bad_request", "teamB", ""},
 		{`{"season":1,"matchday":12,"teamA":1}`, "bad_request", "teamB", ""},
