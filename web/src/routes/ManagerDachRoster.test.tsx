@@ -21,6 +21,7 @@ const member = (id: number, name: string, over: Partial<DachMember> = {}): DachM
   leftAt: null,
   photoUrl: null,
   photoConsent: false,
+  voided: false,
   ...over,
 });
 
@@ -90,6 +91,13 @@ function fake(over: Partial<DachRoster> = {}) {
 }
 
 const render = () => renderWithProviders(<App />, { route: "/manager/kader" });
+
+test("an addition the league took back says so among the former entries", async () => {
+  fake({ former: [member(6, "Fee Falk", { kind: "addition", leftAt: "2027-03-01T10:00:00Z", voided: true })] });
+  render();
+  const row = (await screen.findByRole("link", { name: "Fee Falk" })).closest("li");
+  expect(row).toHaveTextContent("Fee Falk · Nachnominierung · von der Ligaleitung zurückgenommen, zählt nicht als Nachnominierung");
+});
 
 test("a 2027 season shows dated memberships, eligibility and what is missing", async () => {
   fake();

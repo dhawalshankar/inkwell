@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -64,8 +65,10 @@ func TestAdminDACHRostersAuthorization(t *testing.T) {
 	wantStatus(t, get(t, f.a, adminDACHBase+"/candidates?q=person", f.manager...), http.StatusForbidden, "forbidden")
 	wantStatus(t, post(t, f.a, adminDACHBase+"/transfers", `{"season":4,"player":9,"team":"ducks"}`, f.manager...), http.StatusForbidden, "forbidden")
 	wantStatus(t, post(t, f.a, adminDACHBase+"/memberships/1/ruling", `{"season":4,"slot":3,"ruling":"x"}`, f.manager...), http.StatusForbidden, "forbidden")
-	if got := f.overview(t); len(got.Transfers) != 0 {
-		t.Fatalf("a refused transfer went through: %+v", got.Transfers)
+	wantStatus(t, post(t, f.a, adminDACHBase+"/memberships/1/start", `{"season":4,"slot":3,"reason":"x"}`, f.manager...), http.StatusForbidden, "forbidden")
+	wantStatus(t, post(t, f.a, adminDACHBase+"/memberships/1/void", `{"season":4,"reason":"x"}`, f.manager...), http.StatusForbidden, "forbidden")
+	if got := f.overview(t); len(got.Changes) != 0 {
+		t.Fatalf("a refused transfer went through: %+v", got.Changes)
 	}
 }
 
@@ -131,10 +134,10 @@ func TestAdminDACHTransfer(t *testing.T) {
 	rec = post(t, f.a, adminDACHBase+"/transfers", `{"season":4,"player":9,"team":"ducks"}`, f.admin...)
 	wantStatus(t, rec, http.StatusOK, "")
 	got := decode[adminDACHRostersResponse](t, rec.Body.Bytes())
-	if len(got.Transfers) != 1 {
-		t.Fatalf("transfers = %+v", got.Transfers)
+	if len(got.Changes) != 1 {
+		t.Fatalf("transfers = %+v", got.Changes)
 	}
-	tr := got.Transfers[0]
+	tr := got.Changes[0]
 	if tr.Player.Slug != "p9" || tr.From == nil || tr.From.Slug != "badgers" || tr.To.Slug != "ducks" || tr.Effective == nil || *tr.Effective != 2 ||
 		tr.By == nil || *tr.By != "Name official@example.org" {
 		t.Fatalf("transfer = %+v", tr)
@@ -175,7 +178,7 @@ func TestAdminDACHTransferRuling(t *testing.T) {
 	rec := post(t, f.a, adminDACHBase+"/transfers", `{"season":4,"player":9,"team":"ducks"}`, f.admin...)
 	wantStatus(t, rec, http.StatusOK, "")
 	got := decode[adminDACHRostersResponse](t, rec.Body.Bytes())
-	if len(got.Transfers) != 1 || got.Transfers[0].Effective != nil || len(got.Pending) != 1 || got.Pending[0].Team.Slug != "ducks" || got.NextSlot != 2 {
+	if len(got.Changes) != 1 || got.Changes[0].Effective != nil || len(got.Pending) != 1 || got.Pending[0].Team.Slug != "ducks" || got.NextSlot != 2 {
 		t.Fatalf("pending transfer = %+v", got)
 	}
 	id := got.Pending[0].Member.MembershipID
@@ -187,8 +190,50 @@ func TestAdminDACHTransferRuling(t *testing.T) {
 	rec = post(t, f.a, path, `{"season":4,"slot":3,"ruling":"Spielberechtigt ab den Finals"}`, f.admin...)
 	wantStatus(t, rec, http.StatusOK, "")
 	got = decode[adminDACHRostersResponse](t, rec.Body.Bytes())
-	if len(got.Pending) != 0 || got.Transfers[0].Effective == nil || *got.Transfers[0].Effective != 3 || deref(got.Transfers[0].Ruling) != "Spielberechtigt ab den Finals" {
+	if len(got.Pending) != 0 || got.Changes[0].Effective == nil || *got.Changes[0].Effective != 3 || deref(got.Changes[0].Ruling) != "Spielberechtigt ab den Finals" {
 		t.Fatalf("after the ruling = %+v", got)
 	}
 	wantStatus(t, post(t, f.a, path, `{"season":4,"slot":3,"ruling":"Nochmal"}`, f.admin...), http.StatusConflict, "conflict")
+}
+
+func TestAdminDACHCorrections(t *testing.T) {
+	f := dachRosterAPI(t)
+	f.at(t, inMatchday1)
+	r, err := f.s.JoinDACHRoster(context.Background(), store.DACHJoin{SeasonID: 4, TeamID: 1, PlayerID: 1}, &f.managerID, inMatchday1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := f.overview(t)
+	if len(got.Changes) != 1 || got.Changes[0].Kind != "addition" || got.Changes[0].From != nil || got.Changes[0].Earliest != 2 || reviewTeam(t, got, "crows").AdditionsUsed != 1 {
+		t.Fatalf("addition = %+v", got.Changes)
+	}
+	base := adminDACHBase + "/memberships/" + strconv.FormatInt(r.MembershipID, 10)
+
+	for _, body := range []string{`{"season":4,"slot":3,"reason":" "}`, `{"season":4,"reason":"x"}`, `{"slot":3,"reason":"x"}`, `{"season":4,"slot":4,"reason":"x"}`} {
+		wantStatus(t, post(t, f.a, base+"/start", body, f.admin...), http.StatusBadRequest, "bad_request")
+	}
+	for _, body := range []string{`{"season":4,"reason":" "}`, `{"reason":"x"}`} {
+		wantStatus(t, post(t, f.a, base+"/void", body, f.admin...), http.StatusBadRequest, "bad_request")
+	}
+	wantStatus(t, post(t, f.a, adminDACHBase+"/memberships/999/void", `{"season":4,"reason":"x"}`, f.admin...), http.StatusNotFound, "not_found")
+	rec := post(t, f.a, base+"/start", `{"season":4,"slot":1,"reason":"x"}`, f.admin...)
+	wantStatus(t, rec, http.StatusConflict, "conflict")
+	if !strings.Contains(rec.Body.String(), "der früheste Beginn: Spieltag 2") {
+		t.Fatalf("too early: %s", rec.Body)
+	}
+
+	rec = post(t, f.a, base+"/start", `{"season":4,"slot":3,"reason":"Erst zur Finalrunde gemeldet"}`, f.admin...)
+	wantStatus(t, rec, http.StatusOK, "")
+	got = decode[adminDACHRostersResponse](t, rec.Body.Bytes())
+	if c := got.Changes[0]; c.Effective == nil || *c.Effective != 3 || deref(c.Ruling) != "Erst zur Finalrunde gemeldet" {
+		t.Fatalf("after the correction = %+v", c)
+	}
+
+	rec = post(t, f.a, base+"/void", `{"season":4,"reason":"Falsche Person"}`, f.admin...)
+	wantStatus(t, rec, http.StatusOK, "")
+	got = decode[adminDACHRostersResponse](t, rec.Body.Bytes())
+	if c := got.Changes[0]; c.VoidedAt == nil || deref(c.VoidReason) != "Falsche Person" || reviewTeam(t, got, "crows").AdditionsUsed != 0 {
+		t.Fatalf("after voiding = %+v", got)
+	}
+	wantStatus(t, post(t, f.a, base+"/void", `{"season":4,"reason":"x"}`, f.admin...), http.StatusConflict, "conflict")
 }

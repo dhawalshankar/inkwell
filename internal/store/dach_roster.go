@@ -46,6 +46,8 @@ type DACHMember struct {
 	LeftAt                 *string
 	ImagePath              *string
 	PhotoConsent           bool
+	// The addition or transfer was a mistake (VoidDACHAddition).
+	Voided bool
 }
 
 type DACHRoster struct {
@@ -220,12 +222,12 @@ func (s *Store) AuthorizeDACH(ctx context.Context, accountID, seasonID, teamID i
 }
 
 const memberColumns = `m.id, m.player_id, p.slug, p.name, m.kind, m.joined_at, m.effective_matchday, m.ruling, m.left_at,
-	p.image_path, EXISTS (SELECT 1 FROM player_photo_consents pc WHERE pc.player_id = p.id)`
+	p.image_path, EXISTS (SELECT 1 FROM player_photo_consents pc WHERE pc.player_id = p.id), m.voided_at IS NOT NULL`
 
 func scanMember(row interface{ Scan(...any) error }) (DACHMember, error) {
 	var m DACHMember
 	var effective sql.NullInt64
-	err := row.Scan(&m.MembershipID, &m.PlayerID, &m.Slug, &m.Name, &m.Kind, &m.JoinedAt, &effective, &m.Ruling, &m.LeftAt, &m.ImagePath, &m.PhotoConsent)
+	err := row.Scan(&m.MembershipID, &m.PlayerID, &m.Slug, &m.Name, &m.Kind, &m.JoinedAt, &effective, &m.Ruling, &m.LeftAt, &m.ImagePath, &m.PhotoConsent, &m.Voided)
 	if effective.Valid {
 		n := int(effective.Int64)
 		m.Effective = &n
@@ -236,7 +238,7 @@ func scanMember(row interface{ Scan(...any) error }) (DACHMember, error) {
 func additionsUsed(ctx context.Context, q querier, seasonID, teamID int64) (int, error) {
 	var n int
 	err := q.QueryRowContext(ctx, `SELECT count(*) FROM roster_memberships
-		WHERE season_id = ? AND team_id = ? AND kind IN ('addition', 'transfer')`, seasonID, teamID).Scan(&n)
+		WHERE season_id = ? AND team_id = ? AND kind IN ('addition', 'transfer') AND voided_at IS NULL`, seasonID, teamID).Scan(&n)
 	return n, err
 }
 
@@ -328,7 +330,7 @@ func origin(ctx context.Context, q querier, seasonID, playerID int64, seasonStar
 	err := q.QueryRowContext(ctx, `
 		SELECT m.id, m.team_id, st.division, st.is_qualifier, m.left_at IS NULL
 		FROM roster_memberships m JOIN season_teams st ON st.season_id = m.season_id AND st.team_id = m.team_id
-		WHERE m.season_id = ? AND m.player_id = ? AND (m.left_at IS NULL OR (? <> '' AND m.left_at >= ?))
+		WHERE m.season_id = ? AND m.player_id = ? AND m.voided_at IS NULL AND (m.left_at IS NULL OR (? <> '' AND m.left_at >= ?))
 		ORDER BY m.left_at IS NULL DESC, m.left_at DESC, m.id DESC LIMIT 1`,
 		seasonID, playerID, seasonStart, seasonStart).Scan(&membership, &o.TeamID, &o.Division, &qualifier, &o.Active)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -566,13 +568,17 @@ func (s *Store) RuleDACHEffective(ctx context.Context, membershipID int64, slot 
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		var seasonID, teamID, playerID int64
 		var effective sql.NullInt64
-		err := tx.QueryRowContext(ctx, "SELECT season_id, team_id, player_id, effective_matchday FROM roster_memberships WHERE id = ?", membershipID).
-			Scan(&seasonID, &teamID, &playerID, &effective)
+		var voided bool
+		err := tx.QueryRowContext(ctx, "SELECT season_id, team_id, player_id, effective_matchday, voided_at IS NOT NULL FROM roster_memberships WHERE id = ?", membershipID).
+			Scan(&seasonID, &teamID, &playerID, &effective, &voided)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNoMembership
 		}
 		if err != nil {
 			return err
+		}
+		if voided {
+			return ErrMembershipVoided
 		}
 		if effective.Valid {
 			return ErrAlreadyRuled

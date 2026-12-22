@@ -248,6 +248,8 @@ export const admin = {
       "roster.create": "hat jemanden in einen Kader eingetragen",
       "roster.update": "hat einen Kaderplatz geändert",
       "roster.delete": "hat jemanden aus einem Kader genommen",
+      "roster.correct": "hat den Beginn einer Nachnominierung oder eines Wechsels berichtigt",
+      "roster.void": "hat eine Nachnominierung oder einen Wechsel zurückgenommen",
       "roster.copy": "hat einen Kader aus der Vorsaison übernommen",
       "deck.submit": "hat ein Deck eingereicht",
       "deck.update": "hat ein Deck geändert",

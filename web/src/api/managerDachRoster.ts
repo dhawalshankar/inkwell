@@ -20,6 +20,8 @@ export type DachMember = {
   leftAt: string | null;
   photoUrl: string | null;
   photoConsent: boolean;
+  // Taken back by the league as a mistake; the addition no longer counts.
+  voided: boolean;
 };
 
 export type DachRoster = {

@@ -229,7 +229,7 @@ function Former({ data }: { data: Roster }) {
       <ul className="flex flex-col gap-1 text-sm">
         {data.former.map((m) => (
           <li key={m.membershipId}>
-            <PlayerLink slug={m.slug}>{m.name}</PlayerLink> <span className="text-muted">· {t.kinds[m.kind]} · {m.leftAt && t.leftOn(formatDay(m.leftAt) ?? m.leftAt)}</span>
+            <PlayerLink slug={m.slug}>{m.name}</PlayerLink> <span className="text-muted">· {t.kinds[m.kind]} · {m.voided ? t.voided : m.leftAt && t.leftOn(formatDay(m.leftAt) ?? m.leftAt)}</span>
           </li>
         ))}
       </ul>

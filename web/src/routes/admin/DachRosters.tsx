@@ -1,10 +1,13 @@
 import { useMemo, useState } from "react";
 import {
   useAdminDachCandidates,
+  useAdminDachCorrectStart,
   useAdminDachRosters,
   useAdminDachRuling,
   useAdminDachTransfer,
+  useAdminDachVoid,
   type AdminDachCandidate,
+  type AdminDachChange,
   type AdminDachRosters,
   type AdminDachTeam,
 } from "../../api/adminDachRosters";
@@ -14,7 +17,7 @@ import { onSubmit } from "../../features/AuthCard";
 import { TextArea } from "../../features/TextArea";
 import { de } from "../../i18n/de";
 import { formatDateTime } from "../../lib/format";
-import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Combobox, EmptyState, FormError, Query, Select, Skeleton, Table, TD, TH, TR, useToast } from "../../ui";
+import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Combobox, Dialog, DialogCancel, DialogContent, EmptyState, FormError, Query, Select, Skeleton, Table, TD, TH, TR, useToast } from "../../ui";
 
 const t = de.admin.dachRosters;
 const at = (v: string) => formatDateTime(v) ?? v;
@@ -40,7 +43,7 @@ function Page({ data, season }: { data: AdminDachRosters; season: number }) {
       <ReviewCard data={data} />
       <TransferCard data={data} season={season} />
       <PendingCard data={data} season={season} />
-      <HistoryCard data={data} />
+      <HistoryCard data={data} season={season} />
       <TeamsCard data={data} />
     </>
   );
@@ -285,31 +288,139 @@ function RulingForm({ data, season, pending }: { data: AdminDachRosters; season:
   );
 }
 
-function HistoryCard({ data }: { data: AdminDachRosters }) {
+type Correction = { action: "start" | "void"; change: AdminDachChange };
+
+function HistoryCard({ data, season }: { data: AdminDachRosters; season: number }) {
+  const [correction, setCorrection] = useState<Correction | null>(null);
+  const done = () => setCorrection(null);
   return (
     <Card>
       <CardHeader>
         <CardTitle>{t.historyTitle}</CardTitle>
       </CardHeader>
-      <CardBody>
-        {data.transfers.length === 0 ? (
+      <CardBody className="flex flex-col gap-3">
+        {data.changes.length === 0 ? (
           <p className="text-sm">{t.historyNone}</p>
         ) : (
-          <ul className="flex flex-col gap-2 text-sm" aria-label={t.historyTitle}>
-            {data.transfers.map((tr) => (
-              <li key={tr.membershipId} className="flex flex-col">
-                <span className="font-medium">{t.history(tr.player.name, tr.from?.name ?? null, tr.to.name)}</span>
-                <span className="text-muted">
-                  {[t.historyMeta(at(tr.joinedAt), tr.by), t.effective(tr.effective, data.lastMatchday), tr.ruling && t.ruling(tr.ruling), tr.leftAt && t.leftAgain(at(tr.leftAt))]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <>
+            <p className="max-w-prose text-sm text-muted">{t.historyIntro}</p>
+            <ul className="flex flex-col gap-3 text-sm" aria-label={t.historyTitle}>
+              {data.changes.map((c) => (
+                <ChangeRow key={c.membershipId} change={c} last={data.lastMatchday} onCorrect={(action) => setCorrection({ action, change: c })} />
+              ))}
+            </ul>
+          </>
         )}
       </CardBody>
+      <Dialog open={correction !== null} onOpenChange={(open) => !open && done()}>
+        {correction?.action === "start" && <StartDialog change={correction.change} season={season} last={data.lastMatchday} onDone={done} />}
+        {correction?.action === "void" && <VoidDialog change={correction.change} season={season} onDone={done} />}
+      </Dialog>
     </Card>
+  );
+}
+
+function ChangeRow({ change: c, last, onCorrect }: { change: AdminDachChange; last: number; onCorrect: (action: Correction["action"]) => void }) {
+  const details = [
+    t.kinds[c.kind],
+    t.historyMeta(at(c.joinedAt), c.by),
+    t.effective(c.effective, last),
+    c.ruling && t.ruling(c.ruling),
+    c.voidedAt ? t.voided(at(c.voidedAt), c.voidReason ?? "") : c.leftAt && t.leftAgain(at(c.leftAt)),
+  ];
+  return (
+    <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+      <div className="flex min-w-0 flex-1 basis-72 flex-col">
+        <span className="flex flex-wrap items-center gap-2 font-medium">
+          {t.history(c.player.name, c.from?.name ?? null, c.to.name)}
+          {c.voidedAt && <Badge tone="neutral">{t.voidedBadge}</Badge>}
+        </span>
+        <span className="text-muted">{details.filter(Boolean).join(" · ")}</span>
+      </div>
+      {!c.voidedAt && (
+        <div className="flex flex-wrap gap-2">
+          {c.effective !== null && (
+            <Button size="sm" variant="secondary" aria-label={t.changeStartOf(c.player.name)} onClick={() => onCorrect("start")}>
+              {t.changeStart}
+            </Button>
+          )}
+          <Button size="sm" variant="secondary" aria-label={t.voidOf(c.player.name)} onClick={() => onCorrect("void")}>
+            {t.void}
+          </Button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function StartDialog({ change, season, last, onDone }: { change: AdminDachChange; season: number; last: number; onDone: () => void }) {
+  const [slot, setSlot] = useState("");
+  const [reason, setReason] = useState("");
+  const correct = useAdminDachCorrectStart();
+  const toast = useToast();
+  const slots = Array.from({ length: last + 2 }, (_, i) => i).filter((n) => n >= change.earliest && n !== change.effective);
+  const save = () =>
+    correct.mutate(
+      { season, membership: change.membershipId, slot: Number(slot), reason: reason.trim() },
+      {
+        onSuccess: () => {
+          toast({ title: t.startSaved(change.player.name), tone: "success" });
+          onDone();
+        },
+      },
+    );
+  return (
+    <DialogContent title={t.startTitle(change.player.name)} description={t.startIntro(at(change.joinedAt), t.slot(change.earliest, last))}>
+      <form className="flex flex-col gap-4" onSubmit={onSubmit(save)}>
+        <Select
+          label={t.slotLabel}
+          value={slot}
+          onValueChange={setSlot}
+          placeholder={t.slotPlaceholder}
+          options={slots.map((n) => ({ value: String(n), label: t.slot(n, last) }))}
+        />
+        {fieldError(correct.error, "slot") && <p className="text-xs text-danger">{fieldError(correct.error, "slot")}</p>}
+        <TextArea label={t.reasonLabel} hint={t.reasonHint} maxLength={500} value={reason} error={fieldError(correct.error, "reason")} onChange={(e) => setReason(e.target.value)} />
+        <FormError>{formError(correct.error, ["slot", "reason"])}</FormError>
+        <div className="flex justify-end gap-2">
+          <DialogCancel>{de.admin.cancel}</DialogCancel>
+          <Button type="submit" disabled={!slot || !reason.trim() || correct.isPending} aria-busy={correct.isPending || undefined}>
+            {t.changeStart}
+          </Button>
+        </div>
+      </form>
+    </DialogContent>
+  );
+}
+
+function VoidDialog({ change, season, onDone }: { change: AdminDachChange; season: number; onDone: () => void }) {
+  const [reason, setReason] = useState("");
+  const undo = useAdminDachVoid();
+  const toast = useToast();
+  const save = () =>
+    undo.mutate(
+      { season, membership: change.membershipId, reason: reason.trim() },
+      {
+        onSuccess: () => {
+          toast({ title: t.voidSaved(change.player.name), tone: "success" });
+          onDone();
+        },
+      },
+    );
+  return (
+    <DialogContent title={t.voidTitle(change.player.name)} description={t.voidIntro(change.to.name)}>
+      <form className="flex flex-col gap-4" onSubmit={onSubmit(save)}>
+        <p className="text-sm text-muted">{t.voidRestores}</p>
+        <TextArea label={t.reasonLabel} hint={t.reasonHint} maxLength={500} value={reason} error={fieldError(undo.error, "reason")} onChange={(e) => setReason(e.target.value)} />
+        <FormError>{formError(undo.error, ["reason"])}</FormError>
+        <div className="flex justify-end gap-2">
+          <DialogCancel>{de.admin.cancel}</DialogCancel>
+          <Button type="submit" disabled={!reason.trim() || undo.isPending} aria-busy={undo.isPending || undefined}>
+            {t.void}
+          </Button>
+        </div>
+      </form>
+    </DialogContent>
   );
 }
 

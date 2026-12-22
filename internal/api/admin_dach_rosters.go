@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -24,6 +25,8 @@ func (a *API) routeAdminDACHRosters(admin func(handlerFunc) http.Handler) {
 	a.mux.Handle("GET "+base+"/candidates", admin(a.adminDACHTransferCandidates))
 	a.mux.Handle("POST "+base+"/transfers", admin(a.mutation(a.adminDACHTransfer)))
 	a.mux.Handle("POST "+base+"/memberships/{id}/ruling", admin(a.mutation(a.adminDACHRuling)))
+	a.mux.Handle("POST "+base+"/memberships/{id}/start", admin(a.mutation(a.adminDACHCorrectStart)))
+	a.mux.Handle("POST "+base+"/memberships/{id}/void", admin(a.mutation(a.adminDACHVoid)))
 }
 
 // Stakeholder decisions this page applies that the council hasn't sanctioned.
@@ -58,31 +61,35 @@ type adminDACHPendingJSON struct {
 	Member dachMemberJSON `json:"member"`
 }
 
-type adminDACHTransferJSON struct {
+type adminDACHChangeJSON struct {
 	MembershipID int64        `json:"membershipId"`
+	Kind         string       `json:"kind"`
 	Player       teamRefJSON  `json:"player"`
 	From         *teamRefJSON `json:"from"`
 	To           teamRefJSON  `json:"to"`
 	JoinedAt     string       `json:"joinedAt"`
 	Effective    *int         `json:"effective"`
+	Earliest     int          `json:"earliest"`
 	Ruling       *string      `json:"ruling"`
 	LeftAt       *string      `json:"leftAt"`
 	By           *string      `json:"by"`
+	VoidedAt     *string      `json:"voidedAt"`
+	VoidReason   *string      `json:"voidReason"`
 }
 
 type adminDACHRostersResponse struct {
-	Seasons      []transitionSeasonJSON  `json:"seasons"`
-	Season       *int64                  `json:"season"`
-	Provisional  []string                `json:"provisional"`
-	Min          int                     `json:"min"`
-	Max          int                     `json:"max"`
-	MaxAdditions int                     `json:"maxAdditions"`
-	MinEligible  int                     `json:"minEligible"`
-	NextSlot     int                     `json:"nextSlot"`
-	LastMatchday int                     `json:"lastMatchday"`
-	Teams        []adminDACHTeamJSON     `json:"teams"`
-	Pending      []adminDACHPendingJSON  `json:"pending"`
-	Transfers    []adminDACHTransferJSON `json:"transfers"`
+	Seasons      []transitionSeasonJSON `json:"seasons"`
+	Season       *int64                 `json:"season"`
+	Provisional  []string               `json:"provisional"`
+	Min          int                    `json:"min"`
+	Max          int                    `json:"max"`
+	MaxAdditions int                    `json:"maxAdditions"`
+	MinEligible  int                    `json:"minEligible"`
+	NextSlot     int                    `json:"nextSlot"`
+	LastMatchday int                    `json:"lastMatchday"`
+	Teams        []adminDACHTeamJSON    `json:"teams"`
+	Pending      []adminDACHPendingJSON `json:"pending"`
+	Changes      []adminDACHChangeJSON  `json:"changes"`
 }
 
 type adminDACHCandidateJSON struct {
@@ -96,8 +103,35 @@ type adminDACHCandidateJSON struct {
 	Active   bool        `json:"active"`
 }
 
-func adminDACHError(err error) error {
+func dachSlotName(slot, last int) string {
 	switch {
+	case slot == roster.Preseason:
+		return "Relegation"
+	case slot > last:
+		return "Finalrunde"
+	}
+	return fmt.Sprintf("Spieltag %d", slot)
+}
+
+func adminDACHError(err error) error {
+	var early *store.SlotTooEarlyError
+	var used *store.StintInUseError
+	switch {
+	case errors.As(err, &early):
+		return Conflict(fmt.Sprintf("Nach dem Tag der Meldung ist der früheste Beginn: %s (§9). Verlegte Spiele früherer Spieltage zählen nicht.",
+			dachSlotName(early.Earliest, early.LastMatchday))).On("slot")
+	case errors.As(err, &used) && used.Played:
+		return Conflict(fmt.Sprintf("Die Person hat für das Team schon gespielt (%s). War das falsch, berichtige zuerst das Ergebnis.", dachSlotName(used.Slot, used.LastMatchday)))
+	case errors.As(err, &used):
+		return Conflict(fmt.Sprintf("Die Person steht in einer Aufstellung des Teams (%s). Ersetze sie dort zuerst.", dachSlotName(used.Slot, used.LastMatchday)))
+	case errors.Is(err, store.ErrInitialMembership):
+		return Conflict("Die Person gehört zum Erstkader. Der gilt ab Saisonstart und verbraucht keine Nachnominierung.")
+	case errors.Is(err, store.ErrMembershipVoided):
+		return Conflict("Diese Meldung ist schon zurückgenommen.")
+	case errors.Is(err, store.ErrLaterTransfer):
+		return Conflict("Die Person hat von diesem Team aus noch einmal gewechselt. Nimm zuerst den späteren Wechsel zurück.")
+	case errors.Is(err, store.ErrSlotUnchanged):
+		return Conflict("Die Meldung gilt schon ab diesem Spieltag.").On("slot")
 	case errors.Is(err, store.ErrNoTeam):
 		return NotFound("Kein solches Team.").On("team")
 	case errors.Is(err, store.ErrNoMembership):
@@ -159,7 +193,7 @@ func (a *API) writeAdminDACHRosters(w http.ResponseWriter, r *http.Request, want
 		Seasons: seasons, Season: season, Provisional: dachRosterProvisional,
 		Min: roster.DACH2027.MinPlayers, Max: roster.DACH2027.MaxPlayers, MaxAdditions: roster.DACH2027.MaxAdditions,
 		MinEligible: league.DuelTables,
-		Teams:       []adminDACHTeamJSON{}, Pending: []adminDACHPendingJSON{}, Transfers: []adminDACHTransferJSON{},
+		Teams:       []adminDACHTeamJSON{}, Pending: []adminDACHPendingJSON{}, Changes: []adminDACHChangeJSON{},
 	}
 	if season == nil {
 		writeJSON(w, resp)
@@ -189,15 +223,16 @@ func (a *API) writeAdminDACHRosters(w http.ResponseWriter, r *http.Request, want
 	for _, p := range ov.Pending {
 		resp.Pending = append(resp.Pending, adminDACHPendingJSON{teamRefJSON{p.Team.Slug, p.Team.Name}, dachMembers([]store.DACHMember{p.Member})[0]})
 	}
-	for _, t := range ov.Transfers {
-		tj := adminDACHTransferJSON{
-			MembershipID: t.MembershipID, Player: teamRefJSON{t.Player.Slug, t.Player.Name}, To: teamRefJSON{t.To.Slug, t.To.Name},
-			JoinedAt: t.JoinedAt, Effective: t.Effective, Ruling: t.Ruling, LeftAt: t.LeftAt, By: t.By,
+	for _, c := range ov.Changes {
+		cj := adminDACHChangeJSON{
+			MembershipID: c.MembershipID, Kind: string(c.Kind), Player: teamRefJSON{c.Player.Slug, c.Player.Name}, To: teamRefJSON{c.To.Slug, c.To.Name},
+			JoinedAt: c.JoinedAt, Effective: c.Effective, Earliest: c.Earliest, Ruling: c.Ruling, LeftAt: c.LeftAt, By: c.By,
+			VoidedAt: c.VoidedAt, VoidReason: c.VoidReason,
 		}
-		if t.From.ID != 0 {
-			tj.From = &teamRefJSON{t.From.Slug, t.From.Name}
+		if c.From.ID != 0 {
+			cj.From = &teamRefJSON{c.From.Slug, c.From.Name}
 		}
-		resp.Transfers = append(resp.Transfers, tj)
+		resp.Changes = append(resp.Changes, cj)
 	}
 	writeJSON(w, resp)
 	return nil
@@ -306,6 +341,70 @@ func (a *API) adminDACHRuling(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if err := a.store.RuleDACHEffective(r.Context(), id, *req.Slot, ruling, &accountFrom(r).ID, a.now()); err != nil {
+		return adminDACHError(err)
+	}
+	return a.writeAdminDACHRosters(w, r, seasonParam)
+}
+
+func correctionReason(s string) (string, error) {
+	reason := strings.TrimSpace(s)
+	if reason == "" || utf8.RuneCountInString(reason) > maxRulingLength {
+		return "", BadRequest("Bitte gib einen Grund an (höchstens 500 Zeichen).").On("reason")
+	}
+	return reason, nil
+}
+
+func (a *API) adminDACHCorrectStart(w http.ResponseWriter, r *http.Request) error {
+	var req struct {
+		Season *int64 `json:"season"`
+		Slot   *int   `json:"slot"`
+		Reason string `json:"reason"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		return err
+	}
+	if req.Slot == nil {
+		return BadRequest("Bitte wähle den ersten Spieltag.").On("slot")
+	}
+	reason, err := correctionReason(req.Reason)
+	if err != nil {
+		return err
+	}
+	return a.correctMembership(w, r, req.Season, func(id int64) error {
+		return a.store.CorrectDACHStart(r.Context(), id, *req.Slot, reason, &accountFrom(r).ID, a.now())
+	})
+}
+
+func (a *API) adminDACHVoid(w http.ResponseWriter, r *http.Request) error {
+	var req struct {
+		Season *int64 `json:"season"`
+		Reason string `json:"reason"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		return err
+	}
+	reason, err := correctionReason(req.Reason)
+	if err != nil {
+		return err
+	}
+	return a.correctMembership(w, r, req.Season, func(id int64) error {
+		return a.store.VoidDACHAddition(r.Context(), id, reason, &accountFrom(r).ID, a.now())
+	})
+}
+
+func (a *API) correctMembership(w http.ResponseWriter, r *http.Request, season *int64, correct func(id int64) error) error {
+	if season == nil {
+		return BadRequest("Bitte wähle eine Saison.").On("season")
+	}
+	seasonParam := strconv.FormatInt(*season, 10)
+	if _, _, err := a.dachSeasons(r, seasonParam); err != nil {
+		return err
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		return adminDACHError(store.ErrNoMembership)
+	}
+	if err := correct(id); err != nil {
 		return adminDACHError(err)
 	}
 	return a.writeAdminDACHRosters(w, r, seasonParam)
