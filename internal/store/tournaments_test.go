@@ -403,6 +403,9 @@ func TestApproveMatchesKnownPlayers(t *testing.T) {
 	if _, err := s.SetTournamentPlayerPhoto(ctx, ap.ParticipantID, *known, ptr("private/players/x.webp"), &admin.ID); !errors.Is(err, ErrPlayerKeptElsewhere) {
 		t.Errorf("a photo for another team's player: %v", err)
 	}
+	if err := s.SetTournamentPlayerPhotoConsent(ctx, ap.ParticipantID, *known, true, &admin.ID, tq); !errors.Is(err, ErrPlayerKeptElsewhere) {
+		t.Errorf("consent for another team's player: %v", err)
+	}
 	if roster, err = s.TournamentRoster(ctx, ap.ParticipantID); err != nil {
 		t.Fatal(err)
 	}

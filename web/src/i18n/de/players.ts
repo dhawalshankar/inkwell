@@ -17,6 +17,8 @@ export const players = {
     back: "Alle Spieler",
     notFound: "Dieses Spielerprofil gibt es nicht.",
     noTeam: "In der aktuellen Saison in keinem Kader.",
+    photoRemoval: "Das bist du, und das Foto soll weg?",
+    photoRemovalLink: "Schreib der Ligaleitung über das Formular unter „Mitmachen“.",
     tables: "Tische",
     games: "Games",
     gamesHint: "gewonnen–verloren(–remis)",
