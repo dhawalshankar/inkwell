@@ -1,6 +1,8 @@
 # Contributing
 
-Issues and pull requests are welcome, in German or English. [The issues](https://github.com/teamliga/inkwell/issues) are the one list of open work: pick one there and say so in a comment. For anything larger than a fix that has none yet, open one first.
+Inkwell is built for the Luminari Teamliga, and the maintainer usually works through [the open issues](https://github.com/teamliga/inkwell/issues) quickly. Bug reports and ideas are welcome there, in German or English, especially from people in the league.
+
+If you'd like to write code, please ask in the issue first and wait for an answer, because someone may already be working on it. If there is no issue yet, open one.
 
 1. Branch off `staging` and open the pull request against `staging`, both GitHub's default here. Without write access, fork the repository first. Write `Closes #12` in the pull request if it finishes an issue. The maintainer merges it, because `staging` deploys to their own server; `main` only takes promotions from `staging`.
 2. Run the checks: `go vet ./... && go test ./...`, and in `web/`: `npm run lint && npm test && npm run build`. CI also runs the browser tests; locally that is `npx playwright install chromium` once, then `npm run e2e`.
