@@ -165,8 +165,8 @@ func TestCaptureNeedsARatingSeason(t *testing.T) {
 	startFebruaryQualifier(t, s)
 	_, _, err := s.SubmitQualifierBo3s(ctx, QualifierBo3Entry{Tournament: febr, Pairing: 9,
 		Tables: []QualifierBo3Table{qt(1, elo.StatusCompleted, 11, 21, 2, 0, elo.OutcomeA)}}, nil, qualiNow)
-	if !errors.Is(err, ErrQualifierNotDach) {
-		t.Fatalf("unassigned February qualifier: err = %v, want ErrQualifierNotDach", err)
+	if !errors.Is(err, ErrQualifierNotRated) {
+		t.Fatalf("unassigned February qualifier: err = %v, want ErrQualifierNotRated", err)
 	}
 
 	// A dach2027 tournament an admin unassigned before play.

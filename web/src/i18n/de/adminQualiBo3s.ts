@@ -7,7 +7,7 @@ export const adminQualiBo3s = {
     provisionalBadge: "ELO vorläufig",
     legacy: "Diese Qualifikation läuft nach dem bisherigen Regelwerk. Sie zählt mit dem Teamergebnis; Einzelergebnisse werden dafür nicht erfasst.",
     bye: "Ein Freilos hat keine Einzelergebnisse.",
-    notRated: "Diese Qualifikation zählt für keine Saison-ELO, deshalb werden ihre Einzelergebnisse nicht erfasst.",
+    notRated: "Für diese Qualifikation ist keine ELO-Saison gesetzt, deshalb werden keine Einzelergebnisse erfasst. Setzen lässt sie sich unter „Saisonbezug“, solange das Turnier noch nicht begonnen hat.",
     notPlayed: "Für diese Begegnung ist noch kein Ergebnis gemeldet. Einzelergebnisse lassen sich erst danach erfassen.",
     teamResult: (a: number, b: number) => `Teamergebnis zum Vergleich: ${a}:${b}. Die Einzelergebnisse werden nicht daraus abgeleitet.`,
     missing: "Noch nicht erfasst: Diese Begegnung fehlt in der ELO, und solange sie fehlt, bleibt die ganze Qualifikation aus der Saison-ELO heraus.",

@@ -19,6 +19,7 @@ const tournament: Tournament = {
   currentRound: 0,
   roundsTotal: 3,
   gamesPerMatch: 6,
+  ratingSeasonId: null,
   publicVisible: true,
   timerEndsAt: null,
   decksPublished: false,
