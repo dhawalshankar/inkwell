@@ -51,6 +51,19 @@ func TestAdminAnalytics(t *testing.T) {
 		t.Fatalf("year total = %d, %d days", year.Total, len(year.PerDay))
 	}
 	wantStatus(t, get(t, a, "/api/admin/analytics?days=12", c...), http.StatusBadRequest, "bad_request")
+
+	players := map[string]int{}
+	for i := range 2 * topPaths {
+		players[fmt.Sprintf("/player/p%d", i)] = 1
+	}
+	now = now.AddDate(0, 0, 10)
+	if err := s.AddPageViews(context.Background(), map[string]map[string]int{"2026-11-18": players}, 500); err != nil {
+		t.Fatal(err)
+	}
+	resp = decode[analyticsResponse](t, get(t, a, "/api/admin/analytics?days=7", c...).Body.Bytes())
+	if len(resp.Top) != topPaths || len(resp.Areas) != 1 || resp.Areas[0] != (areaViewsJSON{"players", 2 * topPaths, 2 * topPaths, 1}) {
+		t.Fatalf("%d top pages, areas %+v", len(resp.Top), resp.Areas)
+	}
 }
 
 func TestAreaViewsSumUpEveryPath(t *testing.T) {

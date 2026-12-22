@@ -153,7 +153,7 @@ func TestEveryPageHasAnAnalyticsArea(t *testing.T) {
 			t.Errorf("%s is in no area of /admin/analyse (viewAreas in internal/api)", path)
 		}
 	}
-	for _, path := range []string{"/", "/match/1", "/deck/1", "/team/a", "/player/a", "/news/a", "/sponsoren/a", "/gewinnspiel/a", "/community/stores/1"} {
+	for _, path := range []string{"/", "/match/1", "/deck/1", "/team/a", "/player/a", "/news/a", "/sponsoren/a", "/gewinnspiel/a", "/community/stores/1", "/streamer-team/a"} {
 		if area := api.ViewArea(path); area == "other" {
 			t.Errorf("%s is in no area", path)
 		}
