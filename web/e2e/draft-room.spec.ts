@@ -2,12 +2,11 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import type { RoomSide, RoomView } from "../src/api/room";
 import { de } from "../src/i18n/de";
 import { judgeState, manager2State, managerState } from "./admin";
-import { seriousViolations } from "./axe";
+import { auditRoom } from "./axe";
 
 const t = de.room;
 const matchId = 126;
 const path = `/match/${matchId}`;
-const dir = "test-results/screenshots";
 
 // The same 60 cards as manager-decks.spec.ts.
 const list = `Characters
@@ -41,26 +40,6 @@ async function view(page: Page): Promise<RoomView> {
   const response = await page.request.get(`/api/room/${matchId}`);
   expect(response.ok()).toBe(true);
   return response.json();
-}
-
-// The room keeps an EventSource open, so the page never goes network-idle.
-async function audit(page: Page, name: string) {
-  // The site is dark by default; here the emulated scheme decides.
-  await page.evaluate(() => (document.documentElement.dataset.theme = "system"));
-  for (const width of [375, 1280]) {
-    for (const colorScheme of ["light", "dark"] as const) {
-      await page.setViewportSize({ width, height: 900 });
-      await page.emulateMedia({ colorScheme });
-      // Scrolled, the translucent sticky header sits over the content and axe blends their colours.
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await page.waitForFunction(() => !document.getAnimations().some((x) => x instanceof CSSTransition));
-      const serious = await seriousViolations(page);
-      expect.soft(serious, `${name} ${width} ${colorScheme}\n${serious.join("\n\n")}`).toEqual([]);
-      await page.screenshot({ path: `${dir}/room-${name}-${width}-${colorScheme}.png`, fullPage: true, animations: "disabled" });
-    }
-  }
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.emulateMedia({ colorScheme: "light" });
 }
 
 const exact = (text: string) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
@@ -117,8 +96,8 @@ test("a draft room from the deck check to the recap, in four browsers at once", 
   const players = (side: RoomSide) => checked.decks[side].map((s) => s.player!.name);
   expect(players("a")).toHaveLength(3);
   expect(players("b")).toHaveLength(3);
-  await audit(judge, "check-judge");
-  await audit(a, "check-team");
+  await auditRoom(judge, "room-check-judge");
+  await auditRoom(a, "room-check-team");
 
   const slotA1 = t.decks.slotOf(1, teamA);
   const reason = "Die Liste hat nur 59 Karten.";
@@ -181,8 +160,8 @@ test("a draft room from the deck check to the recap, in four browsers at once", 
   const seen = await view(spectator);
   expect(JSON.stringify(seen)).not.toContain(startA);
   expect([...seen.decks.a, ...seen.decks.b].filter((s) => s.player || s.ink || s.inks)).toEqual([]);
-  await audit(b, "pick-team");
-  await audit(spectator, "pick-spectator");
+  await auditRoom(b, "room-pick-team");
+  await auditRoom(spectator, "room-pick-spectator");
 
   const startB = await pickFirst(b);
   for (const page of pages) await phase(page, "pick_counter");
@@ -212,7 +191,7 @@ test("a draft room from the deck check to the recap, in four browsers at once", 
       await expect(group.getByText(pb, { exact: true }).first()).toBeVisible();
     }
   }
-  await audit(judge, "playing-judge");
+  await auditRoom(judge, "room-playing-judge");
 
   const reports = [
     { page: a, table: 1, game: 1, winner: startA },
@@ -250,7 +229,7 @@ test("a draft room from the deck check to the recap, in four browsers at once", 
       for (const name of names) await expect(decks.getByText(name).first()).toBeVisible();
     }
   }
-  await audit(spectator, "recap-spectator");
+  await auditRoom(spectator, "room-recap-spectator");
 
   const recap = spectator.getByRole("region", { name: de.match.deckOf(teamA) }).getByRole("link").first();
   await recap.click();

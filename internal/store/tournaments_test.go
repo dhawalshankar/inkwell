@@ -73,7 +73,7 @@ func TestRegistrationApproveDecline(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ap, err := s.ApproveRegistration(ctx, reg.ID, nil, &admin.ID, tq)
+	ap, err := s.ApproveRegistration(ctx, reg.ID, nil, nil, &admin.ID, tq)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,20 +97,20 @@ func TestRegistrationApproveDecline(t *testing.T) {
 	if err != nil || len(roster) != 5 || roster[1].Name != "Jakob Feder" || *roster[1].Nickname != "Jojo" {
 		t.Fatalf("roster = %+v, %v", roster, err)
 	}
-	if _, err := s.ApproveRegistration(ctx, reg.ID, nil, &admin.ID, tq); !errors.Is(err, ErrRegistrationDecided) {
+	if _, err := s.ApproveRegistration(ctx, reg.ID, nil, nil, &admin.ID, tq); !errors.Is(err, ErrRegistrationDecided) {
 		t.Errorf("approving twice: %v", err)
 	}
 
 	// A league team's name never hands that team to the registrant; only an
 	// admin's explicit choice enters it.
-	if _, err := s.ApproveRegistration(ctx, late, nil, &admin.ID, tq); !errors.Is(err, ErrTeamNameTaken) {
+	if _, err := s.ApproveRegistration(ctx, late, nil, nil, &admin.ID, tq); !errors.Is(err, ErrTeamNameTaken) {
 		t.Fatalf("approving under a league team's name: %v, want ErrTeamNameTaken", err)
 	}
 	var glimmer int64
 	if err := s.db.QueryRowContext(ctx, "SELECT id FROM teams WHERE slug = 'glimmer-gang'").Scan(&glimmer); err != nil {
 		t.Fatal(err)
 	}
-	ap2, err := s.ApproveRegistration(ctx, late, &glimmer, &admin.ID, tq)
+	ap2, err := s.ApproveRegistration(ctx, late, &glimmer, nil, &admin.ID, tq)
 	if err != nil || ap2.CreatedTeam || ap2.Team.Slug != "glimmer-gang" {
 		t.Fatalf("approval = %+v, %v", ap2, err)
 	}
@@ -145,7 +145,7 @@ func TestTournamentRounds(t *testing.T) {
 	admin, _ := signUp(t, s, "chef@example.org", "admin")
 	st := demoTournament(t, s)
 	reg := pendingDemoRegistration(t, s, st.ID)
-	ap, err := s.ApproveRegistration(ctx, reg.ID, nil, &admin.ID, tq)
+	ap, err := s.ApproveRegistration(ctx, reg.ID, nil, nil, &admin.ID, tq)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,7 +263,7 @@ func TestRoundOneDropsTeamsNotCheckedIn(t *testing.T) {
 	admin, _ := signUp(t, s, "chef@example.org", "admin")
 	st := demoTournament(t, s)
 	reg := pendingDemoRegistration(t, s, st.ID)
-	ap, err := s.ApproveRegistration(ctx, reg.ID, nil, &admin.ID, tq)
+	ap, err := s.ApproveRegistration(ctx, reg.ID, nil, nil, &admin.ID, tq)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -329,6 +329,119 @@ func TestTournamentDecksAndRoster(t *testing.T) {
 	decks, err := s.TournamentDecks(ctx, st.ID)
 	if err != nil || len(decks) != 5 {
 		t.Fatalf("decks = %d, %v", len(decks), err)
+	}
+}
+
+func TestApproveMatchesKnownPlayers(t *testing.T) {
+	s := seeded(t)
+	ctx := context.Background()
+	admin, _ := signUp(t, s, "chef@example.org", "admin")
+	st := demoTournament(t, s)
+	reg := pendingDemoRegistration(t, s, st.ID)
+	playing, err := s.TournamentRoster(ctx, st.Participants[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	player := func(slug string) *int64 {
+		id, err := s.CreatePlayer(ctx, PlayerSettings{Slug: slug, Name: "Bekannt " + slug}, &admin.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &id
+	}
+	known, unused := player("bekannt"), player("unbenutzt")
+	count := func() (n int) {
+		if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM players").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := count()
+
+	for name, c := range map[string]struct {
+		known []*int64
+		want  error
+	}{
+		"too few":                     {[]*int64{known}, ErrRegistrationPlayers},
+		"the same player twice":       {[]*int64{known, known, nil, nil, nil}, ErrPlayerInTournament},
+		"a player of another entrant": {[]*int64{&playing[0].ID, nil, nil, nil, nil}, ErrPlayerInTournament},
+		"a player who isn't there":    {[]*int64{ptr(int64(999999)), nil, nil, nil, nil}, ErrNoPlayer},
+	} {
+		if _, err := s.ApproveRegistration(ctx, reg.ID, nil, c.known, &admin.ID, tq); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
+		}
+	}
+	if n := count(); n != before {
+		t.Fatalf("refused approvals left %d players, want %d", n, before)
+	}
+
+	ap, err := s.ApproveRegistration(ctx, reg.ID, nil, []*int64{known, nil, unused, nil, nil}, &admin.ID, tq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roster, err := s.TournamentRoster(ctx, ap.ParticipantID)
+	if err != nil || len(roster) != 5 || count() != before+3 {
+		t.Fatalf("roster = %+v, %v; %d players, want %d", roster, err, count(), before+3)
+	}
+	if !slices.ContainsFunc(roster, func(p TPlayer) bool { return p.ID == *known && p.Name == "Bekannt bekannt" }) {
+		t.Errorf("the known player isn't on the roster under their own name: %+v", roster)
+	}
+
+	rename := func(id int64) error {
+		return s.UpdateTournamentPlayer(ctx, ap.ParticipantID, id, RegistrationPlayer{Name: "Umbenannt"}, &admin.ID)
+	}
+	if err := rename(*unused); err != nil {
+		t.Errorf("renaming a known player of no other team: %v", err)
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO rosters (season_id, team_id, player_id, role)
+		SELECT season_id, team_id, ?, 'player' FROM rosters LIMIT 1`, *known); err != nil {
+		t.Fatal(err)
+	}
+	if err := rename(*known); !errors.Is(err, ErrPlayerKeptElsewhere) {
+		t.Errorf("renaming another team's player: %v", err)
+	}
+	if _, err := s.SetTournamentPlayerPhoto(ctx, ap.ParticipantID, *known, ptr("private/players/x.webp"), &admin.ID); !errors.Is(err, ErrPlayerKeptElsewhere) {
+		t.Errorf("a photo for another team's player: %v", err)
+	}
+	if roster, err = s.TournamentRoster(ctx, ap.ParticipantID); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range roster {
+		if p.Kept != (p.ID != *known) {
+			t.Errorf("player %d kept = %v", p.ID, p.Kept)
+		}
+	}
+
+	exists := func(id int64) (ok bool) {
+		if err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM players WHERE id = ?)", id).Scan(&ok); err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	var created []int64
+	for _, p := range roster {
+		if p.ID != *known && p.ID != *unused {
+			created = append(created, p.ID)
+		}
+	}
+	if _, err := s.db.ExecContext(ctx, "INSERT INTO community_players (name, name_key, player_id, created_at) VALUES ('Kim', 'kim', ?, ?)",
+		created[1], stamp(tq)); err != nil {
+		t.Fatal(err)
+	}
+	for id, stays := range map[int64]bool{created[0]: false, created[1]: true, *unused: true} {
+		if err := s.RemoveTournamentPlayer(ctx, ap.ParticipantID, id, &admin.ID); err != nil {
+			t.Fatal(err)
+		}
+		if exists(id) != stays {
+			t.Errorf("player %d taken off the roster exists: %v, want %v", id, !stays, stays)
+		}
+	}
+
+	if err := s.DeleteTournament(ctx, st.ID, &admin.ID); err != nil {
+		t.Fatal(err)
+	}
+	if exists(created[2]) || !exists(*known) || !exists(playing[0].ID) {
+		t.Errorf("after deleting the tournament: new %v, known %v, seeded %v", exists(created[2]), exists(*known), exists(playing[0].ID))
 	}
 }
 

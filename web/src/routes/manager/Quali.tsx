@@ -250,14 +250,19 @@ function Roster({ data, dialog }: { data: ManagerQuali; dialog: DialogControl<Di
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{p.name}</span>
                 {p.nickname && <span className="block truncate text-sm text-muted">{p.nickname}</span>}
+                {!finished && !p.editable && <span className="block text-xs text-muted">{t.keptElsewhere}</span>}
               </span>
-              {!finished && (
+              {!finished && (p.editable || data.rosterEditable) && (
                 <RowMenu label={t.playerActions(p.name)}>
-                  <DropdownMenuItem onSelect={() => dialog.open("player", p)}>{t.editPlayer}</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => dialog.open("photo", p.id)}>{t.uploadPhoto}</DropdownMenuItem>
+                  {p.editable && (
+                    <>
+                      <DropdownMenuItem onSelect={() => dialog.open("player", p)}>{t.editPlayer}</DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => dialog.open("photo", p.id)}>{t.uploadPhoto}</DropdownMenuItem>
+                    </>
+                  )}
                   {data.rosterEditable && (
                     <>
-                      <DropdownMenuSeparator />
+                      {p.editable && <DropdownMenuSeparator />}
                       <DangerItem blocked={p.hasDeck ? t.removeBlocked : undefined} onSelect={() => dialog.open("remove", p)}>
                         {t.removePlayer}
                       </DangerItem>

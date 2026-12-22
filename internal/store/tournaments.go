@@ -230,7 +230,8 @@ func (s *Store) UpdateTournament(ctx context.Context, id int64, t TournamentSett
 }
 
 // DeleteTournament removes a tournament that hasn't started, with its
-// participants and registrations; teams it created stay.
+// participants, registrations and the players created for it that nothing
+// else names; teams it created stay.
 func (s *Store) DeleteTournament(ctx context.Context, id int64, by *int64) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		t, err := tournament(ctx, tx, id)
@@ -240,10 +241,22 @@ func (s *Store) DeleteTournament(ctx context.Context, id int64, by *int64) error
 		if t.CurrentRound > 0 {
 			return ErrTournamentStarted
 		}
+		created, err := tournamentNewPlayers(ctx, tx, id)
+		if err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM tournaments WHERE id = ?", id); err != nil {
 			return err
 		}
-		return audit(ctx, tx, by, "tournament.delete", t.Name, nil)
+		if err := audit(ctx, tx, by, "tournament.delete", t.Name, nil); err != nil {
+			return err
+		}
+		for _, player := range created {
+			if err := deleteUnusedPlayer(ctx, tx, player, by); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 

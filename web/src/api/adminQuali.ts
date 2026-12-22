@@ -93,6 +93,9 @@ export type AdminTournamentDetail = {
 
 export type Approval = { team: { slug: string; name: string }; link: string; mailed: boolean };
 
+// teamId null creates a team; players has an entry per registered name, null for a new person.
+export type ApprovalChoice = { teamId: number | null; players: (number | null)[] };
+
 export type ResultInput = { gamesA: number; gamesB: number; intentionalDraw: boolean } | { clear: true };
 
 const listKey = ["admin", "quali"] as const;
@@ -178,11 +181,12 @@ export const useSetResult = () =>
 export function useApproveRegistration(tournament: number) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (reg: number) => postJSON<Approval>(`/api/admin/quali/registrations/${reg}/approve`, {}),
+    mutationFn: ({ registration, ...choice }: ApprovalChoice & { registration: number }) =>
+      postJSON<Approval>(`/api/admin/quali/registrations/${registration}/approve`, choice),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: detailKey(tournament) });
       void client.invalidateQueries({ queryKey: listKey, exact: true });
-      void client.invalidateQueries({ queryKey: ["admin", "audit"] });
+      for (const key of ["audit", "teams", "players"]) void client.invalidateQueries({ queryKey: ["admin", key] });
       void client.invalidateQueries({ queryKey: ["tournament-current"] });
     },
   });

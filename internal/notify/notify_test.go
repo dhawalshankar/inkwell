@@ -9,10 +9,12 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"inkwell/internal/store"
 )
@@ -279,6 +281,204 @@ func TestNotifyDiscordPostsARulingAfterTheLevelDuel(t *testing.T) {
 	}
 }
 
+func TestNotifyDiscordCorrectsAChangedResult(t *testing.T) {
+	s, _ := league(t)
+	d, h := testDiscord(t, status(http.StatusNoContent, ""))
+	n := &Notifier{Store: s, Mail: &fakeMail{}, Discord: d, PublicURL: "https://liga.example"}
+	exec(t, s, `INSERT INTO matches (id, season_id, stage, matchday_id, team_a, team_b) VALUES (21, 1, 'regular', 1, 2, 1)`)
+	run(t, n, t0)
+	now, posts := t0, 0
+	score := func(a, b int) {
+		exec(t, s, "UPDATE matches SET has_result = 1, published = 1, score_a = ?, score_b = ? WHERE id = 20", a, b)
+	}
+	// want is part of the one new post, "" if there must be none.
+	step := func(what, want string) {
+		t.Helper()
+		if want != "" {
+			posts++
+		}
+		for range 2 {
+			now = now.Add(time.Minute)
+			run(t, n, now)
+		}
+		body, _ := h.last.Load().(string)
+		if int(h.calls.Load()) != posts || !strings.Contains(body, want) {
+			t.Fatalf("%s: %d posts, want %d; last %s", what, h.calls.Load(), posts, body)
+		}
+	}
+
+	score(4, 2)
+	step("first result", "**Ergebnisse**")
+	score(4, 2)
+	step("saved unchanged", "")
+	score(2, 4)
+	step("changed", "Soot Crows **2:4** Bramble Badgers · vorher 4:2 · https://liga.example/match/20")
+	if body := h.last.Load().(string); !strings.Contains(body, "**Korrigierte Ergebnisse**") {
+		t.Fatalf("not marked as a correction: %s", body)
+	}
+	score(4, 2)
+	step("changed back", "**4:2** Bramble Badgers · vorher 2:4")
+
+	exec(t, s, "UPDATE matches SET published = 0 WHERE id = 20")
+	step("withdrawn", "")
+	exec(t, s, "UPDATE matches SET published = 1 WHERE id = 20")
+	step("published again", "")
+	exec(t, s, "UPDATE teams SET name = 'Coal Crows' WHERE id = 1")
+	step("team renamed", "")
+
+	now = now.AddDate(0, 0, 20)
+	exec(t, s, "UPDATE matches SET scheduled_at = ? WHERE id = 20", t0.Format(time.RFC3339))
+	if _, err := s.PruneNotifications(context.Background(), now); err != nil {
+		t.Fatal(err)
+	}
+	score(3, 3)
+	step("changed weeks after the match", "**3:3** Bramble Badgers · vorher 4:2")
+	if left := notifiedKinds(t, s); left["discord.score"] != 1 {
+		t.Fatalf("records left: %v, want one score per match", left)
+	}
+}
+
+func TestNotifyDiscordRetriesACorrection(t *testing.T) {
+	s, _ := league(t)
+	exec(t, s, `INSERT INTO matches (id, season_id, stage, matchday_id, team_a, team_b) VALUES (21, 1, 'regular', 1, 2, 1)`)
+	good, h := testDiscord(t, status(http.StatusNoContent, ""))
+	bad, _ := testDiscord(t, status(http.StatusInternalServerError, ""), status(http.StatusInternalServerError, ""))
+	n := &Notifier{Store: s, Mail: &fakeMail{}, Discord: good}
+	run(t, n, t0)
+	exec(t, s, "UPDATE matches SET has_result = 1, published = 1, score_a = 4, score_b = 2 WHERE id = 20")
+	run(t, n, t0.Add(time.Minute))
+	exec(t, s, "UPDATE matches SET score_a = 1 WHERE id = 20")
+	n.Discord = bad
+	if _, err := n.Run(context.Background(), t0.Add(2*time.Minute)); err == nil {
+		t.Fatal("a failed correction isn't reported")
+	}
+	n.Discord = good
+	run(t, n, t0.Add(3*time.Minute))
+	run(t, n, t0.Add(4*time.Minute))
+	if body := h.last.Load().(string); h.calls.Load() != 2 || !strings.Contains(body, "**1:2** Bramble Badgers · vorher 4:2") {
+		t.Fatalf("%d posts, last %s", h.calls.Load(), body)
+	}
+}
+
+func TestNotifyDiscordCorrectsOnlyWhatItPosted(t *testing.T) {
+	s, _ := league(t)
+	d, h := testDiscord(t, status(http.StatusNoContent, ""))
+	n := &Notifier{Store: s, Mail: &fakeMail{}, Discord: d}
+	exec(t, s, `INSERT INTO matches (id, season_id, stage, matchday_id, team_a, team_b) VALUES (21, 1, 'regular', 1, 2, 1), (22, 1, 'regular', 1, 2, 1);
+		UPDATE matches SET has_result = 1, published = 1, score_a = 4, score_b = 2 WHERE id = 20`)
+	run(t, n, t0)
+	exec(t, s, "UPDATE matches SET score_a = 3 WHERE id = 20")
+	run(t, n, t0.Add(time.Minute))
+	if h.calls.Load() != 0 {
+		t.Fatalf("corrected a result Discord never showed: %v", h.last.Load())
+	}
+
+	// Posted before scores were recorded: the next run notes the score, later changes are corrections.
+	exec(t, s, `UPDATE matches SET has_result = 1, published = 1, score_a = 4, score_b = 2 WHERE id = 21;
+		INSERT INTO notifications_sent (key, channel, status, created_at, updated_at) VALUES ('discord.result:21', 'discord', 'sent', ?1, ?1)`, t0.Format(time.RFC3339))
+	run(t, n, t0.Add(2*time.Minute))
+	if h.calls.Load() != 0 {
+		t.Fatalf("posted an old result again: %v", h.last.Load())
+	}
+	exec(t, s, "UPDATE matches SET score_a = 5 WHERE id = 21")
+	run(t, n, t0.Add(3*time.Minute))
+	if h.calls.Load() != 1 || !strings.Contains(h.last.Load().(string), "**5:2** Soot Crows · vorher 4:2") {
+		t.Fatalf("%d posts, last %v", h.calls.Load(), h.last.Load())
+	}
+}
+
+func TestNotifyDiscordCorrectsADuel(t *testing.T) {
+	s, _ := league(t)
+	d, h := testDiscord(t, status(http.StatusNoContent, ""))
+	n := &Notifier{Store: s, Mail: &fakeMail{}, Discord: d}
+	exec(t, s, `INSERT INTO matches (id, season_id, stage, matchday_id, team_a, team_b) VALUES (21, 1, 'regular', 1, 2, 1)`)
+	run(t, n, t0)
+	const correction, plain = "**Korrigierte Ergebnisse**", "**Ergebnisse**"
+	posts := 0
+	for i, c := range []struct{ values, heading, line string }{
+		{`3, 1, 0, 6, 3, NULL, 'a', 'tables', NULL`, plain, "**3:1** Bramble Badgers ·"},
+		// The games behind a duel won on tables aren't in the post.
+		{`3, 1, 0, 6, 2, NULL, 'a', 'tables', NULL`, "", ""},
+		{`2, 2, 0, 4, 4, NULL, NULL, 'pending_ruling', NULL`, correction, "**2:2** Bramble Badgers (Entscheidung der Ligaleitung steht aus) · vorher 3:1"},
+		{`2, 2, 0, 4, 4, NULL, 'a', 'ruling', 'Los'`, plain, "Ligaleitung entscheidet für Soot Crows"},
+		{`2, 2, 0, 4, 4, NULL, 'b', 'ruling', 'Los'`, correction, "**2:2** Bramble Badgers (Ligaleitung entscheidet für Bramble Badgers) ·"},
+	} {
+		publishDuel(t, s, i+1, c.values)
+		run(t, n, t0.Add(time.Duration(i+1)*time.Minute))
+		if c.heading != "" {
+			posts++
+		}
+		if body, _ := h.last.Load().(string); int(h.calls.Load()) != posts || !strings.Contains(body, c.heading) || !strings.Contains(body, c.line) {
+			t.Errorf("step %d: %d posts, want %d; last %s", i+1, h.calls.Load(), posts, body)
+		}
+	}
+}
+
+// Each step publishes a duel result, with the webhook on, off or failing.
+func TestNotifyDiscordKnowsWhatItShowed(t *testing.T) {
+	const correction, plain = "**Korrigierte Ergebnisse**", "**Ergebnisse**"
+	const tables, turned, level, pending, ruled, ruledB = `3, 1, 0, 6, 3, NULL, 'a', 'tables', NULL`, `1, 3, 0, 3, 6, NULL, 'b', 'tables', NULL`,
+		`2, 2, 0, 4, 5, NULL, 'b', 'games', NULL`, `2, 2, 0, 4, 4, NULL, NULL, 'pending_ruling', NULL`,
+		`2, 2, 0, 4, 4, NULL, 'a', 'ruling', 'Los'`, `2, 2, 0, 4, 4, NULL, 'b', 'ruling', 'Los'`
+	type step struct{ webhook, values, heading, line string }
+	for name, steps := range map[string][]step{
+		"first post failed for good": {{"failing", tables, "", ""}, {"on", turned, plain, "**1:3**"}, {"on", level, correction, "(4:5 nach Spielen) · vorher 1:3"}},
+		"changed back after a change without the webhook": {{"on", tables, plain, "**3:1**"}, {"off", turned, "", ""}, {"on", turned, "", ""}, {"on", tables, "", ""},
+			{"off", turned, "", ""}, {"on", level, correction, "· vorher 3:1"}},
+		"wrong table behind a level duel":              {{"on", pending, plain, "steht aus"}, {"on", tables, correction, "**3:1** Bramble Badgers · vorher 2:2"}},
+		"level duel decided by games":                  {{"on", pending, plain, "steht aus"}, {"on", level, correction, "(4:5 nach Spielen) ·"}},
+		"never shown, then level":                      {{"off", tables, "", ""}, {"on", pending, "", ""}, {"on", ruled, "", ""}},
+		"changed back, then changed again":             {{"on", tables, plain, "**3:1**"}, {"off", turned, "", ""}, {"on", tables, "", ""}, {"on", turned, correction, "**1:3** Bramble Badgers · vorher 3:1"}},
+		"failed, changed back, then again":             {{"on", tables, plain, "**3:1**"}, {"failing", turned, "", ""}, {"on", tables, "", ""}, {"on", turned, correction, "**1:3** Bramble Badgers · vorher 3:1"}},
+		"never shown, wrong table":                     {{"off", pending, "", ""}, {"on", tables, "", ""}},
+		"ruling on a level duel never shown":           {{"off", pending, "", ""}, {"on", ruled, plain, "entscheidet für Soot Crows"}},
+		"ruling changed after one without the webhook": {{"on", pending, plain, "steht aus"}, {"off", ruled, "", ""}, {"on", ruledB, plain, "entscheidet für Bramble Badgers"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _ := league(t)
+			on, h := testDiscord(t, status(http.StatusNoContent, ""))
+			failing, _ := testDiscord(t, status(http.StatusInternalServerError, ""), status(http.StatusInternalServerError, ""), status(http.StatusInternalServerError, ""))
+			n := &Notifier{Store: s, Mail: &fakeMail{}, Discord: on}
+			exec(t, s, `INSERT INTO matches (id, season_id, stage, matchday_id, team_a, team_b) VALUES (21, 1, 'regular', 1, 2, 1)`)
+			run(t, n, t0)
+			posts, now := 0, t0
+			for i, c := range steps {
+				n.Discord = map[string]Webhooks{"on": on, "failing": failing}[c.webhook]
+				publishDuel(t, s, i+1, c.values)
+				for range MaxAttempts {
+					now = now.Add(time.Minute)
+					if _, err := n.Run(context.Background(), now); (err != nil) != (c.webhook == "failing") {
+						t.Fatal(err)
+					}
+				}
+				if c.heading != "" {
+					posts++
+				}
+				if body, _ := h.last.Load().(string); int(h.calls.Load()) != posts || !strings.Contains(body, c.heading) || !strings.Contains(body, c.line) {
+					t.Fatalf("step %d: %d posts, want %d; last %s", i+1, h.calls.Load(), posts, body)
+				}
+			}
+		})
+	}
+}
+
+func TestGroupedPostsFitIntoAMessage(t *testing.T) {
+	var msgs []message
+	for i := range 30 {
+		msgs = append(msgs, message{keys: []string{strconv.Itoa(i)}, group: "corrections", body: strings.Repeat("ä", 190)})
+	}
+	keys := 0
+	for _, m := range grouped(msgs) {
+		keys += len(m.keys)
+		if n := utf8.RuneCountInString(m.body); n > discordMax || strings.Count(m.body, "\n") != len(m.keys) {
+			t.Errorf("%d characters for %d results", n, len(m.keys))
+		}
+	}
+	if keys != len(msgs) {
+		t.Errorf("%d of %d results posted", keys, len(msgs))
+	}
+}
+
 func TestNotifyRetriesFailedMails(t *testing.T) {
 	s, _ := league(t)
 	m := &fakeMail{}
@@ -509,7 +709,7 @@ func TestNothingGoesOutTwiceAfterPruning(t *testing.T) {
 		t.Errorf("mails %v, want %v", mails, want)
 	}
 	if left := notifiedKinds(t, s); !maps.Equal(left, map[string]int{
-		"survey.reminder": 2, "discord.news": 1, "discord.result": 2, "discord.recap": 1, "fee.notice": 2, "fee.reminder": 2,
+		"survey.reminder": 2, "discord.news": 1, "discord.result": 2, "discord.score": 2, "discord.recap": 1, "fee.notice": 2, "fee.reminder": 2,
 		"discord.ruling": 1, "twitch.title": 1, "later.kind": 1,
 	}) {
 		t.Errorf("records left: %v", left)

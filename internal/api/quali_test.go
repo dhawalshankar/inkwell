@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -163,6 +164,56 @@ func TestQualiApproveInvitesTheManager(t *testing.T) {
 	none := getAs[managerQualiJSON](t, a, "/api/manager/team/tintenfische-koeln/quali", ses.admin...)
 	if none.Tournament != nil {
 		t.Errorf("a team outside the tournament = %+v", none)
+	}
+}
+
+func TestQualiApproveIntoKnownTeam(t *testing.T) {
+	a, _, ses := qualiAPI(t)
+	id := tournamentID(t, a)
+	reg := adminDetail(t, a, id, ses.admin).Registrations[0]
+	path := fmt.Sprintf("/api/admin/quali/registrations/%d/approve", reg.ID)
+	teams := getAs[struct {
+		Teams []struct {
+			ID   int64  `json:"id"`
+			Slug string `json:"slug"`
+		} `json:"teams"`
+	}](t, a, "/api/admin/teams", ses.admin...).Teams
+	players := getAs[struct {
+		Players []struct {
+			ID   int64  `json:"id"`
+			Slug string `json:"slug"`
+		} `json:"players"`
+	}](t, a, "/api/admin/players", ses.admin...).Players
+	var team, player int64
+	for _, x := range teams {
+		if x.Slug == "glimmer-gang" {
+			team = x.ID
+		}
+	}
+	for _, x := range players {
+		if x.Slug == "imke-schmitt" {
+			player = x.ID
+		}
+	}
+
+	wantStatus(t, post(t, a, path, fmt.Sprintf(`{"teamId":%d,"players":[%d]}`, team, player), ses.admin...), http.StatusBadRequest, "bad_request")
+	wantStatus(t, post(t, a, path, fmt.Sprintf(`{"teamId":%d,"players":[%d,%d,null,null,null]}`, team, player, player), ses.admin...), http.StatusConflict, "conflict")
+	wantStatus(t, post(t, a, path, `{"teamId":999999}`, ses.admin...), http.StatusBadRequest, "bad_request")
+
+	rec := post(t, a, path, fmt.Sprintf(`{"teamId":%d,"players":[%d,null,null,null,null]}`, team, player), ses.admin...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if ap := decode[adminApprovalResponse](t, rec.Body.Bytes()); ap.Team.Slug != "glimmer-gang" {
+		t.Fatalf("approval = %+v", ap)
+	}
+	got := getJSON[tournamentTeamJSON](t, a, "/api/public/tournament-current/team/glimmer-gang")
+	if len(got.Players) != 5 || !slices.ContainsFunc(got.Players, func(p tPlayerJSON) bool { return p.Slug == "imke-schmitt" }) {
+		t.Errorf("roster = %+v", got.Players)
+	}
+	after := getAs[struct {
+		Players []struct{} `json:"players"`
+	}](t, a, "/api/admin/players", ses.admin...).Players
+	if len(after) != len(players)+4 {
+		t.Errorf("%d players after the approval, want 4 new ones beside %d", len(after), len(players))
 	}
 }
 
