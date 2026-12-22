@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -72,6 +73,8 @@ func (a *API) routeManagerDACHRoster() {
 	a.mux.Handle("POST "+base+"/attest", member(a.mutation(a.managerDACHAttest)))
 	a.mux.Handle("POST "+base+"/country", member(a.mutation(a.managerDACHCountry)))
 	a.mux.Handle("POST "+base+"/{id}/leave", member(a.mutation(a.managerDACHLeave)))
+	a.mux.Handle("POST "+base+"/{id}/photo", member(a.upload(a.managerDACHUploadPhoto)))
+	a.mux.Handle("POST "+base+"/{id}/photo/delete", member(a.mutation(a.managerDACHDeletePhoto)))
 	a.mux.Handle("POST "+base+"/{id}/photo-consent", member(a.mutation(a.managerDACHPhotoConsent)))
 }
 
@@ -366,29 +369,76 @@ func (a *API) managerDACHCountry(w http.ResponseWriter, r *http.Request) error {
 	return a.writeDACHRoster(w, r, seasonID, teamID)
 }
 
+// dachPhotoPlayer is the player whose photo the request is about, if the
+// account may edit the team's roster.
+func (a *API) dachPhotoPlayer(r *http.Request) (seasonID, teamID, playerID int64, err error) {
+	if seasonID, teamID, err = a.dachTeam(r); err != nil {
+		return 0, 0, 0, err
+	}
+	if playerID, err = strconv.ParseInt(r.PathValue("id"), 10, 64); err != nil {
+		return 0, 0, 0, errNotOnRoster
+	}
+	actor, err := a.store.DACHActor(r.Context(), accountFrom(r).ID, seasonID, teamID, a.now())
+	if err != nil {
+		return 0, 0, 0, dachRosterError(err)
+	}
+	if !actor.Can(roster.PermRoster) {
+		return 0, 0, 0, errNoTeamAccess
+	}
+	return seasonID, teamID, playerID, nil
+}
+
 func (a *API) managerDACHPhotoConsent(w http.ResponseWriter, r *http.Request) error {
-	seasonID, teamID, err := a.dachTeam(r)
+	seasonID, teamID, playerID, err := a.dachPhotoPlayer(r)
 	if err != nil {
 		return err
-	}
-	playerID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		return errNotOnRoster
 	}
 	consent, err := decodePhotoConsent(r)
 	if err != nil {
 		return err
 	}
-	acc := accountFrom(r)
-	actor, err := a.store.DACHActor(r.Context(), acc.ID, seasonID, teamID, a.now())
+	if err := a.store.SetTeamPlayerPhotoConsent(r.Context(), teamID, playerID, true, consent, &accountFrom(r).ID, a.now()); err != nil {
+		return dachRosterError(err)
+	}
+	return a.writeDACHRoster(w, r, seasonID, teamID)
+}
+
+func (a *API) managerDACHUploadPhoto(w http.ResponseWriter, r *http.Request) error {
+	if a.dataDir == "" {
+		return &Error{Status: http.StatusServiceUnavailable, Code: "unavailable", Message: "Uploads sind nicht eingerichtet."}
+	}
+	seasonID, teamID, playerID, err := a.dachPhotoPlayer(r)
+	if err != nil {
+		return err
+	}
+	ro, err := a.store.DACHRoster(r.Context(), seasonID, teamID)
 	if err != nil {
 		return dachRosterError(err)
 	}
-	if !actor.Can(roster.PermRoster) {
-		return errNoTeamAccess
+	if !slices.ContainsFunc(ro.Active, func(m store.DACHMember) bool { return m.PlayerID == playerID }) {
+		return errNotOnRoster
 	}
-	if err := a.store.SetTeamPlayerPhotoConsent(r.Context(), teamID, playerID, true, consent, &acc.ID, a.now()); err != nil {
+	rel, err := a.saveImage(r, photoDir, fmt.Sprintf("manager photo upload for player %d", playerID))
+	if err != nil {
+		return err
+	}
+	if _, err := a.store.SetDACHPlayerPhoto(r.Context(), teamID, playerID, &rel, &accountFrom(r).ID); err != nil {
 		return dachRosterError(err)
+	}
+	return a.writeDACHRoster(w, r, seasonID, teamID)
+}
+
+func (a *API) managerDACHDeletePhoto(w http.ResponseWriter, r *http.Request) error {
+	seasonID, teamID, playerID, err := a.dachPhotoPlayer(r)
+	if err != nil {
+		return err
+	}
+	old, err := a.store.SetDACHPlayerPhoto(r.Context(), teamID, playerID, nil, &accountFrom(r).ID)
+	if err != nil {
+		return dachRosterError(err)
+	}
+	if old != nil {
+		a.removeUnusedPhoto(r.Context(), *old)
 	}
 	return a.writeDACHRoster(w, r, seasonID, teamID)
 }

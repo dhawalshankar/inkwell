@@ -239,3 +239,35 @@ func TestManagerDACHPhotoConsent(t *testing.T) {
 		t.Fatal("photo public after the withdrawal")
 	}
 }
+
+func TestManagerDACHPhoto(t *testing.T) {
+	f := dachRosterAPI(t)
+	f.a.WithDataDir(t.TempDir())
+	const path = "/api/manager/team/badgers/dach-roster/9/photo"
+	img := pngBytes(t, 8, 8)
+	photo := func() string {
+		return sqlString(t, f.s, "SELECT coalesce(image_path, '') FROM players WHERE id = 9")
+	}
+	wantStatus(t, postImage(t, f.a, "/api/manager/team/crows/dach-roster/9/photo", "image/png", img, f.manager...), http.StatusNotFound, "not_found")
+	wantStatus(t, postImage(t, f.a, path, "image/png", img, f.manager...), http.StatusNotFound, "not_found")
+	if photo() != "" {
+		t.Fatal("another team's manager set the photo")
+	}
+	rec := postImage(t, f.a, path, "image/png", img, f.rival...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if got := decode[dachRosterResponse](t, rec.Body.Bytes()); got.Active[0].PhotoURL == nil || got.Active[0].PhotoConsent {
+		t.Fatalf("active = %+v", got.Active)
+	}
+	wantStatus(t, get(t, f.a, "/media/players/p9"), http.StatusNotFound, "")
+	wantStatus(t, get(t, f.a, "/media/players/p9", f.rival...), http.StatusOK, "")
+	wantStatus(t, post(t, f.a, path+"/delete", `{}`, f.manager...), http.StatusNotFound, "not_found")
+	wantStatus(t, post(t, f.a, path+"/delete", `{}`, f.rival...), http.StatusOK, "")
+	if photo() != "" {
+		t.Fatal("the photo is still there")
+	}
+
+	if err := f.s.LeaveDACHRoster(context.Background(), 4, 2, 9, nil, dachRosterNow); err != nil {
+		t.Fatal(err)
+	}
+	wantStatus(t, postImage(t, f.a, path, "image/png", img, f.rival...), http.StatusNotFound, "not_found")
+}

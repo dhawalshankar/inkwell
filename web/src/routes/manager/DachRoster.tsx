@@ -5,10 +5,12 @@ import {
   useDachCandidates,
   useDachCountry,
   useDachCreatePlayer,
+  useDachDeletePhoto,
   useDachJoin,
   useDachLeave,
   useDachPhotoConsent,
   useDachRoster,
+  useDachUploadPhoto,
   type DachCandidate,
   type DachCountry,
   type DachMember,
@@ -20,8 +22,7 @@ import { ConfirmDialog } from "../../features/admin/ConfirmDialog";
 import { DialogSwitch, useDialog, type DialogControl } from "../../features/admin/useDialog";
 import { onSubmit } from "../../features/AuthCard";
 import { PlayerLink } from "../../features/NameLink";
-import { PhotoConsent } from "../../features/PhotoConsent";
-import { PlayerAvatar } from "../../features/PlayerAvatar";
+import { PlayerPhotoDialog } from "../../features/PlayerPhotoDialog";
 import { de } from "../../i18n/de";
 import { formatDay } from "../../lib/format";
 import { Badge, Button, Card, CardBody, Combobox, DialogCancel, DialogContent, DropdownMenuItem, DropdownMenuSeparator, EmptyState, Field, FormError, Query, Select, Skeleton, TD, TH, TR, useToast, type BadgeTone } from "../../ui";
@@ -203,29 +204,7 @@ function Members({ data, dialog }: { data: Roster; dialog: DialogControl<Dialogs
 }
 
 function PhotoDialog({ slug, member }: { slug: string; member: DachMember }) {
-  const consent = useDachPhotoConsent(slug);
-  return (
-    <DialogContent title={t.photoTitle(member.name)} description={t.photoIntro} className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
-      <div className="flex items-center gap-4">
-        {member.photoUrl ? (
-          <img src={member.photoUrl} alt={t.photoTitle(member.name)} className="size-24 rounded-lg border border-border object-cover" />
-        ) : (
-          <PlayerAvatar slug={member.slug} name={member.name} className="size-24 text-xl" />
-        )}
-        {!member.photoUrl && <p className="text-sm text-muted">{t.photoNone}</p>}
-      </div>
-      <PhotoConsent
-        name={member.name}
-        consent={member.photoConsent}
-        pending={consent.isPending}
-        error={consent.error?.message}
-        onChange={(value, onSuccess) => consent.mutate({ id: member.id, consent: value }, { onSuccess })}
-      />
-      <div className="flex justify-end">
-        <DialogCancel>{de.admin.done}</DialogCancel>
-      </div>
-    </DialogContent>
-  );
+  return <PlayerPhotoDialog player={member} upload={useDachUploadPhoto(slug)} remove={useDachDeletePhoto(slug)} consent={useDachPhotoConsent(slug)} />;
 }
 
 function Former({ data }: { data: Roster }) {

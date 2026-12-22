@@ -264,9 +264,6 @@ export const manager = {
     attest: (name: string) =>
       `Ich bestätige, dass ${name || "die Person"} mindestens 13 Jahre alt ist (Ligakonzept §2) und dass bei unter 16-Jährigen die Eltern der Teilnahme zugestimmt haben.`,
     photo: "Foto",
-    photoTitle: (name: string) => `Foto von ${name}`,
-    photoIntro: "Fotos lädt die Ligaleitung hoch. Öffentlich wird ein Foto erst mit der Einwilligung der Person.",
-    photoNone: "Kein Foto gespeichert.",
     attestHint: "Die Bestätigung gilt nur zusammen mit dieser Meldung. Ein Geburtsdatum wird nicht gespeichert.",
     departingLabel: "Wer geht dafür?",
     departingPlaceholder: "Person wählen",

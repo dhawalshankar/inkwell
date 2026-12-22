@@ -147,15 +147,50 @@ func (s *Store) SetTeamPlayerPhotoConsent(ctx context.Context, teamID, playerID 
 		if dach {
 			on = onDACHRoster
 		}
-		var member bool
-		if err := tx.QueryRowContext(ctx, "SELECT "+on, teamID, playerID).Scan(&member); err != nil {
+		if err := checkOnRoster(ctx, tx, on, teamID, playerID); err != nil {
 			return err
-		}
-		if !member {
-			return ErrNoRoster
 		}
 		return setPlayerPhotoConsent(ctx, tx, playerID, consent, by, now)
 	})
+}
+
+// SetTournamentPlayerPhotoConsent is SetPlayerPhotoConsent for a player the
+// participant's team keeps, until the tournament is over.
+func (s *Store) SetTournamentPlayerPhotoConsent(ctx context.Context, participantID, playerID int64, consent bool, by *int64, now time.Time) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		_, part, err := writableParticipant(ctx, tx, participantID)
+		if err != nil {
+			return err
+		}
+		if err := inTRosterKept(ctx, tx, part, playerID); err != nil {
+			return err
+		}
+		return setPlayerPhotoConsent(ctx, tx, playerID, consent, by, now)
+	})
+}
+
+// SetDACHPlayerPhoto is SetPlayerPhoto for a player in a running membership
+// of the team in the current season.
+func (s *Store) SetDACHPlayerPhoto(ctx context.Context, teamID, playerID int64, path *string, by *int64) (old *string, err error) {
+	err = s.Write(ctx, func(tx *sql.Tx) error {
+		if err := checkOnRoster(ctx, tx, onDACHRoster, teamID, playerID); err != nil {
+			return err
+		}
+		old, err = setPlayerPhoto(ctx, tx, playerID, path, by)
+		return err
+	})
+	return old, err
+}
+
+func checkOnRoster(ctx context.Context, q querier, on string, teamID, playerID int64) error {
+	var member bool
+	if err := q.QueryRowContext(ctx, "SELECT "+on, teamID, playerID).Scan(&member); err != nil {
+		return err
+	}
+	if !member {
+		return ErrNoRoster
+	}
+	return nil
 }
 
 func setPlayerPhotoConsent(ctx context.Context, tx *sql.Tx, playerID int64, consent bool, by *int64, now time.Time) error {
