@@ -58,6 +58,7 @@ type adminKnockoutJSON struct {
 	ScheduledAt *string `json:"scheduledAt"`
 	LocalDate   *string `json:"localDate"`
 	IsLive      bool    `json:"isLive"`
+	InReview    bool    `json:"inReview,omitempty"`
 	HasResult   bool    `json:"hasResult"`
 	Published   bool    `json:"published"`
 	ScoreA      *int    `json:"scoreA"`
@@ -75,7 +76,7 @@ func toAdminKnockout(k store.KnockoutAdmin, blocked string) *adminKnockoutJSON {
 	m := &adminKnockoutJSON{
 		ID: k.ID, Stage: k.Stage, TeamA: playoffTeam(k.TeamA), TeamB: playoffTeam(k.TeamB),
 		ScheduledAt: k.ScheduledAt, LocalDate: localMatchDate(k.ScheduledAt),
-		IsLive: k.IsLive, HasResult: k.HasResult, Published: k.Published,
+		IsLive: k.IsLive, InReview: k.InReview, HasResult: k.HasResult, Published: k.Published,
 		Deciders: k.Deciders, Games: k.Games, Imported: k.Imported,
 	}
 	if k.HasResult {

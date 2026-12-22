@@ -22,6 +22,7 @@ export type PublicStream = {
   vodUrl: string | null;
   scheduledAt: string | null;
   isLive: boolean;
+  inReview?: boolean;
   hasResult: boolean;
   streamer: TeamRef | null;
   teamA: TeamRef;
@@ -88,7 +89,7 @@ export function useStreamerProfile(slug: string | undefined) {
 
 const weekMs = 7 * 86_400_000;
 
-export const upcoming = (s: PublicStream, now = Date.now()) => s.isLive || (!s.hasResult && s.scheduledAt !== null && Date.parse(s.scheduledAt) > now);
+export const upcoming = (s: PublicStream, now = Date.now()) => s.isLive || s.inReview || (!s.hasResult && s.scheduledAt !== null && Date.parse(s.scheduledAt) > now);
 
 // featuredStream is the stream Home points to: a live one, else the next one
 // starting within a week.
@@ -96,6 +97,6 @@ export function featuredStream(streams: PublicStream[], now = Date.now()) {
   const live = streams.find((s) => s.isLive);
   if (live) return live;
   return streams
-    .filter((s) => upcoming(s, now) && Date.parse(s.scheduledAt!) - now <= weekMs)
+    .filter((s) => !s.inReview && upcoming(s, now) && Date.parse(s.scheduledAt!) - now <= weekMs)
     .sort((a, b) => a.scheduledAt!.localeCompare(b.scheduledAt!))[0];
 }

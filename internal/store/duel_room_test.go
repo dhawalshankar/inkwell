@@ -178,6 +178,39 @@ func duelRevision(t *testing.T, s *Store, now time.Time) int64 {
 	return st.Revision
 }
 
+func TestDuelShownLiveUntilPlayed(t *testing.T) {
+	s := duelLeague(t)
+	ctx := context.Background()
+	shown := func(when string, live, review bool) {
+		t.Helper()
+		m, err := s.Match(ctx, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.IsLive != live || m.InReview != review {
+			t.Errorf("%s: shown live %v, in review %v", when, m.IsLive, m.InReview)
+		}
+	}
+	duelToReview(t, s)
+	shown("all games played", false, true)
+	duelDo(t, s, duelAdmin, duelAfter, draft.DuelCommand{Type: draft.ActVoid, Table: 4, Game: 2, Note: "Tippfehler"})
+	shown("a game taken back", true, false)
+	duelDo(t, s, duelMgrA, duelAfter, draft.DuelCommand{Type: draft.ActGame, Table: 4, Game: 2, Winner: draft.SideA})
+	shown("played again", false, true)
+
+	rev := duelRevision(t, s, duelAfter)
+	confirm := draft.DuelCommand{Type: draft.ActConfirm, Revision: rev}
+	duelDo(t, s, duelMgrA, duelAfter, confirm)
+	done := duelDo(t, s, duelMgrB, duelAfter, confirm)
+	shown("published", false, false)
+	if err := s.ReopenDachResult(ctx, 10, done.Published.Revision, "Einspruch", duelPtr(int64(1))); err != nil {
+		t.Fatal(err)
+	}
+	shown("reopened", false, true)
+	duelDo(t, s, duelAdmin, duelAfter, draft.DuelCommand{Type: draft.ActReset})
+	shown("reset", false, false)
+}
+
 func TestDuelRoomPublishesOnceConfirmed(t *testing.T) {
 	s := duelLeague(t)
 	ctx := context.Background()

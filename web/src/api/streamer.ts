@@ -61,6 +61,7 @@ export type StreamMatch = {
   teamB: TeamRef;
   hasResult: boolean;
   isLive: boolean;
+  inReview?: boolean;
   fits: boolean;
   channel: Channel | null;
   coStreamer: string | null;

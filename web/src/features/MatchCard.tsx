@@ -22,6 +22,8 @@ export function StatusBadge({ status }: { status: MatchListItem["status"] }) {
   switch (status) {
     case "live":
       return <LiveBadge />;
+    case "review":
+      return <Badge tone="warning">{s.review}</Badge>;
     case "pending":
       return <Badge tone="warning">{s.pending}</Badge>;
     case "finished":

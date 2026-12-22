@@ -218,7 +218,7 @@ function DuelResult({ m }: { m: AdminResult }) {
             {date && ` · ${date}`}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            {m.isLive && <Badge tone="danger">{t.state.live}</Badge>}
+            {m.isLive && (m.inReview ? <Badge tone="warning">{de.status.review}</Badge> : <Badge tone="danger">{t.state.live}</Badge>)}
             <Badge tone={m.published ? "success" : undefined}>{m.published ? t.state.published : t.state.unpublished}</Badge>
             {m.dachRevision != null ? <Badge>{t.duel.revision(m.dachRevision, m.dachCorrection)}</Badge> : <Badge tone="warning">{t.state.incomplete}</Badge>}
             <Link to={`/match/${m.id}`} className="inline-flex items-center gap-1 text-sm">

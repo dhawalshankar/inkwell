@@ -80,12 +80,14 @@ func matchLabelOf(teamA, teamB, stage string, matchdayNo *int) string {
 	return label
 }
 
-// status is ours: "scheduled", "live", "pending" (result entered, not yet published)
-// or "finished".
+// status is ours: "scheduled", "live", "review" (played, not yet confirmed by both
+// teams), "pending" (result entered, not yet published) or "finished".
 func status(m store.MatchSummary) string {
 	switch {
 	case m.IsLive:
 		return "live"
+	case m.InReview:
+		return "review"
 	case m.Final():
 		return "finished"
 	case m.HasResult:

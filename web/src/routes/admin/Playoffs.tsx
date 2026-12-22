@@ -186,7 +186,7 @@ function KnockoutRow({ match: k, dialog }: { match: AdminKnockout; dialog: Dialo
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="font-medium">{stage}</span>
           {k.imported && <ImportedBadge hint={t.importedHint} />}
-          {k.isLive && <Badge tone="danger">{t.live}</Badge>}
+          {k.isLive && (k.inReview ? <Badge tone="warning">{de.status.review}</Badge> : <Badge tone="danger">{t.live}</Badge>)}
           {k.hasResult && !k.published && <Badge tone="warning">{t.unpublished}</Badge>}
         </div>
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">

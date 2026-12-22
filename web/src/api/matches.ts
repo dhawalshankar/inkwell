@@ -3,7 +3,8 @@ import { dayInBerlin } from "../lib/format";
 import { getJSON } from "./client";
 import type { SeasonOption } from "./table";
 
-export type MatchStatus = "scheduled" | "live" | "pending" | "finished";
+// "review": played, waiting for both teams to confirm the result.
+export type MatchStatus = "scheduled" | "live" | "review" | "pending" | "finished";
 export type Stage = "regular" | "semi1" | "semi2" | "final" | "third" | "div1_relegation" | "qualifier_relegation";
 
 export type MatchListItem = {
@@ -60,7 +61,7 @@ export type MatchesResponse = {
 export function matchesPollInterval(data: MatchesResponse | undefined, now = new Date()) {
   const today = dayInBerlin(now);
   const active = data?.matches?.some(
-    (m) => m.isLive || ((m.status === "scheduled" || m.status === "pending") && m.scheduledAt && dayInBerlin(new Date(m.scheduledAt)) === today),
+    (m) => m.isLive || m.status === "review" || ((m.status === "scheduled" || m.status === "pending") && m.scheduledAt && dayInBerlin(new Date(m.scheduledAt)) === today),
   );
   return active ? 60_000 : false;
 }
@@ -179,7 +180,6 @@ export function useMatch(id: number | undefined) {
     queryKey: ["match", id],
     queryFn: ({ signal }) => getJSON<MatchDetail>(`/api/public/match/${id}`, signal),
     enabled: id !== undefined,
-    // A live match keeps its score current.
-    refetchInterval: (q) => (q.state.data?.isLive ? 30_000 : false),
+    refetchInterval: (q) => (q.state.data?.isLive || q.state.data?.status === "review" ? 30_000 : false),
   });
 }

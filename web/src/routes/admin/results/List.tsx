@@ -24,6 +24,7 @@ function useStatusParam(): [ResultStatus, (s: ResultStatus) => void] {
 }
 
 export function rowState(m: ResultRow): { label: string; tone?: BadgeTone } {
+  if (m.inReview) return { label: de.status.review, tone: "warning" };
   if (m.isLive) return { label: t.state.live, tone: "danger" };
   if (m.todo === "open") return { label: t.state.open, tone: "warning" };
   if (m.todo === "unpublished") return { label: t.state.unpublished, tone: "accent" };

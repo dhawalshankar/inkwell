@@ -54,8 +54,10 @@ type MatchSummary struct {
 	VodURL      *string
 	Published   bool
 	HasResult   bool
-	IsLive      bool
-	Featured    bool
+	// Being played; not while only the teams' confirmation is missing (InReview).
+	IsLive   bool
+	InReview bool
+	Featured bool
 	// The official score overrides the games, e.g. after a forfeit.
 	Awarded  bool
 	GamesA   int
@@ -70,7 +72,7 @@ func (m MatchSummary) Final() bool { return m.HasResult && m.Published }
 const matchSummaryQuery = `
 	SELECT m.id, m.season_id, m.stage, m.matchday_id, md.no, sa.division,
 	       ta.slug, ta.name, ta.logo_path IS NOT NULL, tb.slug, tb.name, tb.logo_path IS NOT NULL,
-	       m.scheduled_at, m.stream_url, m.vod_url, m.published, m.has_result, m.is_live, m.featured,
+	       m.scheduled_at, m.stream_url, m.vod_url, m.published, m.has_result, m.is_live AND NOT m.in_review, m.is_live AND m.in_review, m.featured,
 	       m.score_a IS NOT NULL,
 	       COALESCE(m.score_a, COUNT(CASE WHEN g.winner = 'a' THEN 1 END)),
 	       COALESCE(m.score_b, COUNT(CASE WHEN g.winner = 'b' THEN 1 END)),
@@ -87,7 +89,7 @@ func scanMatchSummary(row interface{ Scan(...any) error }) (MatchSummary, error)
 	var m MatchSummary
 	err := row.Scan(&m.ID, &m.SeasonID, &m.Stage, &m.MatchdayID, &m.MatchdayNo, &m.Division,
 		&m.TeamA.Slug, &m.TeamA.Name, &m.TeamA.HasLogo, &m.TeamB.Slug, &m.TeamB.Name, &m.TeamB.HasLogo,
-		&m.ScheduledAt, &m.StreamURL, &m.VodURL, &m.Published, &m.HasResult, &m.IsLive, &m.Featured,
+		&m.ScheduledAt, &m.StreamURL, &m.VodURL, &m.Published, &m.HasResult, &m.IsLive, &m.InReview, &m.Featured,
 		&m.Awarded, &m.GamesA, &m.GamesB, &m.Deciders, &m.Overtime)
 	if !m.Published {
 		// score_a/score_b aren't public before the result is either.

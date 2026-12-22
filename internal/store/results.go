@@ -87,6 +87,7 @@ type ResultMatch struct {
 	Published   bool
 	HasResult   bool
 	IsLive      bool
+	InReview    bool
 	Imported    bool
 	ScoreA      *int
 	ScoreB      *int
@@ -124,6 +125,7 @@ type ResultRow struct {
 	Published   bool
 	HasResult   bool
 	IsLive      bool
+	InReview    bool
 	Imported    bool
 	// The official score if there is one, else games won over all tables.
 	GamesA, GamesB int
@@ -351,7 +353,7 @@ func (m *ResultMatch) Check(r Result) *ResultError {
 const resultRowQuery = `
 	SELECT m.id, m.stage, md.no, md.date_to, sa.division,
 	       ta.id, ta.slug, ta.name, tb.id, tb.slug, tb.name,
-	       m.scheduled_at, m.published, m.has_result, m.is_live, m.source_id IS NOT NULL,
+	       m.scheduled_at, m.published, m.has_result, m.is_live, m.is_live AND m.in_review, m.source_id IS NOT NULL,
 	       m.score_a IS NOT NULL,
 	       COALESCE(m.score_a, (SELECT count(*) FROM games g WHERE g.match_id = m.id AND g.winner = 'a')),
 	       COALESCE(m.score_b, (SELECT count(*) FROM games g WHERE g.match_id = m.id AND g.winner = 'b'))
@@ -378,7 +380,7 @@ func (s *Store) ResultMatches(ctx context.Context, seasonID int64) ([]ResultRow,
 		var m ResultRow
 		err := rows.Scan(&m.ID, &m.Stage, &m.MatchdayNo, &m.MatchdayEnd, &m.Division,
 			&m.TeamA.ID, &m.TeamA.Slug, &m.TeamA.Name, &m.TeamB.ID, &m.TeamB.Slug, &m.TeamB.Name,
-			&m.ScheduledAt, &m.Published, &m.HasResult, &m.IsLive, &m.Imported, &m.Official, &m.GamesA, &m.GamesB)
+			&m.ScheduledAt, &m.Published, &m.HasResult, &m.IsLive, &m.InReview, &m.Imported, &m.Official, &m.GamesA, &m.GamesB)
 		if err != nil {
 			return nil, err
 		}
@@ -397,7 +399,7 @@ func resultMatch(ctx context.Context, q querier, id int64) (*ResultMatch, error)
 	err := q.QueryRowContext(ctx, `
 		SELECT m.season_id, se.name, m.stage, m.matchday_id, sa.division, m.scheduled_at,
 		       ta.id, ta.slug, ta.name, tb.id, tb.slug, tb.name,
-		       m.published, m.has_result, m.is_live, m.source_id IS NOT NULL, m.score_a, m.score_b,
+		       m.published, m.has_result, m.is_live, m.is_live AND m.in_review, m.source_id IS NOT NULL, m.score_a, m.score_b,
 		       coalesce(m.competition_format, 'legacy')
 		FROM matches m
 		JOIN seasons se ON se.id = m.season_id
@@ -406,7 +408,7 @@ func resultMatch(ctx context.Context, q querier, id int64) (*ResultMatch, error)
 		JOIN teams tb ON tb.id = m.team_b
 		WHERE m.id = ?`, id).Scan(&m.SeasonID, &m.SeasonName, &m.Stage, &mdID, &m.Division, &m.ScheduledAt,
 		&m.A.ID, &m.A.Slug, &m.A.Name, &m.B.ID, &m.B.Slug, &m.B.Name,
-		&m.Published, &m.HasResult, &m.IsLive, &m.Imported, &m.ScoreA, &m.ScoreB, &m.Format)
+		&m.Published, &m.HasResult, &m.IsLive, &m.InReview, &m.Imported, &m.ScoreA, &m.ScoreB, &m.Format)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNoResultMatch
 	}

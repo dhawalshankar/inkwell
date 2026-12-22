@@ -68,7 +68,7 @@ var copied = map[string]map[string]rule{
 	"matches": {
 		"id": keep, "season_id": keep, "matchday_id": keep, "stage": keep, "team_a": teamRef, "team_b": teamRef,
 		"scheduled_at": keep, "published": keep, "has_result": keep, "score_a": keep, "score_b": keep,
-		"stream_url": null, "vod_url": null, "is_live": keep, "featured": keep, "blind_mode": keep,
+		"stream_url": null, "vod_url": null, "is_live": keep, "in_review": keep, "featured": keep, "blind_mode": keep,
 		"judge_id": null, "source_id": null, "edited_at": keep, "competition_format": legacyFormat,
 	},
 	"pairings": {

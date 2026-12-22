@@ -41,6 +41,7 @@ type StreamMatch struct {
 	// DACH streams run on the streamer's own channel, unpaid and without stats.
 	DACH       bool
 	IsLive     bool
+	InReview   bool
 	StreamerID *int64
 	Channel    *string
 	CoStreamer *string
@@ -54,7 +55,7 @@ const streamMatchQuery = `
 	SELECT m.id, m.stage, md.no, (SELECT division FROM season_teams WHERE season_id = m.season_id AND team_id = m.team_a),
 	       m.scheduled_at, ta.id, ta.slug, ta.name, tb.id, tb.slug, tb.name, m.has_result,
 	       EXISTS (SELECT 1 FROM streamer_slots s WHERE s.streamer_id = ?1 AND s.starts_at <= m.scheduled_at AND s.ends_at > m.scheduled_at),
-	       m.competition_format IS 'dach2027', m.is_live, x.streamer_id, x.channel, x.co_streamer, x.stats_at IS NOT NULL, coalesce(x.started_at, ''), coalesce(x.ended_at, ''),
+	       m.competition_format IS 'dach2027', m.is_live, m.is_live AND m.in_review, x.streamer_id, x.channel, x.co_streamer, x.stats_at IS NOT NULL, coalesce(x.started_at, ''), coalesce(x.ended_at, ''),
 	       coalesce(x.peak_viewers, 0), coalesce(x.unique_viewers, 0), coalesce(x.unique_chatters, 0), coalesce(x.live_views, 0),
 	       coalesce(x.followers, 0), coalesce(x.subs, 0),
 	       EXISTS (SELECT 1 FROM twitch_channels tc WHERE tc.channel = x.channel)
@@ -77,7 +78,7 @@ func streamMatches(ctx context.Context, q querier, query string, args ...any) ([
 		var hasStats bool
 		var st StreamStats
 		if err := rows.Scan(&m.ID, &m.Stage, &m.MatchdayNo, &m.Division, &m.ScheduledAt, &m.TeamA.ID, &m.TeamA.Slug, &m.TeamA.Name,
-			&m.TeamB.ID, &m.TeamB.Slug, &m.TeamB.Name, &m.HasResult, &m.Fits, &m.DACH, &m.IsLive, &m.StreamerID, &m.Channel, &m.CoStreamer,
+			&m.TeamB.ID, &m.TeamB.Slug, &m.TeamB.Name, &m.HasResult, &m.Fits, &m.DACH, &m.IsLive, &m.InReview, &m.StreamerID, &m.Channel, &m.CoStreamer,
 			&hasStats, &st.StartedAt, &st.EndedAt, &st.PeakViewers, &st.UniqueViewers, &st.UniqueChatters, &st.LiveViews,
 			&st.Followers, &st.Subs, &m.TwitchConnected); err != nil {
 			return nil, err
@@ -347,7 +348,7 @@ func (s *Store) ActiveStream(ctx context.Context, st Streamer, now time.Time) (i
 	var id int64
 	err := s.db.QueryRowContext(ctx, `SELECT m.id FROM streams x JOIN matches m ON m.id = x.match_id
 		WHERE x.streamer_id = ?1 AND (m.id = ?2 OR m.is_live OR m.scheduled_at IS NOT NULL AND NOT m.has_result)
-		ORDER BY m.id = ?2 DESC, m.is_live DESC, m.scheduled_at < ?3, m.scheduled_at, m.id LIMIT 1`,
+		ORDER BY m.id = ?2 DESC, (m.is_live AND NOT m.in_review) DESC, m.scheduled_at < ?3, m.scheduled_at, m.id LIMIT 1`,
 		st.ID, st.ActiveMatchID, stamp(now.Add(-6*time.Hour))).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
@@ -602,6 +603,7 @@ type PublicStream struct {
 	StreamURL    *string
 	VodURL       *string
 	IsLive       bool
+	InReview     bool
 	HasResult    bool
 }
 
@@ -611,7 +613,7 @@ const publicStreamQuery = `SELECT m.id, m.season_id, m.scheduled_at, m.stage, md
 	coalesce(m.stream_url,
 	         CASE WHEN x.channel IN ('ltd1', 'ltd2') THEN (SELECT 'https://www.twitch.tv/' || login FROM twitch_channels WHERE channel = x.channel)
 	              WHEN x.channel = 'own' AND st.public THEN coalesce(st.stream_url, st.twitch) END),
-	m.vod_url, m.is_live, m.has_result
+	m.vod_url, m.is_live AND NOT m.in_review, m.is_live AND m.in_review, m.has_result
 	FROM streams x JOIN matches m ON m.id = x.match_id JOIN streamers st ON st.id = x.streamer_id
 	LEFT JOIN matchdays md ON md.id = m.matchday_id
 	JOIN teams ta ON ta.id = m.team_a JOIN teams tb ON tb.id = m.team_b`
@@ -627,7 +629,7 @@ func publicStreams(ctx context.Context, q querier, where string, args ...any) ([
 		var p PublicStream
 		if err := rows.Scan(&p.MatchID, &p.SeasonID, &p.ScheduledAt, &p.Stage, &p.MatchdayNo, &p.Division, &p.TeamA.ID, &p.TeamA.Slug,
 			&p.TeamA.Name, &p.TeamB.ID, &p.TeamB.Slug, &p.TeamB.Name, &p.Streamer.ID, &p.Streamer.Slug, &p.Streamer.Name, &p.Public,
-			&p.CoStreamer, &p.Channel, &p.StreamURL, &p.VodURL, &p.IsLive, &p.HasResult); err != nil {
+			&p.CoStreamer, &p.Channel, &p.StreamURL, &p.VodURL, &p.IsLive, &p.InReview, &p.HasResult); err != nil {
 			return nil, err
 		}
 		out = append(out, p)

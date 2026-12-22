@@ -268,6 +268,15 @@ test("shows the duel room, not the draft room, for a match in the 2027 format", 
   expect(screen.queryByRole("heading", { name: "Draft-Raum" })).not.toBeInTheDocument();
 });
 
+test("a played duel waiting for its confirmation isn't shown as live", async () => {
+  stubAPI({
+    "/api/public/match/7": detail({ mode: "live", format: "dach2027", status: "review", isLive: false, winner: null, scoreA: null, scoreB: null, tables: [], decks: { a: [], b: [] } }),
+  });
+  renderMatch("/match/7");
+  expect(await screen.findByText("Bestätigung ausstehend")).toBeInTheDocument();
+  expect(screen.queryByText("LIVE")).not.toBeInTheDocument();
+});
+
 const dachTables: MatchTable[] = [
   { ...tables[0], games: [{ gameNumber: 1, winner: "A", overtime: false, onPlay: null, awarded: false }, { gameNumber: 2, winner: "A", overtime: false, onPlay: null, awarded: false }], outcome: "A" },
   {

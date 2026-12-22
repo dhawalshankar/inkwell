@@ -73,6 +73,7 @@ type scheduleMatchJSON struct {
 	HasResult bool                 `json:"hasResult"`
 	Official  bool                 `json:"official"`
 	IsLive    bool                 `json:"isLive"`
+	InReview  bool                 `json:"inReview,omitempty"`
 	Featured  bool                 `json:"featured"`
 	BlindMode bool                 `json:"blindMode"`
 	StreamURL *string              `json:"streamUrl"`
@@ -93,7 +94,7 @@ func toScheduleMatch(m store.ScheduleMatch) scheduleMatchJSON {
 	out := scheduleMatchJSON{
 		ID: m.ID, Stage: m.Stage, StageLabel: stageLabel(m.Stage), MatchdayNo: m.MatchdayNo,
 		TeamA: toScheduleTeam(m.A), TeamB: toScheduleTeam(m.B), ScheduledAt: m.ScheduledAt, MatchDate: localMatchDate(m.ScheduledAt),
-		Published: m.Published, HasResult: m.HasResult, Official: m.Official, IsLive: m.IsLive, Featured: m.Featured, BlindMode: m.BlindMode,
+		Published: m.Published, HasResult: m.HasResult, Official: m.Official, IsLive: m.IsLive, InReview: m.InReview, Featured: m.Featured, BlindMode: m.BlindMode,
 		StreamURL: m.StreamURL, VodURL: m.VodURL, Judge: toScheduleAccount(m.Judge), Streamer: toScheduleAccount(m.Streamer),
 		Imported: m.Imported, Games: m.Games, Decks: m.Decks,
 	}
