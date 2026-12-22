@@ -124,6 +124,20 @@ test("/manager/decks lists the team's matches with their deck status", async () 
   expect(played.getByText("3/3 Decks")).toBeInTheDocument();
 });
 
+test("a late deck cites the old penalties only up to Season 3", async () => {
+  const warning = async (slots: number) => {
+    fakeManager(decks({ slots, own: [], deadline: "2020-11-20T17:00:00Z" }));
+    const { unmount } = render("/manager/decks/12");
+    const own = within(await screen.findByRole("region", { name: "Eure Decks" }));
+    await userEvent.click(own.getAllByRole("button", { name: "Deck abgeben" })[0]);
+    const text = (await screen.findByText(/das Deck gilt als verspätet/)).textContent;
+    unmount();
+    return text;
+  };
+  expect(await warning(3)).toContain("Strafenkatalog 4.3.1");
+  expect(await warning(4)).toBe("Die Abgabefrist ist vorbei; das Deck gilt als verspätet.");
+});
+
 test("a manager pastes a list, sees it checked, and hands it in", async () => {
   const calls = fakeManager(decks());
   const user = userEvent.setup();

@@ -3,6 +3,8 @@ export const adminSeasonFormat = {
     menu: "Deckformat",
     title: (season: string) => `Deckformat der ${season}`,
     intro: "Welche Karten in den Decks der Saison legal sind. Das Regelwerk legt kein Format fest; ohne Auswahl gilt das Kernformat von Lorcast.",
+    introDach:
+      "Welche Karten in den Decks der Saison legal sind. Das Ligakonzept 2027 legt Core Constructed fest (§4.1); ohne Auswahl gilt das Kernformat von Lorcast.",
     mode: "Legal sind",
     core: "Karten des Kernformats (Lorcast)",
     coreHint: "Was Lorcast im Kernformat als legal führt; dort gebannte Karten sind gebannt.",

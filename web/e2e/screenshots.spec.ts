@@ -3,7 +3,8 @@ import { de } from "../src/i18n/de";
 import { followSystemTheme } from "./theme";
 import { adminPages, adminState, communityPages, demoCaster, demoJudgeTest, demoOverlays, judgePages, judgeState, managerPages, managerState, openOverlay, qualiPages, streamerPages, streamerState } from "./admin";
 
-// Kept as files for a look by eye (CI lists them in its log); nothing compares them.
+// Kept as files for a look by eye (CI lists them in its log); nothing compares them,
+// but no page may be wider than its window.
 const dir = "test-results/screenshots";
 
 const publicPages = [
@@ -55,6 +56,8 @@ async function shoot(browser: Browser, pages: { name: string; path: string; titl
         if (title) await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
         await page.waitForLoadState("networkidle");
         await expect(page.getByText(de.errors.loadFailed)).toHaveCount(0);
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        expect.soft(overflow, `${path} scrolls sideways at ${width} px`).toBe(0);
         await page.screenshot({ path: `${dir}/${name}-${width}-${colorScheme}.png`, fullPage: true, animations: "disabled" });
       }
       await context.close();

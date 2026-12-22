@@ -15,7 +15,7 @@ export default function Billing() {
   const query = useManagerBilling(slug);
   return (
     <div className="flex flex-col gap-4">
-      <p className="max-w-prose text-sm text-muted">{t.intro}</p>
+      {query.data && <p className="max-w-prose text-sm text-muted">{query.data.format === "dach2027" ? t.introDach : t.intro}</p>}
       <Query query={query} loading={<Skeleton className="h-48" />}>
         {(data) =>
           !data.season ? (
@@ -67,7 +67,7 @@ function FeeCard({ data, season, status, cents }: { data: ManagerBilling; season
               </>
             )}
           </dl>
-          {(status === "open" || status === "invoiced") && <p className="mt-4 text-sm text-muted">{t.dueHint}</p>}
+          {data.format !== "dach2027" && (status === "open" || status === "invoiced") && <p className="mt-4 text-sm text-muted">{t.dueHint}</p>}
         </CardBody>
       </Card>
     </section>

@@ -29,10 +29,11 @@ const row = (id: number, name: string, over: Partial<TeamBilling> = {}): TeamBil
   ...over,
 });
 
-function fakeBilling() {
+function fakeBilling(over: Partial<AdminBilling> = {}) {
   const calls: Call[] = [];
   const data: AdminBilling = {
     season: seasons[0],
+    format: "legacy",
     seasons,
     dueOn: "2026-11-09",
     teams: [
@@ -40,6 +41,7 @@ function fakeBilling() {
       row(2, "Funken", { status: "paid", paidOn: "2026-11-01", note: "Überwiesen" }),
       row(3, "Kobolde", { division: 2, amountCents: 6000, defaultAmountCents: 6000 }),
     ],
+    ...over,
   };
   const json = (b: unknown, status = 200) => Response.json(b, { status });
   vi.stubGlobal(
@@ -78,6 +80,13 @@ test("/admin/beitraege shows each team's fee by division, the due day and overdu
   expect(within(funken).getByText("am 1. November 2026")).toBeInTheDocument();
   expect(screen.getByText("Kobolde").closest("tr")).toHaveTextContent("60,00");
   expect(screen.getByText("Fällig vor dem ersten Spieltag, 9. November 2026.")).toBeInTheDocument();
+});
+
+test("a season under the 2027 concept has no due day and quotes no old rules", async () => {
+  fakeBilling({ format: "dach2027", dueOn: null });
+  renderWithProviders(<App />, { route: "/admin/beitraege" });
+  expect(await screen.findByText(/entschieden ist das noch nicht/)).toBeInTheDocument();
+  expect(screen.queryByText(/Regelwerk §1.2|erste Spieltag/)).not.toBeInTheDocument();
 });
 
 test("the status dialog saves status, amount, payment day and note", async () => {

@@ -127,6 +127,8 @@ test("the recap doesn't wait for a final the division doesn't play", async () =>
   renderWithProviders(<Rueckblick />, { route: "/rueckblick" });
   await screen.findByRole("region", { name: "Division 2" });
   expect(screen.queryByText("Das Finale steht noch aus.")).not.toBeInTheDocument();
+  expect(screen.getByText("Gewinnt den Wanderpokal der Liga")).toBeInTheDocument();
+  expect(screen.getByText("Ink Crows · 1283 ELO · 6 Bo3s")).toBeInTheDocument();
 });
 
 test("the recap shows champions, leaders, numbers, inks and wins", async () => {
@@ -136,6 +138,7 @@ test("the recap shows champions, leaders, numbers, inks and wins", async () => {
   expect(fetch).toHaveBeenCalledWith("/api/public/recap?season=1", expect.anything());
   const d1 = screen.getByRole("region", { name: "Division 1" });
   expect(within(d1).getByText("Meister").nextSibling).toHaveTextContent("Ink Crows");
+  expect(within(d1).queryByText(/Wanderpokal/)).not.toBeInTheDocument();
   expect(within(d1).getByText("Erster der Hauptrunde")).toBeInTheDocument();
   expect(within(d1).getByText("20 Punkte · 6–2–1 · Games 35:19")).toBeInTheDocument();
   expect(within(d1).getByRole("link", { name: "Zoe Weiß" })).toHaveAttribute("href", "/player/zoe");

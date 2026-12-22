@@ -9,6 +9,7 @@ import { StatusBadge } from "../features/MatchCard";
 import { MyTeamButton } from "../features/MyTeamButton";
 import { PlayerAvatar } from "../features/PlayerAvatar";
 import { DecisionHint, decisionHint } from "../features/DecisionHint";
+import { PositionChart } from "../features/PositionChart";
 import { ResultBadge } from "../features/ResultBadge";
 import { TeamCrest } from "../features/TeamCrest";
 import { de } from "../i18n/de";
@@ -18,6 +19,8 @@ import { useTitle } from "../lib/useTitle";
 import { Badge, Card, CardBody, CardHeader, CardTitle, EmptyState, ErrorState, Skeleton, StatTile, Table, TD, TH, TR } from "../ui";
 
 const t = de.team;
+
+const percent = new Intl.NumberFormat("de-DE", { style: "percent", maximumFractionDigits: 0 });
 
 function BackLink() {
   return (
@@ -57,10 +60,26 @@ function Header({ d }: { d: TeamDetail }) {
   );
 }
 
+const teamsInSeason = (d: TeamDetail) => d.history.find((h) => h.season === d.season)?.teams ?? 0;
+
+function Positions({ d }: { d: TeamDetail }) {
+  if (d.positions.length < 2) return null;
+  return (
+    <Card className="mb-8">
+      <CardHeader>
+        <CardTitle>{t.positions.title}</CardTitle>
+      </CardHeader>
+      <CardBody>
+        <PositionChart points={d.positions} teams={teamsInSeason(d)} />
+      </CardBody>
+    </Card>
+  );
+}
+
 function Stats({ d }: { d: TeamDetail }) {
   const r = d.record;
   if (!r || d.rank === null) return null;
-  const teams = d.history.find((h) => h.season === d.season)?.teams ?? 0;
+  const teams = teamsInSeason(d);
   const favourite = d.inkPreferences[0];
   return (
     <section aria-label={d.seasonName ?? undefined} className="mb-8">
@@ -115,6 +134,12 @@ function RosterCard({ p }: { p: RosterPlayer }) {
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{p.name}</span>
           {p.nickname && <span className="block truncate text-xs text-muted">„{p.nickname}“</span>}
+          {p.stats && (
+            <span className="flex flex-wrap gap-x-2 text-xs text-muted tabular-nums">
+              <span>{t.playerStats(p.stats.games, percent.format(p.stats.winRate))}</span>
+              {p.stats.elo !== null && <span>{t.playerElo(p.stats.elo)}</span>}
+            </span>
+          )}
           {p.rosterRole !== "player" && (
             <Badge tone={p.rosterRole === "captain" ? "accent" : "neutral"} className="mt-1">
               {de.roles[p.rosterRole]}
@@ -284,6 +309,7 @@ function TeamView({ d }: { d: TeamDetail }) {
       <BackLink />
       <Header d={d} />
       <Stats d={d} />
+      <Positions d={d} />
       <div className="mb-8 grid gap-6 md:grid-cols-2">
         <Roster d={d} />
         <Card>

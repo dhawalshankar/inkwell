@@ -137,7 +137,7 @@ function Cards({ data }: { data: AdminOverview }) {
     },
     {
       title: t.rosters,
-      hint: t.rostersHint(data.minRoster),
+      hint: t.rostersHint(data.minRoster, !!data.dach2027),
       items: data.shortRosters.map((r) => ({
         key: r.id,
         label: r.name,
@@ -156,7 +156,7 @@ function Cards({ data }: { data: AdminOverview }) {
     },
     {
       title: t.fees,
-      hint: data.feeDueOn ? t.feesHint(formatDay(data.feeDueOn) ?? data.feeDueOn) : t.feesHintUndated,
+      hint: data.dach2027 ? t.feesHintDach : data.feeDueOn ? t.feesHint(formatDay(data.feeDueOn) ?? data.feeDueOn) : t.feesHintUndated,
       items: data.unpaidFees.map((f) => ({
         key: f.id,
         label: f.name,

@@ -90,9 +90,9 @@ function detail(extra: Partial<TeamDetail> = {}): TeamDetail {
     manager: null,
     captain: { name: "Anna Alt", imageUrl: null, slug: "anna-alt" },
     players: [
-      { slug: "anna-alt", name: "Anna Alt", role: null, imageUrl: null, nickname: "Inkwizard", rosterRole: "captain" },
-      { slug: "bo-berg", name: "Bo Berg", role: null, imageUrl: null, nickname: null, rosterRole: "player" },
-      { slug: "cem-cay", name: "Cem Cay", role: null, imageUrl: null, nickname: null, rosterRole: "sub" },
+      { slug: "anna-alt", name: "Anna Alt", role: null, imageUrl: null, nickname: "Inkwizard", rosterRole: "captain", stats: { games: 8, winRate: 0.625, elo: 1024 } },
+      { slug: "bo-berg", name: "Bo Berg", role: null, imageUrl: null, nickname: null, rosterRole: "player", stats: { games: 1, winRate: 1, elo: null } },
+      { slug: "cem-cay", name: "Cem Cay", role: null, imageUrl: null, nickname: null, rosterRole: "sub", stats: null },
     ],
     played: [
       match(12, { ownScore: 3, oppScore: 3, result: "D", overtime: 1, spieltag: "2", home: false }),
@@ -112,6 +112,10 @@ function detail(extra: Partial<TeamDetail> = {}): TeamDetail {
     history: [
       { season: 2, seasonName: "Saison 2", current: true, division: "Division 1", divisionNo: 1, isQualifier: false, rank: 3, teams: 10, record },
       { season: 1, seasonName: "Saison 1", current: false, division: "Division 2", divisionNo: 2, isQualifier: false, rank: 1, teams: 10, record },
+    ],
+    positions: [
+      { matchday: 1, rank: 5 },
+      { matchday: 3, rank: 3 },
     ],
     ...extra,
   };
@@ -184,6 +188,33 @@ test("shows a team's season, roster, inks, matches and history", async () => {
   const history = screen.getByRole("region", { name: "Saisons" });
   expect(within(history).getByRole("link", { name: "Saison 1" })).toHaveAttribute("href", "/tabelle?saison=1&division=2");
   expect(within(history).getByRole("link", { name: "Saison 2" })).toHaveAttribute("href", "/tabelle");
+});
+
+test("roster cards show games, win rate and rating once a player has played", async () => {
+  stubAPI({ "/api/public/team/ink-crows": detail() });
+  renderTeam("/team/ink-crows");
+  expect(await screen.findByRole("link", { name: /Anna Alt/ })).toHaveTextContent(/8 Games · 63\s% Siege\s*ELO 1024/);
+  const bo = screen.getByRole("link", { name: /Bo Berg/ });
+  expect(bo).toHaveTextContent(/1 Game · 100\s% Siege$/);
+  expect(screen.getByRole("link", { name: /Cem Cay/ })).not.toHaveTextContent("Game");
+});
+
+test("charts the position over the season, with a table view", async () => {
+  stubAPI({ "/api/public/team/ink-crows": detail() });
+  renderTeam("/team/ink-crows");
+  const chart = await screen.findByRole("list", { name: "Platz nach jedem Spieltag" });
+  // Matchday 2 has no result yet, so it has a column but no point.
+  expect(within(chart).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Spieltag 1: Platz 5", "Spieltag 3: Platz 3"]);
+  await userEvent.click(screen.getByRole("button", { name: "Als Tabelle" }));
+  expect(screen.queryByRole("list", { name: "Platz nach jedem Spieltag" })).not.toBeInTheDocument();
+  expect(screen.getByRole("row", { name: "Spieltag 3 3" })).toBeInTheDocument();
+});
+
+test("one matchday makes no chart", async () => {
+  stubAPI({ "/api/public/team/ink-crows": detail({ positions: [{ matchday: 1, rank: 5 }] }) });
+  renderTeam("/team/ink-crows");
+  await screen.findByRole("heading", { level: 1, name: "Ink Crows" });
+  expect(screen.queryByRole("heading", { name: "Platzierung im Saisonverlauf" })).not.toBeInTheDocument();
 });
 
 test("a visitor can mark the team as theirs", async () => {

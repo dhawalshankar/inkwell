@@ -4,8 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"maps"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -168,6 +168,24 @@ type DachDivisionTable struct {
 // the policy leaves open are held: left out and returned, so the table stays
 // computable while the league decides.
 func (s *Store) DachStandings(ctx context.Context, seasonID int64, policy league.DACH2027Policy) ([]DachDivisionTable, []DachHeldDuel, error) {
+	divisions, held, err := s.dachPlay(ctx, seasonID, policy)
+	if err != nil {
+		return nil, nil, err
+	}
+	out := make([]DachDivisionTable, 0, len(divisions))
+	for _, d := range slices.Sorted(maps.Keys(divisions)) {
+		ranked, err := league.ComputeDACH2027Standings(divisions[d].teams, divisions[d].played, policy)
+		if err != nil {
+			return nil, nil, fmt.Errorf("division %d: %w", d, err)
+		}
+		out = append(out, DachDivisionTable{Division: d, Rows: ranked})
+	}
+	return out, held, nil
+}
+
+// dachPlay is every division's teams and current duel results, in the order
+// played, without the duels held.
+func (s *Store) dachPlay(ctx context.Context, seasonID int64, policy league.DACH2027Policy) (map[int]*divisionPlay[league.Duel], []DachHeldDuel, error) {
 	deductions, err := deductionsBySlug(ctx, s.db, seasonID)
 	if err != nil {
 		return nil, nil, err
@@ -180,7 +198,7 @@ func (s *Store) DachStandings(ctx context.Context, seasonID int64, policy league
 		return nil, nil, err
 	}
 	defer teamRows.Close()
-	teams := map[int][]league.Team{}
+	divisions := map[int]*divisionPlay[league.Duel]{}
 	for teamRows.Next() {
 		var div int
 		var t league.Team
@@ -188,14 +206,17 @@ func (s *Store) DachStandings(ctx context.Context, seasonID int64, policy league
 			return nil, nil, err
 		}
 		t.Deduction = deductions[t.Slug]
-		teams[div] = append(teams[div], t)
+		if divisions[div] == nil {
+			divisions[div] = &divisionPlay[league.Duel]{}
+		}
+		divisions[div].teams = append(divisions[div].teams, t)
 	}
 	if err := teamRows.Err(); err != nil {
 		return nil, nil, err
 	}
 
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT r.id, r.match_id, sa.division, ta.slug, tb.slug, coalesce(r.no_show, '')
+		SELECT r.id, r.match_id, sa.division, md.no, ta.slug, tb.slug, coalesce(r.no_show, '')
 		FROM dach_results r
 		JOIN matches m ON m.id = r.match_id
 		JOIN matchdays md ON md.id = m.matchday_id
@@ -212,6 +233,7 @@ func (s *Store) DachStandings(ctx context.Context, seasonID int64, policy league
 	type pending struct {
 		resultID int64
 		div      int
+		matchday int
 		duel     league.Duel
 	}
 	var played []pending
@@ -220,7 +242,7 @@ func (s *Store) DachStandings(ctx context.Context, seasonID int64, policy league
 		var p pending
 		var matchID int64
 		var noShow string
-		if err := rows.Scan(&p.resultID, &matchID, &p.div, &p.duel.TeamA, &p.duel.TeamB, &noShow); err != nil {
+		if err := rows.Scan(&p.resultID, &matchID, &p.div, &p.matchday, &p.duel.TeamA, &p.duel.TeamB, &noShow); err != nil {
 			rows.Close()
 			return nil, nil, err
 		}
@@ -237,29 +259,17 @@ func (s *Store) DachStandings(ctx context.Context, seasonID int64, policy league
 		return nil, nil, err
 	}
 
-	duels := map[int][]league.Duel{}
 	for _, p := range played {
 		if p.duel.NoShow == league.SideNone {
 			if p.duel.Tables, err = dachLeagueTables(ctx, s.db, p.resultID); err != nil {
 				return nil, nil, err
 			}
 		}
-		duels[p.div] = append(duels[p.div], p.duel)
-	}
-	divs := make([]int, 0, len(teams))
-	for d := range teams {
-		divs = append(divs, d)
-	}
-	sort.Ints(divs)
-	out := make([]DachDivisionTable, 0, len(divs))
-	for _, d := range divs {
-		ranked, err := league.ComputeDACH2027Standings(teams[d], duels[d], policy)
-		if err != nil {
-			return nil, nil, fmt.Errorf("division %d: %w", d, err)
+		if d := divisions[p.div]; d != nil {
+			d.played, d.matchdays = append(d.played, p.duel), append(d.matchdays, p.matchday)
 		}
-		out = append(out, DachDivisionTable{Division: d, Rows: ranked})
 	}
-	return out, held, nil
+	return divisions, held, nil
 }
 
 func dachLeagueTables(ctx context.Context, q querier, resultID int64) ([]league.TableResult, error) {

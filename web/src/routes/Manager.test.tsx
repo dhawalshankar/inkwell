@@ -4,7 +4,7 @@ import { useLocation } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import App from "../App";
 import type { Role } from "../api/auth";
-import type { ManagerTeam, ManagerTeamRef } from "../api/manager";
+import type { ManagerTeam, OnboardingStep, ManagerTeamRef } from "../api/manager";
 import type { TeamAddresses } from "../api/managerData";
 import type { TeamSchedule } from "../api/managerSchedule";
 import { renderWithProviders } from "../test/render";
@@ -100,15 +100,16 @@ const undated = (id: number, team: string, respondBy: string, status: "open" | "
   status,
 });
 
-type Fake = { refs?: ManagerTeamRef[]; roles?: Role[]; schedule?: TeamSchedule["matches"]; addresses?: TeamAddresses };
+type Fake = { refs?: ManagerTeamRef[]; roles?: Role[]; schedule?: TeamSchedule["matches"]; addresses?: TeamAddresses; onboarding?: OnboardingStep[] };
 
-function fakeManager({ refs = [{ slug: "glimmer-gang", name: "Glimmer Gang", logoUrl: null }], roles = ["manager"], schedule = [], addresses }: Fake = {}) {
+function fakeManager({ refs = [{ slug: "glimmer-gang", name: "Glimmer Gang", logoUrl: null }], roles = ["manager"], schedule = [], addresses, onboarding }: Fake = {}) {
   let stored = addresses ?? { enabled: true, shipping: { address: null, updatedAt: null }, billing: { address: null, updatedAt: null } };
   const calls: Call[] = [];
   const teams = new Map(
     refs.map((r) => {
       const team = body(r.slug, r.name);
       team.team.canConsent = roles.includes("manager");
+      if (onboarding) team.onboarding = onboarding;
       return [r.slug, team] as const;
     }),
   );
@@ -191,6 +192,24 @@ test("the checklist shows what's done, links what's open and ticks the manual st
   await vi.waitFor(() => expect(list.getByText("3 von 5 erledigt")).toBeInTheDocument());
   expect(discord).toBeChecked();
   expect(calls.find((c) => c.method === "POST")).toEqual({ method: "POST", url: "/api/manager/team/glimmer-gang/onboarding/discord", body: { done: true } });
+});
+
+test("a season under the 2027 concept has its own first steps", async () => {
+  fakeManager({
+    onboarding: [
+      { step: "country", done: false, manual: false, doneAt: null },
+      { step: "dach_roster", done: false, manual: false, doneAt: null },
+      { step: "helpers", done: false, manual: true, doneAt: null },
+      { step: "dach_rules", done: false, manual: true, doneAt: null },
+    ],
+  });
+  render("/manager");
+  const list = within(await screen.findByRole("region", { name: "Erste Schritte" }));
+  expect(list.getByText("Land des Teams angeben")).toBeInTheDocument();
+  expect(list.getByText(/jede mindestens 13 Jahre alt/)).toBeInTheDocument();
+  expect(list.getByRole("checkbox", { name: "Stellvertretung und Beobachter geklärt" })).not.toBeChecked();
+  expect(list.getAllByRole("link", { name: "Zum Kader" }).map((a) => a.getAttribute("href"))).toEqual(Array(3).fill("/manager/kader"));
+  expect(list.getByRole("link", { name: "Zum Regelwerk" })).toHaveAttribute("href", "/regelwerk");
 });
 
 test("the overview lists upcoming matches before results", async () => {

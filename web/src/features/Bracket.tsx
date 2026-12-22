@@ -1,3 +1,4 @@
+import { Trophy } from "lucide-react";
 import type { BracketMatch, PostseasonDivision, TeamEntry } from "../api/postseason";
 import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
@@ -104,7 +105,8 @@ function SlotCard({ slot }: { slot: Slot }) {
   );
 }
 
-export function Bracket({ division, thirdPlace }: { division: PostseasonDivision; thirdPlace: boolean }) {
+// The 2027 concept (§6) has no 3rd-place match and gives the champion a traveling trophy.
+export function Bracket({ division, dach }: { division: PostseasonDivision; dach: boolean }) {
   const { semis, final, third } = slots(division);
   return (
     <div>
@@ -130,12 +132,18 @@ export function Bracket({ division, thirdPlace }: { division: PostseasonDivision
         <div className="flex flex-col justify-center">
           <SlotCard slot={final} />
         </div>
-        {thirdPlace && (
+        {!dach && (
           <div className="md:col-start-3 md:mt-3">
             <SlotCard slot={third} />
           </div>
         )}
       </div>
+      {dach && (
+        <p className="mt-3 flex items-center gap-1.5 text-sm text-muted">
+          <Trophy aria-hidden className="size-4 shrink-0 text-ink-amber" />
+          {t.trophy}
+        </p>
+      )}
     </div>
   );
 }

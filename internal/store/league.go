@@ -3,7 +3,8 @@ package store
 import (
 	"context"
 	"database/sql"
-	"sort"
+	"maps"
+	"slices"
 
 	"inkwell/internal/league"
 )
@@ -81,6 +82,19 @@ func (s *Store) Standings(ctx context.Context, seasonID int64) ([]DivisionTable,
 		}
 		return tables, nil
 	}
+	divisions, err := s.legacyPlay(ctx, seasonID)
+	if err != nil {
+		return nil, err
+	}
+	tables := make([]DivisionTable, 0, len(divisions))
+	for _, d := range slices.Sorted(maps.Keys(divisions)) {
+		tables = append(tables, DivisionTable{Division: d, Rows: league.ComputeStandings(divisions[d].teams, divisions[d].played)})
+	}
+	return tables, nil
+}
+
+// legacyPlay is every division's teams and published results, in the order played.
+func (s *Store) legacyPlay(ctx context.Context, seasonID int64) (map[int]*divisionPlay[league.MatchResult], error) {
 	deductions, err := deductionsBySlug(ctx, s.db, seasonID)
 	if err != nil {
 		return nil, err
@@ -93,7 +107,7 @@ func (s *Store) Standings(ctx context.Context, seasonID int64) ([]DivisionTable,
 		return nil, err
 	}
 	defer teamRows.Close()
-	teams := map[int][]league.Team{}
+	divisions := map[int]*divisionPlay[league.MatchResult]{}
 	for teamRows.Next() {
 		var div int
 		var t league.Team
@@ -101,14 +115,17 @@ func (s *Store) Standings(ctx context.Context, seasonID int64) ([]DivisionTable,
 			return nil, err
 		}
 		t.Deduction = deductions[t.Slug]
-		teams[div] = append(teams[div], t)
+		if divisions[div] == nil {
+			divisions[div] = &divisionPlay[league.MatchResult]{}
+		}
+		divisions[div].teams = append(divisions[div].teams, t)
 	}
 	if err := teamRows.Err(); err != nil {
 		return nil, err
 	}
 
 	resultRows, err := s.db.QueryContext(ctx, `
-		SELECT sa.division, ta.slug, tb.slug,
+		SELECT sa.division, md.no, ta.slug, tb.slug,
 		       COALESCE(m.score_a, COUNT(CASE WHEN g.winner = 'a' THEN 1 END)),
 		       COALESCE(m.score_b, COUNT(CASE WHEN g.winner = 'b' THEN 1 END))
 		FROM matches m
@@ -126,29 +143,17 @@ func (s *Store) Standings(ctx context.Context, seasonID int64) ([]DivisionTable,
 		return nil, err
 	}
 	defer resultRows.Close()
-	results := map[int][]league.MatchResult{}
 	for resultRows.Next() {
-		var div int
+		var div, matchday int
 		var r league.MatchResult
-		if err := resultRows.Scan(&div, &r.TeamA, &r.TeamB, &r.GamesA, &r.GamesB); err != nil {
+		if err := resultRows.Scan(&div, &matchday, &r.TeamA, &r.TeamB, &r.GamesA, &r.GamesB); err != nil {
 			return nil, err
 		}
-		results[div] = append(results[div], r)
+		if d := divisions[div]; d != nil {
+			d.played, d.matchdays = append(d.played, r), append(d.matchdays, matchday)
+		}
 	}
-	if err := resultRows.Err(); err != nil {
-		return nil, err
-	}
-
-	divs := make([]int, 0, len(teams))
-	for d := range teams {
-		divs = append(divs, d)
-	}
-	sort.Ints(divs)
-	tables := make([]DivisionTable, 0, len(divs))
-	for _, d := range divs {
-		tables = append(tables, DivisionTable{Division: d, Rows: league.ComputeStandings(teams[d], results[d])})
-	}
-	return tables, nil
+	return divisions, resultRows.Err()
 }
 
 // Knockout is a playoff or relegation match. The score and winner count only once

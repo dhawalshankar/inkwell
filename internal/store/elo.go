@@ -14,7 +14,8 @@ type EloSettings struct {
 	Start            int
 	K                int
 	IncludesPlayoffs bool
-	// Prize amounts for the top places, best first; nil for none.
+	// Prize amounts for the top places, best first; nil for none. Always nil in
+	// a dach2027 season: the 2027 concept has no prize pool (§12).
 	Prizes []int
 }
 
@@ -22,7 +23,8 @@ func (s *Store) EloSettings(ctx context.Context, seasonID int64) (EloSettings, e
 	var e EloSettings
 	var prizes sql.NullString
 	err := s.db.QueryRowContext(ctx, `
-		SELECT start_elo, k_factor, elo_includes_playoffs, elo_prizes FROM seasons WHERE id = ?`, seasonID).
+		SELECT start_elo, k_factor, elo_includes_playoffs, CASE WHEN competition_format = 'dach2027' THEN NULL ELSE elo_prizes END
+		FROM seasons WHERE id = ?`, seasonID).
 		Scan(&e.Start, &e.K, &e.IncludesPlayoffs, &prizes)
 	if err != nil {
 		return e, err

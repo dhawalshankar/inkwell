@@ -12,9 +12,10 @@ type Call = { method: string; url: string; body: unknown };
 const counts = (teams: number) => ({ teams, matchdays: teams ? 9 : 0, matches: teams ? 45 : 0, news: 0 });
 
 // fakeSeasons answers the auth and season API from a little state and records every call.
-function fakeSeasons(audit: AuditEntry[] = []) {
+function fakeSeasons(audit: AuditEntry[] = [], added: AdminSeason[] = []) {
   const calls: Call[] = [];
   const seasons: AdminSeason[] = [
+    ...added,
     { id: 3, name: "Saison 3", startsOn: "2026-02-01", current: true, imported: true, playoffDivisions: 2, directMoves: 2, startElo: 1200, kFactor: 32, eloIncludesPlayoffs: true, eloPrizes: [25, 15, 10], matchesPerDay: 2, format: { legalSets: null, bannedCards: [] }, competitionFormat: "legacy", counts: counts(10) },
     { id: 2, name: "Saison 2", startsOn: "2025-08-01", current: false, imported: true, playoffDivisions: 2, directMoves: 1, startElo: 1200, kFactor: 32, eloIncludesPlayoffs: true, eloPrizes: [], matchesPerDay: 0, format: { legalSets: ["11", "12"], bannedCards: ["Goofy - Ghost Hunter"] }, competitionFormat: "legacy", counts: counts(10) },
     { id: 9, name: "Test", startsOn: "2026-10-01", current: false, imported: false, playoffDivisions: 2, directMoves: 2, startElo: 1200, kFactor: 32, eloIncludesPlayoffs: true, eloPrizes: [], matchesPerDay: 0, format: { legalSets: null, bannedCards: [] }, competitionFormat: "legacy", counts: counts(0) },
@@ -72,6 +73,42 @@ test("/admin/saisons lists seasons with their rules", async () => {
   expect(within(row).getByText("Importiert")).toBeInTheDocument();
   expect(within(screen.getByText("Saison 3").closest("tr")!).getByText("Aktuell")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Saisons" })).toHaveAttribute("aria-current", "page");
+});
+
+test("a season under the 2027 concept has no ELO prizes", async () => {
+  const calls = fakeSeasons();
+  const user = userEvent.setup();
+  render("/admin/saisons");
+  await user.click(await screen.findByRole("button", { name: "Neue Saison" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Neue Saison" }));
+  await user.type(dialog.getByLabelText("Name"), "Saison 4");
+  await user.type(dialog.getByLabelText("Saisonstart"), "2027-02-15");
+  // The format hides this field, so a value it would refuse must not go out.
+  await user.clear(dialog.getByLabelText("Divisionen mit Playoffs"));
+  await user.type(dialog.getByLabelText("Divisionen mit Playoffs"), "11");
+  await user.click(dialog.getByRole("combobox", { name: "Wettbewerbsformat" }));
+  await user.click(await screen.findByRole("option", { name: "Ligakonzept 2027 (DACH)" }));
+  expect(dialog.queryByLabelText("Preise für die Plätze")).not.toBeInTheDocument();
+  await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+  await vi.waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ competitionFormat: "dach2027", eloPrizes: [], playoffDivisions: 2 }));
+});
+
+test("editing a season under the 2027 concept hides the old rules and keeps its stored prizes", async () => {
+  const calls = fakeSeasons([], [
+    { id: 4, name: "Saison 4", startsOn: "2027-02-15", current: false, imported: false, playoffDivisions: 2, directMoves: 2, startElo: 1200, kFactor: 32, eloIncludesPlayoffs: false, eloPrizes: [25, 15, 10], matchesPerDay: 0, format: { legalSets: null, bannedCards: [] }, competitionFormat: "dach2027", counts: counts(24) },
+  ]);
+  const user = userEvent.setup();
+  render("/admin/saisons");
+  const row = (await screen.findByText("Saison 4")).closest("tr")!;
+  expect(row).not.toHaveTextContent("direkt");
+  await user.click(within(row).getByRole("button", { name: "Aktionen für Saison 4" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Bearbeiten" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Saison 4 bearbeiten" }));
+  for (const label of [/Divisionen mit Playoffs/, /Direkte Auf- und Absteiger/, /Playoff-Spiele zählen mit/, /Preise für die Plätze/]) {
+    expect(dialog.queryByLabelText(label)).not.toBeInTheDocument();
+  }
+  await user.click(dialog.getByRole("button", { name: "Speichern" }));
+  await vi.waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ eloPrizes: [25, 15, 10], eloIncludesPlayoffs: false }));
 });
 
 test("a new season starts from the newest one's settings", async () => {

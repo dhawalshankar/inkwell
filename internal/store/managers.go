@@ -7,6 +7,9 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"inkwell/internal/league"
+	"inkwell/internal/roster"
 )
 
 var (
@@ -20,7 +23,10 @@ var (
 // hand, the others follow from the team's data.
 var (
 	OnboardingSteps = []string{"profile", "logo", "roster", "rules", "discord"}
-	ManualSteps     = []string{"rules", "discord"}
+	// Ticks are kept per team, not per season: having read the rules up to
+	// Season 3 says nothing about the 2027 ones, so those have their own step.
+	DACHOnboardingSteps = []string{"profile", "logo", "country", "dach_roster", "helpers", "dach_rules", "discord"}
+	ManualSteps         = []string{"rules", "discord", "helpers", "dach_rules"}
 )
 
 type Manager struct {
@@ -382,21 +388,26 @@ func (s *Store) ManagerDashboard(ctx context.Context, teamID int64) (*ManagerDas
 	if err := steps.Err(); err != nil {
 		return nil, err
 	}
-	minRoster := MinRoster
+	var format league.CompetitionFormat
 	if ok {
-		format, err := seasonCompetitionFormat(ctx, s.db, seasonID)
-		if err != nil {
+		if format, err = seasonCompetitionFormat(ctx, s.db, seasonID); err != nil {
 			return nil, err
 		}
-		minRoster = minRosterOf(format)
 	}
 	t := d.Team
 	computed := map[string]bool{
 		"profile": filled(t.Discord) && filled(t.Founded),
 		"logo":    t.LogoPath != nil,
-		"roster":  len(d.Roster) >= minRoster,
+		"roster":  len(d.Roster) >= MinRoster,
 	}
-	for _, step := range OnboardingSteps {
+	list := OnboardingSteps
+	if format == league.FormatDACH2027 {
+		list = DACHOnboardingSteps
+		if computed["country"], computed["dach_roster"], err = s.dachReadiness(ctx, seasonID, teamID); err != nil {
+			return nil, err
+		}
+	}
+	for _, step := range list {
 		st := OnboardingStep{Step: step, Manual: slices.Contains(ManualSteps, step)}
 		if st.Manual {
 			if at, ok := ticked[step]; ok {
@@ -408,6 +419,19 @@ func (s *Store) ManagerDashboard(ctx context.Context, teamID int64) (*ManagerDas
 		d.Onboarding = append(d.Onboarding, st)
 	}
 	return d, nil
+}
+
+// dachReadiness says whether the team's country is set, and whether its roster
+// has 6 to 12 players who all have the 13+ attestation.
+func (s *Store) dachReadiness(ctx context.Context, seasonID, teamID int64) (country, rosterReady bool, err error) {
+	var players, attested int
+	err = s.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM teams WHERE id = ?2 AND country IS NOT NULL), count(*), count(a.player_id)
+		FROM roster_memberships rm JOIN players p ON p.id = rm.player_id
+		LEFT JOIN player_attestations a ON a.player_id = rm.player_id AND a.kind = 'min_age_13'
+		WHERE rm.season_id = ?1 AND rm.team_id = ?2 AND rm.left_at IS NULL AND p.erased_at IS NULL`, seasonID, teamID).Scan(&country, &players, &attested)
+	rules := roster.DACH2027
+	return country, players >= rules.MinPlayers && players <= rules.MaxPlayers && attested == players, err
 }
 
 func filled(p *string) bool { return p != nil && strings.TrimSpace(*p) != "" }
