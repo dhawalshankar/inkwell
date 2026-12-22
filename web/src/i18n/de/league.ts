@@ -37,6 +37,9 @@ export const league = {
     deduction: (n: number) => `inkl. ${n} ${n === 1 ? "Punkt" : "Punkte"} Abzug`,
     deductionShort: (n: number) => `−${n}`,
     kicker: "Liga · Wettbewerb",
+    afterMatchday: (n: number, of: number) => `Nach Spieltag ${n} von ${of}`,
+    duringMatchday: (n: number, of: number, played: number, matches: number, dach: boolean) =>
+      `Spieltag ${n} von ${of}: ${played} von ${matches} ${dach ? "Duellen" : "Matches"} gespielt`,
     teamCount: (n: number) => (n === 1 ? "1 Team" : `${n} Teams`),
     deductionNote: (team: string, n: number) => `${team}: inkl. ${n} ${n === 1 ? "Punkt" : "Punkte"} Abzug`,
     dach: {

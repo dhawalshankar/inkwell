@@ -46,6 +46,7 @@ function table(division: number, rows: TableRow[], season = 2): TableResponse {
     divisions: [1, 2],
     generatedAt: 0,
     format: "legacy",
+    progress: { matchday: 4, matchdays: 9, played: 5, matches: 5 },
   };
 }
 
@@ -110,6 +111,21 @@ test("renders a division's standings with zones and form", async () => {
   }
   expect(screen.getByRole("tab", { name: "Division 1", selected: true })).toBeInTheDocument();
   expect(screen.getByRole("combobox", { name: "Saison" })).toHaveTextContent("Saison 2");
+});
+
+test("says how far the matchday has got", async () => {
+  const at = async (extra: Partial<TableResponse>) => {
+    stubAPI({ "/api/table/1": { ...table(1, div1), ...extra }, "/api/public/postseason": postseason() });
+    const { unmount } = renderWithProviders(<Tabelle />, { route: "/tabelle" });
+    const text = (await screen.findByRole("region", { name: "Division 1" })).textContent;
+    unmount();
+    return text;
+  };
+  const running = { matchday: 4, matchdays: 11, played: 3, matches: 6 };
+  expect(await at({})).toContain("Nach Spieltag 4 von 9");
+  expect(await at({ progress: running })).toContain("Spieltag 4 von 11: 3 von 6 Matches gespielt");
+  expect(await at({ progress: running, format: "dach2027" })).toContain("3 von 6 Duellen gespielt");
+  expect(await at({ progress: null })).not.toContain("Spieltag");
 });
 
 test("passes a dach2027 table's no-show policy to the standings", async () => {

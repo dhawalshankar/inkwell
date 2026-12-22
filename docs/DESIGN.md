@@ -117,7 +117,7 @@ Not used: gradient washes across cards, coloured left-border cards, emoji.
 ## Pages
 
 - **Home:** hero for the current matchday with the featured live match (pairings and running score), today's matches, the table excerpt with a division switch, player of the matchday, the season's ink meta, news.
-- **Tabelle:** title with "nach Spieltag N von M" and the update time, season select and division tabs, the full table (S/R/N, games, difference, form, points, zones, deductions) with a legend that states the tie-breaks; a side column with the next matchday and the ICS link.
+- **Tabelle:** title, the division with "Nach Spieltag N von M" (or how many of the matchday's matches are played), season select and division tabs, the full table (S/R/N, games, difference, form, points, zones, deductions) with a legend that states the tie-breaks; a side column with the next matchday and the ICS link.
 - **Match:** see the live scoreboard above; side column with the stream (click to load), head-to-head and the revealed decklists.
 - **Team:** banner with a large crest, division, founding year and Discord; tabs; stat tiles (position, record, games, favourite ink); roster cards (games, win rate, ELO); fixtures; the position-by-matchday chart.
 
