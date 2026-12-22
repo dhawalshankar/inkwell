@@ -57,7 +57,7 @@ var copied = map[string]map[string]rule{
 	},
 	"season_teams": {
 		"season_id": keep, "team_id": teamRef, "division": keep, "is_qualifier": keep, "edited_at": keep,
-		"roster_edited_at": keep, "captain_changed_at": keep,
+		"roster_edited_at": keep, "captain_changed_at": keep, "country": keep,
 	},
 	"players": {
 		"id": playerRef, "slug": playerSlug, "name": playerName, "nickname": null, "discord": null,
