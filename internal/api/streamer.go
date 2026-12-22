@@ -63,6 +63,12 @@ func streamerError(err error) error {
 		return Conflict("Ab einer Stunde vor Beginn bleibt der Kanal. Ändern kann ihn dann nur noch die Ligaleitung.").On("channel")
 	case errors.Is(err, store.ErrStreamNotStarted):
 		return Conflict("Die Zahlen kannst du erst nach dem Beginn des Matches eintragen.")
+	case errors.Is(err, store.ErrOwnChannelOnly):
+		return BadRequest("In dieser Saison streamt ihr nur auf eurem eigenen Kanal.").On("channel")
+	case errors.Is(err, store.ErrNoStreamStats):
+		return Conflict("In dieser Saison werden keine Stream-Zahlen eingetragen.")
+	case errors.Is(err, store.ErrStreamsUnpaid):
+		return Conflict("In dieser Saison gibt es keine Vergütung für Streams.")
 	case errors.Is(err, store.ErrNoCurrentSeason):
 		return Conflict("Es gibt gerade keine laufende Saison.")
 	case errors.Is(err, store.ErrNoPayout):
@@ -117,6 +123,7 @@ type streamerProfileJSON struct {
 		Login       *string `json:"login"`
 		ConnectedAt *string `json:"connectedAt"`
 	} `json:"twitchConnection"`
+	Paid bool `json:"paid"`
 }
 
 // streamerPhotoURL is /media/streamers/{slug} with the photo's content hash
@@ -152,6 +159,12 @@ func (a *API) writeStreamerProfile(w http.ResponseWriter, r *http.Request, id in
 	if tw, err := a.store.StreamerTwitch(r.Context(), id); err == nil {
 		out.TwitchConnection.Login, out.TwitchConnection.ConnectedAt = &tw.Login, &tw.ConnectedAt
 	} else if !errors.Is(err, store.ErrNoTwitch) {
+		return err
+	}
+	switch _, err := a.store.StreamerCompensation(r.Context(), id); {
+	case err == nil, errors.Is(err, store.ErrNoCurrentSeason):
+		out.Paid = true
+	case !errors.Is(err, store.ErrStreamsUnpaid):
 		return err
 	}
 	for i, step := range store.StreamerSteps {
@@ -398,15 +411,15 @@ func (a *API) streamerCompensation(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	c, ok, err := a.store.StreamerCompensation(r.Context(), st.ID)
+	c, err := a.store.StreamerCompensation(r.Context(), st.ID)
+	if errors.Is(err, store.ErrNoCurrentSeason) || errors.Is(err, store.ErrStreamsUnpaid) {
+		writeJSON(w, compensationJSON{})
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	out := compensationJSON{}
-	if ok {
-		out = compensationJSON{&seasonRefJSON{c.SeasonID, c.SeasonName}, c.RateCents, c.Streams, c.DueCents(), c.PaidCents, c.PaidAt}
-	}
-	writeJSON(w, out)
+	writeJSON(w, compensationJSON{&seasonRefJSON{c.SeasonID, c.SeasonName}, c.RateCents, c.Streams, c.DueCents(), c.PaidCents, c.PaidAt})
 	return nil
 }
 

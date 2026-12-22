@@ -308,17 +308,69 @@ func paidStreams(streamer, season string) string {
 		WHERE x.streamer_id = ` + streamer + ` AND xm.season_id = ` + season + ` AND x.channel IN ('ltd1', 'ltd2') AND x.stats_at IS NOT NULL)`
 }
 
-// StreamerCompensation is the streamer's pay for the current season; ok is
-// false without a current season.
-func (s *Store) StreamerCompensation(ctx context.Context, id int64) (c Compensation, ok bool, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT se.id, se.name, se.stream_rate_cents, `+paidStreams("?1", "se.id")+`,
+// ErrStreamsUnpaid: the current season is a dach2027 one, whose streams earn
+// nothing, and nothing was earned before it either.
+var ErrStreamsUnpaid = errors.New("the season's streams aren't paid")
+
+// paySeason is the season whose streams are paid: the current one or, during
+// a dach2027 season, the last one before it that paid, so it can be settled.
+const paySeason = `(SELECT ps.id FROM seasons ps, seasons cur
+	WHERE cur.is_current AND ps.competition_format <> 'dach2027'
+	  AND (ps.id = cur.id OR cur.competition_format = 'dach2027' AND (coalesce(ps.starts_on, ''), ps.id) < (coalesce(cur.starts_on, '9999'), cur.id))
+	ORDER BY coalesce(ps.starts_on, '') DESC, ps.id DESC LIMIT 1)`
+
+type PaySeason struct {
+	ID        int64
+	Name      string
+	RateCents int
+}
+
+func paidSeason(ctx context.Context, q querier) (PaySeason, error) {
+	var p PaySeason
+	err := q.QueryRowContext(ctx, "SELECT id, name, stream_rate_cents FROM seasons WHERE id = "+paySeason).Scan(&p.ID, &p.Name, &p.RateCents)
+	if !errors.Is(err, sql.ErrNoRows) {
+		return p, err
+	}
+	if _, _, err := currentSeasonID(ctx, q); err != nil {
+		return p, err
+	}
+	return p, ErrStreamsUnpaid
+}
+
+// StreamPaySeason is the season to show pay for. During a dach2027 season
+// that is an earlier one only if someone earned or got something in it.
+func (s *Store) StreamPaySeason(ctx context.Context) (PaySeason, error) {
+	p, err := paidSeason(ctx, s.db)
+	if err != nil {
+		return p, err
+	}
+	var shown bool
+	err = s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM seasons WHERE id = ?1 AND is_current)
+		OR EXISTS (SELECT 1 FROM streamer_payouts WHERE season_id = ?1)
+		OR EXISTS (SELECT 1 FROM streamers st WHERE `+paidStreams("st.id", "?1")+` > 0)`, p.ID).Scan(&shown)
+	if err == nil && !shown {
+		err = ErrStreamsUnpaid
+	}
+	return p, err
+}
+
+// StreamerCompensation is the streamer's pay for the season that pays, or
+// ErrStreamsUnpaid if it's over and they have none in it.
+func (s *Store) StreamerCompensation(ctx context.Context, id int64) (Compensation, error) {
+	var c Compensation
+	var current bool
+	p, err := paidSeason(ctx, s.db)
+	if err != nil {
+		return c, err
+	}
+	err = s.db.QueryRowContext(ctx, `SELECT se.is_current, se.id, se.name, se.stream_rate_cents, `+paidStreams("?1", "se.id")+`,
 		coalesce(p.paid_cents, 0), p.paid_at, p.note
 		FROM seasons se LEFT JOIN streamer_payouts p ON p.season_id = se.id AND p.streamer_id = ?1
-		WHERE se.is_current`, id).Scan(&c.SeasonID, &c.SeasonName, &c.RateCents, &c.Streams, &c.PaidCents, &c.PaidAt, &c.Note)
-	if errors.Is(err, sql.ErrNoRows) {
-		return c, false, nil
+		WHERE se.id = ?2`, id, p.ID).Scan(&current, &c.SeasonID, &c.SeasonName, &c.RateCents, &c.Streams, &c.PaidCents, &c.PaidAt, &c.Note)
+	if err == nil && !current && c.Streams == 0 && c.PaidAt == nil {
+		err = ErrStreamsUnpaid
 	}
-	return c, err == nil, err
+	return c, err
 }
 
 func currentSeasonID(ctx context.Context, q querier) (int64, string, error) {
@@ -337,16 +389,16 @@ func (s *Store) SetStreamerPayout(ctx context.Context, id int64, cents int, note
 		if err != nil {
 			return err
 		}
-		season, name, err := currentSeasonID(ctx, tx)
+		season, err := paidSeason(ctx, tx)
 		if err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO streamer_payouts (streamer_id, season_id, paid_cents, paid_at, note) VALUES (?, ?, ?, ?, ?)
 			ON CONFLICT (streamer_id, season_id) DO UPDATE SET paid_cents = excluded.paid_cents, paid_at = excluded.paid_at, note = excluded.note`,
-			id, season, cents, stamp(now), note); err != nil {
+			id, season.ID, cents, stamp(now), note); err != nil {
 			return err
 		}
-		return audit(ctx, tx, by, "streamer.payout", st.Name, map[string]any{"season": name, "paidCents": cents})
+		return audit(ctx, tx, by, "streamer.payout", st.Name, map[string]any{"season": season.Name, "paidCents": cents})
 	})
 }
 
@@ -356,11 +408,11 @@ func (s *Store) DeleteStreamerPayout(ctx context.Context, id int64, by *int64) e
 		if err != nil {
 			return err
 		}
-		season, name, err := currentSeasonID(ctx, tx)
+		season, err := paidSeason(ctx, tx)
 		if err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, "DELETE FROM streamer_payouts WHERE streamer_id = ? AND season_id = ?", id, season)
+		res, err := tx.ExecContext(ctx, "DELETE FROM streamer_payouts WHERE streamer_id = ? AND season_id = ?", id, season.ID)
 		if err != nil {
 			return err
 		}
@@ -370,36 +422,20 @@ func (s *Store) DeleteStreamerPayout(ctx context.Context, id int64, by *int64) e
 			}
 			return err
 		}
-		return audit(ctx, tx, by, "streamer.payout", st.Name, map[string]any{"season": name, "paidCents": nil})
+		return audit(ctx, tx, by, "streamer.payout", st.Name, map[string]any{"season": season.Name, "paidCents": nil})
 	})
-}
-
-// StreamRate is what the current season pays per stream (0 without one).
-func (s *Store) StreamRate(ctx context.Context) (int, error) {
-	var cents int
-	err := s.db.QueryRowContext(ctx, "SELECT stream_rate_cents FROM seasons WHERE is_current").Scan(&cents)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, nil
-	}
-	return cents, err
 }
 
 func (s *Store) SetStreamRate(ctx context.Context, cents int, by *int64) error {
 	return s.writeAuth(ctx, func(tx *sql.Tx) error {
-		var id int64
-		var name string
-		var old int
-		err := tx.QueryRowContext(ctx, "SELECT id, name, stream_rate_cents FROM seasons WHERE is_current").Scan(&id, &name, &old)
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNoCurrentSeason
-		}
-		if err != nil || old == cents {
+		p, err := paidSeason(ctx, tx)
+		if err != nil || p.RateCents == cents {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE seasons SET stream_rate_cents = ? WHERE id = ?", cents, id); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE seasons SET stream_rate_cents = ? WHERE id = ?", cents, p.ID); err != nil {
 			return err
 		}
-		return audit(ctx, tx, by, "season.stream_rate", name, map[string]any{"from": old, "to": cents})
+		return audit(ctx, tx, by, "season.stream_rate", p.Name, map[string]any{"from": p.RateCents, "to": cents})
 	})
 }
 
@@ -530,9 +566,10 @@ type StreamerAccount struct {
 
 type StreamerSummary struct {
 	Streamer
-	Account      *StreamerAccount
-	Upcoming     int
-	Streams      int
+	Account  *StreamerAccount
+	Upcoming int
+	Streams  int
+	// In the season that pays; once that's over, only of streams it pays for.
 	StatsMissing int
 	Compensation
 	HasAddress     bool
@@ -542,7 +579,8 @@ type StreamerSummary struct {
 	OnboardingDone int
 }
 
-// StreamerSummaries is every profile with its numbers for the current season, by name.
+// StreamerSummaries is every profile with its numbers for the current season
+// and its pay for the season that pays, by name.
 func (s *Store) StreamerSummaries(ctx context.Context, now time.Time) ([]StreamerSummary, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT `+prefixed("st.", streamerColumns)+`, a.id, a.email,
@@ -551,14 +589,16 @@ func (s *Store) StreamerSummaries(ctx context.Context, now time.Time) ([]Streame
 		        WHERE x.streamer_id = st.id AND m.scheduled_at > ?1 AND NOT m.has_result),
 		       (SELECT count(*) FROM streams x JOIN matches m ON m.id = x.match_id WHERE x.streamer_id = st.id AND m.season_id = se.id),
 		       (SELECT count(*) FROM streams x JOIN matches m ON m.id = x.match_id
-		        WHERE x.streamer_id = st.id AND m.season_id = se.id AND m.scheduled_at <= ?1 AND x.stats_at IS NULL),
-		       coalesce(se.stream_rate_cents, 0), `+paidStreams("st.id", "se.id")+`,
+		        WHERE x.streamer_id = st.id AND m.season_id = pay.id AND m.scheduled_at <= ?1 AND x.stats_at IS NULL
+		          AND (pay.id = se.id OR x.channel IN ('ltd1', 'ltd2'))),
+		       coalesce(pay.stream_rate_cents, 0), `+paidStreams("st.id", "pay.id")+`,
 		       coalesce(p.paid_cents, 0), p.paid_at, k.address IS NOT NULL, k.updated_at, k.shipped_at,
 		       (SELECT group_concat(step) FROM streamer_onboarding o WHERE o.streamer_id = st.id)
 		FROM streamers st
 		LEFT JOIN accounts a ON a.id = st.account_id
 		LEFT JOIN seasons se ON se.is_current
-		LEFT JOIN streamer_payouts p ON p.streamer_id = st.id AND p.season_id = se.id
+		LEFT JOIN seasons pay ON pay.id = `+paySeason+`
+		LEFT JOIN streamer_payouts p ON p.streamer_id = st.id AND p.season_id = pay.id
 		LEFT JOIN kit_addresses k ON k.account_id = st.account_id
 		ORDER BY st.name COLLATE NOCASE, st.id`, stamp(now))
 	if err != nil {

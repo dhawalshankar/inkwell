@@ -44,6 +44,7 @@ type adminStreamersResp struct {
 		Name      string `json:"name"`
 		RateCents int    `json:"rateCents"`
 	} `json:"season"`
+	Paid      bool                `json:"paid"`
 	Streamers []adminStreamerResp `json:"streamers"`
 	Link      string              `json:"link"`
 	Mailed    bool                `json:"mailed"`

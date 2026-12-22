@@ -107,6 +107,7 @@ export const streamer = {
     claimLabel: (pairing: string) => `${pairing} streamen`,
     claimTitle: "Match streamen",
     claimHint: (pairing: string, when: string | null) => `${when ? `${pairing} am ${when}` : pairing}. Auf welchem Kanal?`,
+    claimOwnHint: (pairing: string, when: string | null) => `${when ? `${pairing} am ${when}` : pairing}, auf deinem eigenen Kanal.`,
     channelHints: {
       ltd1: "Der Hauptkanal der Liga. Zählt für die Vergütung.",
       ltd2: "Der zweite Liga-Kanal. Zählt für die Vergütung.",
@@ -121,7 +122,7 @@ export const streamer = {
     start: "Von",
     end: "Bis",
     note: "Notiz (optional)",
-    noteHint: "Zum Beispiel, ob du lieber auf deinem eigenen Kanal streamst. Höchstens 200 Zeichen.",
+    noteHint: "Zum Beispiel, ob du zu zweit streamst. Höchstens 200 Zeichen.",
     add: "Zeitfenster eintragen",
     added: "Zeitfenster eingetragen.",
     deleteLabel: (when: string) => `Zeitfenster ${when} löschen`,

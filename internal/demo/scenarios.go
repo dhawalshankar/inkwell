@@ -410,8 +410,7 @@ func (w *world) noShow(m match, start time.Time) error {
 	})
 }
 
-// streamed has the crew claim the match while it was open; the stream's
-// numbers are still to be reported.
+// streamed has the crew claim the match while it was open.
 func (w *world) streamed(m match, start time.Time, c crew) error {
 	if err := w.schedule(m, start); err != nil {
 		return err
@@ -451,7 +450,7 @@ func (w *world) stage(g int, c cast, crew crew, windows []calendar.Window) error
 	}
 	w.step(g, "Laufendes Duell zu Ende melden", "Die Tische 3 und 4 laufen. Spiele, Startspielerwahl, Aufgabe oder Zeit melden. Für das andere Team bestätigt am Ende die Liga.", matchPath(c.live), crew.c)
 	w.step(g, "Judge-Ruf beantworten", "An Tisch 4 wurde ein Judge gerufen: im Raum ansehen und schließen.", matchPath(c.live), crew.judge)
-	w.step(g, "Stream und Overlay", "Zwei Streams gehören zu diesem Streamer: für das laufende Duell das Overlay einrichten, für das gespielte die Zahlen nachtragen.", "/streamer", crew.streamer)
+	w.step(g, "Stream und Overlay", "Dieser Streamer überträgt das laufende Duell: das Overlay einrichten, die Lore mitzählen und einen Caster-Link erstellen.", "/streamer", crew.streamer)
 
 	lastWindow := windows[3]
 	played := at(lastWindow.To.AddDate(0, 0, -2), 19, 30)
@@ -490,7 +489,7 @@ func (w *world) stage(g int, c cast, crew crew, windows []calendar.Window) error
 		return err
 	}
 	w.step(g, "Duell als Judge übernehmen", "Offene Duelle, die zur eigenen Verfügbarkeit passen, sind markiert.", "/judge/matches", crew.judge)
-	w.step(g, "Duell zum Streamen übernehmen", "Ein offenes Duell auf einem Liga-Kanal oder dem eigenen Kanal übernehmen.", "/streamer/matches", crew.streamer)
+	w.step(g, "Duell zum Streamen übernehmen", "Ein offenes Duell übernehmen. Gestreamt wird auf dem eigenen Kanal.", "/streamer/matches", crew.streamer)
 	w.step(g, "Termin durch die Liga festlegen", fmt.Sprintf("%s – %s haben sich bis zum Meldeschluss nicht geeinigt, jetzt setzt die Liga den Termin.", c.undated.a.name, c.undated.b.name),
 		"/admin/spielplan", adminEmail)
 	w.step(g, "Kader und Vertretung", "Einen Spieler nachmelden oder abmelden und eine Vertretung mit Rechten ernennen.", "/manager/kader", crew.a)

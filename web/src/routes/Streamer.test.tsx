@@ -70,6 +70,7 @@ const profile = (): StreamerProfile => ({
   ],
   overlay: { hasSecret: false },
   twitchConnection: { enabled: true, login: null, connectedAt: null },
+  paid: true,
 });
 
 type State = { me: StreamerProfile; matches: StreamMatches; lore: LoreTable[]; links: CasterLink[]; compensation: Compensation };
@@ -436,4 +437,32 @@ test("an admin looking at a streamer's profile isn't offered to agree in their p
   render("/streamer/profil");
   expect(await screen.findByText("Zustimmen kann nur der Streamer selbst.")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Zustimmen" })).not.toBeInTheDocument();
+});
+
+test("a dach2027 season streams on the own channel, without stats or pay", async () => {
+  const state = initial();
+  state.me.paid = false;
+  state.matches.mine = [match(127, { format: "dach2027", channel: "own", scheduledAt: "2026-11-30T18:30:00Z", hasResult: true, canRelease: false })];
+  state.matches.open = [match(140, { format: "dach2027", teamA: kobolde, channel: null, canRelease: false })];
+  const calls = fake({ state });
+  renderWithProviders(<App />, { route: "/streamer/verguetung" });
+  expect(await screen.findByRole("heading", { name: "Deine Streams" })).toBeInTheDocument();
+  expect(await screen.findByText("Eigener Kanal")).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Vergütung" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Zahlen eintragen" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/Zahlen fehlen/)).not.toBeInTheDocument();
+
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
+  const edit = within(await screen.findByRole("dialog"));
+  expect(edit.queryByRole("radio")).not.toBeInTheDocument();
+  await user.click(edit.getByRole("button", { name: "Abbrechen" }));
+
+  await user.click(screen.getAllByRole("link", { name: "Matches" })[0]);
+  await user.click(await screen.findByRole("button", { name: /Kartenkobolde.* streamen/ }));
+  const claim = within(await screen.findByRole("dialog"));
+  expect(claim.getByText(/auf deinem eigenen Kanal/)).toBeInTheDocument();
+  expect(claim.queryByRole("radio")).not.toBeInTheDocument();
+  await user.click(claim.getByRole("button", { name: "Streamen" }));
+  await waitFor(() => expect(calls.find((c) => c.url === "/api/streamer/matches/140/claim")?.body).toEqual({ channel: "own" }));
 });

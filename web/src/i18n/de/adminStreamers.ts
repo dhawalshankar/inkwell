@@ -1,7 +1,7 @@
 export const adminStreamers = {
   streamers: {
     intro:
-      "Die Streamer der Liga: Profil, Konto, Einrichtung, Streams und Vergütung. Einen Stream teilst du im Spielplan oder unter Streams zu; Streamer übernehmen Matches auch selbst.",
+      "Die Streamer der Liga: Profil, Konto, Einrichtung und Streams. Einen Stream teilst du im Spielplan oder unter Streams zu; Streamer übernehmen Matches auch selbst.",
     tabsLabel: "Ansicht",
     tabs: { profiles: "Streamer", streams: "Streams" },
     add: "Neuer Streamer",
@@ -64,7 +64,7 @@ export const adminStreamers = {
     unlinked: "Konto gelöst.",
     photoTitle: (name: string) => `Foto von ${name}`,
     payoutTitle: (name: string) => `Auszahlung an ${name}`,
-    payoutIntro: (due: string, paid: string) => `Fällig: ${due}, bisher ausgezahlt: ${paid}. Trag den Gesamtbetrag der Saison ein.`,
+    payoutIntro: (season: string, due: string, paid: string) => `${season}: ${due} fällig, bisher ${paid} ausgezahlt. Trag den Gesamtbetrag der Saison ein.`,
     payoutLabel: "Ausgezahlt in Euro",
     payoutNote: "Notiz (optional)",
     payoutNoteHint: "Zum Beispiel die Überweisung. Höchstens 200 Zeichen.",
@@ -104,7 +104,7 @@ export const adminStreamers = {
     error: "Twitch hat die Verbindung nicht bestätigt. Versuch es noch einmal.",
   },
   streams: {
-    intro: "Die Streams der laufenden Saison mit ihren Zahlen. Neue Streams teilst du im Spielplan zu.",
+    intro: "Die Streams der laufenden Saison. Neue Streams teilst du im Spielplan zu.",
     empty: "In dieser Saison ist noch kein Match zum Streamen vergeben.",
     csv: "Zahlen als CSV",
     matchCol: "Match",
@@ -124,6 +124,6 @@ export const adminStreamers = {
     coStreamerLabel: "Co-Streamer (optional)",
     assigned: "Stream gespeichert.",
     unassigned: "Stream entfernt.",
-    unassignHint: "Ohne Streamer wird der Stream mit seinen Zahlen entfernt.",
+    unassignHint: "Ohne Streamer wird der Stream entfernt, auch eingetragene Zahlen.",
   },
 };

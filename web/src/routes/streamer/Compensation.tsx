@@ -1,3 +1,4 @@
+import { Navigate } from "react-router";
 import { useCompensation } from "../../api/streamer";
 import { de } from "../../i18n/de";
 import { formatDateTime } from "../../lib/format";
@@ -8,10 +9,12 @@ import { useStreamerContext } from "./context";
 
 const t = de.streamer.compensation;
 
-// Compensation is /streamer/verguetung: what the current season's streams earn, and what's been paid.
+// Compensation is /streamer/verguetung: what the season's streams earn, and
+// what's been paid. During a dach2027 season, that's the season before.
 export default function Compensation() {
-  const { sel } = useStreamerContext();
+  const { sel, search, paid } = useStreamerContext();
   const query = useCompensation(sel);
+  if (!paid) return <Navigate to={`/streamer${search}`} replace />;
   return (
     <div className="flex flex-col gap-6">
       <p className="max-w-prose text-sm text-muted">{t.intro}</p>

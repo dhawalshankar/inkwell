@@ -45,7 +45,8 @@ export function ChannelChoice({ value, onChange, error, hints = false }: { value
 export function ClaimDialog({ sel, match, onDone }: { sel: string; match: StreamMatch; onDone: () => void }) {
   const claim = useClaimStream(sel);
   const toast = useToast();
-  const [channel, setChannel] = useState<Channel>("ltd1");
+  const ownOnly = match.format === "dach2027";
+  const [channel, setChannel] = useState<Channel>(ownOnly ? "own" : "ltd1");
   const submit = () =>
     claim.mutate(
       { id: match.id, channel },
@@ -57,10 +58,10 @@ export function ClaimDialog({ sel, match, onDone }: { sel: string; match: Stream
       },
     );
   return (
-    <DialogContent title={t.open.claimTitle} description={t.open.claimHint(pairing(match), when(match))}>
+    <DialogContent title={t.open.claimTitle} description={(ownOnly ? t.open.claimOwnHint : t.open.claimHint)(pairing(match), when(match))}>
       <form className="flex flex-col gap-4" onSubmit={onSubmit(submit)}>
-        <ChannelChoice value={channel} onChange={setChannel} error={fieldError(claim.error, "channel")} hints />
-        <FormError>{formError(claim.error, ["channel"])}</FormError>
+        {!ownOnly && <ChannelChoice value={channel} onChange={setChannel} error={fieldError(claim.error, "channel")} hints />}
+        <FormError>{formError(claim.error, ownOnly ? [] : ["channel"])}</FormError>
         <div className="flex justify-end gap-2">
           <DialogCancel>{de.admin.cancel}</DialogCancel>
           <Button type="submit" disabled={claim.isPending} aria-busy={claim.isPending || undefined}>
@@ -75,7 +76,8 @@ export function ClaimDialog({ sel, match, onDone }: { sel: string; match: Stream
 export function EditStreamDialog({ sel, match, onDone }: { sel: string; match: StreamMatch; onDone: () => void }) {
   const update = useUpdateStream(sel);
   const toast = useToast();
-  const initial = { channel: match.channel ?? "ltd1", coStreamer: match.coStreamer ?? "" };
+  const ownOnly = match.format === "dach2027";
+  const initial = { channel: ownOnly ? "own" : (match.channel ?? "ltd1"), coStreamer: match.coStreamer ?? "" };
   const [form, setForm] = useState(initial);
   const dirty = form.channel !== initial.channel || form.coStreamer !== initial.coStreamer;
   const submit = () =>
@@ -91,7 +93,7 @@ export function EditStreamDialog({ sel, match, onDone }: { sel: string; match: S
   return (
     <DialogContent title={t.overview.editTitle} description={pairing(match)} dirty={dirty}>
       <form className="flex flex-col gap-4" onSubmit={onSubmit(submit)}>
-        <ChannelChoice value={form.channel} onChange={(channel) => setForm((f) => ({ ...f, channel }))} error={fieldError(update.error, "channel")} />
+        {!ownOnly && <ChannelChoice value={form.channel} onChange={(channel) => setForm((f) => ({ ...f, channel }))} error={fieldError(update.error, "channel")} />}
         <Field
           label={t.overview.coStreamerLabel}
           maxLength={100}
@@ -100,7 +102,7 @@ export function EditStreamDialog({ sel, match, onDone }: { sel: string; match: S
           error={fieldError(update.error, "coStreamer")}
           onChange={(e) => setForm((f) => ({ ...f, coStreamer: e.target.value }))}
         />
-        <FormError>{formError(update.error, ["channel", "coStreamer"])}</FormError>
+        <FormError>{formError(update.error, ownOnly ? ["coStreamer"] : ["channel", "coStreamer"])}</FormError>
         <div className="flex justify-end gap-2">
           <DialogCancel>{de.admin.cancel}</DialogCancel>
           <Button type="submit" disabled={update.isPending} aria-busy={update.isPending || undefined}>
