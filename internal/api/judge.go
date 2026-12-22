@@ -110,7 +110,7 @@ func (a *API) toJudgeMatches(list []store.JudgeMatch, judgeID int64) []judgeMatc
 			ID: m.ID, Stage: m.Stage, Division: m.Division, ScheduledAt: m.ScheduledAt,
 			TeamA: teamRefJSON{m.TeamA.Slug, m.TeamA.Name}, TeamB: teamRefJSON{m.TeamB.Slug, m.TeamB.Name},
 			HasResult: m.HasResult, Fits: m.Fits, CanRelease: mine && m.CanRelease(a.now()), Published: m.Published,
-			Claimable: m.JudgeID == nil && !m.HasResult && m.ScheduledAt != nil && *m.ScheduledAt > now,
+			Claimable: m.JudgeID == nil && !m.HasResult && m.ScheduledAt != nil && *m.ScheduledAt > now && !m.OwnTeams,
 			Streamer:  m.Streamer, StreamURL: m.StreamURL, VodURL: m.VodURL,
 		}
 		if m.JudgeID != nil {

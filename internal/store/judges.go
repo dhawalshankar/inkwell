@@ -41,6 +41,8 @@ type JudgeMatch struct {
 	JudgeID   *int64
 	JudgeName *string
 	// The streamer of its stream and where it runs, as the public pages link it.
+	// A Season 4 duel of a team the asking judge belongs to: not theirs to claim.
+	OwnTeams  bool
 	Streamer  *string
 	StreamURL *string
 	VodURL    *string
@@ -59,11 +61,13 @@ func (m JudgeMatch) CanRelease(now time.Time) bool {
 	return err == nil && now.Before(at.Add(-draft.ListsBefore))
 }
 
+const ownDuel = `(m.competition_format IS 'dach2027' AND ` + inDuelTeams + `)`
+
 const judgeMatchQuery = `
 	SELECT m.id, m.stage, md.no, (SELECT division FROM season_teams WHERE season_id = m.season_id AND team_id = m.team_a),
 	       m.scheduled_at, ta.id, ta.slug, ta.name, tb.id, tb.slug, tb.name, m.has_result,
 	       EXISTS (SELECT 1 FROM judge_slots s WHERE s.account_id = ?1 AND s.starts_at <= m.scheduled_at AND s.ends_at > m.scheduled_at),
-	       m.published, m.judge_id, nullif(ja.name, ''), st.name,
+	       m.published, m.judge_id, nullif(ja.name, ''), ` + ownDuel + `, st.name,
 	       coalesce(m.stream_url,
 	                CASE WHEN x.channel IN ('ltd1', 'ltd2') THEN (SELECT 'https://www.twitch.tv/' || login FROM twitch_channels WHERE channel = x.channel)
 	                     WHEN x.channel = 'own' AND st.public THEN coalesce(st.stream_url, st.twitch) END),
@@ -87,7 +91,7 @@ func (s *Store) JudgeMatches(ctx context.Context, judgeID int64, now time.Time) 
 	open, err = judgeMatches(ctx, s.db, judgeMatchQuery+`
 		JOIN seasons se ON se.id = m.season_id AND se.is_current
 		WHERE m.judge_id IS NULL AND m.scheduled_at > ?2 AND NOT m.has_result
-		  AND NOT (m.competition_format IS 'dach2027' AND `+inDuelTeams+`)
+		  AND NOT `+ownDuel+`
 		ORDER BY m.scheduled_at, m.id`, judgeID, stamp(now))
 	return mine, open, err
 }
@@ -120,7 +124,7 @@ func judgeMatches(ctx context.Context, q querier, query string, args ...any) ([]
 		var m JudgeMatch
 		if err := rows.Scan(&m.ID, &m.Stage, &m.MatchdayNo, &m.Division, &m.ScheduledAt, &m.TeamA.ID, &m.TeamA.Slug, &m.TeamA.Name,
 			&m.TeamB.ID, &m.TeamB.Slug, &m.TeamB.Name, &m.HasResult, &m.Fits,
-			&m.Published, &m.JudgeID, &m.JudgeName, &m.Streamer, &m.StreamURL, &m.VodURL); err != nil {
+			&m.Published, &m.JudgeID, &m.JudgeName, &m.OwnTeams, &m.Streamer, &m.StreamURL, &m.VodURL); err != nil {
 			return nil, err
 		}
 		out = append(out, m)
@@ -134,7 +138,7 @@ func (s *Store) ClaimMatch(ctx context.Context, judgeID, matchID int64, now time
 		var scheduledAt *string
 		var hasResult, current, own bool
 		err := tx.QueryRowContext(ctx, `SELECT m.judge_id, m.scheduled_at, m.has_result OR m.is_live, se.is_current,
-				m.competition_format IS 'dach2027' AND `+inDuelTeams+`
+				`+ownDuel+`
 			FROM matches m JOIN seasons se ON se.id = m.season_id WHERE m.id = ?2`, judgeID, matchID).Scan(&judge, &scheduledAt, &hasResult, &current, &own)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNoMatch

@@ -100,6 +100,9 @@ func TestJudgeCantClaimTheirOwnTeamsDuel(t *testing.T) {
 		if _, open, err := s.JudgeMatches(ctx, id, before); err != nil || slices.ContainsFunc(open, func(m JudgeMatch) bool { return m.ID == 10 }) {
 			t.Errorf("account %d is offered %+v, %v", id, open, err)
 		}
+		if all, _, err := s.JudgeBoard(ctx, id); err != nil || !slices.ContainsFunc(all, func(m JudgeMatch) bool { return m.ID == 10 && m.OwnTeams }) {
+			t.Errorf("account %d's board %+v, %v", id, all, err)
+		}
 	}
 	// Managing a team counts only with the manager role.
 	mustExec(t, s, "INSERT INTO team_managers (team_id, account_id, added_at) VALUES (1, 20, '2027-01-01T00:00:00Z')")
