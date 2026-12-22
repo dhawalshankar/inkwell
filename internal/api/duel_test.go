@@ -365,6 +365,30 @@ func TestDuelStreamRechecksRosterAndRights(t *testing.T) {
 	wantStatus(t, post(t, f.a, "/api/duel/1", duelLineupJSON(10), f.mb...), http.StatusForbidden, "")
 }
 
+// The first call makes a judge watching the duel its judge, a reset undoes that.
+func TestDuelStreamFollowsCallsAndResets(t *testing.T) {
+	f := duelAPI(t)
+	srv := httptest.NewServer(f.a)
+	t.Cleanup(srv.Close)
+	t.Cleanup(f.a.Close)
+	_, session := loggedInAt(t, f.a.store, duelKickoff.Add(-24*time.Hour), "judge@example.org", "judge")
+	wantStatus(t, post(t, f.a, "/api/duel/1", duelLineupJSON(0), f.ma...), http.StatusOK, "")
+	wantStatus(t, post(t, f.a, "/api/duel/1", duelLineupJSON(10), f.mb...), http.StatusOK, "")
+	at(f.a, duelKickoff.Add(-15*time.Minute))
+	judge := duelStream(t, srv, cookieOf(session))
+	role := func(want string) func(draft.DuelView, string) bool {
+		return func(v draft.DuelView, _ string) bool { return v.Viewer.Role == want && (v.Escalations != nil) == (want == draft.RoleJudge) }
+	}
+	awaitDuel(t, judge, "watching", role(draft.RoleSpectator))
+	wantStatus(t, post(t, f.a, "/api/duel/1", `{"type":"escalate","note":"Regelfrage"}`, f.ma...), http.StatusOK, "")
+	awaitDuel(t, judge, "the first call", role(draft.RoleJudge))
+	wantStatus(t, post(t, f.a, "/api/duel/1", `{"type":"reset","note":"Neustart"}`, f.admin...), http.StatusOK, "")
+	reset := next(t, judge)
+	if v := decode[draft.DuelView](t, []byte(reset.data)); v.Viewer.Role != draft.RoleSpectator {
+		t.Errorf("right after the reset the judge is %s", v.Viewer.Role)
+	}
+}
+
 func TestDuelCommandBodyLimits(t *testing.T) {
 	f := duelAPI(t)
 	cmd := func(typ string, note int) string {

@@ -16,7 +16,7 @@ export const judge = {
     takenBy: (name: string | null) => `Übernommen von ${name ?? "einem Account ohne Namen"}`,
     takenByMe: "Von dir übernommen",
     take: "Übernehmen",
-    takeLabel: (pairing: string) => `Ruf aus ${pairing} übernehmen`,
+    takeLabel: (pairing: string, detail: string) => `Ruf aus ${pairing} übernehmen (${detail})`,
     toRoom: "Zum Duell",
     toRoomLabel: (pairing: string) => `Zum Duell ${pairing}`,
     conflict: "Du gehörst zu einem der beiden Teams. Das übernimmt jemand anderes.",

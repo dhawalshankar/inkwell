@@ -234,7 +234,7 @@ test("/judge lists the open calls, and a judge takes one", async () => {
   expect(within(own).queryByRole("button")).not.toBeInTheDocument();
   expect(within(own).queryByRole("link")).not.toBeInTheDocument();
 
-  await user.click(within(row).getByRole("button", { name: "Ruf aus Glimmer Gang – Mondlicht Mainz übernehmen" }));
+  await user.click(within(row).getByRole("button", { name: "Ruf aus Glimmer Gang – Mondlicht Mainz übernehmen (Tisch 2, 01.12.2026, 12:55)" }));
   expect(await within(row).findByText("Von dir übernommen")).toBeInTheDocument();
   expect(calls.find((c) => c.method === "POST")).toMatchObject({ url: "/api/duel/301", body: { type: "take_escalation", escalation: 20 } });
 });

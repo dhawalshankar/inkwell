@@ -243,7 +243,8 @@ func hasAny(have, want []string) bool {
 // id = the room's last seq). Every stream starts with the state of the room
 // it loaded itself, and reloads the room and who the caller is now and then:
 // a deputy whose grant lapses stops seeing their side's lineup, and a roster
-// change that wrote no event still reaches the streams.
+// change that wrote no event still reaches the streams. The first call for a
+// judge and a reset change who a judge is at once.
 func (a *API) duelEvents(w http.ResponseWriter, r *http.Request) error {
 	dr, actor, err := a.pathDuel(r)
 	if err != nil {
@@ -270,12 +271,14 @@ func (a *API) duelEvents(w http.ResponseWriter, r *http.Request) error {
 	w.WriteHeader(http.StatusOK)
 
 	sentGen, sentSeq := int64(-1), int64(-1)
+	called := false
 	send := func(snap *roomSnap, gen int64) error {
 		// The hub may still hold an older room than the one this stream loaded.
 		if snap.seq < sentSeq {
 			return nil
 		}
 		sentGen, sentSeq = gen, snap.seq
+		called = len(snap.duel.state.Escalations) > 0
 		deadline()
 		view := draft.ProjectDuel(snap.duel.room, snap.duel.state, actor, a.now())
 		if err := writeSSE(w, "state", strconv.FormatInt(snap.seq, 10), view); err != nil {
@@ -288,10 +291,22 @@ func (a *API) duelEvents(w http.ResponseWriter, r *http.Request) error {
 		sentSeq = -1
 		return send(snap, gen)
 	}
+	reload := func() error {
+		if dr, actor, err = a.pathDuel(r); err != nil {
+			return err
+		}
+		if st, err = draft.ReplayDuel(dr, a.now()); err != nil {
+			return err
+		}
+		return sendFresh(dr, st)
+	}
 	sendState := func() error {
 		snap := a.hub.snapshot(id)
 		if snap == nil || snap.duel == nil || snap.gen == sentGen {
 			return nil
+		}
+		if actor.Account != 0 && called != (len(snap.duel.state.Escalations) > 0) {
+			return reload()
 		}
 		return send(snap, snap.gen)
 	}
@@ -320,13 +335,7 @@ func (a *API) duelEvents(w http.ResponseWriter, r *http.Request) error {
 				err = rc.Flush()
 			}
 		case <-recheck.C:
-			if dr, actor, err = a.pathDuel(r); err != nil {
-				return nil
-			}
-			if st, err = draft.ReplayDuel(dr, a.now()); err != nil {
-				return nil
-			}
-			err = sendFresh(dr, st)
+			err = reload()
 		}
 		if err != nil {
 			return nil

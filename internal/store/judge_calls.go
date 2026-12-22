@@ -33,7 +33,8 @@ const callEvents = `e.match_id = m.id AND e.type = 'escalate' AND m.competition_
 
 // inDuelTeams says whether the account ?1 belongs to a team of the duel m: as
 // its manager, deputy or staff, or as a player on its roster.
-const inDuelTeams = `(EXISTS (SELECT 1 FROM team_managers WHERE account_id = ?1 AND team_id IN (m.team_a, m.team_b))
+const inDuelTeams = `(EXISTS (SELECT 1 FROM team_managers tm JOIN account_roles r ON r.account_id = tm.account_id AND r.role = 'manager'
+	           WHERE tm.account_id = ?1 AND tm.team_id IN (m.team_a, m.team_b))
 	OR EXISTS (SELECT 1 FROM team_deputies WHERE account_id = ?1 AND season_id = m.season_id AND team_id IN (m.team_a, m.team_b) AND revoked_at IS NULL)
 	OR EXISTS (SELECT 1 FROM team_staff WHERE account_id = ?1 AND season_id = m.season_id AND team_id IN (m.team_a, m.team_b) AND revoked_at IS NULL)
 	OR EXISTS (SELECT 1 FROM player_accounts pa JOIN roster_memberships rm ON rm.player_id = pa.player_id

@@ -629,12 +629,12 @@ func TestNotifyJudgeCalls(t *testing.T) {
 	if h.calls.Load() != 0 || oh.calls.Load() != 0 {
 		t.Fatal("posted without a judges webhook")
 	}
-	event(6, "escalate", "2", `{"note":"Kamera"}`, t0.Add(3*time.Minute))
+	event(6, "escalate", "2", `{"table":5,"note":"Kamera"}`, t0.Add(3*time.Minute))
 	hooks["judges"] = judges
 	run(t, n, t0.Add(4*time.Minute))
 	run(t, n, t0.Add(6*time.Minute))
 	last, _ := h.last.Load().(string)
-	if h.calls.Load() != 1 || oh.calls.Load() != 0 || !strings.Contains(last, "**Judge gerufen:** Soot Crows – Bramble Badgers") ||
+	if h.calls.Load() != 1 || oh.calls.Load() != 0 || !strings.Contains(last, "**Judge gerufen:** Soot Crows – Bramble Badgers, Kapitäns-Bo1") ||
 		!strings.Contains(last, "Gerufen von Bramble Badgers") || !strings.Contains(last, "https://liga.example/match/20") {
 		t.Fatalf("%d posts to the judges, %d elsewhere, last %q", h.calls.Load(), oh.calls.Load(), last)
 	}

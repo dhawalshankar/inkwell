@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"inkwell/internal/draft"
 	"inkwell/internal/mail"
 	"inkwell/internal/store"
 )
@@ -451,7 +452,10 @@ func (n *Notifier) calls(ctx context.Context, _, since time.Time) ([]message, er
 			continue
 		}
 		where := ""
-		if c.Table != 0 {
+		switch {
+		case c.Table == draft.DeciderTable:
+			where = ", Kapitäns-Bo1"
+		case c.Table != 0:
 			where = fmt.Sprintf(", Tisch %d", c.Table)
 		}
 		body := fmt.Sprintf("**Judge gerufen:** %s – %s%s", c.TeamA.Name, c.TeamB.Name, where)

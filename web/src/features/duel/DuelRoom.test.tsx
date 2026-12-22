@@ -630,7 +630,7 @@ test("a team calls the league and a judge closes the call", async () => {
     "POST /api/duel/7": view({ seq: 21 }),
   });
   renderWithProviders(<DuelRoom matchId={7} />);
-  await user.click(await screen.findByRole("button", { name: "Erledigen" }));
+  await user.click(await screen.findByRole("button", { name: /^Erledigen: .*Tisch 1/ }));
   const dialog = await screen.findByRole("dialog", { name: "Meldung erledigen?" });
   await user.type(within(dialog).getByLabelText("Notiz (optional)"), "Kamera wieder an");
   await user.click(within(dialog).getByRole("button", { name: "Erledigen" }));
@@ -644,11 +644,11 @@ test("a judge takes a call, and the room shows that someone is on it", async () 
   const calls = stub({ "GET /api/duel/7": room({}), "POST /api/duel/7": { ...room({ taken: true, mine: true }), seq: 22 } });
   const user = userEvent.setup();
   const { unmount } = renderWithProviders(<DuelRoom matchId={7} />);
-  await user.click(await screen.findByRole("button", { name: "Übernehmen" }));
+  await user.click(await screen.findByRole("button", { name: /^Übernehmen: .*Tisch 1/ }));
   await waitFor(() => expect(posts(calls)).toEqual([{ type: "take_escalation", escalation: 20 }]));
   expect(await screen.findByText("Von dir übernommen")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Übernehmen" })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Erledigen" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Übernehmen/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /^Erledigen/ })).toBeInTheDocument();
   unmount();
 
   stub({ "GET /api/duel/7": room({ taken: true }, "team") });

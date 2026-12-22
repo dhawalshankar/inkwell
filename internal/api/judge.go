@@ -45,6 +45,8 @@ func judgeError(err error) error {
 		return Conflict("Dieses Match hat schon einen Judge.")
 	case errors.Is(err, store.ErrMatchClosed):
 		return Conflict("Dieses Match ist schon vorbei oder gespielt.")
+	case errors.Is(err, store.ErrOwnTeamsMatch):
+		return Conflict("Du gehörst zu einem der beiden Teams. Das Match braucht einen neutralen Judge.")
 	case errors.Is(err, store.ErrNotJudgeOf):
 		return NotFound("Du bist nicht Judge dieses Matches.")
 	case errors.Is(err, store.ErrReleaseTooLate):

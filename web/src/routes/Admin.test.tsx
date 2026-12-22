@@ -30,7 +30,7 @@ const emptyOverview: AdminOverview = {
   system: [],
 };
 
-function fakeAdmin({ me = kim as Account | null, mail = false, overview = emptyOverview, judgeCalls = [] as JudgeCall[] } = {}) {
+function fakeAdmin({ me = kim as Account | null, mail = false, overview = emptyOverview, judgeCalls = [] as JudgeCall[] | null } = {}) {
   const calls: Call[] = [];
   const accounts: AdminAccount[] = [
     { id: 1, email: "kim@example.org", name: "Kim", roles: ["admin"], state: "active", createdAt: "2026-11-01T10:00:00Z" },
@@ -74,7 +74,7 @@ function fakeAdmin({ me = kim as Account | null, mail = false, overview = emptyO
         case "GET /api/admin/overview":
           return json(overview);
         case "GET /api/judge/calls":
-          return json(judgeCalls);
+          return judgeCalls ? json(judgeCalls) : error(500, "internal", "Die Rufe lassen sich gerade nicht laden.");
         case "GET /api/admin/audit":
           return json({ entries: url.includes("before=") ? [] : audit, next: url.includes("before=") ? null : 2 });
       }
@@ -127,6 +127,12 @@ test("/admin shows open calls for a judge, and nothing about them otherwise", as
   expect(await screen.findByText("Saison: Saison 3")).toBeInTheDocument();
   await vi.waitFor(() => expect(calls.some((c) => c.url === "/api/judge/calls")).toBe(true));
   expect(screen.queryByRole("heading", { name: "Judge-Rufe" })).not.toBeInTheDocument();
+});
+
+test("/admin says so when the calls for a judge can't be loaded", async () => {
+  fakeAdmin({ judgeCalls: null });
+  render("/admin");
+  expect(await screen.findByText("Die Rufe lassen sich gerade nicht laden.")).toBeInTheDocument();
 });
 
 test("/admin opens the overview, with what needs doing linked to its section", async () => {

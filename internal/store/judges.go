@@ -15,6 +15,7 @@ import (
 var (
 	ErrMatchTaken     = errors.New("match already has a judge")
 	ErrMatchClosed    = errors.New("match is past, finished or not in the current season")
+	ErrOwnTeamsMatch  = errors.New("the judge belongs to one of the teams")
 	ErrNotJudgeOf     = errors.New("caller isn't the match's judge")
 	ErrReleaseTooLate = errors.New("the deck check has started")
 )
@@ -86,6 +87,7 @@ func (s *Store) JudgeMatches(ctx context.Context, judgeID int64, now time.Time) 
 	open, err = judgeMatches(ctx, s.db, judgeMatchQuery+`
 		JOIN seasons se ON se.id = m.season_id AND se.is_current
 		WHERE m.judge_id IS NULL AND m.scheduled_at > ?2 AND NOT m.has_result
+		  AND NOT (m.competition_format IS 'dach2027' AND `+inDuelTeams+`)
 		ORDER BY m.scheduled_at, m.id`, judgeID, stamp(now))
 	return mine, open, err
 }
@@ -130,9 +132,10 @@ func (s *Store) ClaimMatch(ctx context.Context, judgeID, matchID int64, now time
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		var judge *int64
 		var scheduledAt *string
-		var hasResult, current bool
-		err := tx.QueryRowContext(ctx, `SELECT m.judge_id, m.scheduled_at, m.has_result OR m.is_live, se.is_current
-			FROM matches m JOIN seasons se ON se.id = m.season_id WHERE m.id = ?`, matchID).Scan(&judge, &scheduledAt, &hasResult, &current)
+		var hasResult, current, own bool
+		err := tx.QueryRowContext(ctx, `SELECT m.judge_id, m.scheduled_at, m.has_result OR m.is_live, se.is_current,
+				m.competition_format IS 'dach2027' AND `+inDuelTeams+`
+			FROM matches m JOIN seasons se ON se.id = m.season_id WHERE m.id = ?2`, judgeID, matchID).Scan(&judge, &scheduledAt, &hasResult, &current, &own)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNoMatch
 		}
@@ -144,6 +147,8 @@ func (s *Store) ClaimMatch(ctx context.Context, judgeID, matchID int64, now time
 			return ErrMatchTaken
 		case hasResult || !current || scheduledAt == nil || *scheduledAt <= stamp(now):
 			return ErrMatchClosed
+		case own:
+			return ErrOwnTeamsMatch
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE matches SET judge_id = ? WHERE id = ? AND judge_id IS NULL", judgeID, matchID); err != nil {
 			return err

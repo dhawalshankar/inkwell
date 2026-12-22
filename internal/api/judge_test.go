@@ -373,7 +373,11 @@ func TestJudgeCallsAPI(t *testing.T) {
 	take := fmt.Sprintf(`{"type":"take_escalation","escalation":%d}`, list(judge)[0].Seq)
 	wantStatus(t, post(t, f.a, "/api/duel/1", take, own...), http.StatusForbidden, "")
 	wantStatus(t, post(t, f.a, "/api/duel/1", take, judge...), http.StatusOK, "")
-	wantStatus(t, post(t, f.a, "/api/duel/1", take, f.admin...), http.StatusConflict, "conflict")
+	rec := post(t, f.a, "/api/duel/1", take, f.admin...)
+	wantStatus(t, rec, http.StatusConflict, "conflict")
+	if !strings.Contains(rec.Body.String(), "kümmert sich schon jemand") {
+		t.Errorf("taking the only call twice: %s", rec.Body)
+	}
 	if got := list(judge); got[0].TakenBy == nil || !got[0].TakenBy.Mine || *got[0].TakenBy.Name != "Jo" {
 		t.Errorf("the judge sees %+v", got[0].TakenBy)
 	}

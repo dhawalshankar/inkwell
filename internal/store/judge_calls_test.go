@@ -2,7 +2,10 @@ package store
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"testing"
+	"time"
 
 	"inkwell/internal/draft"
 )
@@ -83,6 +86,28 @@ func TestJudgeCalls(t *testing.T) {
 	duelDo(t, s, neutral, duelAfter, closing(second.Seq))
 	if got := judgeCalls(t, s, 20); len(got) != 0 {
 		t.Fatalf("closed calls still listed: %+v", got)
+	}
+}
+
+// A judge of one of the teams can't get around that by claiming the match.
+func TestJudgeCantClaimTheirOwnTeamsDuel(t *testing.T) {
+	s, _, _, _ := callLeague(t)
+	ctx, before := context.Background(), duelKickoff.Add(-48*time.Hour)
+	for _, id := range []int64{21, 22} {
+		if err := s.ClaimMatch(ctx, id, 10, before); !errors.Is(err, ErrOwnTeamsMatch) {
+			t.Errorf("account %d claims: %v", id, err)
+		}
+		if _, open, err := s.JudgeMatches(ctx, id, before); err != nil || slices.ContainsFunc(open, func(m JudgeMatch) bool { return m.ID == 10 }) {
+			t.Errorf("account %d is offered %+v, %v", id, open, err)
+		}
+	}
+	// Managing a team counts only with the manager role.
+	mustExec(t, s, "INSERT INTO team_managers (team_id, account_id, added_at) VALUES (1, 20, '2027-01-01T00:00:00Z')")
+	if _, open, err := s.JudgeMatches(ctx, 20, before); err != nil || !slices.ContainsFunc(open, func(m JudgeMatch) bool { return m.ID == 10 }) {
+		t.Errorf("the neutral judge is offered %+v, %v", open, err)
+	}
+	if err := s.ClaimMatch(ctx, 20, 10, before); err != nil {
+		t.Errorf("the neutral judge claims: %v", err)
 	}
 }
 

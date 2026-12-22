@@ -223,6 +223,7 @@ export const duel = {
     takenByMe: "Von dir übernommen",
     take: "Übernehmen",
     close: "Erledigen",
+    actionLabel: (action: string, call: string) => `${action}: ${call}`,
     closeTitle: "Meldung erledigen?",
     closeHint: "Das Ergebnis der Klärung als Notiz festhalten.",
     from: (team: string) => `von ${team}`,

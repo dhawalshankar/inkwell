@@ -1222,8 +1222,12 @@ func (s DuelState) allowed(act string, a DuelActor, now time.Time) error {
 		if a.Role != RoleJudge && !admin {
 			return ErrForbidden
 		}
-		if !slices.ContainsFunc(s.Escalations, func(e Escalation) bool { return !e.Closed && !e.Taken }) {
+		open := func(e Escalation) bool { return !e.Closed }
+		if !slices.ContainsFunc(s.Escalations, open) {
 			return ErrEscalation
+		}
+		if !slices.ContainsFunc(s.Escalations, func(e Escalation) bool { return open(e) && !e.Taken }) {
+			return ErrTaken
 		}
 	case ActCloseEscalation:
 		if a.Role != RoleJudge && !admin {
