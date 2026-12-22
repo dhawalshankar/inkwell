@@ -222,6 +222,25 @@ test("the roll names missing lineups and check-ins", async () => {
   expect(panel).toHaveTextContent("Check-in von Funkenflug");
 });
 
+test("a lineup whose player lost the age attestation says so and asks for a replacement", async () => {
+  const players = lineupPlayers(namesA, true).map((p, i) => (i === 0 ? { ...p, notAttested: true } : p));
+  stub({
+    "GET /api/duel/7": view({
+      phase: "roll",
+      viewer: { role: "admin", side: null, can: ["lineup"] },
+      blockers: ["attestation_a"],
+      lineups: { a: { submitted: true, players }, b: { submitted: true, players: lineupPlayers(namesB, true) } },
+    }),
+    "GET /api/duel/7/options": { ...options, a: options.a.map((p) => (p.name === "Anna Alt" ? { ...p, eligible: false } : p)) },
+  });
+  renderWithProviders(<DuelRoom matchId={7} />);
+  const lineups = await screen.findByRole("region", { name: "Aufstellungen" });
+  expect(within(lineups).getAllByText("Altersbestätigung fehlt")).toHaveLength(1);
+  expect(await within(lineups).findAllByRole("button", { name: "Aufstellung ändern" })).not.toHaveLength(0);
+  expect(within(lineups).getAllByRole("combobox", { name: "Spieler 1" })[0]).toHaveTextContent("Spieler wählen");
+  expect(screen.getByRole("region", { name: "Check-in" })).toHaveTextContent(/Altersbestätigung einer Person in der Aufstellung von/);
+});
+
 test("the team on turn seats a player after confirming; the other team waits", async () => {
   const seating = (side: "a" | "b") =>
     view({
@@ -314,9 +333,9 @@ test("after 60 minutes a team records each extra turn begun and can take the las
   expect(within(card).getAllByText("Zusatzzug 2 von 5").length).toBeGreaterThan(0);
   expect(within(card).queryByRole("button", { name: "Zeit ausrufen" })).not.toBeInTheDocument();
   expect(within(card).getByText("Zeit ausrufen geht erst nach dem fünften Zusatzzug.")).toBeInTheDocument();
-  await user.click(within(card).getByRole("button", { name: "Tisch 1: Zusatzzug 3 beginnen" }));
+  await user.click(within(card).getByRole("button", { name: "Zusatzzug beginnen: Tisch 1, Zusatzzug 3" }));
   await waitFor(() => expect(posts(calls)).toEqual([{ type: "extra_turn", table: 1, value: 3 }]));
-  await user.click(await within(card).findByRole("button", { name: "Tisch 1: Zusatzzug 3 zurücknehmen" }));
+  await user.click(await within(card).findByRole("button", { name: "Zusatzzug zurücknehmen: Tisch 1, Zusatzzug 3" }));
   await waitFor(() => expect(posts(calls).at(-1)).toEqual({ type: "extra_turn", table: 1, value: 2 }));
 });
 
@@ -338,7 +357,7 @@ test("a team sees no extra turn controls before the 60 minutes are up, an admin 
   stub({ "GET /api/duel/7": early("admin") });
   renderWithProviders(<DuelRoom matchId={7} />);
   const adminCard = await screen.findByRole("group", { name: "Tisch 1" });
-  expect(within(adminCard).getByRole("button", { name: "Tisch 1: Zusatzzug 1 beginnen" })).toBeInTheDocument();
+  expect(within(adminCard).getByRole("button", { name: "Zusatzzug beginnen: Tisch 1, Zusatzzug 1" })).toBeInTheDocument();
   expect(within(adminCard).queryByRole("button", { name: /zurücknehmen/ })).not.toBeInTheDocument();
   expect(within(adminCard).queryByRole("button", { name: "Zeit ausrufen" })).not.toBeInTheDocument();
 });

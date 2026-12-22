@@ -22,6 +22,8 @@ export type DachMember = {
   photoConsent: boolean;
   // Taken back by the league as a mistake; the addition no longer counts.
   voided: boolean;
+  // null for a former player.
+  attested: boolean | null;
 };
 
 export type DachRoster = {

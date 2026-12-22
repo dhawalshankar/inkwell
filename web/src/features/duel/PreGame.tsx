@@ -31,7 +31,7 @@ export function CheckIn({ view }: { view: DuelView }) {
           <ul className="list-disc pl-5">
             {view.blockers.map((b) => {
               const side = b.slice(-1) as DuelSide;
-              return <li key={b}>{t.checkIn.blocker(b.startsWith("lineup") ? "lineup" : "check_in", view.teams[side].name)}</li>;
+              return <li key={b}>{t.checkIn.blocker[b.slice(0, -2) as keyof typeof t.checkIn.blocker](view.teams[side].name)}</li>;
             })}
           </ul>
         </div>
@@ -178,7 +178,7 @@ export function Seating({ view }: { view: DuelView }) {
         {[1, 2, 3, 4].map((no) => {
           const table = view.tables.find((tb) => tb.no === no);
           return (
-            <li key={no} className="flex flex-col gap-1 rounded-xl border border-border bg-surface-2 p-3 text-sm">
+            <li key={no} className="flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-surface-2 p-3 text-sm">
               <span className="label-caps text-muted">{tableLabel(no)}</span>
               {sides.map((side) => (
                 <span key={side} className="flex items-center justify-between gap-2">

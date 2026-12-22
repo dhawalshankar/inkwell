@@ -244,6 +244,8 @@ export const admin = {
       "player.delete": "hat eine Person gelöscht",
       "player.photo": "hat ein Foto hochgeladen",
       "player.photo_delete": "hat ein Foto entfernt",
+      "player.attest": "hat das Mindestalter einer Person bestätigt",
+      "player.attest_withdraw": "hat die Altersbestätigung einer Person zurückgezogen",
       "player.erase": "hat eine Person anonymisiert",
       "roster.create": "hat jemanden in einen Kader eingetragen",
       "roster.update": "hat einen Kaderplatz geändert",

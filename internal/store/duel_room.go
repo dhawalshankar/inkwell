@@ -207,6 +207,7 @@ func duelRoster(ctx context.Context, q querier, m draft.Match, now time.Time) ([
 		}
 		slot := slots[mem.TeamID]
 		mem.Active = !erased && st.ActiveAt(now)
+		mem.NotAttested = !attested
 		mem.Eligible = !erased && attested && slot >= 0 && st.Eligible(mem.TeamID, slot, now) == nil
 		// A player who moved teams this season appears once: on the team
 		// they are on at now, else on the last one they joined.

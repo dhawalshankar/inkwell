@@ -314,3 +314,50 @@ func TestCorrectionsRespectLineupsAndResults(t *testing.T) {
 		t.Fatalf("void once the lineup names someone else: %v", err)
 	}
 }
+
+func TestVoidedAdditionAndWithdrawnAttestation(t *testing.T) {
+	s := dachLeague(t)
+	ctx := context.Background()
+	admin := ptr[int64](1)
+	mustJoin(t, s, 1, preseason, span(1, 12)...)
+	r, err := join(t, s, 1, 31, ptr[int64](12), nil, inMD1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withdraw := func(player int64) {
+		t.Helper()
+		if err := s.WithdrawAttestation(ctx, 4, 1, player, "Wrong person", admin, inMD1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	withdraw(12)
+	if err := voidOf(t, s, r.MembershipID, admin, inMD1.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	ro, _ := s.DACHRoster(ctx, 4, 1)
+	if !activeIDs(ro)[12] {
+		t.Fatalf("the departed player didn't return: %+v", ro)
+	}
+	if err := s.CheckDACHLineup(ctx, 11, 1, []int64{1, 2, 3, 12}, inMD2); !errors.Is(err, roster.ErrNotAttested) {
+		t.Fatalf("returned without an attestation: %v", err)
+	}
+
+	// Still found for their attestation, but not as someone to transfer.
+	c, err := s.DACHLatestStint(ctx, 4, 31)
+	if err != nil || !c.Voided || c.Active || c.Team.ID != 1 {
+		t.Fatalf("latest stint of the voided player: %+v %v", c, err)
+	}
+	withdraw(31)
+	if _, err := join(t, s, 3, 31, nil, nil, inMD2); !errors.Is(err, roster.ErrNotAttested) {
+		t.Fatalf("joins without an attestation: %v", err)
+	}
+	if err := s.AttestMinimumAge(ctx, 4, 1, 31, admin, inMD2); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := join(t, s, 3, 31, nil, nil, inMD2); err != nil || r.Kind != roster.KindAddition {
+		t.Fatalf("joins once attested again: %+v %v", r, err)
+	}
+	if c, err := s.DACHLatestStint(ctx, 4, 31); err != nil || c.Voided || c.Team.ID != 3 {
+		t.Fatalf("latest stint after joining: %+v %v", c, err)
+	}
+}

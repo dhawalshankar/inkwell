@@ -46,6 +46,7 @@ type DACHMember struct {
 	LeftAt                 *string
 	ImagePath              *string
 	PhotoConsent           bool
+	Attested               bool
 	// The addition or transfer was a mistake (VoidDACHAddition).
 	Voided bool
 }
@@ -222,12 +223,13 @@ func (s *Store) AuthorizeDACH(ctx context.Context, accountID, seasonID, teamID i
 }
 
 const memberColumns = `m.id, m.player_id, p.slug, p.name, m.kind, m.joined_at, m.effective_matchday, m.ruling, m.left_at,
-	p.image_path, EXISTS (SELECT 1 FROM player_photo_consents pc WHERE pc.player_id = p.id), m.voided_at IS NOT NULL`
+	p.image_path, EXISTS (SELECT 1 FROM player_photo_consents pc WHERE pc.player_id = p.id),
+	EXISTS (SELECT 1 FROM player_attestations a WHERE a.player_id = p.id AND a.kind = 'min_age_13'), m.voided_at IS NOT NULL`
 
 func scanMember(row interface{ Scan(...any) error }) (DACHMember, error) {
 	var m DACHMember
 	var effective sql.NullInt64
-	err := row.Scan(&m.MembershipID, &m.PlayerID, &m.Slug, &m.Name, &m.Kind, &m.JoinedAt, &effective, &m.Ruling, &m.LeftAt, &m.ImagePath, &m.PhotoConsent, &m.Voided)
+	err := row.Scan(&m.MembershipID, &m.PlayerID, &m.Slug, &m.Name, &m.Kind, &m.JoinedAt, &effective, &m.Ruling, &m.LeftAt, &m.ImagePath, &m.PhotoConsent, &m.Attested, &m.Voided)
 	if effective.Valid {
 		n := int(effective.Int64)
 		m.Effective = &n
@@ -640,6 +642,40 @@ func attestMinAge(ctx context.Context, tx *sql.Tx, playerID int64, name, team st
 	return auditPlayerEntry(ctx, tx, by, &playerID, "player.attest", name, map[string]any{"kind": "min_age_13", "team": team})
 }
 
+// WithdrawAttestation takes back a wrong attestation of the player's minimum
+// age. Until there is a new one, they can't be named for a duel or hand in a
+// deck; results already published stay.
+func (s *Store) WithdrawAttestation(ctx context.Context, seasonID, teamID, playerID int64, reason string, by *int64, now time.Time) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		if err := dachSeason(ctx, tx, seasonID); err != nil {
+			return err
+		}
+		team, err := dachTeamEntry(ctx, tx, seasonID, teamID)
+		if err != nil {
+			return err
+		}
+		if err := authorizeDACH(ctx, tx, by, seasonID, teamID, now, func(a roster.Actor) bool { return a.Admin }); err != nil {
+			return err
+		}
+		name, err := playerName(ctx, tx, playerID)
+		if err != nil {
+			return err
+		}
+		var at string
+		var attestedBy *int64
+		err = tx.QueryRowContext(ctx, "DELETE FROM player_attestations WHERE player_id = ? AND kind = 'min_age_13' RETURNING attested_at, attested_by", playerID).
+			Scan(&at, &attestedBy)
+		if errors.Is(err, sql.ErrNoRows) {
+			return roster.ErrNotAttested
+		}
+		if err != nil {
+			return err
+		}
+		return auditPlayerEntry(ctx, tx, by, &playerID, "player.attest_withdraw", name, map[string]any{"kind": "min_age_13", "team": team.name,
+			"reason": reason, "attested_at": at, "attested_by": attestedBy})
+	})
+}
+
 // SetTeamCountry sets where the team comes from (§2); an admin or its
 // manager may.
 func (s *Store) SetTeamCountry(ctx context.Context, seasonID, teamID int64, c roster.Country, by *int64, now time.Time) error {
@@ -856,9 +892,10 @@ func stintsAt(ctx context.Context, q querier, seasonID, teamID int64, at time.Ti
 }
 
 // CheckDACHLineup says whether the players may all be named for the team in
-// the match at time at (§9): distinct, on the roster then, and eligible from
-// the match's matchday. A refusal is an *IneligibleError. Passing an earlier
-// at checks a former lineup against the roster it was made from.
+// the match at time at (§9): distinct, on the roster then, attested 13+ now
+// and eligible from the match's matchday. A refusal is an *IneligibleError.
+// Passing an earlier at checks a former lineup against the roster it was
+// made from.
 func (s *Store) CheckDACHLineup(ctx context.Context, matchID, teamID int64, players []int64, at time.Time) error {
 	return checkDACHLineup(ctx, s.db, matchID, teamID, players, at)
 }
@@ -866,11 +903,7 @@ func (s *Store) CheckDACHLineup(ctx context.Context, matchID, teamID int64, play
 // checkDACHLineup lets a lineup write check inside its own transaction, so a
 // departure can't commit between the check and the write.
 func checkDACHLineup(ctx context.Context, q querier, matchID, teamID int64, players []int64, at time.Time) error {
-	seasonID, slot, err := fixtureSlot(ctx, q, matchID, teamID)
-	if err != nil {
-		return err
-	}
-	stints, err := stintsAt(ctx, q, seasonID, teamID, at)
+	eligible, err := dachDeckEligible(ctx, q, matchID, teamID, at)
 	if err != nil {
 		return err
 	}
@@ -880,29 +913,25 @@ func checkDACHLineup(ctx context.Context, q querier, matchID, teamID int64, play
 			return &IneligibleError{p, roster.ErrDuplicatePlayer}
 		}
 		seen[p] = true
-		st, ok := stints[p]
+		reason, ok := eligible[p]
 		if !ok {
-			return &IneligibleError{p, roster.ErrNotMember}
+			reason = roster.ErrNotMember
 		}
-		if err := st.Eligible(teamID, slot, at); err != nil {
-			return &IneligibleError{p, err}
+		if reason != nil {
+			return &IneligibleError{p, reason}
 		}
 	}
 	return nil
 }
 
 func (s *Store) DACHEligiblePlayers(ctx context.Context, matchID, teamID int64, at time.Time) ([]int64, error) {
-	seasonID, slot, err := fixtureSlot(ctx, s.db, matchID, teamID)
-	if err != nil {
-		return nil, err
-	}
-	stints, err := stintsAt(ctx, s.db, seasonID, teamID, at)
+	eligible, err := dachDeckEligible(ctx, s.db, matchID, teamID, at)
 	if err != nil {
 		return nil, err
 	}
 	out := []int64{}
-	for p, st := range stints {
-		if st.Eligible(teamID, slot, at) == nil {
+	for p, reason := range eligible {
+		if reason == nil {
 			out = append(out, p)
 		}
 	}

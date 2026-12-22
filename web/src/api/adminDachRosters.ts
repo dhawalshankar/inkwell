@@ -23,7 +23,7 @@ export type AdminDachTeam = DachRef & {
   issues: DachIssue[];
   review: boolean;
   lastDeparture: string | null;
-  players: { id: number; name: string }[];
+  players: { id: number; name: string; attested: boolean }[];
 };
 
 export type AdminDachChange = {
@@ -69,6 +69,8 @@ export type AdminDachCandidate = {
   division: number;
   // Still on that team's roster; false once released.
   active: boolean;
+  // Only had entries that were taken back: nothing to transfer.
+  voided: boolean;
 };
 
 const base = "/api/admin/dach-rosters";
@@ -119,4 +121,12 @@ export const useAdminDachCorrectStart = () =>
 export const useAdminDachVoid = () =>
   useRosterMutation((v: { season: number; membership: number; reason: string }) =>
     postJSON<AdminDachRosters>(`${base}/memberships/${v.membership}/void`, { season: v.season, reason: v.reason }),
+  );
+
+export const useAdminDachAttest = () =>
+  useRosterMutation((v: { season: number; player: number }) => postJSON<AdminDachRosters>(`${base}/players/${v.player}/attest`, { season: v.season }));
+
+export const useAdminDachWithdrawAttestation = () =>
+  useRosterMutation((v: { season: number; player: number; reason: string }) =>
+    postJSON<AdminDachRosters>(`${base}/players/${v.player}/attest/withdraw`, { season: v.season, reason: v.reason }),
   );

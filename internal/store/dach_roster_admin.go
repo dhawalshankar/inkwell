@@ -98,7 +98,7 @@ func (s *Store) DACHRosterOverview(ctx context.Context, seasonID int64, now time
 		for _, m := range ro.Active {
 			if m.Effective == nil {
 				out.Pending = append(out.Pending, DACHPendingRuling{team, m})
-			} else if *m.Effective <= out.NextSlot {
+			} else if m.Attested && *m.Effective <= out.NextSlot {
 				review.Eligible++
 			}
 		}
@@ -180,29 +180,32 @@ type DACHTransferCandidate struct {
 	Team       MatchTeam
 	Division   int
 	Active     bool
+	// Every stint they had this season was voided, so this is no transfer.
+	Voided bool
 }
 
 const transferCandidateQuery = `
 	SELECT p.id, p.slug, p.name, p.nickname,
 	       EXISTS (SELECT 1 FROM player_attestations a WHERE a.player_id = p.id AND a.kind = 'min_age_13'),
-	       t.id, t.slug, t.name, CASE WHEN st.is_qualifier THEN 0 ELSE st.division END, m.left_at IS NULL
+	       t.id, t.slug, t.name, CASE WHEN st.is_qualifier THEN 0 ELSE st.division END, m.left_at IS NULL, m.voided_at IS NOT NULL
 	FROM roster_memberships m
 	JOIN players p ON p.id = m.player_id
 	JOIN teams t ON t.id = m.team_id
 	JOIN season_teams st ON st.season_id = m.season_id AND st.team_id = m.team_id
-	WHERE m.season_id = ?1 AND m.voided_at IS NULL AND p.erased_at IS NULL AND (?2 IS NULL OR p.id = ?2)
-	  AND m.id = (SELECT m2.id FROM roster_memberships m2 WHERE m2.season_id = ?1 AND m2.player_id = p.id AND m2.voided_at IS NULL
-	              ORDER BY m2.left_at IS NULL DESC, m2.left_at DESC, m2.id DESC LIMIT 1)
+	WHERE m.season_id = ?1 AND p.erased_at IS NULL AND (?2 IS NULL OR p.id = ?2)
+	  AND m.id = (SELECT m2.id FROM roster_memberships m2 WHERE m2.season_id = ?1 AND m2.player_id = p.id
+	              ORDER BY m2.voided_at IS NULL DESC, m2.left_at IS NULL DESC, m2.left_at DESC, m2.id DESC LIMIT 1)
 	ORDER BY lower(p.name), p.slug`
 
 func scanTransferCandidate(row interface{ Scan(...any) error }) (DACHTransferCandidate, error) {
 	var c DACHTransferCandidate
-	err := row.Scan(&c.ID, &c.Slug, &c.Name, &c.Nickname, &c.Attested, &c.Team.ID, &c.Team.Slug, &c.Team.Name, &c.Division, &c.Active)
+	err := row.Scan(&c.ID, &c.Slug, &c.Name, &c.Nickname, &c.Attested, &c.Team.ID, &c.Team.Slug, &c.Team.Name, &c.Division, &c.Active, &c.Voided)
 	return c, err
 }
 
 // DACHTransferCandidates are players with q in their folded name or nickname
-// who have a stint on a roster of the season: only they can transfer (§9).
+// who have a stint on a roster of the season: only they can transfer (§9),
+// unless it was voided.
 func (s *Store) DACHTransferCandidates(ctx context.Context, seasonID int64, q string) ([]DACHTransferCandidate, error) {
 	needle := slugFold(q)
 	out := []DACHTransferCandidate{}
@@ -231,7 +234,8 @@ func (s *Store) DACHTransferCandidates(ctx context.Context, seasonID int64, q st
 }
 
 // DACHLatestStint is the player's current stint in the season, or else the
-// one they left last; ErrNoRoster if they have none.
+// one they left last, a voided one only if there is no other; ErrNoRoster if
+// they have none.
 func (s *Store) DACHLatestStint(ctx context.Context, seasonID, playerID int64) (DACHTransferCandidate, error) {
 	if err := dachSeason(ctx, s.db, seasonID); err != nil {
 		return DACHTransferCandidate{}, err
