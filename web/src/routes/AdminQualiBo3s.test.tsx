@@ -241,6 +241,6 @@ test("a qualifier rated for no season says so instead of offering the form", asy
   render();
   await user.click(await screen.findByRole("button", { name: "Einzelergebnisse: Wolkenschmiede Würzburg – Federkiel Freiburg" }));
   const dialog = within(await screen.findByRole("dialog"));
-  expect(dialog.getByText(/zählt für keine Saison-ELO/)).toBeInTheDocument();
+  expect(dialog.getByText(/keine ELO-Saison gesetzt/)).toBeInTheDocument();
   expect(dialog.queryByRole("button", { name: "Erfassen" })).not.toBeInTheDocument();
 });

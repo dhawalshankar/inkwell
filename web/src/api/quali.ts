@@ -16,6 +16,7 @@ export type Tournament = {
   timerEndsAt: number | null;
   decksPublished: boolean;
   seasonName: string | null;
+  ratingSeasonId: number | null;
   startsAt: string | null;
   registrationUntil: string | null;
   registrationOpen: boolean;
