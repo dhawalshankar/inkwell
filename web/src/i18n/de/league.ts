@@ -57,6 +57,7 @@ export const league = {
   postseason: {
     bracket: "Playoffs",
     projected: "Stand jetzt",
+    trophy: "Der Meister erhält den Wanderpokal.",
     semi: (n: number) => `Halbfinale ${n}`,
     final: "Finale",
     third: "Spiel um Platz 3",

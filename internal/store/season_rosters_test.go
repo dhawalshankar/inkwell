@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -46,10 +47,40 @@ func TestSeasonRostersIncludeDACHMemberships(t *testing.T) {
 	if err != nil || len(d.Roster) != 6 {
 		t.Fatalf("dashboard: %+v, %v", d, err)
 	}
-	for _, step := range d.Onboarding {
-		if step.Step == "roster" && !step.Done {
-			t.Error("a full roster isn't ticked off")
+	done := func(team int64) string {
+		t.Helper()
+		d, err := s.ManagerDashboard(ctx, team)
+		if err != nil {
+			t.Fatal(err)
 		}
+		var out []string
+		for _, step := range d.Onboarding {
+			if step.Done {
+				out = append(out, step.Step)
+			}
+		}
+		return strings.Join(out, " ")
+	}
+	// The rules ticked for Season 3 are the old ones.
+	if err := s.SetOnboardingStep(ctx, 1, "rules", true, nil, now); err != nil {
+		t.Fatal(err)
+	}
+	if got := done(1); len(d.Onboarding) != len(DACHOnboardingSteps) || got != "country dach_roster" {
+		t.Errorf("six attested players: %d steps, done %q", len(d.Onboarding), got)
+	}
+	if err := s.SetOnboardingStep(ctx, 1, "dach_rules", true, nil, now); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, s, "DELETE FROM player_attestations WHERE player_id = 1")
+	if got := done(1); got != "country dach_rules" {
+		t.Errorf("one player without the attestation: done %q", got)
+	}
+	mustExec(t, s, "INSERT INTO player_attestations (player_id, kind, attested_at) VALUES (1, 'min_age_13', '2027-01-01T00:00:00Z')")
+	if got := done(2); got != "country" {
+		t.Errorf("five players: done %q", got)
+	}
+	if got := done(4); got != "" {
+		t.Errorf("no country and no players: done %q", got)
 	}
 
 	mustExec(t, s, "INSERT OR IGNORE INTO warning_categories (id, name) VALUES (90, 'Test')")

@@ -20,10 +20,11 @@ const statusTone = { open: "warning", invoiced: "accent", paid: "success", waive
 
 export default function Billing() {
   const query = useAdminBilling(useSeasonParam());
+  const intro = query.data?.format === "dach2027" ? t.introDach : t.intro;
   const dialog = useDialog<Dialogs>();
   return (
     <div className="flex flex-col gap-4">
-      <p className="max-w-prose text-sm text-muted">{t.intro}</p>
+      <p className="max-w-prose text-sm text-muted">{intro}</p>
       <Query query={query} loading={<Skeleton className="h-64" />}>
         {(data) =>
           !data.season ? (

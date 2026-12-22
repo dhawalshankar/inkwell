@@ -19,6 +19,7 @@ const tournament: Tournament = {
   roundsTotal: 3,
   gamesPerMatch: 6,
   ratingSeasonId: null,
+  format: "legacy",
   publicVisible: true,
   timerEndsAt: null,
   decksPublished: false,

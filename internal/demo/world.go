@@ -300,7 +300,7 @@ func (w *world) finishLegacySeason() error {
 
 func (w *world) createSeason(name string, p calendar.Plan, current bool) (int64, error) {
 	id, err := w.st.CreateSeason(w.ctx, store.SeasonSettings{Name: name, StartsOn: calendar.Format(p.Start), PlayoffDivisions: 1,
-		DirectMoves: 2, StartElo: 1200, KFactor: 32, EloIncludesPlayoffs: true, EloPrizes: []int{25, 15, 10},
+		DirectMoves: 2, StartElo: 1200, KFactor: 32, EloIncludesPlayoffs: true,
 		CompetitionFormat: league.FormatDACH2027}, current, &w.admin)
 	if err != nil {
 		return 0, err

@@ -20,6 +20,8 @@ export const managerSurveys = {
   },
   billing: {
     intro: "Der Ligabeitrag eures Teams (Regelwerk §1.2). Bezahlt wird nicht über Inkwell; die Ligaleitung pflegt den Stand.",
+    introDach:
+      "Der Ligabeitrag eures Teams. Das Ligakonzept 2027 will möglichst ohne Beiträge auskommen (§12), entschieden ist das noch nicht. Bezahlt wird nicht über Inkwell; die Ligaleitung pflegt den Stand.",
     noSeason: "Gerade läuft keine Saison.",
     notEntered: (season: string) => `Euer Team ist für die ${season} nicht gemeldet.`,
     seasonTitle: (season: string) => `Beitrag ${season}`,

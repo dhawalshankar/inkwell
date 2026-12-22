@@ -14,11 +14,12 @@ const status = de.quali.status;
 export default function Qualifikation() {
   useTitle(t.title);
   const query = useTournamentCurrent();
+  const dach = query.data?.tournament?.format === "dach2027";
   return (
     <>
       <header className="mb-6">
         <h1 className="text-4xl sm:text-5xl">{t.title}</h1>
-        <p className="mt-2 max-w-prose text-muted">{t.intro}</p>
+        <p className="mt-2 max-w-prose text-muted">{dach ? t.introDach : t.intro}</p>
       </header>
       <Query query={query} loading={<Skeleton className="h-64" />}>
         {(data) =>
@@ -40,12 +41,13 @@ export default function Qualifikation() {
 
 function Info({ tournament, standings }: { tournament: Tournament; standings: Standing[] }) {
   const open = tournament.status === "setup" && registrationOpen(tournament);
+  const dach = tournament.format === "dach2027";
   const facts: [string, string][] = [
     [t.startsAt, tournament.startsAt ? (formatLongMatchDate(tournament.startsAt) ?? t.tbd) : t.tbd],
     [t.registrationUntil, tournament.registrationUntil ? (formatLongMatchDate(tournament.registrationUntil) ?? t.tbd) : t.tbd],
     [t.format, t.formatValue(tournament.roundsTotal)],
     [t.roundLength, t.minutes(tournament.roundMinutes)],
-    [t.season, tournament.seasonName ? t.seasonValue(tournament.seasonName) : t.tbd],
+    [t.season, dach ? t.seasonValueDach : tournament.seasonName ? t.seasonValue(tournament.seasonName) : t.tbd],
   ];
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -64,7 +66,7 @@ function Info({ tournament, standings }: { tournament: Tournament; standings: St
                 </div>
               ))}
             </dl>
-            <p className="text-sm text-muted">{t.formatHint}</p>
+            {!dach && <p className="text-sm text-muted">{t.formatHint}</p>}
             {tournament.info && <p className="text-sm whitespace-pre-line">{tournament.info}</p>}
             {tournament.status !== "setup" && (
               <div>

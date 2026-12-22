@@ -20,6 +20,7 @@ const tournament: Tournament = {
   roundsTotal: 3,
   gamesPerMatch: 6,
   ratingSeasonId: null,
+  format: "legacy",
   publicVisible: true,
   timerEndsAt: null,
   decksPublished: false,
@@ -105,6 +106,14 @@ const running: TournamentCurrent = {
 };
 
 const render = (route: string) => renderWithProviders(<App />, { route });
+
+test("/qualifikation names no format and no single place under the 2027 concept", async () => {
+  stubAPI({ "/api/public/tournament-current": { ...setup, tournament: { ...tournament, format: "dach2027" } } });
+  render("/qualifikation");
+  expect(await screen.findByText("Plätze in Division 2 der kommenden Saison")).toBeInTheDocument();
+  expect(screen.getByText(/Die besten steigen direkt in Division 2 auf/)).toBeInTheDocument();
+  expect(screen.queryByText(/drei Tische mit je zwei Spielen|Relegationsplatz/)).not.toBeInTheDocument();
+});
 
 test("/qualifikation shows dates, status and the teams, and links to the registration while it's open", async () => {
   stubAPI({ "/api/public/tournament-current": setup });

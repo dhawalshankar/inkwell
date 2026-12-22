@@ -74,6 +74,21 @@ test("/admin/saisons lists seasons with their rules", async () => {
   expect(screen.getByRole("link", { name: "Saisons" })).toHaveAttribute("aria-current", "page");
 });
 
+test("a season under the 2027 concept has no ELO prizes", async () => {
+  const calls = fakeSeasons();
+  const user = userEvent.setup();
+  render("/admin/saisons");
+  await user.click(await screen.findByRole("button", { name: "Neue Saison" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Neue Saison" }));
+  await user.type(dialog.getByLabelText("Name"), "Saison 4");
+  await user.type(dialog.getByLabelText("Saisonstart"), "2027-02-15");
+  await user.click(dialog.getByRole("combobox", { name: "Wettbewerbsformat" }));
+  await user.click(await screen.findByRole("option", { name: "Ligakonzept 2027 (DACH)" }));
+  expect(dialog.queryByLabelText("Preise für die Plätze")).not.toBeInTheDocument();
+  await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+  await vi.waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ competitionFormat: "dach2027", eloPrizes: [] }));
+});
+
 test("a new season starts from the newest one's settings", async () => {
   const calls = fakeSeasons();
   const user = userEvent.setup();

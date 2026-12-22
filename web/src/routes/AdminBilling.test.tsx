@@ -33,6 +33,7 @@ function fakeBilling() {
   const calls: Call[] = [];
   const data: AdminBilling = {
     season: seasons[0],
+    format: "legacy",
     seasons,
     dueOn: "2026-11-09",
     teams: [

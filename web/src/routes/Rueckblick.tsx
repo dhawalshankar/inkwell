@@ -50,7 +50,7 @@ function Podium({ label, team, icon, className }: { label: string; team: RecapTe
   );
 }
 
-function DivisionCard({ d, complete }: { d: RecapDivision; complete: boolean }) {
+function DivisionCard({ d, complete, dach }: { d: RecapDivision; complete: boolean; dach: boolean }) {
   return (
     <Card role="region" aria-label={d.division}>
       <CardHeader>
@@ -60,6 +60,7 @@ function DivisionCard({ d, complete }: { d: RecapDivision; complete: boolean }) 
         {d.champion ? (
           <div className="space-y-3">
             <Podium label={t.champion} team={d.champion} icon={<Trophy aria-hidden className="size-3.5 text-ink-amber" />} />
+            {dach && <p className="pl-1 text-sm text-muted">{t.trophy}</p>}
             <div className="flex flex-wrap gap-x-6 gap-y-3 pl-1">
               {d.runnerUp && <Podium label={t.runnerUp} team={d.runnerUp} icon={<Medal aria-hidden className="size-3.5 text-ink-steel" />} />}
               {d.third && <Podium label={t.third} team={d.third} icon={<Medal aria-hidden className="size-3.5 text-ink-ruby" />} />}
@@ -95,7 +96,7 @@ function DivisionCard({ d, complete }: { d: RecapDivision; complete: boolean }) 
                       {p.name}
                     </Link>
                     <span className="block truncate text-xs text-muted">
-                      {p.teamName} · {t.elo(p.elo, p.games)}
+                      {p.teamName} · {(dach ? t.eloBo3 : t.elo)(p.elo, p.games)}
                     </span>
                   </span>
                 </li>
@@ -129,7 +130,7 @@ function Recap({ data }: { data: RecapResponse }) {
       {!data.complete && data.seasonName && <p className="rounded-lg bg-surface-2 px-4 py-3 text-sm">{t.running(data.seasonName)}</p>}
       <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
         {data.divisions.map((d) => (
-          <DivisionCard key={d.divisionNo} d={d} complete={data.complete} />
+          <DivisionCard key={d.divisionNo} d={d} complete={data.complete} dach={data.format === "dach2027"} />
         ))}
       </div>
 

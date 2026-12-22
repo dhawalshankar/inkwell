@@ -25,6 +25,10 @@ export const manager = {
       logo: "Logo hochladen",
       roster: "Kader steht",
       rules: "Regelwerk gelesen",
+      country: "Land des Teams angeben",
+      dach_roster: "Kader gemeldet",
+      helpers: "Stellvertretung und Beobachter geklärt",
+      dach_rules: "Neue Regeln für 2027 gelesen",
       discord: "Dem Liga-Discord beigetreten",
     },
     hints: {
@@ -32,9 +36,17 @@ export const manager = {
       logo: "Bis dahin zeigen die Seiten ein Monogramm.",
       roster: "Genug Spieler im Kader der laufenden Saison (Regelwerk §1.0).",
       rules: "Ablauf, Fristen und Strafen stehen im Regelwerk.",
+      country: "Deutschland, Österreich oder die Schweiz.",
+      dach_roster:
+        "6 bis 12 Personen (Ligakonzept §9), jede mindestens 13 Jahre alt (§2). Das Alter bestätigt ihr vorläufig selbst, wenn ihr jemanden aufnehmt.",
+      helpers:
+        "Wer aus dem Kader den Manager vertritt (§9) und wer von außerhalb an euren Tischen beobachten darf (vorläufige Regelung). Beides ist freiwillig.",
+      dach_rules:
+        "Vier Matches im Best of 3 an einem Abend, Aufsicht durch beide Teams statt Table-Judges, Aufstellung und Decks spätestens 60 Minuten vorher. Einzelne Punkte hat der Ligarat noch nicht beschlossen.",
       discord: "Dort laufen Absprachen mit den Gegnern und Ankündigungen der Ligaleitung.",
     },
-    fix: { profile: "Zum Profil", logo: "Zum Logo", roster: "Zum Kader" },
+    fix: { profile: "Zum Profil", logo: "Zum Logo", roster: "Zum Kader", country: "Zum Kader", dach_roster: "Zum Kader" },
+    toRoster: "Zum Kader",
     toRules: "Zum Regelwerk",
     saveFailed: "Konnte nicht gespeichert werden.",
   },
@@ -69,7 +81,7 @@ export const manager = {
   },
   shipping: {
     intro:
-      "Wohin Preise gehen und an wen die Rechnung für den Ligabeitrag geht. Beides sieht nur die Ligaleitung, und nur wenn sie es für Versand oder Rechnung aufruft; jedes Anzeigen wird protokolliert.",
+      "Wohin die Liga euch etwas schickt und an wen die Rechnung für den Ligabeitrag geht. Beides sieht nur die Ligaleitung, und nur wenn sie es für Versand oder Rechnung aufruft; jedes Anzeigen wird protokolliert.",
     disabledTitle: "Adressen lassen sich noch nicht hinterlegen",
     disabledHint: "Sobald die Ligaleitung das freischaltet, könnt ihr hier eure Adressen eintragen. Bis dahin müsst ihr nichts tun.",
     name: "Name oder Verein",
@@ -90,8 +102,8 @@ export const manager = {
     kinds: {
       shipping: {
         addressTitle: "Versandadresse",
-        noAddress: "Noch keine Versandadresse. Ohne sie kann die Liga euch keine Preise schicken.",
-        deleteHint: "Preise kann die Liga dann erst wieder schicken, wenn ihr eine eintragt.",
+        noAddress: "Noch keine Versandadresse. Ohne sie kann die Liga euch nichts schicken.",
+        deleteHint: "Die Liga kann euch dann erst wieder etwas schicken, wenn ihr eine eintragt.",
       },
       billing: {
         addressTitle: "Rechnungsadresse",
@@ -197,7 +209,7 @@ export const manager = {
   dachRoster: {
     intro: (season: string, division: number) => (division ? `Der Kader in ${season} · Liga ${division}.` : `Der Kader in ${season} · Relegation.`),
     size: (n: number, max: number) => `${n} von ${max}`,
-    limits: (min: number, max: number) => `${min} bis ${max} gemeldete Personen (Ligakonzept §2). Spielen dürfen Personen ab 13 Jahren.`,
+    limits: (min: number, max: number) => `${min} bis ${max} gemeldete Personen (Ligakonzept §9). Spielen dürfen Personen ab 13 Jahren (§2).`,
     additions: (used: number, max: number) => `Nachnominierungen und Wechsel in dieser Saison: ${used} von ${max} (§9).`,
     issuesTitle: "Noch nicht startklar",
     issues: {

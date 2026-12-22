@@ -213,8 +213,10 @@ function SeasonDialog({ season, initial, onDone }: { season?: AdminSeason; initi
   const err = season ? updateSeason.error : createSeason.error;
   const dirty = JSON.stringify(form) !== JSON.stringify(toForm(initial));
 
+  const dach = form.competitionFormat === "dach2027";
+
   const save = () => {
-    const prizes = parsePrizes(form.prizes);
+    const prizes = dach ? [] : parsePrizes(form.prizes);
     if (!prizes) return setInvalid(t.prizesInvalid);
     setInvalid(undefined);
     const settings: SeasonSettings = {
@@ -318,14 +320,16 @@ function SeasonDialog({ season, initial, onDone }: { season?: AdminSeason; initi
             />
             {t.eloPlayoffsLabel}
           </label>
-          <Field
-            label={t.prizesLabel}
-            inputMode="numeric"
-            value={form.prizes}
-            error={invalid ?? fieldError(err, "eloPrizes")}
-            onChange={(e) => set("prizes", e.target.value)}
-            hint={t.prizesHint}
-          />
+          {!dach && (
+            <Field
+              label={t.prizesLabel}
+              inputMode="numeric"
+              value={form.prizes}
+              error={invalid ?? fieldError(err, "eloPrizes")}
+              onChange={(e) => set("prizes", e.target.value)}
+              hint={t.prizesHint}
+            />
+          )}
         </fieldset>
         <Field
           label={t.matchesPerDayLabel}
