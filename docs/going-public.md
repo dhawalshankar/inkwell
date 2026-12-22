@@ -35,14 +35,13 @@ How it is set up:
 - **`main` and `staging`** take pull requests with green CI only, from everyone, owners included: no direct pushes, no force pushes, no deletion (ruleset "Protected branches").
 - **`staging`** can only be merged into by an organization owner, because it deploys to the maintainer's machine (ruleset "Staging: owners only"). Contributors open pull requests against it.
 - **Nothing deploys from `main`** ([deployment.md](deployment.md)).
+- **Staging deploys through a Gitea mirror** that syncs only by hand ([deployment.md](deployment.md)). It replaced the old repository under the same name (now `apps/inkwell-archive`, read-only) and uses the webhook of the `apps` organization. Actions are off there, or Gitea would run `.github/workflows` on its own runner.
 - No approvals are required while there is one maintainer, since nobody can approve their own pull request.
 - Secret scanning with push protection and private vulnerability reporting are on. Workflow runs of outside contributors need an approval.
 
 Still to do:
 
 1. [ ] Organization: name a second owner so that one lost account doesn't lock everyone out. Two-factor login is required since 2026-12-22.
-2. [ ] Switch the staging deploy to a Gitea mirror ([deployment.md](deployment.md)): rename the old Gitea repository, remove its webhook and archive it, then create a pull mirror of the GitHub repository under the old name. Set its interval to 0, so that it syncs only by hand. Turn Actions off there, or Gitea runs `.github/workflows` on its own runner. Give the mirror the webhook to doco-cd.
-3. [ ] After the first sync, check that doco-cd deployed `staging`: the rewritten history shares no commits with the old one.
-4. [ ] Renovate: install the GitHub app for this repository.
+2. [ ] Renovate: install the GitHub app for this repository.
 
 A coding agent that uses an owner's login can change these rules. Give it a fine-grained token of its own that has "Pull requests: write" and "Contents: write", but not "Administration".
