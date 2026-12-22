@@ -6,7 +6,7 @@ Two separate switches: the **site** loses the login in front of it, and the **re
 
 | Question | Answer |
 |---|---|
-| Who runs the site: a private person or an association? | **Open.** Name and postal address go into the imprint, and that person or association is the controller under the GDPR. |
+| Who runs the site? | A private person for now, the repository's owner (2026-12-22). Their name and a postal address where they can be served go into the imprint, a PO box isn't enough, and they are the controller under the GDPR. If an association takes over, both legal pages change and the players are told. |
 | Is `docs/season-4.md` public? | **Open.** It lists proposals the council hasn't decided, and says so. Published history keeps it even if the file is deleted later. |
 | License | AGPL-3.0 (2026-12-22). |
 | Git history | Published, with the authors rewritten to the owner's GitHub account. The models stay as co-authors (2026-12-22). |
