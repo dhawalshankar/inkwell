@@ -100,6 +100,7 @@ const recap: RecapResponse = {
     {
       division: "Division 1",
       divisionNo: 1,
+      hasPlayoffs: true,
       leader: { rank: 1, team: "Night Owls", slug: "owls", points: 20, logoSlug: null, wins: 6, draws: 2, losses: 1, gameWins: 35, gameLosses: 19 },
       champion: { team: "Ink Crows", slug: "crows", logoSlug: null },
       runnerUp: { team: "Night Owls", slug: "owls", logoSlug: null },
@@ -108,7 +109,7 @@ const recap: RecapResponse = {
         { playerId: 1, name: "Zoe Weiß", teamName: "Ink Crows", slug: "zoe", division: "Division 1", imageUrl: null, elo: 1283, games: 6, wins: 6, losses: 0, peak: 1283, logoSlug: null, rank: 1, draws: 0, teamSlug: "crows", divisionNo: 1, prize: null },
       ],
     },
-    { division: "Division 2", divisionNo: 2, leader: null, champion: null, runnerUp: null, third: null, topPlayers: [] },
+    { division: "Division 2", divisionNo: 2, hasPlayoffs: true, leader: null, champion: null, runnerUp: null, third: null, topPlayers: [] },
   ],
   totals: { matches: 100, scheduled: 100, games: 586, overtimeGames: 35, overtimePercent: 6, drawnGames: 16, deciders: 6, players: 113, timedDraws: 0 },
   inks: {
@@ -120,6 +121,13 @@ const recap: RecapResponse = {
   seasonOptions: seasons,
   generatedAt: 0,
 };
+
+test("the recap doesn't wait for a final the division doesn't play", async () => {
+  stubAPI({ "/api/public/recap": { ...recap, format: "dach2027", divisions: [recap.divisions[0], { ...recap.divisions[1], hasPlayoffs: false }] } });
+  renderWithProviders(<Rueckblick />, { route: "/rueckblick" });
+  await screen.findByRole("region", { name: "Division 2" });
+  expect(screen.queryByText("Das Finale steht noch aus.")).not.toBeInTheDocument();
+});
 
 test("the recap shows champions, leaders, numbers, inks and wins", async () => {
   const fetch = stubAPI({ "/api/public/recap?season=1": recap });

@@ -37,14 +37,14 @@ function Postseason({ data, division }: { data: PostseasonResponse; division: nu
       {bracket && (
         <Card>
           <CardBody>
-            <Bracket division={bracket} />
+            <Bracket division={bracket} thirdPlace={data.format !== "dach2027"} />
           </CardBody>
         </Card>
       )}
       {plan && (
         <Card>
           <CardBody>
-            <RelegationPreview plan={plan} matches={data.relegation} />
+            <RelegationPreview plan={plan} matches={data.relegation} format={data.format} />
           </CardBody>
         </Card>
       )}

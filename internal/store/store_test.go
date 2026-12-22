@@ -477,7 +477,7 @@ func TestSeasonsCarryTheirRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := fmt.Sprint(seasons)
-	if want := "[{2 Saison 2 true {2 2}} {1 Saison 1 false {2 1}}]"; got != want {
+	if want := "[{2 Saison 2 true {2 2 false}} {1 Saison 1 false {2 1 false}}]"; got != want {
 		t.Fatalf("seasons = %s, want %s", got, want)
 	}
 	current, ok, err := s.CurrentSeason(context.Background())

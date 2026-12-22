@@ -114,6 +114,7 @@ export type RecapStanding = {
 export type RecapDivision = {
   division: string;
   divisionNo: number;
+  hasPlayoffs: boolean;
   leader: RecapStanding | null;
   champion: RecapTeam | null;
   runnerUp: RecapTeam | null;

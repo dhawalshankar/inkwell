@@ -116,6 +116,7 @@ func newRelegationMatch(k store.Knockout) relegationMatch {
 
 type relegationPlan struct {
 	DirectMoves         int         `json:"directMoves"`
+	Expansion           bool        `json:"expansion"` // nobody goes down or out directly
 	Down                []teamEntry `json:"down"`
 	Up                  []teamEntry `json:"up"`
 	Out                 []teamEntry `json:"out"`
@@ -144,6 +145,7 @@ type postseasonResponse struct {
 	Relegation        []relegationMatch    `json:"relegation"`
 	RelegationPreview *relegationPreview   `json:"relegationPreview"`
 	GeneratedAt       int64                `json:"generatedAt"`
+	Format            string               `json:"format"`
 }
 
 func (a *API) postseason(w http.ResponseWriter, r *http.Request) error {
@@ -156,12 +158,18 @@ func (a *API) postseason(w http.ResponseWriter, r *http.Request) error {
 		Divisions:   []postseasonDivision{},
 		Relegation:  []relegationMatch{},
 		GeneratedAt: time.Now().UnixMilli(),
+		Format:      formatName(league.FormatLegacy),
 	}
 	if sc.selected == nil {
 		writeJSON(w, resp)
 		return nil
 	}
 	ctx := r.Context()
+	format, err := a.store.SeasonCompetitionFormat(ctx, sc.selected.ID)
+	if err != nil {
+		return err
+	}
+	resp.Format = formatName(format)
 	tables, err := a.store.Standings(ctx, sc.selected.ID)
 	if err != nil {
 		return err
@@ -203,10 +211,12 @@ func (a *API) postseason(w http.ResponseWriter, r *http.Request) error {
 		}
 		resp.Divisions = append(resp.Divisions, d)
 	}
-	for _, k := range knockouts {
-		if k.Stage == "div1_relegation" || k.Stage == "qualifier_relegation" {
-			resp.Relegation = append(resp.Relegation, newRelegationMatch(k))
-		}
+	relegations, err := a.store.Relegations(ctx, sc.selected.ID)
+	if err != nil {
+		return err
+	}
+	for _, k := range relegations {
+		resp.Relegation = append(resp.Relegation, newRelegationMatch(k))
 	}
 
 	if div1, div2 := rows[1], rows[2]; div1 != nil && div2 != nil {
@@ -224,6 +234,7 @@ func (a *API) postseason(w http.ResponseWriter, r *http.Request) error {
 			Div2Ninth: at(div2, 9), Div2Tenth: at(div2, 10),
 			Plan: relegationPlan{
 				DirectMoves:         plan.DirectMoves,
+				Expansion:           rules.Expansion,
 				Down:                entries(plan.Down),
 				Up:                  entries(plan.Up),
 				Out:                 entries(plan.Out),

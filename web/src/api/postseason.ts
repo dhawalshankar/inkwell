@@ -62,6 +62,7 @@ export type RelegationMatch = {
 
 export type RelegationPlan = {
   directMoves: number;
+  expansion: boolean;
   down: TeamEntry[];
   up: TeamEntry[];
   out: TeamEntry[];
@@ -76,6 +77,7 @@ export type PostseasonResponse = {
   relegation: RelegationMatch[];
   relegationPreview: { plan: RelegationPlan } | null;
   generatedAt: number;
+  format: string;
 };
 
 export function usePostseason(season?: number) {

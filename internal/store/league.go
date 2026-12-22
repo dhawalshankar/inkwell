@@ -16,12 +16,13 @@ type Season struct {
 	Rules league.Rules `json:"-"`
 }
 
-const seasonColumns = "id, name, is_current, playoff_divisions, direct_moves, competition_format"
+const seasonColumns = `id, name, is_current, playoff_divisions, direct_moves, competition_format,
+	EXISTS (SELECT 1 FROM league_transitions lt WHERE lt.from_season_id = seasons.id AND lt.kind = 'expansion_2027')`
 
 func scanSeason(row interface{ Scan(...any) error }) (Season, error) {
 	var se Season
 	var format string
-	err := row.Scan(&se.ID, &se.Name, &se.Current, &se.Rules.PlayoffDivisions, &se.Rules.DirectMoves, &format)
+	err := row.Scan(&se.ID, &se.Name, &se.Current, &se.Rules.PlayoffDivisions, &se.Rules.DirectMoves, &format, &se.Rules.Expansion)
 	if format == string(league.FormatDACH2027) {
 		se.Rules = league.DACH2027Rules
 	}
@@ -181,6 +182,18 @@ func (k Knockout) Winner() string {
 }
 
 func (s *Store) Knockouts(ctx context.Context, seasonID int64) ([]Knockout, error) {
+	return s.knockouts(ctx, "m.season_id = ?1", seasonID)
+}
+
+// Relegations are the relegation matches after a season. A transition's duels are
+// played in the season they lead into, but belong to the one whose table they follow.
+func (s *Store) Relegations(ctx context.Context, seasonID int64) ([]Knockout, error) {
+	return s.knockouts(ctx, `m.stage IN ('div1_relegation', 'qualifier_relegation') AND m.season_id =
+		CASE WHEN EXISTS (SELECT 1 FROM transition_fixtures f WHERE f.match_id = m.id)
+		     THEN (SELECT to_season_id FROM league_transitions WHERE from_season_id = ?1) ELSE ?1 END`, seasonID)
+}
+
+func (s *Store) knockouts(ctx context.Context, where string, seasonID int64) ([]Knockout, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT m.id, m.stage, sa.division,
 		       ta.slug, ta.name, ta.logo_path IS NOT NULL, tb.slug, tb.name, tb.logo_path IS NOT NULL,
@@ -193,7 +206,7 @@ func (s *Store) Knockouts(ctx context.Context, seasonID int64) ([]Knockout, erro
 		JOIN teams ta ON ta.id = m.team_a
 		JOIN teams tb ON tb.id = m.team_b
 		LEFT JOIN games g ON g.match_id = m.id`+duelJoin+`
-		WHERE m.season_id = ? AND m.stage <> 'regular'
+		WHERE m.stage <> 'regular' AND `+where+`
 		GROUP BY m.id
 		ORDER BY m.scheduled_at, m.id`, seasonID)
 	if err != nil {

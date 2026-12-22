@@ -82,7 +82,7 @@ function Teams({ entries, division }: { entries: TeamEntry[]; division: number }
   return entries.length === 0 ? <span className="text-muted">—</span> : entries.map((e) => <Entry key={e.slug} entry={e} division={division} />);
 }
 
-export function RelegationPreview({ plan, matches }: { plan: RelegationPlan; matches: RelegationMatch[] }) {
+export function RelegationPreview({ plan, matches, format }: { plan: RelegationPlan; matches: RelegationMatch[]; format: string }) {
   const div1Match = matches.find((m) => m.type === "div1_relegation");
   const qualiMatch = matches.find((m) => m.type === "qualifier_relegation");
   const projected = matches.length === 0;
@@ -92,7 +92,7 @@ export function RelegationPreview({ plan, matches }: { plan: RelegationPlan; mat
         <h2 className="text-2xl">{t.relegation}</h2>
         {projected && <Badge>{t.projected}</Badge>}
       </div>
-      <p className="mb-3 text-sm text-muted">{t.model(plan.directMoves)}</p>
+      <p className="mb-3 text-sm text-muted">{plan.expansion ? t.modelExpansion : format === "dach2027" ? t.modelDach : t.model(plan.directMoves)}</p>
       <div className="grid gap-3 md:grid-cols-2">
         <section aria-label={t.betweenDivisions} className="frame bg-surface px-4 py-2 text-sm">
           <h3 className="pt-1 text-base">{t.betweenDivisions}</h3>

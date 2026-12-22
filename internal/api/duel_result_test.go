@@ -280,3 +280,22 @@ func TestDuelGamesInStatistics(t *testing.T) {
 		t.Errorf("crows' inks %+v", inks)
 	}
 }
+
+func TestOnlyLiga1PlaysOff(t *testing.T) {
+	a, s := duelResultsAPI(t)
+	exec(t, s, `INSERT INTO teams (id, slug, name) VALUES (5, 'owls', 'Owls');
+		INSERT INTO season_teams (season_id, team_id, division) VALUES (4, 5, 2), (3, 5, 2);`)
+	for _, tc := range []struct {
+		season, format string
+		second         bool // Division 2 plays off, too
+	}{{"4", "dach2027", false}, {"3", "legacy", true}} {
+		post := getJSON[postseasonResponse](t, a, "/api/public/postseason?season="+tc.season)
+		if post.Format != tc.format || (len(post.Divisions) == 2) != tc.second {
+			t.Errorf("season %s: format %s, %d brackets", tc.season, post.Format, len(post.Divisions))
+		}
+		divs := getJSON[recapResponse](t, a, "/api/public/recap?season="+tc.season).Divisions
+		if len(divs) != 2 || !divs[0].HasPlayoffs || divs[1].HasPlayoffs != tc.second {
+			t.Errorf("season %s: recap %+v", tc.season, divs)
+		}
+	}
+}

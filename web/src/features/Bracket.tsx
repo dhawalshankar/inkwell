@@ -104,7 +104,7 @@ function SlotCard({ slot }: { slot: Slot }) {
   );
 }
 
-export function Bracket({ division }: { division: PostseasonDivision }) {
+export function Bracket({ division, thirdPlace }: { division: PostseasonDivision; thirdPlace: boolean }) {
   const { semis, final, third } = slots(division);
   return (
     <div>
@@ -130,9 +130,11 @@ export function Bracket({ division }: { division: PostseasonDivision }) {
         <div className="flex flex-col justify-center">
           <SlotCard slot={final} />
         </div>
-        <div className="md:col-start-3 md:mt-3">
-          <SlotCard slot={third} />
-        </div>
+        {thirdPlace && (
+          <div className="md:col-start-3 md:mt-3">
+            <SlotCard slot={third} />
+          </div>
+        )}
       </div>
     </div>
   );
