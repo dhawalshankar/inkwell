@@ -30,7 +30,8 @@ type dachMemberJSON struct {
 	LeftAt       *string `json:"leftAt"`
 	PhotoURL     *string `json:"photoUrl"`
 	PhotoConsent bool    `json:"photoConsent"`
-	Attested     bool    `json:"attested"`
+	// Null for a former player: it says what holds now, on their new team.
+	Attested *bool `json:"attested"`
 }
 
 type dachRosterResponse struct {
@@ -180,7 +181,10 @@ func dachMembers(in []store.DACHMember) []dachMemberJSON {
 		out[i] = dachMemberJSON{
 			ID: m.PlayerID, MembershipID: m.MembershipID, Slug: m.Slug, Name: m.Name, Kind: string(m.Kind),
 			JoinedAt: m.JoinedAt, Effective: m.Effective, Ruling: m.Ruling, LeftAt: m.LeftAt,
-			PhotoURL: photoURL(store.Player{Slug: m.Slug, Photo: m.ImagePath}), PhotoConsent: m.PhotoConsent, Attested: m.Attested,
+			PhotoURL: photoURL(store.Player{Slug: m.Slug, Photo: m.ImagePath}), PhotoConsent: m.PhotoConsent,
+		}
+		if m.LeftAt == nil {
+			out[i].Attested = &m.Attested
 		}
 	}
 	return out

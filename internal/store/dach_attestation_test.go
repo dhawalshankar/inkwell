@@ -62,8 +62,12 @@ func TestWithdrawAttestation(t *testing.T) {
 		who  DuelWho
 		want string
 	}{"own manager": {duelMgrA, "attestation_a"}, "opponent": {duelMgrB, "lineup_a"}, "spectator": {duelNobody, "lineup_a"}} {
-		if got := duelView(t, s, c.who, duelRolling).Blockers; !slices.Equal(got, []string{c.want}) {
-			t.Errorf("%s sees %v, want %s", name, got, c.want)
+		v := duelView(t, s, c.who, duelRolling)
+		if !slices.Equal(v.Blockers, []string{c.want}) {
+			t.Errorf("%s sees %v, want %s", name, v.Blockers, c.want)
+		}
+		if own := c.want == "attestation_a"; v.Lineups.A.Submitted != own || (v.Lineups.A.Players != nil) != own {
+			t.Errorf("%s sees the lineup %+v", name, v.Lineups.A)
 		}
 	}
 

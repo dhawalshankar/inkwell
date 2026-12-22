@@ -1,6 +1,7 @@
 package draft
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -280,8 +281,11 @@ func (s DuelState) blockersFor(a DuelActor) []string {
 
 func (s DuelState) lineupJSON(side string, a DuelActor, reveal, lists bool) LineupJSON {
 	l := s.Lineups[side]
-	out := LineupJSON{Submitted: len(l) == DuelLineupSize}
 	own := a.own(side)
+	if !own && slices.ContainsFunc(l, func(e LineupSlot) bool { return s.lacksAttestation(e.Player) }) {
+		return LineupJSON{}
+	}
+	out := LineupJSON{Submitted: len(l) == DuelLineupSize}
 	if !own && !lists && !(reveal && a.participant()) {
 		return out
 	}
