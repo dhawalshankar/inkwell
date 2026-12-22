@@ -200,7 +200,7 @@ The schema is `001_schema.sql`, squashed on 2026-11-05 before any real data exis
 4. A migration lands on staging first. Before promoting it, test it on a copy of production data (`docs/deployment.md`, Staging).
 5. A step gets its ✅ once it's on staging.
 
-CI (`.github/workflows/ci.yml`) runs on PRs and on pushes to `main`/`staging`, on GitHub's runners: `go`, `web`, `e2e`, `compose`, `image` (an amd64 smoke build; doco-cd builds arm64 on the VM) and `secrets` (gitleaks over the whole history). All six are required for a merge.
+CI (`.github/workflows/ci.yml`) runs on PRs and on pushes to `main`/`staging`, on GitHub's runners: `go`, `web`, `e2e`, `compose`, `image` (an amd64 smoke build; doco-cd builds arm64 on the VM) and `secrets` (gitleaks over the whole history). All six are required for a merge. A PR that changes only `docs/` or the root's Markdown files skips `go`, `web`, `e2e` and `image`; pushes always run everything.
 
 ## Built so far (Phases 0–6)
 
