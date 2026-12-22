@@ -25,9 +25,9 @@ environment:
   PUBLIC_URL: https://inkwell-staging.siebert.ai
   DATA_PATH: /opt/apps/inkwell/staging
   APP_ENV_FILE: /opt/doco-cd/secrets/inkwell-staging.env
-  # Open to testers. The demo admin's password is in this repository, so this
-  # has to be "true" before the repository is public (docs/going-public.md).
-  SSO: "false"
+  # Always behind Pangolin's login: SEED=demo offers the demo admin to every
+  # visitor, with one click.
+  SSO: "true"
   # Fill an empty database with the fixture league (testdata/demo/) and add new
   # demo files on later deploys; a database with other data is left alone.
   SEED: demo

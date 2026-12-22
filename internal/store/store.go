@@ -73,7 +73,7 @@ const demoMarker = "demo_seed"
 
 // SeedDemo loads the numbered demo files (NNN_*.sql) from dir, like migrations
 // for fixture data:
-//   - into a database without seasons or teams, all of them, and it marks the
+//   - into a database without seasons, teams or accounts, all of them, and it marks the
 //     database as a demo database;
 //   - into a demo database, the files after the last one it loaded, so data
 //     added in later files reaches a demo database that is already in use;
@@ -108,7 +108,7 @@ func (s *Store) SeedDemo(ctx context.Context, dir fs.FS) ([]string, error) {
 		if err == sql.ErrNoRows {
 			var hasData bool
 			err = tx.QueryRowContext(ctx,
-				"SELECT EXISTS (SELECT 1 FROM seasons) OR EXISTS (SELECT 1 FROM teams)").Scan(&hasData)
+				"SELECT EXISTS (SELECT 1 FROM seasons) OR EXISTS (SELECT 1 FROM teams) OR EXISTS (SELECT 1 FROM accounts)").Scan(&hasData)
 			if err == nil && hasData {
 				return ErrNotEmpty
 			}

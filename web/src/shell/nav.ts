@@ -121,7 +121,13 @@ export type PageSlug = (typeof pageSlugs)[number];
 
 // What the API says has content (/api/public/site); undefined while it loads,
 // when only the league's own pages show.
-export type SiteContent = { pages: string[]; areas: Partial<Record<Area, boolean>> };
+export type SiteContent = {
+  pages: string[];
+  areas: Partial<Record<Area, boolean>>;
+  demoLogins?: DemoLogin[];
+};
+
+export type DemoLogin = { name: string; email: string; password: string };
 
 // Pages that carry more than their text: Mitmachen has the contact form.
 const alwaysShown: readonly PageSlug[] = ["mitmachen"];

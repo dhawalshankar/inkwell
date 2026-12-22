@@ -141,7 +141,7 @@ Go + SQLite + React: one static binary and one SQLite file on the shared arm64 V
 The schema is `001_schema.sql`, squashed on 2026-11-05 before any real data existed; a database migrated by the old files is refused (`ErrPreSquash`). New migrations are numbered files in `internal/store/migrations/`. The runner counts applied files, so numbers must land in order, and a deployed migration never changes. Imported rows keep `source_id` (unique) for idempotent re-import. Times are RFC 3339 text in UTC, calendar days `YYYY-MM-DD`.
 
 - `001_schema.sql`:
-  - `meta` (`data_version`, `cards_synced_at`, `demo_seed`, `schema_baseline`)
+  - `meta` (`data_version`, `cards_synced_at`, `demo_seed`, `demo_logins`, `schema_baseline`)
   - `seasons`, with rules and ELO settings: `playoff_divisions`, `direct_moves`, `start_elo`, `k_factor`, `elo_includes_playoffs`, `elo_prizes`
   - `teams`, `players`, `season_teams` (division, `is_qualifier`), `rosters` (role captain/player/sub), `matchdays` (dates, `set_no`)
   - `matches`: stage `regular|semi1|semi2|final|third|div1_relegation|qualifier_relegation`, plus `scheduled_at`, `published`, `has_result`, official `score_a/b`, `is_live`, `featured`, `blind_mode`, `judge_id`/`streamer_id` (account ids, no FK yet)

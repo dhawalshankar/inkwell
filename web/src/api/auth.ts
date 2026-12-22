@@ -6,6 +6,23 @@ export type Role = "admin" | "manager" | "judge" | "streamer";
 
 export type Account = { id: number; email: string; name: string; roles: Role[] };
 
+// The role dashboards. An admin passes every role check, so sees them all.
+export const dashboards: { role: Role; to: string }[] = [
+  { role: "manager", to: "/manager" },
+  { role: "judge", to: "/judge" },
+  { role: "streamer", to: "/streamer" },
+  { role: "admin", to: "/admin" },
+];
+
+const dashboardOf = (path: string) => dashboards.find((d) => path.split(/[?#]/)[0] === d.to || path.startsWith(`${d.to}/`));
+
+export const isDashboard = (path: string) => !!dashboardOf(path);
+
+export function mayOpen(path: string, roles: readonly Role[]) {
+  const d = dashboardOf(path);
+  return !d || roles.includes("admin") || roles.includes(d.role);
+}
+
 export type MeResponse = { account: Account | null };
 
 export type LinkKind = "invite" | "reset";
@@ -69,6 +86,14 @@ export function useLink(kind: LinkKind, token: string) {
 }
 
 // safeNext is the path to return to after logging in: only a path on this site.
+// The browser's own parser decides, since it drops tabs and resolves dots.
 export function safeNext(next: string | null) {
-  return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/konto";
+  if (!next?.startsWith("/")) return "/konto";
+  try {
+    const url = new URL(next, window.location.origin);
+    const path = url.pathname + url.search + url.hash;
+    return url.origin === window.location.origin && !path.startsWith("//") ? path : "/konto";
+  } catch {
+    return "/konto";
+  }
 }

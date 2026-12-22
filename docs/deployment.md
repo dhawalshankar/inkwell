@@ -49,10 +49,12 @@ To see what a stack will look like without deploying it, pass the block's `envir
 
 With `SEED=demo`, an empty database is filled with the fixture league. The demo data is numbered files like migrations (`testdata/demo/NNN_*.sql`): each start loads only files newer than the last one loaded (`meta.demo_seed`), so don't edit a merged one, add another. A database that had data before the first seed is never touched.
 
-The demo league's accounts, admin included, have passwords that are in this repository. Keep real data, real mail servers and real webhooks off a staging site that has no login in front.
+The demo league's accounts, admin included, have passwords that are in this repository. So staging always has Pangolin's login in front (`SSO: "true"`), and testers need an account there.
+
+A demo site offers these accounts for switching with one click, on the login page and in the account menu. The buttons send the email and password to the normal login; nothing logs in without a password. The logins are data, not code (`testdata/demo/016_logins.sql`), and the site offers them only if both are true: the server runs with `SEED=demo`, and the seed filled this very database. The seed leaves a database with seasons, teams or accounts alone, so neither the wrong setting nor a restored backup of staging is enough on its own. It isn't behind a build flag on purpose: staging would then test a different build than production runs.
 
 - **Start over:** `docker compose -p inkwell-staging stop`, `sudo rm /opt/apps/inkwell/staging/inkwell.db*`, `docker compose -p inkwell-staging start`.
-- **Test a migration on real data:** set `SSO: "true"` for staging and deploy that first. Then stop the staging stack, `sudo rsync -a --delete /opt/apps/inkwell/data/ /opt/apps/inkwell/staging/`, and start it.
+- **Test a migration on real data:** stop the staging stack, `sudo rsync -a --delete /opt/apps/inkwell/data/ /opt/apps/inkwell/staging/`, and start it.
 - **Remove it:** `docker compose -p inkwell-staging down`.
 
 ### Rollback

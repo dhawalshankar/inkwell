@@ -1,8 +1,9 @@
-import { CircleUser, LayoutDashboard, LogIn, LogOut, Star, UserRound } from "lucide-react";
+import { ArrowRightLeft, CircleUser, LayoutDashboard, LogIn, LogOut, Star, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
-import { useLogout, useMe, type Role } from "../api/auth";
+import { dashboards, isDashboard, useLogout, useMe } from "../api/auth";
 import { useTeams } from "../api/teams";
+import { useDemoLogins } from "../features/demoLogins";
 import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
 import { useMyTeam } from "../lib/myTeam";
@@ -25,17 +26,6 @@ import { useNav } from "./useNav";
 import { ThemeMenu } from "./ThemeMenu";
 
 const container = "mx-auto w-full px-4";
-
-// The role dashboards. An admin passes every role check, so sees them all.
-const dashboards: { role: Role; to: string; label: string }[] = [
-  { role: "manager", to: "/manager", label: de.manager.title },
-  { role: "judge", to: "/judge", label: de.judge.title },
-  { role: "streamer", to: "/streamer", label: de.streamer.title },
-  { role: "admin", to: "/admin", label: de.admin.title },
-];
-
-// Dashboards get the wider layout their sidebar and tables need.
-const isDashboard = (pathname: string) => dashboards.some((d) => pathname === d.to || pathname.startsWith(`${d.to}/`));
 
 function Brand() {
   return (
@@ -95,6 +85,7 @@ function AccountMenu() {
   const logout = useLogout();
   const navigate = useNavigate();
   const toast = useToast();
+  const demo = useDemoLogins();
   if (isPending) return null;
   if (!account) return <HeaderLogin />;
   const mine = dashboards.filter((d) => account.roles.includes(d.role) || account.roles.includes("admin"));
@@ -115,7 +106,7 @@ function AccountMenu() {
           <CircleUser />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="max-w-72">
+      <DropdownMenuContent className="max-h-(--radix-dropdown-menu-content-available-height) max-w-72 overflow-y-auto">
         <DropdownMenuLabel className="font-normal">
           {de.auth.signedInAs} <span className="block truncate font-semibold text-text">{account.name}</span>
         </DropdownMenuLabel>
@@ -131,7 +122,7 @@ function AccountMenu() {
             {mine.map((d) => (
               <DropdownMenuItem key={d.to} asChild>
                 <Link to={d.to} className="text-text no-underline">
-                  <LayoutDashboard /> {d.label}
+                  <LayoutDashboard /> {de[d.role].title}
                 </Link>
               </DropdownMenuItem>
             ))}
@@ -141,6 +132,21 @@ function AccountMenu() {
         <DropdownMenuItem disabled={logout.isPending} onSelect={doLogout}>
           <LogOut /> {de.auth.logout}
         </DropdownMenuItem>
+        {demo.logins.length > 0 && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>{de.auth.demoLogins}</DropdownMenuLabel>
+            {demo.logins.map((l) => (
+              <DropdownMenuItem
+                key={l.email}
+                disabled={demo.isPending || l.email === account.email}
+                onSelect={() => demo.login(l, (e) => toast({ title: de.auth.demoFailed(l.name), description: e.message, tone: "danger" }))}
+              >
+                <ArrowRightLeft /> {l.name}
+              </DropdownMenuItem>
+            ))}
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

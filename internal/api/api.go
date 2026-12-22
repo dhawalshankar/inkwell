@@ -44,6 +44,8 @@ type API struct {
 	jobs *jobs.Scheduler
 	// The community view of the latest data version (communityView).
 	community communityCache
+	// Offers a demo database's logins; false wherever SEED isn't demo.
+	demoLogins bool
 }
 
 // New serves /api/ and /calendar.ics; publicURL is the site's base URL for links

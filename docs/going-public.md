@@ -30,7 +30,7 @@ Later changes to integrations or retention periods mean updating the published p
 
 It belongs to a GitHub organization on the free plan, owned by a personal account. The organization can later get a second owner or pass to an association without moving the repository.
 
-1. [ ] `.doco-cd.yml`: `SSO: "true"` for staging, merged and checked **before** the repository is public. The demo admin's password is in `testdata/demo/003_admin.sql`, and an admin can point the server at any mail host or webhook.
+1. [ ] Check from a private window that staging asks for Pangolin's login (`SSO: "true"` in `.doco-cd.yml`). The demo admin's password is in `testdata/demo`, and an admin can point the server at any mail host or webhook.
 2. [ ] Personal account: two-factor login; under Settings → Emails, keep the address private and block pushes that expose it. The noreply address there is the one for the commits.
 3. [ ] Organization: require two-factor login, base permission "Read", and name a second owner so that one lost account doesn't lock everyone out.
 4. [ ] Merge or close the open pull requests on Gitea, and stop merging there until step 9 is done: the rewrite gives every commit a new hash.
