@@ -219,50 +219,52 @@ func updatePlayer(ctx context.Context, tx *sql.Tx, id int64, p PlayerSettings, b
 // nor submitted a deck, with the old slugs that led to them. Their photo file,
 // once unused, is left to the file sweep (internal/jobs).
 func (s *Store) DeletePlayer(ctx context.Context, id int64, by *int64) error {
-	return s.Write(ctx, func(tx *sql.Tx) error {
-		p, err := playerAdmin(ctx, tx, id, 0)
-		if err != nil {
-			return err
-		}
-		if p.Seasons > 0 || p.Games > 0 || p.Decks > 0 {
-			return ErrPlayerInUse
-		}
-		warned, err := hasWarnings(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		if warned {
-			return ErrPlayerInUse
-		}
-		captured, err := hasCapturedTables(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		if captured {
-			return ErrPlayerInUse
-		}
-		rostered, err := hasDACHRosterHistory(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		if rostered {
-			return ErrPlayerRostered
-		}
-		linked, err := hasAccountHistory(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		if linked {
-			return ErrPlayerAccountHistory
-		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM player_aliases WHERE slug = ?", p.Slug); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM players WHERE id = ?", id); err != nil {
-			return err
-		}
-		return auditPlayerEntry(ctx, tx, by, &id, "player.delete", p.Name, nil)
-	})
+	return s.Write(ctx, func(tx *sql.Tx) error { return deletePlayer(ctx, tx, id, by) })
+}
+
+func deletePlayer(ctx context.Context, tx *sql.Tx, id int64, by *int64) error {
+	p, err := playerAdmin(ctx, tx, id, 0)
+	if err != nil {
+		return err
+	}
+	if p.Seasons > 0 || p.Games > 0 || p.Decks > 0 {
+		return ErrPlayerInUse
+	}
+	warned, err := hasWarnings(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if warned {
+		return ErrPlayerInUse
+	}
+	captured, err := hasCapturedTables(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if captured {
+		return ErrPlayerInUse
+	}
+	rostered, err := hasDACHRosterHistory(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if rostered {
+		return ErrPlayerRostered
+	}
+	linked, err := hasAccountHistory(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if linked {
+		return ErrPlayerAccountHistory
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM player_aliases WHERE slug = ?", p.Slug); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM players WHERE id = ?", id); err != nil {
+		return err
+	}
+	return auditPlayerEntry(ctx, tx, by, &id, "player.delete", p.Name, nil)
 }
 
 // hasCapturedTables says whether a dach2027 duel result or a qualifier Bo3

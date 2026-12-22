@@ -50,7 +50,7 @@ export const managerQuali = {
     removePlayer: "Aus dem Kader nehmen",
     removeBlocked: "Hat ein Deck",
     removeTitle: (name: string) => `${name} aus dem Kader nehmen?`,
-    removeHint: "Die Person verschwindet aus dem Turnierkader.",
+    removeHint: "Die Person verschwindet aus dem Turnierkader. Kommt sie sonst nirgends vor, verschwindet auch ihre Seite.",
     removed: "Aus dem Kader genommen.",
     playerTitleNew: "Person hinzufügen",
     playerTitleEdit: (name: string) => `${name} bearbeiten`,

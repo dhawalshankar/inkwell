@@ -5,7 +5,6 @@ import { useAdminSeasons } from "../../api/admin";
 import {
   useAdminTournament,
   useAdminTournaments,
-  useApproveRegistration,
   useCheckIn,
   useCreateTournament,
   useDeclineRegistration,
@@ -37,6 +36,7 @@ import { TextArea } from "../../features/TextArea";
 import { de } from "../../i18n/de";
 import { clock, useNow } from "../../lib/countdown";
 import { formatDateTime, localInBerlin } from "../../lib/format";
+import { ApproveDialog } from "./QualiApprove";
 import { Bo3CaptureBadge, Bo3CaptureSummary, QualiBo3Dialog, useBo3Capture, type Bo3Capture } from "./QualiBo3s";
 import { RatingCard, RatingDialog } from "./QualiRating";
 import {
@@ -151,7 +151,7 @@ export default function Qualifikation() {
             />
           ),
           roster: (r) => <RosterDialog registration={r} />,
-          approve: (r) => <ApproveDialog tournament={selected!.id} registration={r} onDone={dialog.close} onInvite={(a) => dialog.open("invite", a)} />,
+          approve: (r) => <ApproveDialog data={detail.data!} registration={r} onDone={dialog.close} onInvite={(a) => dialog.open("invite", a)} />,
           invite: (a) => <InviteDialog approval={a} />,
           decline: (r) => <DeclineDialog registration={r} onDone={dialog.close} />,
           drop: (p) => <DropDialog participant={p} onDone={dialog.close} />,
@@ -693,40 +693,6 @@ function RosterDialog({ registration }: { registration: AdminRegistration }) {
         </div>
       </div>
     </DialogContent>
-  );
-}
-
-function ApproveDialog({
-  tournament,
-  registration,
-  onDone,
-  onInvite,
-}: {
-  tournament: number;
-  registration: AdminRegistration;
-  onDone: () => void;
-  onInvite: (a: Approval) => void;
-}) {
-  const approve = useApproveRegistration(tournament);
-  const toast = useToast();
-  return (
-    <ConfirmDialog
-      tone="primary"
-      title={t.approveTitle(registration.teamName)}
-      description={t.approveHint}
-      action={t.approve}
-      pending={approve.isPending}
-      error={approve.error?.message}
-      onConfirm={() =>
-        approve.mutate(registration.id, {
-          onSuccess: (a) => {
-            toast({ title: t.approved(a.team.name), tone: "success" });
-            if (a.link) onInvite(a);
-            else onDone();
-          },
-        })
-      }
-    />
   );
 }
 
