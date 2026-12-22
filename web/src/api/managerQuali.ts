@@ -3,7 +3,7 @@ import { getJSON, postFile, postJSON } from "./client";
 import type { DeckCheck, DeckProblem } from "./managerDecks";
 import type { Standing, Tournament } from "./quali";
 
-export type QualiPlayer = { id: number; slug: string; name: string; nickname: string | null; photoUrl: string | null; hasDeck: boolean };
+export type QualiPlayer = { id: number; slug: string; name: string; nickname: string | null; photoUrl: string | null; hasDeck: boolean; editable: boolean };
 
 export type QualiDeck = {
   slot: number;

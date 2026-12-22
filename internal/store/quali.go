@@ -24,6 +24,9 @@ var (
 	ErrPlayerHasDeck       = errors.New("player has a deck")
 	ErrDecksClosed         = errors.New("decks can't change once the tournament runs")
 	ErrDeckPlayerUsed      = errors.New("player has another deck")
+	ErrRegistrationPlayers = errors.New("the chosen players don't fit the registration's names")
+	ErrPlayerInTournament  = errors.New("player is on a roster of this tournament already")
+	ErrPlayerKeptElsewhere = errors.New("another team keeps this player")
 )
 
 const MaxTRoster = 8
@@ -192,8 +195,9 @@ func pendingRegistration(ctx context.Context, tx *sql.Tx, id int64) (QualiRegist
 // names the league team it is; nil creates a new, inactive team with the
 // registered name, which fails if a team has that name already. Its players
 // become the participant's roster, and the contact becomes the team's
-// manager, with an invite if needed.
-func (s *Store) ApproveRegistration(ctx context.Context, id int64, teamID *int64, by *int64, now time.Time) (Approval, error) {
+// manager, with an invite if needed. known names, for each registered player
+// in order, the existing player they are; nil, or a nil entry, creates one.
+func (s *Store) ApproveRegistration(ctx context.Context, id int64, teamID *int64, known []*int64, by *int64, now time.Time) (Approval, error) {
 	var out Approval
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		r, t, err := pendingRegistration(ctx, tx, id)
@@ -205,6 +209,9 @@ func (s *Store) ApproveRegistration(ctx context.Context, id int64, teamID *int64
 		}
 		if r.Email == nil {
 			return ErrBadEmail
+		}
+		if known != nil && len(known) != len(r.Players) {
+			return ErrRegistrationPlayers
 		}
 		if teamID == nil {
 			created, err := createQualiTeam(ctx, tx, r.TeamName, by)
@@ -231,8 +238,15 @@ func (s *Store) ApproveRegistration(ctx context.Context, id int64, teamID *int64
 			t.ID, team.ID, t.ID, stamp(now)).Scan(&out.ParticipantID); err != nil {
 			return err
 		}
-		for _, p := range r.Players {
-			if _, err := addTPlayer(ctx, tx, out.ParticipantID, p, by, now); err != nil {
+		matched := 0
+		for i, p := range r.Players {
+			if known != nil && known[i] != nil {
+				matched++
+				err = addKnownTPlayer(ctx, tx, t.ID, out.ParticipantID, *known[i], now)
+			} else {
+				_, err = addTPlayer(ctx, tx, out.ParticipantID, p, by, now)
+			}
+			if err != nil {
 				return err
 			}
 		}
@@ -248,7 +262,7 @@ func (s *Store) ApproveRegistration(ctx context.Context, id int64, teamID *int64
 			return err
 		}
 		return audit(ctx, tx, by, "quali.approve", t.Name, map[string]any{"team": team.Name, "created": out.CreatedTeam,
-			"players": len(r.Players)})
+			"players": len(r.Players), "knownPlayers": matched})
 	})
 	return out, err
 }
@@ -311,13 +325,16 @@ type TPlayer struct {
 	// ImagePath once public (see shownPhoto).
 	ShownPath *string
 	HasDeck   bool
+	// Whether the team may change their name and photo (see keptBy).
+	Kept bool
 }
 
 func (s *Store) TournamentRoster(ctx context.Context, participantID int64) ([]TPlayer, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT pl.id, pl.slug, pl.name, pl.nickname, pl.image_path, `+shownPhoto+`,
-		       EXISTS (SELECT 1 FROM t_decks d WHERE d.participant_id = r.participant_id AND d.player_id = pl.id)
-		FROM t_roster r JOIN players pl ON pl.id = r.player_id
+		       EXISTS (SELECT 1 FROM t_decks d WHERE d.participant_id = r.participant_id AND d.player_id = pl.id),
+		       `+keptBy("own.team_id")+`
+		FROM t_roster r JOIN players pl ON pl.id = r.player_id JOIN participants own ON own.id = r.participant_id
 		WHERE r.participant_id = ? AND pl.erased_at IS NULL
 		ORDER BY r.added_at, pl.id`, participantID)
 	if err != nil {
@@ -327,7 +344,7 @@ func (s *Store) TournamentRoster(ctx context.Context, participantID int64) ([]TP
 	out := []TPlayer{}
 	for rows.Next() {
 		var p TPlayer
-		if err := rows.Scan(&p.ID, &p.Slug, &p.Name, &p.Nickname, &p.ImagePath, &p.ShownPath, &p.HasDeck); err != nil {
+		if err := rows.Scan(&p.ID, &p.Slug, &p.Name, &p.Nickname, &p.ImagePath, &p.ShownPath, &p.HasDeck, &p.Kept); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -335,13 +352,43 @@ func (s *Store) TournamentRoster(ctx context.Context, participantID int64) ([]TP
 	return out, rows.Err()
 }
 
-func addTPlayer(ctx context.Context, tx *sql.Tx, participantID int64, p RegistrationPlayer, by *int64, now time.Time) (int64, error) {
+func tRosterSpace(ctx context.Context, tx *sql.Tx, participantID int64) error {
 	var n int
 	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM t_roster WHERE participant_id = ?", participantID).Scan(&n); err != nil {
-		return 0, err
+		return err
 	}
 	if n >= MaxTRoster {
-		return 0, ErrTRosterFull
+		return ErrTRosterFull
+	}
+	return nil
+}
+
+func addKnownTPlayer(ctx context.Context, tx *sql.Tx, tournamentID, participantID, playerID int64, now time.Time) error {
+	if err := tRosterSpace(ctx, tx, participantID); err != nil {
+		return err
+	}
+	p, err := playerAdmin(ctx, tx, playerID, 0)
+	if err != nil {
+		return err
+	}
+	if p.Erased {
+		return ErrPlayerErased
+	}
+	var playing bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM t_roster r JOIN participants p ON p.id = r.participant_id
+		WHERE p.tournament_id = ? AND r.player_id = ?)`, tournamentID, playerID).Scan(&playing); err != nil {
+		return err
+	}
+	if playing {
+		return ErrPlayerInTournament
+	}
+	_, err = tx.ExecContext(ctx, "INSERT INTO t_roster (participant_id, player_id, added_at) VALUES (?, ?, ?)", participantID, playerID, stamp(now))
+	return err
+}
+
+func addTPlayer(ctx context.Context, tx *sql.Tx, participantID int64, p RegistrationPlayer, by *int64, now time.Time) (int64, error) {
+	if err := tRosterSpace(ctx, tx, participantID); err != nil {
+		return 0, err
 	}
 	slug, err := freePlayerSlug(ctx, tx, playerSlug(p.Name))
 	if err != nil {
@@ -351,8 +398,43 @@ func addTPlayer(ctx context.Context, tx *sql.Tx, participantID int64, p Registra
 	if err != nil {
 		return 0, err
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO t_roster (participant_id, player_id, added_at) VALUES (?, ?, ?)", participantID, id, stamp(now))
+	_, err = tx.ExecContext(ctx, "INSERT INTO t_roster (participant_id, player_id, added_at, new_player) VALUES (?, ?, ?, 1)", participantID, id, stamp(now))
 	return id, err
+}
+
+func tournamentNewPlayers(ctx context.Context, tx *sql.Tx, tournamentID int64) ([]int64, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT r.player_id FROM t_roster r JOIN participants p ON p.id = r.participant_id
+		WHERE p.tournament_id = ? AND r.new_player ORDER BY r.player_id`, tournamentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// deleteUnusedPlayer removes a player created for a tournament roster they
+// are no longer on, unless something else names them by now.
+func deleteUnusedPlayer(ctx context.Context, tx *sql.Tx, id int64, by *int64) error {
+	var named bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM t_roster WHERE player_id = ?1)
+		OR EXISTS (SELECT 1 FROM t_decks WHERE player_id = ?1)
+		OR EXISTS (SELECT 1 FROM community_players WHERE player_id = ?1)
+		OR EXISTS (SELECT 1 FROM players WHERE id = ?1 AND erased_at IS NOT NULL)`, id).Scan(&named); err != nil || named {
+		return err
+	}
+	err := deletePlayer(ctx, tx, id, by)
+	if errors.Is(err, ErrPlayerInUse) {
+		return nil
+	}
+	return err
 }
 
 func writableParticipant(ctx context.Context, tx *sql.Tx, participantID int64) (*TournamentState, *TParticipant, error) {
@@ -374,6 +456,21 @@ func inTRoster(ctx context.Context, tx *sql.Tx, participantID, playerID int64) e
 	}
 	if !ok {
 		return ErrNotInTRoster
+	}
+	return nil
+}
+
+// inTRosterKept is inTRoster for a change to the player themselves.
+func inTRosterKept(ctx context.Context, tx *sql.Tx, part *TParticipant, playerID int64) error {
+	if err := inTRoster(ctx, tx, part.ID, playerID); err != nil {
+		return err
+	}
+	var kept bool
+	if err := tx.QueryRowContext(ctx, "SELECT "+keptBy("?1")+" FROM players pl WHERE pl.id = ?2", part.Team.ID, playerID).Scan(&kept); err != nil {
+		return err
+	}
+	if !kept {
+		return ErrPlayerKeptElsewhere
 	}
 	return nil
 }
@@ -400,14 +497,14 @@ func (s *Store) AddTournamentPlayer(ctx context.Context, participantID int64, p 
 
 func (s *Store) UpdateTournamentPlayer(ctx context.Context, participantID, playerID int64, p RegistrationPlayer, by *int64) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
-		st, _, err := writableParticipant(ctx, tx, participantID)
+		st, part, err := writableParticipant(ctx, tx, participantID)
 		if err != nil {
 			return err
 		}
 		if st.CurrentRound > 0 {
 			return ErrTournamentStarted
 		}
-		if err := inTRoster(ctx, tx, participantID, playerID); err != nil {
+		if err := inTRosterKept(ctx, tx, part, playerID); err != nil {
 			return err
 		}
 		old, err := playerAdmin(ctx, tx, playerID, 0)
@@ -419,7 +516,7 @@ func (s *Store) UpdateTournamentPlayer(ctx context.Context, participantID, playe
 }
 
 // RemoveTournamentPlayer takes a player without a deck off the roster, until
-// the tournament starts.
+// the tournament starts. One created for it goes too, if nothing else names them.
 func (s *Store) RemoveTournamentPlayer(ctx context.Context, participantID, playerID int64, by *int64) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		st, part, err := writableParticipant(ctx, tx, participantID)
@@ -440,19 +537,28 @@ func (s *Store) RemoveTournamentPlayer(ctx context.Context, participantID, playe
 		if deck {
 			return ErrPlayerHasDeck
 		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM t_roster WHERE participant_id = ? AND player_id = ?", participantID, playerID); err != nil {
+		var created bool
+		if err := tx.QueryRowContext(ctx, "DELETE FROM t_roster WHERE participant_id = ? AND player_id = ? RETURNING new_player",
+			participantID, playerID).Scan(&created); err != nil {
 			return err
 		}
-		return audit(ctx, tx, by, "tournament.roster_remove", st.Name, map[string]any{"team": part.Team.Name, "player": playerID})
+		if err := audit(ctx, tx, by, "tournament.roster_remove", st.Name, map[string]any{"team": part.Team.Name, "player": playerID}); err != nil {
+			return err
+		}
+		if !created {
+			return nil
+		}
+		return deleteUnusedPlayer(ctx, tx, playerID, by)
 	})
 }
 
 func (s *Store) SetTournamentPlayerPhoto(ctx context.Context, participantID, playerID int64, path *string, by *int64) (old *string, err error) {
 	err = s.Write(ctx, func(tx *sql.Tx) error {
-		if _, _, err := writableParticipant(ctx, tx, participantID); err != nil {
+		_, part, err := writableParticipant(ctx, tx, participantID)
+		if err != nil {
 			return err
 		}
-		if err := inTRoster(ctx, tx, participantID, playerID); err != nil {
+		if err := inTRosterKept(ctx, tx, part, playerID); err != nil {
 			return err
 		}
 		old, err = setPlayerPhoto(ctx, tx, playerID, path, by)

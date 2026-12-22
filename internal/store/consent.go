@@ -29,6 +29,14 @@ const photoTeam = `coalesce(
 	(SELECT pa.team_id FROM t_roster tr JOIN participants pa ON pa.id = tr.participant_id JOIN tournaments tn ON tn.id = pa.tournament_id
 	 WHERE tr.player_id = pl.id ORDER BY coalesce(tn.starts_at, tn.created_at) DESC, tn.id DESC, pa.id DESC LIMIT 1))`
 
+// keptBy says whether the team, an SQL expression, keeps players row pl: their
+// name and photo are the same wherever they play, so another team's qualifier
+// entry can't change them.
+func keptBy(team string) string {
+	return `(coalesce(` + photoTeam + ` = ` + team + `, 0) AND NOT EXISTS (SELECT 1 FROM roster_memberships rm JOIN seasons se ON se.id = rm.season_id
+		WHERE se.is_current AND rm.player_id = pl.id AND rm.left_at IS NULL AND rm.team_id <> ` + team + `))`
+}
+
 // shownPhoto is the photo a public page shows of players row pl.
 const shownPhoto = `(CASE WHEN EXISTS (SELECT 1 FROM player_photo_consents pc WHERE pc.player_id = pl.id) THEN pl.image_path END)`
 

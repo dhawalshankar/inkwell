@@ -38,6 +38,8 @@ type managerQualiPlayerJSON struct {
 	Nickname *string `json:"nickname"`
 	PhotoURL *string `json:"photoUrl"`
 	HasDeck  bool    `json:"hasDeck"`
+	// Whether the team may change the name and photo.
+	Editable bool `json:"editable"`
 }
 
 type managerQualiDeckJSON struct {
@@ -178,7 +180,7 @@ func (a *API) writeManagerQuali(w http.ResponseWriter, r *http.Request) error {
 	}
 	for _, pl := range roster {
 		out.Players = append(out.Players, managerQualiPlayerJSON{pl.ID, pl.Slug, pl.Name, pl.Nickname,
-			photoURL(store.Player{Slug: pl.Slug, Photo: pl.ImagePath}), pl.HasDeck})
+			photoURL(store.Player{Slug: pl.Slug, Photo: pl.ImagePath}), pl.HasDeck, pl.Kept})
 	}
 	own, err := a.store.ParticipantDecks(ctx, p.ID)
 	if err != nil {
@@ -242,6 +244,8 @@ func qualiError(err error) error {
 		return Conflict(fmt.Sprintf("Der Kader ist voll (höchstens %d).", store.MaxTRoster))
 	case errors.Is(err, store.ErrNotInTRoster):
 		return BadRequest("Diese Person steht nicht in eurem Turnierkader.").On("player")
+	case errors.Is(err, store.ErrPlayerKeptElsewhere):
+		return Conflict("Diese Person ist schon von einem anderen Team bekannt. Name und Foto ändert die Ligaleitung.")
 	case errors.Is(err, store.ErrPlayerHasDeck):
 		return Conflict("Diese Person hat ein Deck. Lösch zuerst das Deck.")
 	case errors.Is(err, store.ErrDecksClosed):

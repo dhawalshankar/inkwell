@@ -113,7 +113,7 @@ var copied = map[string]map[string]rule{
 		"b_participant": keep, "games_a": keep, "games_b": keep, "intentional_draw": keep, "status": keep,
 		"report_a": tournamentReport, "report_b": tournamentReport, "confirmed_at": keep, "confirmed_by": null,
 	},
-	"t_roster": {"participant_id": keep, "player_id": playerRef, "added_at": keep},
+	"t_roster": {"participant_id": keep, "player_id": playerRef, "added_at": keep, "new_player": keep},
 	"t_decks": {
 		"id": keep, "participant_id": keep, "slot": keep, "player_id": playerRef, "name": null, "inks": keep,
 		"list": decklist, "submitted_at": keep, "submitted_by": null,

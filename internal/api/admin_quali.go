@@ -263,7 +263,15 @@ func tournamentError(err error) error {
 	case errors.Is(err, store.ErrNoTeam):
 		return BadRequest("Dieses Team gibt es nicht.").On("teamId")
 	case errors.Is(err, store.ErrTeamNameTaken):
-		return Conflict("Ein Ligateam heißt schon so. Lehne die Anmeldung ab oder bitte das Team um einen anderen Namen.")
+		return Conflict("Ein Team heißt schon so. Wähle es aus, wenn es dasselbe ist, oder bitte um einen anderen Namen.").On("teamId")
+	case errors.Is(err, store.ErrRegistrationPlayers):
+		return BadRequest("Die Auswahl passt nicht zu den gemeldeten Namen. Bitte neu laden.").On("players")
+	case errors.Is(err, store.ErrNoPlayer):
+		return BadRequest("Eine der ausgewählten Personen gibt es nicht mehr.").On("players")
+	case errors.Is(err, store.ErrPlayerErased):
+		return Conflict("Eine der ausgewählten Personen wurde gelöscht.").On("players")
+	case errors.Is(err, store.ErrPlayerInTournament):
+		return Conflict("Eine der ausgewählten Personen steht in diesem Turnier schon in einem Kader.").On("players")
 	}
 	return err
 }
@@ -495,13 +503,15 @@ func (a *API) adminApproveRegistration(w http.ResponseWriter, r *http.Request) e
 	}
 	var req struct {
 		TeamID *int64 `json:"teamId"`
+		// One entry per registered name, in order: the player they are, or null for a new one.
+		Players []*int64 `json:"players"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		return err
 	}
 	ctx := r.Context()
 	by := accountFrom(r)
-	ap, err := a.store.ApproveRegistration(ctx, id, req.TeamID, &by.ID, a.now())
+	ap, err := a.store.ApproveRegistration(ctx, id, req.TeamID, req.Players, &by.ID, a.now())
 	if err != nil {
 		return tournamentError(err)
 	}

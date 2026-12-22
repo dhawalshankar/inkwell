@@ -92,6 +92,20 @@ const conflict: AdminPairing = {
   reportB: { gamesA: 2, gamesB: 4, intentionalDraw: false, at: "2026-12-12T10:01:00Z" },
 };
 
+const player = (id: number, name: string, over: object = {}) => ({
+  id, slug: `p${id}`, name, nickname: null, discord: null, photo: null, photoConsent: false, imported: false, aliases: [], erased: false,
+  seasons: 1, games: 0, decks: 0, roster: null, seasonGames: 0, seasonPlayed: 0, ...over,
+});
+const players = [
+  player(41, "Lina Licht", { roster: { teamId: 5, team: "Glimmer Gang", role: "player" } }),
+  player(42, "Jakob Federmann", { nickname: "Jojo" }),
+  player(43, "Jakob Feder", { erased: true }),
+];
+const teams = [
+  { id: 5, slug: "glimmer-gang", name: "Glimmer Gang" },
+  { id: 6, slug: "federkiel-freiburg", name: "Federkiel Freiburg" },
+];
+
 function fake(start: AdminTournamentDetail = detail()) {
   const calls: Call[] = [];
   let state = start;
@@ -121,6 +135,8 @@ function fake(start: AdminTournamentDetail = detail()) {
         state = { ...state, conflicts: 0, rounds: state.rounds.map((r) => ({ ...r, pairings: r.pairings.map((p) => ({ ...p, resultStatus: "confirmed" as const, aGameWins: sent.gamesA, bGameWins: sent.gamesB })) })) };
         return json(state);
       }
+      if (url === "/api/admin/teams") return json({ season: null, seasons: [], teams });
+      if (url === "/api/admin/players") return json({ season: null, seasonImported: false, seasons: [], teams: [], minRoster: 3, maxRoster: 8, players });
       if (url === "/api/admin/seasons") return json({ seasons: [], sets: [] });
       return json({ error: { code: "not_found", message: "Gibt es nicht" } }, 404);
     }),
@@ -152,11 +168,51 @@ test("approving a registration asks first and then shows the manager invite link
   await user.click(await screen.findByRole("button", { name: "Aktionen für die Anmeldung von Funkelfeder Fulda" }));
   await user.click(await screen.findByRole("menuitem", { name: "Annehmen" }));
   const confirm = within(await screen.findByRole("dialog", { name: "Funkelfeder Fulda annehmen?" }));
-  await user.click(confirm.getByRole("button", { name: "Annehmen" }));
+  await user.click(await confirm.findByRole("button", { name: "Annehmen" }));
   const invite = within(await screen.findByRole("dialog", { name: "Einladung als Manager" }));
   expect(invite.getByLabelText("Einladungslink")).toHaveValue("https://liga.example/manager-signup#geheim");
   expect(invite.getByText(/Ohne Mailversand/)).toBeInTheDocument();
-  expect(posts(calls).map((c) => c.url)).toEqual(["/api/admin/quali/registrations/7/approve"]);
+  expect(posts(calls).map((c) => [c.url, c.body])).toEqual([["/api/admin/quali/registrations/7/approve", { teamId: null, players: [null, 41] }]]);
+});
+
+test("the admin picks a known team and says who each name is", async () => {
+  const calls = fake();
+  const user = userEvent.setup();
+  render("/admin/qualifikation");
+  await user.click(await screen.findByRole("button", { name: "Aktionen für die Anmeldung von Funkelfeder Fulda" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Annehmen" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Funkelfeder Fulda annehmen?" }));
+
+  await user.click(await dialog.findByRole("combobox", { name: "Team" }));
+  expect(screen.queryByRole("option", { name: "Federkiel Freiburg" })).not.toBeInTheDocument();
+  await user.click(await screen.findByRole("option", { name: "Glimmer Gang" }));
+  expect(dialog.getByText(/alles verwalten, was zu diesem Team gehört/)).toBeInTheDocument();
+
+  expect(dialog.getByText("Ist Lina Licht")).toBeInTheDocument();
+  await user.click(dialog.getByRole("button", { name: "Lina Licht doch neu anlegen" }));
+  expect(dialog.queryByText("Ist Lina Licht")).not.toBeInTheDocument();
+
+  await user.type(dialog.getByRole("combobox", { name: "Jakob Feder zuordnen" }), "jojo");
+  await user.click(await dialog.findByRole("option", { name: "Jakob Federmann" }));
+  expect(dialog.getByText("Ist Jakob Federmann")).toBeInTheDocument();
+
+  await user.click(dialog.getByRole("button", { name: "Annehmen" }));
+  expect(await screen.findByRole("dialog", { name: "Einladung als Manager" })).toBeInTheDocument();
+  expect(posts(calls).map((c) => c.body)).toEqual([{ teamId: 5, players: [42, null] }]);
+});
+
+test("a team whose name only looks alike is pointed out, not picked", async () => {
+  const start = detail();
+  const calls = fake({ ...start, registrations: [{ ...start.registrations[0], teamName: "Glímmer Gang" }] });
+  const user = userEvent.setup();
+  render("/admin/qualifikation");
+  await user.click(await screen.findByRole("button", { name: "Aktionen für die Anmeldung von Glímmer Gang" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Annehmen" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Glímmer Gang annehmen?" }));
+  expect(await dialog.findByText(/Team mit ähnlichem Namen: Glimmer Gang/)).toBeInTheDocument();
+  await user.click(dialog.getByRole("button", { name: "Annehmen" }));
+  expect(await screen.findByRole("dialog", { name: "Einladung als Manager" })).toBeInTheDocument();
+  expect(posts(calls).map((c) => c.body)).toEqual([{ teamId: null, players: [null, 41] }]);
 });
 
 test("an admin checks a team in and pairs the first round", async () => {
