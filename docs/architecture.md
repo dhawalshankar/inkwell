@@ -236,7 +236,7 @@ How each was built is in the git history.
     - `playoffs`: semis from the table, then final and 3rd place, plus relegation
     - `verwarnungen`: warnings, categories, point deductions
   - **Inhalte:** `seiten`, `news`.
-  - **System:** `konten` (accounts, roles, invite links), `aktivitaet` (audit log), `postfach` (contact form messages), `analyse` (page views by day and path).
+  - **System:** `konten` (accounts, roles, invite links), `aktivitaet` (audit log), `postfach` (contact form messages), `analyse` (page views by day, area of the site and path).
   - **Adding a section:** follow an existing one, e.g. matchdays: `internal/store/<area>.go`, `internal/api/admin_<area>.go` registered from `routeAdmin`, `web/src/routes/admin/<Area>.tsx`, `web/src/api/admin<Area>.ts`, `web/src/i18n/de/admin<Area>.ts`, a sidebar entry in `AdminLayout.tsx`, labels for its audit actions in `de/admin.ts` (`activity.actions`), and the page in `web/e2e/admin.ts` for axe and screenshots.
 - **Shared UX:** rosters built from the team, long lists with filters in the URL, confirm dialogs that say what follows, undo toasts, field errors at their fields, unsaved-change guards, the route progress bar. Imports keep admin edits.
 - **Team managers:**

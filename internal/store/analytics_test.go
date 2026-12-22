@@ -31,14 +31,14 @@ func TestAddPageViewsMergesCounts(t *testing.T) {
 	if fmt.Sprint(days) != "[{2026-11-01 6} {2026-11-02 4}]" {
 		t.Fatalf("by day = %v", days)
 	}
-	top, err := s.TopPaths(ctx, "2026-11-01", "2026-11-02", 2)
+	top, err := s.PathViews(ctx, "2026-11-01", "2026-11-02")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fmt.Sprint(top) != "[{/ 5} {/team/crows 4}]" {
+	if fmt.Sprint(top) != "[{/ 5} {/team/crows 4} {/tabelle 1}]" {
 		t.Fatalf("top = %v", top)
 	}
-	if top, _ := s.TopPaths(ctx, "2026-11-02", "2026-11-02", 20); fmt.Sprint(top) != "[{/team/crows 4}]" {
+	if top, _ := s.PathViews(ctx, "2026-11-02", "2026-11-02"); fmt.Sprint(top) != "[{/team/crows 4}]" {
 		t.Fatalf("top of one day = %v", top)
 	}
 }
@@ -54,7 +54,7 @@ func TestAddPageViewsCapsPathsPerDay(t *testing.T) {
 	if err := s.AddPageViews(ctx, map[string]map[string]int{"2026-11-01": {"/a": 1, "/c": 2, "/d": 3}, "2026-11-02": {"/c": 1}}, 2); err != nil {
 		t.Fatal(err)
 	}
-	top, err := s.TopPaths(ctx, "2026-11-01", "2026-11-02", 10)
+	top, err := s.PathViews(ctx, "2026-11-01", "2026-11-02")
 	if err != nil {
 		t.Fatal(err)
 	}

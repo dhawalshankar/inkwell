@@ -63,6 +63,14 @@ function Report({ data }: { data: AnalyticsData }) {
       </Card>
       <Card>
         <CardHeader>
+          <CardTitle>{t.areasTitle}</CardTitle>
+        </CardHeader>
+        <CardBody>
+          <Areas data={data} />
+        </CardBody>
+      </Card>
+      <Card>
+        <CardHeader>
           <CardTitle>{t.topTitle}</CardTitle>
         </CardHeader>
         <CardBody>
@@ -128,6 +136,33 @@ function DayChart({ data, peak }: { data: AnalyticsData; peak: { day: string; co
         </div>
       </details>
     </figure>
+  );
+}
+
+function Areas({ data }: { data: AnalyticsData }) {
+  return (
+    <Table>
+      <thead>
+        <tr>
+          <TH align="left">{t.areaCol}</TH>
+          <TH className="max-sm:hidden">{t.pagesCol}</TH>
+          <TH>{t.viewsCol}</TH>
+          <TH>{t.shareCol}</TH>
+        </tr>
+      </thead>
+      <tbody>
+        {data.areas.map((a) => (
+          <TR key={a.area}>
+            <TD align="left" wrap>
+              {a.area === "capped" ? <span title={t.otherHint}>{t.areas.capped}</span> : t.areas[a.area]}
+            </TD>
+            <TD className="text-muted max-sm:hidden">{a.area === "capped" ? "–" : t.views(a.pages)}</TD>
+            <TD>{t.views(a.count)}</TD>
+            <TD className="text-muted">{pct.format(a.share)}</TD>
+          </TR>
+        ))}
+      </tbody>
+    </Table>
   );
 }
 

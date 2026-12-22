@@ -14,7 +14,30 @@ export type Analytics = {
   // Every day of the range, oldest first.
   perDay: { day: string; count: number }[];
   top: { path: string; count: number; share: number }[];
+  // The most viewed first, together the total.
+  areas: { area: ViewArea; pages: number; count: number; share: number }[];
 };
+
+// viewAreas in internal/api/admin_analytics.go; "capped" are the views beyond
+// a day's maximum of distinct paths.
+export type ViewArea =
+  | "home"
+  | "table"
+  | "matches"
+  | "teams"
+  | "players"
+  | "decks"
+  | "stats"
+  | "news"
+  | "quali"
+  | "streams"
+  | "setChamps"
+  | "community"
+  | "contests"
+  | "partners"
+  | "info"
+  | "other"
+  | "capped";
 
 // Where a day's views beyond its maximum of distinct paths are counted.
 export const otherPaths = "(andere)";

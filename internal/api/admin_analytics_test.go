@@ -5,8 +5,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
+
+	"inkwell/internal/store"
 )
 
 func TestAdminAnalytics(t *testing.T) {
@@ -37,6 +40,10 @@ func TestAdminAnalytics(t *testing.T) {
 		resp.Top[0].Share < 0.45 || resp.Top[0].Share > 0.46 {
 		t.Fatalf("top = %+v", resp.Top)
 	}
+	if len(resp.Areas) != 3 || resp.Areas[0].Area != "teams" || resp.Areas[0].Count != 5 || resp.Areas[0].Pages != 1 ||
+		resp.Areas[1].Area != "home" || resp.Areas[1].Count != 4 || resp.Areas[2].Area != "table" || resp.Areas[2].Count != 2 {
+		t.Fatalf("areas = %+v", resp.Areas)
+	}
 	if def := decode[analyticsResponse](t, get(t, a, "/api/admin/analytics", c...).Body.Bytes()); def.Days != 30 || def.Total != 11 {
 		t.Fatalf("default = %+v", def)
 	}
@@ -44,4 +51,13 @@ func TestAdminAnalytics(t *testing.T) {
 		t.Fatalf("year total = %d, %d days", year.Total, len(year.PerDay))
 	}
 	wantStatus(t, get(t, a, "/api/admin/analytics?days=12", c...), http.StatusBadRequest, "bad_request")
+}
+
+func TestAreaViewsSumUpEveryPath(t *testing.T) {
+	areas := areaViews([]store.PathViews{{Path: "/player/mira", Count: 3}, {Path: "/players", Count: 2}, {Path: "/player/jon", Count: 1},
+		{Path: "/tabelle", Count: 5}, {Path: store.OtherPaths, Count: 4}, {Path: "/etwas-neues", Count: 1}, {Path: "/deck/7", Count: 4}}, 20)
+	want := []areaViewsJSON{{"players", 3, 6, 0.3}, {"table", 1, 5, 0.25}, {"capped", 1, 4, 0.2}, {"decks", 1, 4, 0.2}, {"other", 1, 1, 0.05}}
+	if !slices.Equal(areas, want) {
+		t.Fatalf("areas = %v, want %v", areas, want)
+	}
 }
