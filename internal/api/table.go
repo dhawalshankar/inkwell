@@ -166,6 +166,8 @@ type tableResponse struct {
 	Format        string         `json:"format"`
 	Held          []heldDuel     `json:"held,omitempty"`
 	Policy        *tablePolicy   `json:"policy,omitempty"`
+	// nil before the division's first result.
+	Progress *store.MatchdayProgress `json:"progress"`
 }
 
 // tablePolicy is how a dach2027 table counts what the official rules leave open.
@@ -205,6 +207,9 @@ func (a *API) table(w http.ResponseWriter, r *http.Request) error {
 	if sc.selected == nil {
 		writeJSON(w, resp)
 		return nil
+	}
+	if resp.Progress, err = a.store.MatchdayProgress(r.Context(), sc.selected.ID, division); err != nil {
+		return err
 	}
 	format, err := a.store.SeasonCompetitionFormat(r.Context(), sc.selected.ID)
 	if err != nil {

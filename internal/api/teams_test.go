@@ -67,6 +67,35 @@ func TestTeamPage(t *testing.T) {
 			t.Errorf("%s has a photo, but the demo seed has none", p.Slug)
 		}
 	}
+	if n := len(tm.Positions); n < 2 || tm.Positions[n-1].Rank != *tm.Rank || table.Progress == nil || tm.Positions[n-1].Matchday != table.Progress.Matchday {
+		t.Errorf("positions %+v, rank %d, progress %+v", tm.Positions, *tm.Rank, table.Progress)
+	}
+	elo := getJSON[eloResponse](t, a, "/api/public/elo")
+	for _, p := range tm.Players {
+		games, won := 0, 0
+		for _, r := range getJSON[playerDetailResponse](t, a, "/api/player/"+p.Slug).Recent {
+			if r.Season == *tm.Season {
+				games, won = games+r.GamesWon+r.GamesLost+r.GamesDrawn, won+r.GamesWon
+			}
+		}
+		if games == 0 {
+			if p.Stats != nil {
+				t.Errorf("%s has stats without a game: %+v", p.Slug, p.Stats)
+			}
+			continue
+		}
+		var rating *int
+		for _, d := range elo.Divisions {
+			for _, e := range d.Players {
+				if e.Slug == p.Slug {
+					rating = &e.Elo
+				}
+			}
+		}
+		if st := p.Stats; st == nil || st.Games != games || st.WinRate != percent(won, games)/100 || st.Elo == nil || rating == nil || *st.Elo != *rating {
+			t.Errorf("%s: stats %+v, want %d games, %d won, rating %v", p.Slug, st, games, won, rating)
+		}
+	}
 	if len(tm.History) != 2 || tm.History[0].Season != 2 || !tm.History[0].Current || tm.History[1].Rank == nil || tm.History[1].Teams != 10 {
 		t.Errorf("history = %+v", tm.History)
 	}
