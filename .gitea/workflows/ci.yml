@@ -60,7 +60,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container:
-      image: node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+      image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
     defaults:
       run:
         working-directory: web
@@ -208,8 +208,15 @@ jobs:
           tar -xzf /tmp/src.tar.gz --strip-components=1
           rm /tmp/src.tar.gz
 
-      - name: Validate compose.yaml
-        run: docker compose config -q
+      - name: Validate the compose files
+        env:
+          PUBLIC_URL: https://liga.example
+          INSTANCE: inkwell
+          PUBLIC_HOST: liga.example
+          DATA_PATH: /srv/inkwell
+        run: |
+          docker compose -f compose.yaml -f deploy/port.yaml config -q
+          docker compose -f compose.yaml -f deploy/pangolin.yaml config -q
 
   image:
     runs-on: ubuntu-latest

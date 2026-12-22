@@ -47,6 +47,11 @@ func Apply(ctx context.Context, st *store.Store, plan *Plan, sink FileSink, dry 
 	if err != nil {
 		return nil, err
 	}
+	streamers, err := st.ErasedStreamers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	plan = withoutStreamers(plan, streamers, diff)
 	paths, err := saveFiles(ctx, plan, sink, dry, diff, erased)
 	if err != nil {
 		return nil, err
@@ -88,6 +93,49 @@ func Apply(ctx context.Context, st *store.Store, plan *Plan, sink FileSink, dry 
 		return nil, err
 	}
 	return diff, nil
+}
+
+// withoutStreamers is the plan without the streamers erased here: their
+// profile, photo and streams, and their name and links on other rows. What is
+// here of their streams stays as the erase left it.
+func withoutStreamers(plan *Plan, erased store.ErasedStreamers, diff *Diff) *Plan {
+	if len(erased) == 0 {
+		return plan
+	}
+	has := func(s *string) bool { return s != nil && erased.Has(*s) }
+	out, gone := *plan, map[string]bool{}
+	out.Streamers, out.Streams, out.Files, out.Matches = nil, nil, nil, slices.Clone(plan.Matches)
+	for _, s := range plan.Streamers {
+		if erased.Has(s.SourceID) || erased.Has(s.Slug) || erased.Has(s.Name) {
+			gone[s.SourceID] = true
+			diff.Warnings = append(diff.Warnings, s.SourceID+" not imported: erased here")
+			continue
+		}
+		out.Streamers = append(out.Streamers, s)
+	}
+	for _, s := range plan.Streams {
+		if gone[s.StreamerSourceID] {
+			continue
+		}
+		if has(s.CoStreamer) {
+			s.CoStreamer = nil
+		}
+		if has(s.StreamURL) || has(s.VodURL) {
+			s.StreamURL, s.VodURL = nil, nil
+		}
+		out.Streams = append(out.Streams, s)
+	}
+	for _, f := range plan.Files {
+		if !gone[f.OwnerSourceID] {
+			out.Files = append(out.Files, f)
+		}
+	}
+	for i := range out.Matches {
+		if has(out.Matches[i].StreamURL) {
+			out.Matches[i].StreamURL = nil
+		}
+	}
+	return &out
 }
 
 func checkUnique(plan *Plan) error {

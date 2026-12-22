@@ -1,25 +1,35 @@
-# Read by doco-cd on every push. Reference: https://doco.cd/latest/Deploy-Settings/
+# The league's two stacks, and the only file that knows our hosts and paths.
+# Read by doco-cd on every push: https://doco.cd/latest/Deploy-Settings/
+# `name` is the compose project on the host: changing it starts a second stack.
 name: inkwell
 reference: main
-# Only pushes to main deploy this stack (regex on the pushed ref).
 webhook_filter: ^refs/heads/main$
+compose_files: [compose.yaml, deploy/pangolin.yaml]
+environment:
+  INSTANCE: inkwell
+  PUBLIC_HOST: inkwell.siebert.ai
+  PUBLIC_URL: https://inkwell.siebert.ai
+  DATA_PATH: /opt/apps/inkwell/data
+  APP_ENV_FILE: /opt/doco-cd/secrets/inkwell.env
+  # Pangolin's login in front of the site until go-live (docs/going-public.md).
+  SSO: "true"
 
-# Staging stack, deployed from the protected branch "staging" to
-# https://inkwell-staging.siebert.ai with its own data in /opt/apps/inkwell/staging/.
-# See "Staging" in the README.
 ---
 name: inkwell-staging
 reference: staging
 webhook_filter: ^refs/heads/staging$
+compose_files: [compose.yaml, deploy/pangolin.yaml]
 environment:
   INSTANCE: inkwell-staging
-  DATA_DIR: staging
-  # Staging is public, without Pangolin's login in front, so testers only need
-  # a demo account (README, Staging).
+  PUBLIC_HOST: inkwell-staging.siebert.ai
+  PUBLIC_URL: https://inkwell-staging.siebert.ai
+  DATA_PATH: /opt/apps/inkwell/staging
+  APP_ENV_FILE: /opt/doco-cd/secrets/inkwell-staging.env
+  # Open to testers. The demo admin's password is in this repository, so this
+  # has to be "true" before the repository is public (docs/going-public.md).
   SSO: "false"
-  # Fill an empty staging database with the fixture league (testdata/demo/) and
-  # add new demo files on later deploys; a database with other data is left alone.
+  # Fill an empty database with the fixture league (testdata/demo/) and add new
+  # demo files on later deploys; a database with other data is left alone.
   SEED: demo
-  # Without SMTP in inkwell-staging.env, mails (password reset links) go to the
-  # container log instead of being sent.
+  # Without an SMTP server, mails go to the container log.
   MAIL_LOG: "1"

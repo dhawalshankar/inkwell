@@ -1,6 +1,6 @@
 import { Copy, UserPlus } from "lucide-react";
 import { useState } from "react";
-import { useAdminAccounts, useInvite, useNewLink, useSetDisabled, useSetRoles, type AdminAccount, type AdminLink } from "../../api/admin";
+import { useAdminAccounts, useEraseAccount, useInvite, useNewLink, useSetDisabled, useSetRoles, type AdminAccount, type AdminLink } from "../../api/admin";
 import { useMe, type Role } from "../../api/auth";
 import { AdminTable, DangerItem, RowMenu } from "../../features/admin/AdminTable";
 import { ConfirmDialog } from "../../features/admin/ConfirmDialog";
@@ -36,7 +36,7 @@ const stateTone: Record<AdminAccount["state"], BadgeTone> = { invited: "warning"
 
 const who = (a: AdminAccount) => a.name || a.email;
 
-type Dialogs = { invite: void; roles: AdminAccount; disable: AdminAccount; link: AdminLink };
+type Dialogs = { invite: void; roles: AdminAccount; disable: AdminAccount; erase: AdminAccount; link: AdminLink };
 
 // Accounts is /admin/konten: every account with its roles and state, invites,
 // role changes, new links and locking.
@@ -62,6 +62,7 @@ export default function Accounts() {
                 invite: () => <InviteDialog roles={data.roles} onDone={(result) => dialog.open("link", result)} />,
                 roles: (account) => <RolesDialog roles={data.roles} account={account} onDone={dialog.close} />,
                 disable: (account) => <DisableDialog account={account} onDone={dialog.close} />,
+                erase: (account) => <EraseDialog account={account} onDone={dialog.close} />,
                 link: (result) => <LinkDialog result={result} />,
               }}
             />
@@ -143,6 +144,7 @@ function AccountTable({ accounts, dialog }: { accounts: AdminAccount[]; dialog: 
                       ) : (
                         <DangerItem onSelect={() => dialog.open("disable", a)}>{t.disable}</DangerItem>
                       )}
+                      <DangerItem onSelect={() => dialog.open("erase", a)}>{t.erase}</DangerItem>
                     </>
                   )}
                 </RowMenu>
@@ -228,6 +230,28 @@ function DisableDialog({ account, onDone }: { account: AdminAccount; onDone: () 
             },
           },
         )
+      }
+    />
+  );
+}
+
+function EraseDialog({ account, onDone }: { account: AdminAccount; onDone: () => void }) {
+  const erase = useEraseAccount();
+  const toast = useToast();
+  return (
+    <ConfirmDialog
+      title={t.eraseConfirm(who(account))}
+      description={t.eraseHint}
+      action={t.erase}
+      pending={erase.isPending}
+      error={erase.error?.message}
+      onConfirm={() =>
+        erase.mutate(account.id, {
+          onSuccess: () => {
+            toast({ title: t.erased, tone: "success" });
+            onDone();
+          },
+        })
       }
     />
   );

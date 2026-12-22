@@ -83,7 +83,7 @@ const accountColumns = "id, email, name, coalesce(password_hash, ''), created_at
 
 func scanAccount(ctx context.Context, q querier, where string, args ...any) (*Account, error) {
 	a := &Account{}
-	err := q.QueryRowContext(ctx, "SELECT "+accountColumns+" FROM accounts WHERE "+where, args...).
+	err := q.QueryRowContext(ctx, "SELECT "+accountColumns+" FROM accounts WHERE erased_at IS NULL AND "+where, args...).
 		Scan(&a.ID, &a.Email, &a.Name, &a.PasswordHash, &a.CreatedAt, &a.Disabled)
 	if err == sql.ErrNoRows {
 		return nil, ErrNoAccount
@@ -124,7 +124,7 @@ func (s *Store) AccountByID(ctx context.Context, id int64) (*Account, error) {
 }
 
 func (s *Store) Accounts(ctx context.Context) ([]Account, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT id FROM accounts ORDER BY email")
+	rows, err := s.db.QueryContext(ctx, "SELECT id FROM accounts WHERE erased_at IS NULL ORDER BY email")
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +154,7 @@ func (s *Store) Accounts(ctx context.Context) ([]Account, error) {
 
 func (s *Store) HasAccounts(ctx context.Context) (bool, error) {
 	var has bool
-	err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM accounts)").Scan(&has)
+	err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM accounts WHERE erased_at IS NULL)").Scan(&has)
 	return has, err
 }
 

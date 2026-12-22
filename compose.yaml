@@ -1,3 +1,6 @@
+# The app on its own, configured by variables only. Copy .env.example to .env
+# for a plain Docker host; deploy/ has overlays, and .doco-cd.yml the settings
+# of the league's own two stacks (docs/deployment.md).
 services:
   app:
     build: .
@@ -6,41 +9,19 @@ services:
     security_opt: [no-new-privileges:true]
     mem_limit: 512m
     cpus: 1
-    # INSTANCE, DATA_DIR, SSO, SEED and MAIL_LOG are only set by the staging stack
-    # (.doco-cd.yml); the defaults are the production values.
     environment:
-      PUBLIC_URL: https://${INSTANCE:-inkwell}.siebert.ai
+      PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL to the address the site is reached at}
       SEED: ${SEED:-}
       MAIL_LOG: ${MAIL_LOG:-}
-    # Secrets per stack, never in git: SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS,
-    # MAIL_FROM, ADMIN_BOOTSTRAP_EMAIL (README, Accounts). Optional, so a stack
-    # without the file still deploys, with mail off.
-    # INKWELL_SECRET_KEY (64 hex chars, e.g. `openssl rand -hex 32`) encrypts
-    # the judges' shipping addresses and the Twitch tokens; unset, judge kits
-    # and Twitch are off. TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET (a Twitch
-    # app with redirect URL PUBLIC_URL/api/twitch/callback) turn Twitch on.
-    # DISCORD_WEBHOOK_URL turns the Discord posts on; BACKUP_DIR moves the
-    # nightly backups (default DATA_DIR/backups, README, Background jobs).
+    # The container's secrets and optional settings (.env.example), never in git.
     env_file:
-      - path: /opt/doco-cd/secrets/${INSTANCE:-inkwell}.env
+      - path: ${APP_ENV_FILE:-.env}
         required: false
     volumes:
-      - /opt/apps/inkwell/${DATA_DIR:-data}:/data
+      - ${DATA_PATH:-./data}:/data
     depends_on:
       init-data:
         condition: service_completed_successfully
-    networks:
-      pangolin-apps:
-        aliases: ["${INSTANCE:-inkwell}"]
-    labels:
-      - pangolin.public-resources.${INSTANCE:-inkwell}.name=${INSTANCE:-inkwell}
-      - pangolin.public-resources.${INSTANCE:-inkwell}.mode=http
-      - pangolin.public-resources.${INSTANCE:-inkwell}.full-domain=${INSTANCE:-inkwell}.siebert.ai
-      # Pangolin's login in front of the site; the staging stack turns it off (.doco-cd.yml).
-      - pangolin.public-resources.${INSTANCE:-inkwell}.auth.sso-enabled=${SSO:-true}
-      - pangolin.public-resources.${INSTANCE:-inkwell}.targets[0].method=http
-      - pangolin.public-resources.${INSTANCE:-inkwell}.targets[0].hostname=${INSTANCE:-inkwell}
-      - pangolin.public-resources.${INSTANCE:-inkwell}.targets[0].port=8080
 
   # One-shot: Docker creates missing bind-mount dirs as root, but the app runs as
   # non-root (65532 for distroless nonroot).
@@ -56,8 +37,4 @@ services:
     cap_add: [CHOWN]
     security_opt: [no-new-privileges:true]
     volumes:
-      - /opt/apps/inkwell/${DATA_DIR:-data}:/data
-
-networks:
-  pangolin-apps:
-    external: true
+      - ${DATA_PATH:-./data}:/data

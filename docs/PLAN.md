@@ -11,7 +11,7 @@ The plan targets full parity with the original's ~55 routes, league core first a
 ## Ground rules
 
 - **Copy functions, not the brand or the words.** Don't take the original's name, logo, artwork, page copy, rulebook text or visual identity (its dark/gold Cinzel look). Route paths and JSON shapes are interfaces, so we keep them. Write every text new. The rulebook, imprint and privacy texts come from the league as content it owns, entered in `/admin/seiten`.
-- **Lorcana IP:** the footer carries a fan-content disclaimer. Card data and images come from the Lorcast API through our own cache. Ink icons are self-hosted copies of dreamborn.ink's SVGs (`web/src/assets/inks/`).
+- **Lorcana IP:** the footer carries a fan-content disclaimer. Card data and images come from the Lorcast API through our own cache. Ink icons are our own gems (`docs/DESIGN.md`).
 - **DSGVO by default:**
   - self-hosted fonts and no third-party requests on page load (card images are proxied; the map is to load tiles only after a click)
   - cookieless first-party analytics
@@ -197,7 +197,7 @@ The schema is `001_schema.sql`, squashed on 2026-11-05 before any real data exis
 1. Each step is a branch off `origin/staging` and a PR into `staging`. Sebastian merges it, and doco-cd deploys the staging stack, whose demo data is the fixture league with cards synced from Lorcast.
 2. Sebastian promotes with one PR `staging` → `main`. Production deploys from `main` only.
 3. Renovate's PRs target `main`, so merge `main` into `staging` before a promotion.
-4. A migration lands on staging first. Before promoting it, test it on a copy of production data (README, Staging).
+4. A migration lands on staging first. Before promoting it, test it on a copy of production data (`docs/deployment.md`, Staging).
 5. A step gets its ✅ once it's on staging.
 
 CI (`.gitea/workflows/ci.yml`) runs on PRs and on pushes to `main`/`staging`, on a Gitea Actions runner labelled `ubuntu-latest` (amd64, docker mode):
@@ -299,7 +299,8 @@ These are the facts future steps build on. How each step was built is in git his
 - **Privacy in what's built:**
   - Page views store no cookies, ids, addresses or user agents, and never token paths. The beacon counts only known pages, at most 500 paths a day, pruned after 400 days.
   - Contact messages are kept 180 days after handling, two years at most. Admins get a notice mail without the sender's data.
-  - The audit log names a warning's player by id.
+  - The audit log names a warning's player by id. It is pruned nightly (2026-12-22): logins and failed logins, which hold an email and an IP address, after 90 days, everything else after three years, except `tournament.rating_season`, which the app reads.
+  - An account is erased in place (`Store.EraseAccount`, migration 038): SQLite would give a deleted row's id to a later account. Everyone with an account can download their data (`/api/auth/export`). A streamer's profile row stays too, with `erased_keys` (hashes), which the importer checks; deleting that row would let the next import create the streamer again.
   - A team's shipping and billing address (`team_addresses`) stay until a manager deletes them or the team is deleted; unlike kit and contest addresses they are needed every season, so nothing prunes them. The audit log records that one was saved, viewed or deleted, never its content.
 - **Go-live preparation (2026-11-09, PR after #46):**
   - **Optional content is hidden until it exists.** `store.SiteContent` / `/api/public/site` says which areas have content: sponsors (active), contests (published and started), Set Champs (events), community (stores or events), streamer team (public profiles), qualifier (a public tournament), and which content pages have a text. The mega menu, the phone "Mehr" sheet, ⌘K, the footer and the sitemap link only those; a menu or footer column left empty goes. The routes stay reachable by URL. Mitmachen always shows (contact form). Rules, imprint and privacy texts are written later by admins in `/admin/seiten`.
@@ -412,15 +413,15 @@ Decided by Sebastian on 2026-11-09: sponsors and raffles (and the other extras) 
 
 **Promotion and switch (Sebastian merges, in this order):**
 1. PR `main` → `staging` (Renovate's pins), then CI green on staging.
-2. Test migrations 011–021 on a copy of production data (README, Staging), then check that it renders.
+2. Test migrations 011–021 on a copy of production data (`docs/deployment.md`, Staging), then check that it renders.
 3. The `staging` → `main` promotion: production gets Phases 3–6. Production stays behind SSO.
 4. Production secrets in `/opt/doco-cd/secrets/inkwell.env`: at least `INKWELL_SECRET_KEY` (`openssl rand -hex 32`, kept safe: a lost key makes stored passwords, tokens and addresses unreadable) and `ADMIN_BOOTSTRAP_EMAIL`. SMTP, Discord and Twitch then go in through `/admin/integrationen`.
 5. Final import: add the 23 approved aliases (`inkwell alias add`), run `import --dry-run`, check the diff and the verification report, then import.
-6. Make production public: one PR changes the label to `auth.sso-enabled=${SSO:-false}` and sets `SSO: "true"` in the staging stack's `environment` in `.doco-cd.yml`. Merging it is the go-live moment. Optionally a custom domain via `full-domain` and `PUBLIC_URL`.
+6. Make production public: the checklist is `docs/going-public.md` (legal texts, staging behind the login, `SSO: "false"` for production in `.doco-cd.yml`).
 
 **League and operations (not code; Sebastian and the league):**
 - **Cutover in a running season.** Saison 3 is running, and the importer only sees public data. Not carried over: accounts and e-mail addresses of managers, judges and streamers; pending date proposals; decks already handed in for upcoming matches; judge and streamer assignments; fee status. So: pick a cutover between two matchdays; get the managers' e-mails from the league; invite every team's managers (`/admin/teams`), the judges and the streamers, and link imported streamer profiles to their accounts; re-enter open dates and fee status; freeze the original from the cutover on.
-- **Legal texts before going public:** an Impressum (§5 DDG) and a Datenschutzerklärung in `/admin/seiten`, written for what Inkwell actually does: SMTP provider, Discord, Twitch, OpenStreetMap tiles after a click, the proxied Lorcast images, cookieless page counts, player photos and team links published with the team's consent, the retention periods listed under "Privacy in what's built". Settle who is the controller (the league or Sebastian as host) and whether a data-processing agreement is needed between them.
+- **Legal texts before going public:** `/admin/seiten` offers drafts of the Impressum and the Datenschutzerklärung (`internal/legal`), written for what the code does. Sebastian runs the site for now and is the controller (2026-12-22). Still open: the placeholders only he can fill, and a legal review (`docs/going-public.md`).
 - **Mail DNS:** SPF, DKIM and DMARC for the domain in the sender address, or invites and reset links land in spam. Use the test mail in `/admin/integrationen`.
 - **Backups off the VM** (the nightly `VACUUM INTO` stays on the VM), and one test restore.
 - **Monitoring:** an uptime check on `/healthz` that alerts someone; failed jobs show only in `/admin/jobs` (step 4 above puts them on the overview).
@@ -431,12 +432,12 @@ Decided by Sebastian on 2026-11-09: sponsors and raffles (and the other extras) 
 
 ## Ops and secrets
 
-`/opt/doco-cd/secrets/inkwell.env` for production and `/opt/doco-cd/secrets/inkwell-staging.env` for staging (Sebastian adds them; referenced as `env_file: /opt/doco-cd/secrets/${INSTANCE:-inkwell}.env` in the PR that first needs them). Staging gets its own values, never production's: its own `INKWELL_SECRET_KEY`, and no SMTP, Discord or Twitch credentials that reach real people or channels unless a step needs testing against them. SMTP, Discord and the Twitch app can instead be set up by an admin in `/admin/integrationen`, which wins over the env file; on staging that also turns `MAIL_LOG` off, so only do it there with a test mailbox:
+`/opt/doco-cd/secrets/inkwell.env` for production and `/opt/doco-cd/secrets/inkwell-staging.env` for staging (Sebastian adds them; `.doco-cd.yml` names them as `APP_ENV_FILE`). Staging gets its own values, never production's: its own `INKWELL_SECRET_KEY`, and no SMTP, Discord or Twitch credentials that reach real people or channels unless a step needs testing against them. SMTP, Discord and the Twitch app can instead be set up by an admin in `/admin/integrationen`, which wins over the env file; on staging that also turns `MAIL_LOG` off, so only do it there with a test mailbox:
 - `INKWELL_SECRET_KEY` (kit addresses, Twitch tokens; 64 hex chars, e.g. `openssl rand -hex 32`)
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`
 - `DISCORD_WEBHOOK_URL`
 - `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`
-- `PUBLIC_URL` (default `https://inkwell.siebert.ai`; canonical links, mail links, User-Agent)
+- `PUBLIC_URL` (set per stack in `.doco-cd.yml`; canonical links, mail links, User-Agent)
 - `ADMIN_BOOTSTRAP_EMAIL` (first admin invite printed to logs once)
 
 Calendar import (env, no secret): `ORIGINAL_URL` (default `https://luminariteamliga.de`, or a directory, or `off`); it needs outbound HTTPS to the original from the container.

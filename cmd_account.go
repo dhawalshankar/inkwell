@@ -36,7 +36,8 @@ const accountUsage = `usage: account list
        account invite <email> [role…]   (roles: admin, manager, judge, streamer)
        account reset <email>            print a password reset link
        account roles <email> [role…]    replace the roles
-       account disable|enable <email>`
+       account disable|enable <email>
+       account erase <email>            anonymise the account for good (DSGVO)`
 
 // accountCommand manages accounts from the command line, for when no admin can
 // log in (/admin/konten does the same); links are printed, not mailed.
@@ -101,6 +102,12 @@ func accountCommand(st *store.Store, cfg config, args []string) error {
 			return err
 		}
 		return st.SetDisabled(ctx, acc.ID, args[0] == "disable", nil, time.Now())
+	case args[0] == "erase" && len(args) == 2:
+		acc, err := byEmail()
+		if err != nil {
+			return err
+		}
+		return st.EraseAccount(ctx, acc.ID, nil, time.Now())
 	}
 	return usage
 }

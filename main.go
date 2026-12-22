@@ -85,7 +85,7 @@ func main() {
 		dataDir:   envOr("DATA_DIR", "data"),
 		webDir:    envOr("WEB_DIR", "web/dist"),
 		port:      envOr("PORT", "8080"),
-		publicURL: strings.TrimRight(envOr("PUBLIC_URL", "https://inkwell.siebert.ai"), "/"),
+		publicURL: strings.TrimRight(envOr("PUBLIC_URL", "http://localhost:"+envOr("PORT", "8080")), "/"),
 		lorcast:   envOr("LORCAST_URL", "https://api.lorcast.com/v0"),
 		original:  envOr("ORIGINAL_URL", originalSite),
 		cardSync:  os.Getenv("CARD_SYNC") != "off",
