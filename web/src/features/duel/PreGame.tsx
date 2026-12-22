@@ -31,7 +31,7 @@ export function CheckIn({ view }: { view: DuelView }) {
           <ul className="list-disc pl-5">
             {view.blockers.map((b) => {
               const side = b.slice(-1) as DuelSide;
-              return <li key={b}>{t.checkIn.blocker(b.startsWith("lineup") ? "lineup" : "check_in", view.teams[side].name)}</li>;
+              return <li key={b}>{t.checkIn.blocker[b.slice(0, -2) as keyof typeof t.checkIn.blocker](view.teams[side].name)}</li>;
             })}
           </ul>
         </div>

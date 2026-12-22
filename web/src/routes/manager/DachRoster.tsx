@@ -177,8 +177,14 @@ function Members({ data, dialog }: { data: Roster; dialog: DialogControl<Dialogs
             <TD align="left">
               <Badge tone={m.kind === "initial" ? "neutral" : "accent"}>{t.kinds[m.kind]}</Badge>
             </TD>
-            <TD align="left" className="text-sm">
+            <TD align="left" className="text-sm" wrap>
               {t.effective(m.effective, data.lastMatchday)}
+              {m.attested === false && (
+                <div className="flex flex-col items-start gap-1">
+                  <Badge tone="danger">{t.notAttested}</Badge>
+                  <span className="text-xs text-muted">{t.notAttestedHint}</span>
+                </div>
+              )}
             </TD>
             <TD>
               {data.canEdit && (

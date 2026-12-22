@@ -1,6 +1,8 @@
 package draft
 
 import (
+	"slices"
+	"strings"
 	"time"
 
 	"inkwell/internal/league"
@@ -26,6 +28,9 @@ type LineupPlayerJSON struct {
 	Ink    string     `json:"ink"`
 	Inks   []string   `json:"inks"`
 	List   *string    `json:"list,omitempty"`
+	// Only for the player's own side: they need a new age attestation or a
+	// replacement before the roll.
+	NotAttested bool `json:"notAttested,omitempty"`
 }
 
 type LineupJSON struct {
@@ -180,7 +185,7 @@ func ProjectDuel(r DuelRoom, s DuelState, a DuelActor, now time.Time) DuelView {
 	lists := r.Correction == 0 && phase == DuelPhasePublished
 	reveal := s.passed(DuelRevealBefore, now)
 	out := DuelView{MatchID: r.Match.ID, Format: FormatDACH2027, Seq: s.Seq, ServerNow: now.UTC().Format(time.RFC3339),
-		Phase: phase, Opened: s.Opened, Blockers: s.Blockers(), Tables: []DuelTableJSON{}, Log: []LogEntry{}}
+		Phase: phase, Opened: s.Opened, Blockers: s.blockersFor(a), Tables: []DuelTableJSON{}, Log: []LogEntry{}}
 	g := s.Gates()
 	out.Gates = DuelGatesJSON{rfc(g.Lineups), rfc(g.Reveal), rfc(g.CheckIn), rfc(g.Roll), rfc(g.Start)}
 	out.Viewer = DuelViewerJSON{Role: a.Role, Can: s.Can(a, now)}
@@ -262,10 +267,25 @@ func ProjectDuel(r DuelRoom, s DuelState, a DuelActor, now time.Time) DuelView {
 	return out
 }
 
+// blockersFor hides from everyone else that a side's player lacks the age
+// attestation: to them the lineup is missing.
+func (s DuelState) blockersFor(a DuelActor) []string {
+	out := s.Blockers()
+	for i, b := range out {
+		if side, ok := strings.CutPrefix(b, "attestation_"); ok && !a.own(side) {
+			out[i] = "lineup_" + side
+		}
+	}
+	return out
+}
+
 func (s DuelState) lineupJSON(side string, a DuelActor, reveal, lists bool) LineupJSON {
 	l := s.Lineups[side]
-	out := LineupJSON{Submitted: len(l) == DuelLineupSize}
 	own := a.own(side)
+	if !own && slices.ContainsFunc(l, func(e LineupSlot) bool { return s.lacksAttestation(e.Player) }) {
+		return LineupJSON{}
+	}
+	out := LineupJSON{Submitted: len(l) == DuelLineupSize}
 	if !own && !lists && !(reveal && a.participant()) {
 		return out
 	}
@@ -274,6 +294,7 @@ func (s DuelState) lineupJSON(side string, a DuelActor, reveal, lists bool) Line
 		p := LineupPlayerJSON{Player: *s.player(e.Player), Ink: e.Inks, Inks: league.Inks(e.Inks)}
 		if own {
 			p.Deck = ptr(e.Deck)
+			p.NotAttested = s.lacksAttestation(e.Player)
 		}
 		if own || lists {
 			p.List = ptr(e.List)

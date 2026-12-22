@@ -240,6 +240,8 @@ export const manager = {
     searchNoMatch: "Niemand gefunden. Leg die Person neu an.",
     lastTeam: (team: string) => `zuletzt ${team}`,
     chosen: (name: string) => `Gewählt: ${name}`,
+    notAttested: "Altersbestätigung fehlt",
+    notAttestedHint: "Bis zu einer neuen Bestätigung nicht spielberechtigt. Wendet euch an die Ligaleitung.",
     alreadyAttested: "Das Mindestalter ist bereits bestätigt.",
     createTitle: "Neue Person",
     createIntro: "Die Person wird angelegt und in den Kader gemeldet. Ihr Profil erscheint auf den öffentlichen Seiten der Liga.",

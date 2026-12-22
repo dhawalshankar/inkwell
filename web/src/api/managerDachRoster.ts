@@ -20,6 +20,8 @@ export type DachMember = {
   leftAt: string | null;
   photoUrl: string | null;
   photoConsent: boolean;
+  // null for a former player.
+  attested: boolean | null;
 };
 
 export type DachRoster = {

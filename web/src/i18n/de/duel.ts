@@ -60,6 +60,8 @@ export const duel = {
     hint: "Vier verschiedene spielberechtigte Spieler mit vollständigem Core-Deck. Bis 60 Minuten vor Beginn änderbar.",
     adminHint: "Eine verspätete Aufstellung trägt nur die Ligaleitung ein, und nur vor dem Würfeln.",
     incomplete: "Wählt vier verschiedene Spieler und je ein Deck.",
+    notAttested: "Altersbestätigung fehlt",
+    notAttestedHint: "Vor dem Würfeln muss jemand anderes in die Aufstellung oder das Alter neu bestätigt sein.",
     showList: "Liste anzeigen",
     noOptions: "Der Kader konnte nicht geladen werden.",
   },
@@ -71,7 +73,11 @@ export const duel = {
     actionFor: (team: string) => `${team} einchecken`,
     hint: "Spielfeld und Hand müssen während des ganzen Spiels im Bild sein.",
     blockers: "Vor dem Würfeln fehlt noch:",
-    blocker: (kind: "lineup" | "check_in", team: string) => (kind === "lineup" ? `Aufstellung von ${team}` : `Check-in von ${team}`),
+    blocker: {
+      lineup: (team: string) => `Aufstellung von ${team}`,
+      attestation: (team: string) => `Altersbestätigung einer Person in der Aufstellung von ${team}`,
+      check_in: (team: string) => `Check-in von ${team}`,
+    },
   },
   roll: {
     title: "Würfeln",

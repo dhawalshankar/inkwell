@@ -9,7 +9,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 type Call = { method: string; url: string; body: unknown };
 
-const players = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => ({ id: prefix.charCodeAt(0) * 100 + i, name: `${prefix} ${i + 1}` }));
+const players = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => ({ id: prefix.charCodeAt(0) * 100 + i, name: `${prefix} ${i + 1}`, attested: true }));
 
 function team(slug: string, division: number, more: Partial<AdminDachTeam> = {}): AdminDachTeam {
   return {
@@ -64,7 +64,7 @@ const candidate: AdminDachCandidate = {
   active: true,
 };
 
-function fake(data: AdminDachRosters) {
+function fake(data: AdminDachRosters, found = candidate) {
   const calls: Call[] = [];
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
   vi.stubGlobal(
@@ -73,7 +73,7 @@ function fake(data: AdminDachRosters) {
       const method = init?.method ?? "GET";
       const body = init?.body ? JSON.parse(init.body as string) : undefined;
       calls.push({ method, url, body });
-      if (method === "GET" && url.startsWith("/api/admin/dach-rosters/candidates")) return json([candidate]);
+      if (method === "GET" && url.startsWith("/api/admin/dach-rosters/candidates")) return json([found]);
       if (url.startsWith("/api/admin/dach-rosters")) return json(data);
       if (url === "/api/auth/me") return json({ account: { id: 1, email: "kim@example.org", name: "Kim", roles: ["admin"] } });
       return json({ error: { code: "not_found", message: "Gibt es nicht" } }, 404);
@@ -136,7 +136,7 @@ test("an open eligibility needs a matchday and a reason", async () => {
       pending: [
         {
           team: { slug: "ducks", name: "Team ducks" },
-          member: { id: 9, membershipId: 31, slug: "p9", name: "Person 9", kind: "transfer", joinedAt: "2027-03-10T12:00:00Z", effective: null, ruling: null, leftAt: null, photoUrl: null, photoConsent: false },
+          member: { id: 9, membershipId: 31, slug: "p9", name: "Person 9", kind: "transfer", joinedAt: "2027-03-10T12:00:00Z", effective: null, ruling: null, leftAt: null, photoUrl: null, photoConsent: false, attested: true },
         },
       ],
       transfers: [
@@ -177,4 +177,37 @@ test("without a dach2027 season the page says so", async () => {
   fake(page({ seasons: [], season: null, teams: [] }));
   render();
   expect(await screen.findByText("Keine Saison spielt nach dem Ligakonzept 2027.")).toBeInTheDocument();
+});
+
+test("an admin withdraws a wrong age attestation with a reason", async () => {
+  const calls = fake(page(), { ...candidate, attested: true });
+  const user = userEvent.setup();
+  render();
+  await user.type(await screen.findByRole("combobox", { name: "Person für die Altersbestätigung" }), "Pers");
+  await user.click(await screen.findByRole("option", { name: /Person 9/ }));
+  expect(screen.getByText("Person 9 · Team badgers · Mindestalter bestätigt")).toBeInTheDocument();
+  const withdraw = screen.getByRole("button", { name: "Bestätigung zurückziehen" });
+  expect(withdraw).toBeDisabled();
+  await user.type(screen.getByLabelText("Grund"), "Falsche Person");
+  await user.click(withdraw);
+  expect(await screen.findByText("Altersbestätigung für Person 9 zurückgezogen")).toBeInTheDocument();
+  expect(calls.find((c) => c.method === "POST")).toEqual({
+    method: "POST",
+    url: "/api/admin/dach-rosters/players/9/attest/withdraw",
+    body: { season: 4, reason: "Falsche Person" },
+  });
+});
+
+test("rostered players without an attestation are listed and can get a new one", async () => {
+  const calls = fake(page({ teams: [team("crows", 1, { players: [{ id: 5, name: "Ohne Beleg", attested: false }, { id: 6, name: "Mit Beleg", attested: true }] })] }));
+  const user = userEvent.setup();
+  render();
+  const list = within(await screen.findByRole("list", { name: "Ohne Altersbestätigung" }));
+  expect(list.getAllByRole("listitem")).toHaveLength(1);
+  await user.click(list.getByRole("button", { name: "Alter von Ohne Beleg bestätigen" }));
+  const give = screen.getByRole("button", { name: "Neu bestätigen" });
+  expect(give).toBeDisabled();
+  await user.click(screen.getByRole("checkbox", { name: /Ohne Beleg mindestens 13 Jahre alt/ }));
+  await user.click(give);
+  await vi.waitFor(() => expect(calls.find((c) => c.method === "POST")).toEqual({ method: "POST", url: "/api/admin/dach-rosters/players/5/attest", body: { season: 4 } }));
 });

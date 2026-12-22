@@ -192,3 +192,53 @@ func TestAdminDACHTransferRuling(t *testing.T) {
 	}
 	wantStatus(t, post(t, f.a, path, `{"season":4,"slot":3,"ruling":"Nochmal"}`, f.admin...), http.StatusConflict, "conflict")
 }
+
+func TestAdminDACHAttestation(t *testing.T) {
+	f := dachRosterAPI(t)
+	f.at(t, inMatchday1)
+	path := adminDACHBase + "/players/9/attest"
+	attested := func(got adminDACHRostersResponse) bool {
+		for _, p := range reviewTeam(t, got, "badgers").Players {
+			if p.ID == 9 {
+				return p.Attested
+			}
+		}
+		t.Fatal("player 9 isn't on the roster")
+		return false
+	}
+	before := reviewTeam(t, f.overview(t), "badgers").Eligible
+
+	wantStatus(t, post(t, f.a, path+"/withdraw", `{"season":4,"reason":"Falsch"}`, f.manager...), http.StatusForbidden, "forbidden")
+	wantStatus(t, post(t, f.a, path+"/withdraw", `{"season":4,"reason":" "}`, f.admin...), http.StatusBadRequest, "bad_request")
+	wantStatus(t, post(t, f.a, adminDACHBase+"/players/999/attest/withdraw", `{"season":4,"reason":"Falsch"}`, f.admin...), http.StatusNotFound, "not_found")
+
+	rec := post(t, f.a, path+"/withdraw", `{"season":4,"reason":"Falsch bestätigt"}`, f.admin...)
+	wantStatus(t, rec, http.StatusOK, "")
+	got := decode[adminDACHRostersResponse](t, rec.Body.Bytes())
+	if attested(got) || reviewTeam(t, got, "badgers").Eligible != before-1 {
+		t.Fatalf("after the withdrawal: %+v, %d eligible before", reviewTeam(t, got, "badgers"), before)
+	}
+	wantStatus(t, post(t, f.a, path+"/withdraw", `{"season":4,"reason":"Nochmal"}`, f.admin...), http.StatusConflict, "conflict")
+
+	if err := f.s.LeaveDACHRoster(context.Background(), 4, 2, 9, nil, inMatchday1); err != nil {
+		t.Fatal(err)
+	}
+	rec = get(t, f.a, "/api/manager/team/badgers/dach-roster", f.admin...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if ro := decode[dachRosterResponse](t, rec.Body.Bytes()); len(ro.Former) != 1 || ro.Former[0].Attested != nil {
+		t.Fatalf("a former team still sees the attestation: %+v", ro.Former)
+	}
+	if _, err := f.s.JoinDACHRoster(context.Background(), store.DACHJoin{SeasonID: 4, TeamID: 2, PlayerID: 9}, nil, inMatchday1); err == nil {
+		t.Fatal("rejoined without an attestation")
+	}
+
+	wantStatus(t, post(t, f.a, path, `{"season":4}`, f.manager...), http.StatusForbidden, "forbidden")
+	rec = post(t, f.a, path, `{"season":4}`, f.admin...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if _, err := f.s.JoinDACHRoster(context.Background(), store.DACHJoin{SeasonID: 4, TeamID: 2, PlayerID: 9}, nil, inMatchday1); err != nil {
+		t.Fatalf("rejoins once attested again: %v", err)
+	}
+	if !attested(f.overview(t)) {
+		t.Fatal("the new attestation doesn't show")
+	}
+}
