@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -186,17 +187,25 @@ func TestMidseason(t *testing.T) {
 			t.Errorf("match %d isn't disputed", m.id)
 		}
 	})
-	each("Judge-Ruf beantworten", func(s Step, m match) {
-		if st := w.state(t, m); len(st.Escalations) != 1 {
-			t.Errorf("match %d: %d calls for a judge", m.id, len(st.Escalations))
-		}
-	})
 	manager := func(s Step) int64 {
 		id, err := w.id("SELECT id FROM accounts WHERE email = ?", s.Logins[0])
 		if err != nil {
 			t.Fatal(err)
 		}
 		return id
+	}
+	asked := steps(guide, "Judge-Ruf beantworten")
+	if len(asked) != groupCount {
+		t.Errorf("%d groups answer a call for a judge", len(asked))
+	}
+	for _, s := range asked {
+		calls, err := w.st.JudgeCalls(ctx, manager(s))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(calls) != groupCount || slices.ContainsFunc(calls, func(c store.JudgeCall) bool { return c.Conflict || c.Taken }) {
+			t.Errorf("%s sees the calls %+v", s.Logins[0], calls)
+		}
 	}
 	each("Ergebnis bestätigen", func(s Step, m match) {
 		by, confirm := who(manager(s)), draft.DuelCommand{Type: draft.ActConfirm, Revision: w.state(t, m).Revision}
