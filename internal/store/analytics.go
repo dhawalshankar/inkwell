@@ -87,9 +87,11 @@ func (s *Store) PageViewsByDay(ctx context.Context, from, to string) ([]DayViews
 	return out, rows.Err()
 }
 
-func (s *Store) TopPaths(ctx context.Context, from, to string, limit int) ([]PathViews, error) {
+// PathViews is every path viewed from from to to (YYYY-MM-DD, inclusive),
+// the most viewed first.
+func (s *Store) PathViews(ctx context.Context, from, to string) ([]PathViews, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT path, sum(count) AS n FROM page_views WHERE day BETWEEN ? AND ?
-		GROUP BY path ORDER BY n DESC, path LIMIT ?`, from, to, limit)
+		GROUP BY path ORDER BY n DESC, path`, from, to)
 	if err != nil {
 		return nil, err
 	}

@@ -1,10 +1,12 @@
 package api
 
 import (
+	"cmp"
 	"errors"
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"inkwell/internal/store"
@@ -35,6 +37,14 @@ type pathViewsJSON struct {
 	Share float64 `json:"share"`
 }
 
+// areaViewsJSON sums up the pages of one area of the site (viewAreas).
+type areaViewsJSON struct {
+	Area  string  `json:"area"`
+	Pages int     `json:"pages"`
+	Count int     `json:"count"`
+	Share float64 `json:"share"`
+}
+
 type analyticsResponse struct {
 	Days  int    `json:"days"`
 	From  string `json:"from"`
@@ -43,6 +53,60 @@ type analyticsResponse struct {
 	// Every day of the range, oldest first, with 0 for a day without views.
 	PerDay []dayViewsJSON  `json:"perDay"`
 	Top    []pathViewsJSON `json:"top"`
+	// Most viewed first; together they are Total.
+	Areas []areaViewsJSON `json:"areas"`
+}
+
+// viewAreas is the area of the site a page belongs to, by its first segment.
+var viewAreas = map[string]string{
+	"": "home", "home": "home", "demo": "home",
+	"tabelle":  "table",
+	"kalender": "matches", "match": "matches",
+	"teamuebersicht": "teams", "team": "teams",
+	"players": "players", "player": "players",
+	"decklisten": "decks", "deck": "decks",
+	"statistik": "stats", "ranking": "stats",
+	"news": "news", "rueckblick": "news",
+	"qualifikation": "quali", "quali-turnier": "quali",
+	"streamer-team": "streams",
+	"set-champs":    "setChamps",
+	"community":     "community",
+	"gewinnspiel":   "contests",
+	"sponsoren":     "partners", "partner": "partners", "mediakit": "partners",
+	"regelwerk": "info", "mitmachen": "info", "ueber-uns": "info", "impressum": "info", "datenschutz": "info",
+}
+
+// ViewArea is the area a counted path is summed up under: "other" for a page
+// without one, "capped" for the views beyond a day's maximum of paths, whose
+// pages aren't known.
+func ViewArea(path string) string {
+	if path == store.OtherPaths {
+		return "capped"
+	}
+	first, _, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")
+	if area, ok := viewAreas[first]; ok {
+		return area
+	}
+	return "other"
+}
+
+func areaViews(paths []store.PathViews, total int) []areaViewsJSON {
+	byArea := map[string]*areaViewsJSON{}
+	out := []areaViewsJSON{}
+	for _, p := range paths {
+		name := ViewArea(p.Path)
+		if byArea[name] == nil {
+			byArea[name] = &areaViewsJSON{Area: name}
+		}
+		byArea[name].Pages++
+		byArea[name].Count += p.Count
+	}
+	for _, a := range byArea {
+		a.Share = float64(a.Count) / float64(max(total, 1))
+		out = append(out, *a)
+	}
+	slices.SortFunc(out, func(a, b areaViewsJSON) int { return cmp.Or(b.Count-a.Count, cmp.Compare(a.Area, b.Area)) })
+	return out
 }
 
 func (a *API) adminAnalytics(w http.ResponseWriter, r *http.Request) error {
@@ -65,11 +129,11 @@ func (a *API) adminAnalytics(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	top, err := a.store.TopPaths(ctx, from, to, topPaths)
+	paths, err := a.store.PathViews(ctx, from, to)
 	if err != nil {
 		return err
 	}
-	resp := analyticsResponse{Days: days, From: from, To: to, PerDay: make([]dayViewsJSON, 0, days), Top: make([]pathViewsJSON, 0, len(top))}
+	resp := analyticsResponse{Days: days, From: from, To: to, PerDay: make([]dayViewsJSON, 0, days), Top: make([]pathViewsJSON, 0, topPaths)}
 	counts := map[string]int{}
 	for _, d := range byDay {
 		counts[d.Day] = d.Count
@@ -79,7 +143,8 @@ func (a *API) adminAnalytics(w http.ResponseWriter, r *http.Request) error {
 		day := first.AddDate(0, 0, i).Format(time.DateOnly)
 		resp.PerDay = append(resp.PerDay, dayViewsJSON{day, counts[day]})
 	}
-	for _, p := range top {
+	resp.Areas = areaViews(paths, resp.Total)
+	for _, p := range paths[:min(len(paths), topPaths)] {
 		resp.Top = append(resp.Top, pathViewsJSON{p.Path, p.Count, float64(p.Count) / float64(max(resp.Total, 1))})
 	}
 	writeJSON(w, resp)

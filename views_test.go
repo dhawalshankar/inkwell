@@ -94,7 +94,7 @@ func TestSPACountsPageViews(t *testing.T) {
 		seen = total
 	}
 	today := time.Now().Format(time.DateOnly)
-	top, _ := st.TopPaths(context.Background(), today, today, 10)
+	top, _ := st.PathViews(context.Background(), today, today)
 	if got := fmt.Sprint(top); got != "[{/ 1} {/match/93 1} {/player/anton-wolf 1} {/tabelle 1} {/team/tintenfische-koeln 1}]" {
 		t.Fatalf("top = %s", got)
 	}
@@ -129,7 +129,7 @@ func TestBeaconCountsOnlyKnownPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	today := time.Now().Format(time.DateOnly)
-	top, _ := st.TopPaths(context.Background(), today, today, 10)
+	top, _ := st.PathViews(context.Background(), today, today)
 	if got := fmt.Sprint(top); got != "[{/ 1} {/player/anton-wolf 1} {/tabelle 1} {/team/tintenfische-koeln 1}]" {
 		t.Fatalf("top = %s", got)
 	}
@@ -202,5 +202,18 @@ func TestOldSiteLinksLoseTheirToken(t *testing.T) {
 	}
 	if len(counted) != 0 || strings.Contains(logged.String(), token) {
 		t.Errorf("counted %v, logged %s", counted, &logged)
+	}
+}
+
+func TestEveryPageHasAnAnalyticsArea(t *testing.T) {
+	for path := range pageMetas {
+		if area := api.ViewArea(path); area == "other" {
+			t.Errorf("%s is in no area of /admin/analyse (viewAreas in internal/api)", path)
+		}
+	}
+	for _, path := range []string{"/", "/match/1", "/deck/1", "/team/a", "/player/a", "/news/a", "/sponsoren/a", "/gewinnspiel/a", "/community/stores/1", "/streamer-team/a"} {
+		if area := api.ViewArea(path); area == "other" {
+			t.Errorf("%s is in no area", path)
+		}
 	}
 }
