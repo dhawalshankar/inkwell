@@ -231,6 +231,7 @@ test("a Season 4 duel from the lineups to the published result, both managers an
   }
 
   for (const page of pages) {
+    await expect(page.getByRole("heading", { level: 2, name: new RegExp(`^${t.title}`) })).toHaveCount(0);
     await expect(page.getByLabel(de.match.result, { exact: true })).toHaveText("3:1");
     for (const side of ["a", "b"] as const) {
       const region = page.getByRole("region", { name: de.match.deckOf(teams[side].name), exact: true });
