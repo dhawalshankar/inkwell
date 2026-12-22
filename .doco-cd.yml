@@ -1,20 +1,8 @@
-# The league's two stacks, and the only file that knows our hosts and paths.
+# The league's staging stack, and the only file that knows our hosts and paths.
 # Read by doco-cd on every push: https://doco.cd/latest/Deploy-Settings/
+# Production has no block until its own server is ready (docs/deployment.md), so
+# a push to main deploys nothing.
 # `name` is the compose project on the host: changing it starts a second stack.
-name: inkwell
-reference: main
-webhook_filter: ^refs/heads/main$
-compose_files: [compose.yaml, deploy/pangolin.yaml]
-environment:
-  INSTANCE: inkwell
-  PUBLIC_HOST: inkwell.siebert.ai
-  PUBLIC_URL: https://inkwell.siebert.ai
-  DATA_PATH: /opt/apps/inkwell/data
-  APP_ENV_FILE: /opt/doco-cd/secrets/inkwell.env
-  # Pangolin's login in front of the site until go-live (docs/going-public.md).
-  SSO: "true"
-
----
 name: inkwell-staging
 reference: staging
 webhook_filter: ^refs/heads/staging$

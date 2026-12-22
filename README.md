@@ -6,7 +6,7 @@ A reimplementation of the [Luminari Teamliga](https://luminariteamliga.de) site 
 
 An unofficial fan project, not affiliated with Disney or Ravensburger.
 
-Feature branches go to `staging`, and `staging` is promoted to `main`; each merge deploys the matching site by itself. How that works, and how to run your own copy, is in [docs/deployment.md](docs/deployment.md). What is still open before the site and this repository are public is in [docs/going-public.md](docs/going-public.md).
+Feature branches go to `staging`, which the maintainer deploys to a test site, and `staging` is promoted to `main`. Production has no automatic deployment yet. How that works, and how to run your own copy, is in [docs/deployment.md](docs/deployment.md). What is still open before the site and this repository are public is in [docs/going-public.md](docs/going-public.md).
 
 ## League format
 
@@ -95,7 +95,7 @@ Optional areas (sponsors, raffles, Set Champs, community, the streamer team, the
 The full plan, including the survey of the original's ~55 routes, the design system, data model, API surface and open questions, is in [docs/PLAN.md](docs/PLAN.md). Each phase is several reviewable PRs:
 
 - **Done:** skeleton (Go API, SQLite schema, standings at `/tabelle`).
-0. **Foundations**: CI on Gitea Actions, `internal/` package layout, Tailwind design system and app shell, league schema extension and seed data.
+0. **Foundations**: CI, `internal/` package layout, Tailwind design system and app shell, league schema extension and seed data.
 1. **Public league site**: table with postseason, calendar, match pages, teams, players, decklists, statistics, ELO ranking, news, season recap, info pages.
 2. **Importer and admin**: one-off import of the existing league's public data, accounts and roles, the admin dashboard.
 3. **Team managers**: invite signup, roster links, deck submission with closed-decklist reveal, scheduling.

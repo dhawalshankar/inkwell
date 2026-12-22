@@ -220,17 +220,20 @@ function FooterColumn({ title, children, empty }: { title: string; children: Rea
   );
 }
 
-// The legal column: imprint and privacy once they have a text, and the login
-// link, so it is left out for a logged-in visitor while both pages are empty.
+// The AGPL (section 13) wants the running version's source offered to its
+// users: a fork links its own repository here.
+const sourceURL = "https://github.com/teamliga/inkwell";
+
 function FooterLegal() {
-  const { pageShown } = useNav();
-  const { account } = useMe();
-  const pages = (["impressum", "datenschutz"] as const).filter((slug) => pageShown(slug));
   return (
-    <FooterColumn title={de.footer.columns.legal} empty={pages.length === 0 && !!account}>
-      {pages.map((slug) => (
-        <PageLink key={slug} slug={slug} />
-      ))}
+    <FooterColumn title={de.footer.columns.legal}>
+      <PageLink slug="impressum" />
+      <PageLink slug="datenschutz" />
+      <li>
+        <a href={sourceURL} className={footerLink}>
+          {de.footer.source}
+        </a>
+      </li>
       <FooterLogin />
     </FooterColumn>
   );

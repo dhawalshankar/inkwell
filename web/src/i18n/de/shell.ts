@@ -87,6 +87,7 @@ export const shell = {
     pagesLabel: "Infoseiten",
     columns: { league: "Liga", about: "Über", legal: "Rechtliches" },
     calendarFeed: "Kalender (ICS)",
+    source: "Quellcode",
     disclaimer:
       "Inkwell ist ein inoffizielles Fanprojekt und steht in keiner Verbindung zu Disney oder Ravensburger. Disney Lorcana ist eine Marke von Disney und Ravensburger.",
   },

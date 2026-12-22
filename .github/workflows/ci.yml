@@ -1,6 +1,3 @@
-# The same checks as .gitea/workflows/ci.yml, for GitHub. Gitea runs only the
-# files in .gitea, GitHub only these; delete .gitea once the move is done
-# (docs/going-public.md).
 name: CI
 
 on:

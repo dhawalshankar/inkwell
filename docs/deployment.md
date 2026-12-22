@@ -8,7 +8,7 @@ One image, one SQLite file, no other services. `compose.yaml` runs the app and i
 | `deploy/port.yaml` | Publishes a port on the host's loopback, for a reverse proxy there or for trying it out. |
 | `deploy/pangolin.yaml` | Joins the network of a [Pangolin](https://github.com/fosrl/pangolin) proxy and sets its labels. Needs `INSTANCE`, `PUBLIC_HOST` and `DATA_PATH`. |
 | `deploy/pangolin-password.yaml` | On top of it: a shared password (`SITE_PASSWORD`) next to Pangolin's login. |
-| `.doco-cd.yml` | The league's own two stacks. The only file with our hostnames and paths. |
+| `.doco-cd.yml` | The league's own staging stack. The only file with our hostnames and paths. |
 | `.env.example` | Every variable, for a plain Docker host. |
 
 ## Your own copy
@@ -21,19 +21,21 @@ docker compose logs app  # the first admin's invite link
 
 Put a reverse proxy with TLS in front, which has to append the client's address to `X-Forwarded-For` (the login limits use the last entry). With another proxy than Pangolin, add an overlay next to `deploy/pangolin.yaml`. A fork deployed with doco-cd edits `.doco-cd.yml` and nothing else.
 
-## Our two stacks
+## Our stacks
 
-[doco-cd](https://doco.cd) on the apps VM gets a webhook for every push and builds the image there.
+The maintainer's Gitea holds a read-only mirror of the GitHub repository that never syncs by itself (interval 0). Nothing on GitHub reaches the apps VM until the maintainer presses "Synchronize Now" in the mirror's settings: Gitea then fetches the new commits and sends its webhook to [doco-cd](https://doco.cd), which builds the image on the VM. GitHub knows neither the VM nor the webhook's secret.
 
 | | Production | Staging |
 |---|---|---|
-| Deployed by | merge to `main` | merge to `staging` |
+| Deployed by | nothing for now | the maintainer syncing the Gitea mirror |
 | Address | https://inkwell.siebert.ai | https://inkwell-staging.siebert.ai |
 | Compose project | `inkwell` | `inkwell-staging` |
 | Data | `/opt/apps/inkwell/data` | `/opt/apps/inkwell/staging` |
 | Secrets | `/opt/doco-cd/secrets/inkwell.env` | `/opt/doco-cd/secrets/inkwell-staging.env` |
 
-**To staging:** merge the feature PR into `staging`, then check the site. **To production:** open a PR `staging` → `main` and merge it. One promotion can carry several features. Renovate's PRs target `main`, so merge `main` into `staging` first; staging then tests what production will run.
+**Production** will move to its own server. Until then `.doco-cd.yml` has no block for it: the stack on the apps VM keeps running the version it got last, and merges to `main` deploy nothing. When the server is ready, give production its own block (or its own doco-cd target) again, with `SSO: "true"` until go-live.
+
+**To staging:** merge the feature PR into `staging`, look at what came in since the last sync, sync the mirror and check the site. The sync takes the tip of `staging`, so only the maintainer can merge there. **To `main`:** open a PR `staging` → `main` and merge it. One promotion can carry several features. Renovate's PRs target `main`, so merge `main` into `staging` first; staging then tests what production will run.
 
 **To change a setting** (hostname, login in front, data path), edit the stack's block in `.doco-cd.yml` on the branch it deploys from. A new domain is `PUBLIC_HOST` and `PUBLIC_URL`. Secrets go into the VM's env file (mode 600), never into git. Staging never shares production's.
 

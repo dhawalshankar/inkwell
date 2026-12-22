@@ -1,6 +1,6 @@
 # The app on its own, configured by variables only. Copy .env.example to .env
 # for a plain Docker host; deploy/ has overlays, and .doco-cd.yml the settings
-# of the league's own two stacks (docs/deployment.md).
+# of the league's own staging stack (docs/deployment.md).
 services:
   app:
     build: .

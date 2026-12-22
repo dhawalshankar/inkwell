@@ -195,20 +195,12 @@ The schema is `001_schema.sql`, squashed on 2026-11-05 before any real data exis
 ## Workflow and CI
 
 1. Each step is a branch off `origin/staging` and a PR into `staging`. Sebastian merges it, and doco-cd deploys the staging stack, whose demo data is the fixture league with cards synced from Lorcast.
-2. Sebastian promotes with one PR `staging` → `main`. Production deploys from `main` only.
+2. Sebastian promotes with one PR `staging` → `main`. Nothing deploys from `main` until production has its own server (`docs/deployment.md`).
 3. Renovate's PRs target `main`, so merge `main` into `staging` before a promotion.
 4. A migration lands on staging first. Before promoting it, test it on a copy of production data (`docs/deployment.md`, Staging).
 5. A step gets its ✅ once it's on staging.
 
-CI (`.gitea/workflows/ci.yml`) runs on PRs and on pushes to `main`/`staging`, on a Gitea Actions runner labelled `ubuntu-latest` (amd64, docker mode):
-- **Runner limits:** no Docker daemon and no privileged containers. Every job runs in a `container:` image pinned by digest. There are no JS actions; checkout is a shell `git fetch` with the job token.
-- **Jobs:**
-  - `go` (`golang:1.27-alpine`, the Dockerfile's digest): `go vet`, `go test`
-  - `web` (`node:24-alpine`): `npm ci`, lint, test, build
-  - `compose`: `docker compose config -q`
-  - `image`: Kaniko `--no-push`, an amd64 smoke build; doco-cd builds arm64 on the VM
-  - `e2e`: the Playwright image with Go 1.27.3 from `proxy.golang.org`, checked against a pinned sha256
-- **Reading CI results:** the Gitea Actions API isn't reachable from the shell; use the `mcp__gitea__*` tools (repo `apps/inkwell`).
+CI (`.github/workflows/ci.yml`) runs on PRs and on pushes to `main`/`staging`, on GitHub's runners: `go`, `web`, `e2e`, `compose`, `image` (an amd64 smoke build; doco-cd builds arm64 on the VM) and `secrets` (gitleaks over the whole history). All six are required for a merge.
 
 ## Built so far (Phases 0–6)
 
@@ -456,7 +448,7 @@ Backups (nightly, `BACKUP_DIR`, default `DATA_DIR/backups`) in `/opt/apps/inkwel
 - **e2e** (`web/e2e/`, `npm run e2e`, CI's `e2e` job): `go run -tags e2e .` with `SEED=demo` on a fresh data dir. The `e2e` build tag adds a clock (`clock_e2e.go`) that runs `E2E_CLOCK_OFFSET_MS` off the real one; `playwright.config.ts` computes the offset so the server reads 2026-11-09 11:00 UTC when the run starts, and specs that compute times use `e2e/clock.ts`'s `now()`. Production builds never contain the clock. It covers login, the admin team/logo/roster flow, a result that reaches the table, focus return by keyboard, axe on every admin page at 375/1280 in light and dark, and the screenshot set in `web/test-results/screenshots/`. The draft room runs in four browser contexts at once over SSE (`draft-room.spec.ts`). Still to add: browse table → match → deck.
 - **Locally:** run the web checks under Node 24 (`npm run lint && npm test && npm run build`), and e2e with `npx playwright install chromium` for the pinned Playwright version, then `npx playwright test` (it starts the Go server itself).
 - **Visual check per UI PR:** look at the changed pages in the e2e screenshots.
-- **After each merge into `staging`:** check the webhook delivery in Gitea, `https://inkwell-staging.siebert.ai/healthz`, and the changed pages on staging. After each promotion, do the same on production; for a step with a migration, also check that the existing data still renders.
+- **After each merge into `staging`:** check the webhook delivery in the Gitea mirror, `https://inkwell-staging.siebert.ai/healthz`, and the changed pages on staging. For a step with a migration, also check that the existing data still renders.
 
 ## Open questions for Sebastian
 
