@@ -29,7 +29,7 @@ func (s *Store) Teams(ctx context.Context, seasonID *int64) ([]TeamListing, erro
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT t.id, t.slug, t.name, t.logo_path IS NOT NULL, t.short, t.logo_scale, t.active, t.sort_order,
 		       t.founded, st.division, COALESCE(st.is_qualifier, 0),
-		       (SELECT COUNT(*) FROM rosters r WHERE r.season_id = st.season_id AND r.team_id = t.id)
+		       (SELECT COUNT(*) FROM `+seasonRosters+` r WHERE r.season_id = st.season_id AND r.team_id = t.id)
 		FROM teams t
 		LEFT JOIN season_teams st ON st.team_id = t.id AND st.season_id = ?
 		ORDER BY st.division IS NULL, st.division, t.sort_order, t.name`, seasonID)
@@ -127,7 +127,7 @@ func (s *Store) TeamProfile(ctx context.Context, slug string) (*TeamProfile, err
 
 	roster, err := s.db.QueryContext(ctx, `
 		SELECT pl.slug, pl.name, pl.nickname, `+shownPhoto+`, pl.role, r.role
-		FROM rosters r JOIN players pl ON pl.id = r.player_id
+		FROM `+seasonRosters+` r JOIN players pl ON pl.id = r.player_id
 		WHERE r.season_id = ? AND r.team_id = ?
 		ORDER BY r.role <> 'captain', r.role = 'sub', pl.name`, latest.Season.ID, p.ID)
 	if err != nil {

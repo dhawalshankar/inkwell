@@ -23,8 +23,6 @@ var (
 	ManualSteps     = []string{"rules", "discord"}
 )
 
-const minRoster = 5
-
 type Manager struct {
 	AccountID int64
 	Email     string
@@ -384,6 +382,14 @@ func (s *Store) ManagerDashboard(ctx context.Context, teamID int64) (*ManagerDas
 	if err := steps.Err(); err != nil {
 		return nil, err
 	}
+	minRoster := MinRoster
+	if ok {
+		format, err := seasonCompetitionFormat(ctx, s.db, seasonID)
+		if err != nil {
+			return nil, err
+		}
+		minRoster = minRosterOf(format)
+	}
 	t := d.Team
 	computed := map[string]bool{
 		"profile": filled(t.Discord) && filled(t.Founded),
@@ -407,7 +413,7 @@ func (s *Store) ManagerDashboard(ctx context.Context, teamID int64) (*ManagerDas
 func filled(p *string) bool { return p != nil && strings.TrimSpace(*p) != "" }
 
 func (s *Store) dashboardRoster(ctx context.Context, d *ManagerDashboard, teamID, seasonID int64) error {
-	rows, err := s.db.QueryContext(ctx, `SELECT p.slug, p.name, r.role FROM rosters r JOIN players p ON p.id = r.player_id
+	rows, err := s.db.QueryContext(ctx, `SELECT p.slug, p.name, r.role FROM `+seasonRosters+` r JOIN players p ON p.id = r.player_id
 		WHERE r.season_id = ? AND r.team_id = ? AND p.erased_at IS NULL
 		ORDER BY CASE r.role WHEN 'captain' THEN 0 WHEN 'player' THEN 1 ELSE 2 END, lower(p.name)`, seasonID, teamID)
 	if err != nil {

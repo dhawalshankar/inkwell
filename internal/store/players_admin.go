@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"inkwell/internal/league"
 )
 
 // The admin's players (Phase 2 step 3): a player's details and photo, and the team they play for in each season (rosters). Every change
@@ -63,6 +65,7 @@ var (
 	ErrNoRoster             = errors.New("player isn't on a roster this season")
 	ErrRosterInUse          = errors.New("player has played for the team this season")
 	ErrTeamNotEntered       = errors.New("team doesn't play this season")
+	ErrDACHSeason           = errors.New("season keeps dach2027 rosters")
 	ErrSeasonImported       = errors.New("season was imported; the importer owns its rosters")
 )
 
@@ -459,7 +462,19 @@ func (s *Store) SetRoster(ctx context.Context, playerID, seasonID, teamID int64,
 	return s.Write(ctx, func(tx *sql.Tx) error { return setRoster(ctx, tx, playerID, seasonID, teamID, role, by) })
 }
 
+// legacyRosters refuses a season whose rosters are memberships (dach_roster.go).
+func legacyRosters(ctx context.Context, tx *sql.Tx, seasonID int64) error {
+	format, err := seasonCompetitionFormat(ctx, tx, seasonID)
+	if err == nil && format == league.FormatDACH2027 {
+		return ErrDACHSeason
+	}
+	return err
+}
+
 func setRoster(ctx context.Context, tx *sql.Tx, playerID, seasonID, teamID int64, role string, by *int64) error {
+	if err := legacyRosters(ctx, tx, seasonID); err != nil {
+		return err
+	}
 	season, err := seasonName(ctx, tx, seasonID)
 	if err != nil {
 		return err
@@ -548,6 +563,9 @@ func (s *Store) CopyRosters(ctx context.Context, seasonID, teamID int64, by *int
 	var out RosterCopy
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		out = RosterCopy{}
+		if err := legacyRosters(ctx, tx, seasonID); err != nil {
+			return err
+		}
 		season, err := seasonName(ctx, tx, seasonID)
 		if err != nil {
 			return err

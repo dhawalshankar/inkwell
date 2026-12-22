@@ -20,7 +20,7 @@ func TestAdminOverview(t *testing.T) {
 	// No season yet: only the photo list can have entries.
 	rec := get(t, a, "/api/admin/overview", c...)
 	wantStatus(t, rec, http.StatusOK, "")
-	if got := rec.Body.String(); got != `{"season":null,"teamsWithoutLogo":[],"shortRosters":[],"minRoster":5,"matchdaysWithoutDates":[],"resultsMissing":[],"unpublished":[],"openMessages":[],"unpaidFees":[],"feeDueOn":null,"pendingRegistrations":[],"system":[{"kind":"imprint"},{"kind":"privacy"},{"kind":"mail"}]}`+"\n" {
+	if got := rec.Body.String(); got != `{"season":null,"teamsWithoutLogo":[],"shortRosters":[],"minRoster":5,"dach2027":false,"matchdaysWithoutDates":[],"resultsMissing":[],"unpublished":[],"openMessages":[],"unpaidFees":[],"feeDueOn":null,"pendingRegistrations":[],"system":[{"kind":"imprint"},{"kind":"privacy"},{"kind":"mail"}]}`+"\n" {
 		t.Fatalf("empty overview = %s", got)
 	}
 

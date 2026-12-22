@@ -140,10 +140,10 @@ function Cards({ data }: { data: AdminOverview }) {
       items: data.shortRosters.map((r) => ({
         key: r.id,
         label: r.name,
-        to: inSeason("/admin/spieler", season, { team: r.slug }),
+        to: data.dach2027 ? inSeason("/admin/kader", season) : inSeason("/admin/spieler", season, { team: r.slug }),
         detail: t.rosterSize(r.players),
       })),
-      to: inSeason("/admin/spieler", season),
+      to: inSeason(data.dach2027 ? "/admin/kader" : "/admin/spieler", season),
       toLabel: t.toPlayers,
     },
     {

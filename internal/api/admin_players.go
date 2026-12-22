@@ -229,6 +229,8 @@ func playerError(err error) error {
 		return Conflict("In dieser Saison schon für das Team gespielt oder ein Deck abgegeben: Der Kaderplatz bleibt bei diesem Team.")
 	case errors.Is(err, store.ErrTeamNotEntered):
 		return BadRequest("Dieses Team spielt in dieser Saison nicht mit.")
+	case errors.Is(err, store.ErrDACHSeason):
+		return Conflict("Die Kader dieser Saison stehen unter „Kader & Wechsel“.")
 	case errors.Is(err, store.ErrSeasonImported):
 		return Conflict("Diese Saison stammt aus dem Import. Ihre Kader kommen aus dem Import, nicht aus der Vorsaison.")
 	}
