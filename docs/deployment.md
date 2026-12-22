@@ -1,0 +1,74 @@
+# Deployment
+
+One image, one SQLite file, no other services. `compose.yaml` runs the app and is configured by variables only; what a host needs on top is an overlay in `deploy/`.
+
+| File | What it is |
+|---|---|
+| `compose.yaml` | The app, hardened, with its data directory. Needs `PUBLIC_URL`. |
+| `deploy/port.yaml` | Publishes a port on the host's loopback, for a reverse proxy there or for trying it out. |
+| `deploy/pangolin.yaml` | Joins the network of a [Pangolin](https://github.com/fosrl/pangolin) proxy and sets its labels. Needs `INSTANCE`, `PUBLIC_HOST` and `DATA_PATH`. |
+| `deploy/pangolin-password.yaml` | On top of it: a shared password (`SITE_PASSWORD`) next to Pangolin's login. |
+| `.doco-cd.yml` | The league's own two stacks. The only file with our hostnames and paths. |
+| `.env.example` | Every variable, for a plain Docker host. |
+
+## Your own copy
+
+```bash
+cp .env.example .env    # set PUBLIC_URL, INKWELL_SECRET_KEY, ADMIN_BOOTSTRAP_EMAIL
+docker compose -f compose.yaml -f deploy/port.yaml up -d --build
+docker compose logs app  # the first admin's invite link
+```
+
+Put a reverse proxy with TLS in front, which has to append the client's address to `X-Forwarded-For` (the login limits use the last entry). With another proxy than Pangolin, add an overlay next to `deploy/pangolin.yaml`. A fork deployed with doco-cd edits `.doco-cd.yml` and nothing else.
+
+## Our two stacks
+
+[doco-cd](https://doco.cd) on the apps VM gets a webhook for every push and builds the image there.
+
+| | Production | Staging |
+|---|---|---|
+| Deployed by | merge to `main` | merge to `staging` |
+| Address | https://inkwell.siebert.ai | https://inkwell-staging.siebert.ai |
+| Compose project | `inkwell` | `inkwell-staging` |
+| Data | `/opt/apps/inkwell/data` | `/opt/apps/inkwell/staging` |
+| Secrets | `/opt/doco-cd/secrets/inkwell.env` | `/opt/doco-cd/secrets/inkwell-staging.env` |
+
+**To staging:** merge the feature PR into `staging`, then check the site. **To production:** open a PR `staging` → `main` and merge it. One promotion can carry several features. Renovate's PRs target `main`, so merge `main` into `staging` first; staging then tests what production will run.
+
+**To change a setting** (hostname, login in front, data path), edit the stack's block in `.doco-cd.yml` on the branch it deploys from. A new domain is `PUBLIC_HOST` and `PUBLIC_URL`. Secrets go into the VM's env file (mode 600), never into git. Staging never shares production's.
+
+To see what a stack will look like without deploying it, pass the block's `environment` to `docker compose -f compose.yaml -f deploy/pangolin.yaml config`.
+
+### Rules on the VM
+
+- `name` in `.doco-cd.yml` is the compose project. Changing it after the first deploy starts a second stack.
+- No host ports: Pangolin reaches the container over the network `pangolin-apps` under the alias `INSTANCE`.
+- The VM is arm64 and shared. Base images need arm64 builds; keep the memory and CPU limits and the dropped capabilities. If something needs a capability, add just that one. Never use `privileged`, the Docker socket or bind mounts outside `/opt/apps/inkwell/`.
+- Bind mounts only, with absolute paths: a relative one resolves inside doco-cd's container.
+
+### Staging
+
+Staging runs with `SEED=season-4`: a league in the Season 4 format for people to test with. `/demo` lists a prepared match for every step, for three test groups with their own managers, judge and streamer, so that several people can test side by side. The admin and the tables are shared.
+
+- **Starting points:** the demo admin rebuilds the league on `/demo` as "Vor der Saison", "Mitten in der Saison" or "Saisonende". This replaces everything, for all groups.
+- **Every night at 3:00 UTC** (the job `demo-reset`) it is rebuilt with the starting point chosen last. All dates are laid out around the day of the reset.
+- **What survives a reset:** the settings in `/admin/integrationen`, the synced cards, the job history and the logins of the demo accounts. Everything else is replaced, uploads included.
+- **What it touches:** only an empty database or one the demo seed filled (`meta.demo_seed`). It leaves real data alone, whatever `SEED` says.
+
+The league is made by `internal/demo`, through the store's own rules, on top of the fixture league below. A change to the scenarios shows after the next reset.
+
+With `SEED=demo`, which the tests and local setups use, an empty database is filled with the fixture league and stays as it is. The demo data is numbered files like migrations (`testdata/demo/NNN_*.sql`): each start loads only files newer than the last one loaded (`meta.demo_seed`), so don't edit a merged one, add another. A database that had data before the first seed is never touched.
+
+The demo league's accounts, admin included, have passwords that are in this repository. So staging always has Pangolin in front (`SSO: "true"`). Testers get in with a shared password, or with a Pangolin account.
+
+The password is `SITE_PASSWORD` in the VM's `/opt/doco-cd/secrets/inkwell-staging.env`; a deploy without it fails. To change it, edit the file and deploy again. Don't set one in Pangolin's dashboard: applying the container's labels removes it.
+
+A demo site offers these accounts for switching with one click, on the login page and in the account menu. The buttons send the email and password to the normal login; nothing logs in without a password. The logins are data, not code (`meta.demo_logins`), and the site offers them only if both are true: the server runs with `SEED=demo` or `SEED=season-4`, and the seed filled this very database. The seed leaves a database with seasons, teams or accounts alone, so neither the wrong setting nor a restored backup of staging is enough on its own. It isn't behind a build flag on purpose: staging would then test a different build than production runs.
+
+- **Start over:** as the demo admin on `/demo`. If the site doesn't come up: `docker compose -p inkwell-staging stop`, `sudo rm /opt/apps/inkwell/staging/inkwell.db*`, `docker compose -p inkwell-staging start`.
+- **Test a migration on real data:** stop the staging stack, `sudo rsync -a --delete /opt/apps/inkwell/data/ /opt/apps/inkwell/staging/`, and start it.
+- **Remove it:** `docker compose -p inkwell-staging down`.
+
+### Rollback
+
+Migrations only go forward, and the server refuses a database newer than itself. Reverting a commit without a migration is enough on its own. Otherwise stop the stack, replace `inkwell.db` with a backup from before the deploy, delete `inkwell.db-wal` and `-shm`, and deploy the older commit.

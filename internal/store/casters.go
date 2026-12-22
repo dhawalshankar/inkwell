@@ -170,7 +170,7 @@ func (s *Store) BriefingTeams(ctx context.Context, matchID int64) (a, b Briefing
 }
 
 func (s *Store) briefingRoster(ctx context.Context, seasonID, teamID int64) ([]BriefingPlayer, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT pl.slug, pl.name, r.role FROM rosters r JOIN players pl ON pl.id = r.player_id
+	rows, err := s.db.QueryContext(ctx, `SELECT pl.slug, pl.name, r.role FROM `+seasonRosters+` r JOIN players pl ON pl.id = r.player_id
 		WHERE r.season_id = ? AND r.team_id = ? ORDER BY r.role <> 'captain', r.role = 'sub', pl.name`, seasonID, teamID)
 	if err != nil {
 		return nil, err

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"inkwell/internal/demo"
 	"inkwell/internal/jobs"
 	"inkwell/internal/mail"
 	"inkwell/internal/secretbox"
@@ -44,6 +45,10 @@ type API struct {
 	jobs *jobs.Scheduler
 	// The community view of the latest data version (communityView).
 	community communityCache
+	// Offers a demo database's logins; false wherever SEED is unset.
+	demoLogins bool
+	// The Season 4 demo; nil wherever SEED isn't season-4.
+	demo *demo.Keeper
 }
 
 // New serves /api/ and /calendar.ics; publicURL is the site's base URL for links
@@ -65,6 +70,7 @@ func New(s *store.Store, publicURL string) *API {
 	a.mux.Handle("POST /api/auth/login", a.mutation(a.login))
 	a.mux.Handle("POST /api/auth/logout", a.mutation(a.logout))
 	a.mux.Handle("POST /api/auth/password", a.authed("", a.mutation(a.changePassword)))
+	a.mux.Handle("GET /api/auth/export", a.authed("", a.accountExport))
 	a.mux.Handle("POST /api/auth/reset-request", a.mutation(a.resetRequest))
 	a.mux.Handle("POST /api/auth/link", a.mutation(a.link))
 	a.mux.Handle("POST /api/auth/reset", a.mutation(a.useLink(store.TokenReset)))
@@ -104,6 +110,8 @@ func New(s *store.Store, publicURL string) *API {
 	a.mux.Handle("GET /api/public/page/{slug}", a.cached(handlerFunc(a.page)))
 	a.mux.Handle("GET /api/public/recap", a.cached(handlerFunc(a.recap)))
 	a.mux.Handle("GET /api/public/site", handlerFunc(a.site))
+	a.mux.Handle("GET /api/public/demo", handlerFunc(a.demoStatus))
+	a.mux.Handle("POST /api/admin/demo/reset", a.authed("admin", a.mutation(a.adminResetDemo)))
 	a.mux.Handle("POST /api/public/view", a.mutation(a.view))
 	a.mux.Handle("POST /api/public/contact", a.mutationUpTo(contactBodyLimit, a.contact))
 	a.mux.Handle("GET /calendar.ics", a.cached(handlerFunc(a.calendar)))

@@ -8,11 +8,24 @@ import (
 	"os"
 	"strings"
 
+	"inkwell/internal/cards"
+	"inkwell/internal/demo"
 	"inkwell/internal/store"
 )
 
 // The fixture league as numbered files, for `seed` and SEED=demo.
 const demoDir = "testdata/demo"
+
+// SEED=season-4 keeps a Season 4 league for testers (internal/demo), made
+// from the fixture league and, until the first card sync, the fixture cards.
+const (
+	seedSeason4     = "season-4"
+	fixtureCardsDir = "testdata/lorcast"
+)
+
+func demoKeeper(st *store.Store) *demo.Keeper {
+	return &demo.Keeper{Store: st, Files: demo.Files{League: os.DirFS(demoDir), Cards: cards.DirSource(fixtureCardsDir)}}
+}
 
 func seedCommand(st *store.Store, args []string) error {
 	dir := demoDir
@@ -35,13 +48,13 @@ func seed(ctx context.Context, st *store.Store, dir string) error {
 	return nil
 }
 
-// seedOnStart runs the demo seed when SEED is set, which only the staging stack
-// does (.doco-cd.yml). "demo" fills an empty database with the fixture league
+// seedOnStart runs the demo seed when SEED is set. "demo" fills an empty database with the fixture league
 // and later adds new demo files to it; a database the demo seed didn't fill
 // (real data, e.g. a copy of production) is left alone. Nothing is deleted.
+// "season-4" builds its league as a background job instead.
 func seedOnStart(ctx context.Context, st *store.Store, mode string) error {
 	switch mode {
-	case "":
+	case "", seedSeason4:
 		return nil
 	case "demo":
 		err := seed(ctx, st, demoDir)
@@ -51,6 +64,6 @@ func seedOnStart(ctx context.Context, st *store.Store, mode string) error {
 		}
 		return err
 	default:
-		return fmt.Errorf("unknown SEED %q (known: demo)", mode)
+		return fmt.Errorf("unknown SEED %q (known: demo, "+seedSeason4+")", mode)
 	}
 }

@@ -1,8 +1,10 @@
-import { CircleUser, LayoutDashboard, LogIn, LogOut, Star, UserRound } from "lucide-react";
+import { ArrowRightLeft, CircleUser, LayoutDashboard, ListChecks, LogIn, LogOut, Star, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
-import { useLogout, useMe, type Role } from "../api/auth";
+import { dashboards, isDashboard, useLogout, useMe } from "../api/auth";
+import { useDemoReload } from "../api/demo";
 import { useTeams } from "../api/teams";
+import { demoAccountName, demoGroup, useDemoLogins } from "../features/demoLogins";
 import { de } from "../i18n/de";
 import { cn } from "../lib/cn";
 import { useMyTeam } from "../lib/myTeam";
@@ -25,17 +27,6 @@ import { useNav } from "./useNav";
 import { ThemeMenu } from "./ThemeMenu";
 
 const container = "mx-auto w-full px-4";
-
-// The role dashboards. An admin passes every role check, so sees them all.
-const dashboards: { role: Role; to: string; label: string }[] = [
-  { role: "manager", to: "/manager", label: de.manager.title },
-  { role: "judge", to: "/judge", label: de.judge.title },
-  { role: "streamer", to: "/streamer", label: de.streamer.title },
-  { role: "admin", to: "/admin", label: de.admin.title },
-];
-
-// Dashboards get the wider layout their sidebar and tables need.
-const isDashboard = (pathname: string) => dashboards.some((d) => pathname === d.to || pathname.startsWith(`${d.to}/`));
 
 function Brand() {
   return (
@@ -95,9 +86,15 @@ function AccountMenu() {
   const logout = useLogout();
   const navigate = useNavigate();
   const toast = useToast();
+  const demo = useDemoLogins();
   if (isPending) return null;
   if (!account) return <HeaderLogin />;
   const mine = dashboards.filter((d) => account.roles.includes(d.role) || account.roles.includes("admin"));
+  // Of a demo's test groups only one, its own or the one picked last.
+  const groups = demo.logins.flatMap((l) => (l.group ? [l.group] : []));
+  const picked = demo.logins.find((l) => l.email === account.email)?.group ?? demoGroup.get();
+  const group = groups.find((g) => g === picked) ?? groups[0];
+  const offered = demo.logins.filter((l) => !l.group || l.group === group);
   const doLogout = () =>
     logout.mutate(
       {},
@@ -115,7 +112,7 @@ function AccountMenu() {
           <CircleUser />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="max-w-72">
+      <DropdownMenuContent className="max-h-(--radix-dropdown-menu-content-available-height) max-w-72 overflow-y-auto">
         <DropdownMenuLabel className="font-normal">
           {de.auth.signedInAs} <span className="block truncate font-semibold text-text">{account.name}</span>
         </DropdownMenuLabel>
@@ -131,7 +128,7 @@ function AccountMenu() {
             {mine.map((d) => (
               <DropdownMenuItem key={d.to} asChild>
                 <Link to={d.to} className="text-text no-underline">
-                  <LayoutDashboard /> {d.label}
+                  <LayoutDashboard /> {de[d.role].title}
                 </Link>
               </DropdownMenuItem>
             ))}
@@ -141,8 +138,48 @@ function AccountMenu() {
         <DropdownMenuItem disabled={logout.isPending} onSelect={doLogout}>
           <LogOut /> {de.auth.logout}
         </DropdownMenuItem>
+        {demo.logins.length > 0 && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>
+              {de.auth.demoLogins}
+              {group && ` · ${group}`}
+            </DropdownMenuLabel>
+            {group && (
+              <DropdownMenuItem asChild>
+                <Link to="/demo" className="text-text no-underline">
+                  <ListChecks /> {de.demo.title}
+                </Link>
+              </DropdownMenuItem>
+            )}
+            {offered.map((l) => (
+              <DropdownMenuItem
+                key={l.email}
+                disabled={demo.isPending || l.email === account.email}
+                onSelect={() => demo.login(l, { onError: (e) => toast({ title: de.auth.demoFailed(l.name), description: e.message, tone: "danger" }) })}
+              >
+                <ArrowRightLeft /> {demoAccountName(l)}
+              </DropdownMenuItem>
+            ))}
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+// DemoBar leads the testers of a Season 4 demo to their plan.
+function DemoBar({ className }: { className: string }) {
+  useDemoReload();
+  return (
+    <aside aria-label={de.demo.title} className="border-b border-border bg-surface-2 text-sm">
+      <p className={cn(container, className, "flex flex-wrap items-center gap-x-3 py-1.5")}>
+        <span className="text-muted">{de.demo.bar}</span>
+        <Link to="/demo" className="font-semibold">
+          {de.demo.title}
+        </Link>
+      </p>
+    </aside>
   );
 }
 
@@ -242,6 +279,7 @@ function Footer({ width }: { width: string }) {
 
 export function Shell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
+  const nav = useNav();
   const dashboard = isDashboard(pathname);
   const width = dashboard ? "max-w-7xl" : "max-w-6xl";
   return (
@@ -253,6 +291,7 @@ export function Shell({ children }: { children: ReactNode }) {
       >
         {de.site.skipToContent}
       </a>
+      {nav.site?.areas?.demo && <DemoBar className={width} />}
       {!dashboard && <LiveBanner className={width} />}
       <header className="sticky top-0 z-30 border-b border-border bg-bg/85 backdrop-blur-md">
         <div className={cn(container, width, "relative flex h-16 items-center gap-2 md:gap-4")}>

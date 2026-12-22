@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"inkwell/internal/draft"
+	"inkwell/internal/league"
 	"inkwell/internal/store"
 )
 
@@ -45,6 +46,7 @@ func toStreamStats(st *store.StreamStats) *streamStatsJSON {
 
 type streamMatchJSON struct {
 	ID          int64            `json:"id"`
+	Format      string           `json:"format,omitempty"`
 	Stage       string           `json:"stage"`
 	Matchday    *string          `json:"matchday"`
 	Division    *int             `json:"division"`
@@ -69,6 +71,13 @@ type streamMatchesJSON struct {
 	Open []streamMatchJSON `json:"open"`
 }
 
+func streamFormat(dach bool) string {
+	if dach {
+		return string(league.FormatDACH2027)
+	}
+	return ""
+}
+
 func matchdayLabel(no *int) *string {
 	if no == nil {
 		return nil
@@ -81,7 +90,7 @@ func (a *API) toStreamMatches(list []store.StreamMatch, mine bool, active int64,
 	out := make([]streamMatchJSON, len(list))
 	for i, m := range list {
 		out[i] = streamMatchJSON{
-			ID: m.ID, Stage: m.Stage, Matchday: matchdayLabel(m.MatchdayNo), Division: m.Division, ScheduledAt: m.ScheduledAt,
+			ID: m.ID, Format: streamFormat(m.DACH), Stage: m.Stage, Matchday: matchdayLabel(m.MatchdayNo), Division: m.Division, ScheduledAt: m.ScheduledAt,
 			TeamA: teamRefJSON{m.TeamA.Slug, m.TeamA.Name}, TeamB: teamRefJSON{m.TeamB.Slug, m.TeamB.Name},
 			HasResult: m.HasResult, IsLive: m.IsLive, Fits: m.Fits, Channel: m.Channel, CoStreamer: m.CoStreamer,
 			Active: mine && m.ID == active, CanRelease: mine && m.CanRelease(a.now()), Stats: toStreamStats(m.Stats),

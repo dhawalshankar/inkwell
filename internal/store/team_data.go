@@ -205,16 +205,7 @@ func (s *Store) ExportTeamData(ctx context.Context, accountID, teamID int64) (*D
 		if err != nil {
 			return err
 		}
-		sections := []struct {
-			key, query string
-			args       []any
-		}{
-			{"account", `SELECT a.email, a.name, a.created_at AS createdAt, a.password_at AS passwordSetAt, a.disabled_at AS disabledAt,
-				(SELECT group_concat(role, ', ') FROM account_roles WHERE account_id = a.id) AS roles
-				FROM accounts a WHERE a.id = ?`, []any{accountID}},
-			{"sessions", `SELECT created_at AS createdAt, last_seen_at AS lastSeenAt, expires_at AS expiresAt
-				FROM sessions WHERE account_id = ? ORDER BY created_at`, []any{accountID}},
-			{"activity", `SELECT at, action, target, detail FROM audit_log WHERE account_id = ? ORDER BY id`, []any{accountID}},
+		sections := append(accountSections(accountID), []exportSection{
 			{"team", `SELECT t.slug, t.name, t.short, t.discord, t.founded, t.homepage, t.instagram, t.twitch, t.youtube, t.twitter_x AS twitterX,
 				t.logo_path IS NOT NULL AS hasLogo, t.edited_at AS editedAt, t.publish_consent_at AS publishConsentAt,
 				nullif(a.name, '') AS publishConsentBy
@@ -226,7 +217,7 @@ func (s *Store) ExportTeamData(ctx context.Context, accountID, teamID int64) (*D
 				WHERE st.team_id = ? ORDER BY se.id`, []any{teamID}},
 			{"roster", `SELECT se.name AS season, p.name, p.nickname, p.discord, r.role, p.image_path IS NOT NULL AS hasPhoto,
 				p.edited_at AS editedAt
-				FROM rosters r JOIN players p ON p.id = r.player_id JOIN seasons se ON se.id = r.season_id
+				FROM ` + seasonRosters + ` r JOIN players p ON p.id = r.player_id JOIN seasons se ON se.id = r.season_id
 				WHERE r.team_id = ? AND p.erased_at IS NULL ORDER BY se.id, lower(p.name)`, []any{teamID}},
 			{"fees", `SELECT se.name AS season, b.status, b.amount_cents AS amountCents, b.paid_on AS paidOn, b.note, b.updated_at AS updatedAt
 				FROM team_billing b JOIN seasons se ON se.id = b.season_id WHERE b.team_id = ? ORDER BY se.id`, []any{teamID}},
@@ -245,11 +236,9 @@ func (s *Store) ExportTeamData(ctx context.Context, accountID, teamID int64) (*D
 			{"warnings", `SELECT w.issued_at AS issuedAt, p.name AS player, c.name AS category, c.penalty, w.revoked_at AS revokedAt
 				FROM warnings w JOIN warning_categories c ON c.id = w.category_id LEFT JOIN players p ON p.id = w.player_id
 				WHERE w.team_id = ? ORDER BY w.issued_at, w.id`, []any{teamID}},
-		}
-		for _, sec := range sections {
-			if d.Sections[sec.key], err = records(ctx, tx, sec.query, sec.args...); err != nil {
-				return err
-			}
+		}...)
+		if err := collectSections(ctx, tx, d.Sections, sections); err != nil {
+			return err
 		}
 		if d.Addresses, err = teamAddresses(ctx, tx, teamID); err != nil {
 			return err

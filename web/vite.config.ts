@@ -6,6 +6,8 @@ import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // The CSP's font-src 'self' refuses fonts inlined as data: URLs.
+  build: { assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined) },
   server: {
     proxy: { "/api": "http://localhost:8080" },
   },

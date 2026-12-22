@@ -1,3 +1,4 @@
+import { Download } from "lucide-react";
 import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import { useChangePassword, useLogout, useMe } from "../api/auth";
@@ -77,6 +78,20 @@ export default function Konto() {
         </CardBody>
       </Card>
       <ChangePassword email={account.email} />
+      <Card>
+        <CardHeader>
+          <CardTitle>{t.dataTitle}</CardTitle>
+        </CardHeader>
+        <CardBody className="flex flex-col items-start gap-4">
+          <p className="text-sm text-muted">{t.dataIntro}</p>
+          <Button variant="secondary" asChild>
+            <a href="/api/auth/export" download>
+              <Download />
+              {t.dataDownload}
+            </a>
+          </Button>
+        </CardBody>
+      </Card>
     </div>
   );
 }

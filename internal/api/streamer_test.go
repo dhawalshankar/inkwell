@@ -30,6 +30,7 @@ type streamerProfileResp struct {
 	Overlay struct {
 		HasSecret bool `json:"hasSecret"`
 	} `json:"overlay"`
+	Paid bool `json:"paid"`
 }
 
 func (p streamerProfileResp) step(name string) (done, manual bool) {
@@ -51,6 +52,7 @@ type streamStatsResp struct {
 
 type streamMatchResp struct {
 	ID          int64            `json:"id"`
+	Format      string           `json:"format"`
 	Matchday    *string          `json:"matchday"`
 	Division    *int             `json:"division"`
 	ScheduledAt *string          `json:"scheduledAt"`
@@ -545,5 +547,66 @@ func TestStreamerChannelFixedFromTheDeckCheck(t *testing.T) {
 	wantStatus(t, rec, http.StatusOK, "")
 	if m, _ := decode[streamMatchesResp](t, rec.Body.Bytes()).find(127); m == nil || *m.Channel != "ltd1" {
 		t.Fatalf("admin's channel change = %+v", m)
+	}
+}
+
+// During a dach2027 season streams run on the own channel, without stats or
+// pay, while the season before can still be settled.
+func TestStreamerDACHSeason(t *testing.T) {
+	a, s, streamer, admin, _, now := streamerAPI(t)
+	exec(t, s, `UPDATE seasons SET is_current = 0;
+		INSERT INTO seasons (id, name, starts_on, is_current, competition_format) VALUES (40, 'Saison 4', '2027-02-15', 1, 'dach2027');
+		INSERT INTO season_teams (season_id, team_id, division) SELECT 40, team_id, division FROM season_teams WHERE season_id = (SELECT season_id FROM matches WHERE id = 128);
+		INSERT INTO matches (id, season_id, stage, team_a, team_b, scheduled_at) SELECT 900, 40, 'final', team_a, team_b, '2026-11-20T18:00:00Z' FROM matches WHERE id = 128`)
+
+	if _, open := streamMatches(t, a, streamer).find(900); open == nil || open.Format != "dach2027" {
+		t.Fatalf("open 900 = %+v", open)
+	}
+	refused := func(path, body string, who []string) {
+		t.Helper()
+		rec := post(t, a, path, body, who...)
+		wantStatus(t, rec, http.StatusBadRequest, "bad_request")
+		if !strings.Contains(rec.Body.String(), `"field":"channel"`) {
+			t.Fatal(rec.Body)
+		}
+	}
+	refused("/api/streamer/matches/900/claim", `{"channel":"ltd1"}`, streamer)
+	refused("/api/admin/streams/900", `{"streamerId":1,"channel":"ltd2"}`, admin)
+	rec := post(t, a, "/api/admin/streams/900", `{"streamerId":1}`, admin...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if got := decode[adminStreamsResp](t, rec.Body.Bytes()); len(got.Streams) != 1 || got.Streams[0].Channel == nil || *got.Streams[0].Channel != "own" {
+		t.Fatalf("assigned without a channel = %+v", got.Streams)
+	}
+	refused("/api/streamer/matches/900/update", `{"channel":"ltd1"}`, streamer)
+
+	*now = time.Date(2026, 11, 20, 23, 0, 0, 0, time.UTC)
+	wantStatus(t, post(t, a, "/api/streamer/matches/900/stats", demoStats, streamer...), http.StatusConflict, "conflict")
+
+	pay := func() (profile streamerProfileResp, list adminStreamersResp, c compensationResp) {
+		t.Helper()
+		return decode[streamerProfileResp](t, get(t, a, "/api/streamer/me", streamer...).Body.Bytes()),
+			decode[adminStreamersResp](t, get(t, a, "/api/admin/streamers", admin...).Body.Bytes()),
+			decode[compensationResp](t, get(t, a, "/api/streamer/compensation", streamer...).Body.Bytes())
+	}
+	me, list, c := pay()
+	if d := list.find("demo-streamer"); !me.Paid || !list.Paid || list.Season.Name != "Saison 2" || d.Streams != 1 || d.DueCents != 1500 ||
+		c.Season.Name != "Saison 2" || c.DueCents != 1500 {
+		t.Fatalf("before settling: %+v, %+v, %+v", me, list, c)
+	}
+	if f := list.find("funkenfee"); f.StatsMissing != 1 {
+		t.Fatalf("a stream without numbers in the season being settled: %+v", f)
+	}
+	if other := decode[streamerProfileResp](t, get(t, a, "/api/streamer/me?streamer=funkenfee", admin...).Body.Bytes()); other.Paid {
+		t.Fatalf("a streamer who earned nothing sees the pay page: %+v", other)
+	}
+	wantStatus(t, post(t, a, "/api/admin/streamers/rate", `{"rateCents":2000}`, admin...), http.StatusOK, "")
+	wantStatus(t, post(t, a, "/api/admin/streamers/1/payout", `{"paidCents":1500}`, admin...), http.StatusOK, "")
+	if _, _, c := pay(); c.RateCents != 2000 || c.PaidCents != 1500 || c.Season.Name != "Saison 2" {
+		t.Fatalf("after settling = %+v", c)
+	}
+
+	exec(t, s, "DELETE FROM streamer_payouts; UPDATE streams SET stats_at = NULL")
+	if me, list, c := pay(); me.Paid || list.Paid || list.Season != nil || c.Season != nil {
+		t.Fatalf("with nothing earned: %+v, %+v, %+v", me, list, c)
 	}
 }

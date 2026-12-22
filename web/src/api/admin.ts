@@ -63,6 +63,9 @@ export const useSetDisabled = () =>
     postJSON<AdminAccount>(`/api/admin/accounts/${v.id}/disabled`, { disabled: v.disabled }),
   );
 
+export const useEraseAccount = () =>
+  useAccountMutation((id: number) => postJSON<null>(`/api/admin/accounts/${id}/erase`, {}));
+
 export const useNewLink = () =>
   useAccountMutation((id: number) => postJSON<AdminLink>(`/api/admin/accounts/${id}/reset`, {}));
 
@@ -473,6 +476,8 @@ export type AdminOverview = {
   teamsWithoutLogo: Named[];
   shortRosters: (Named & { players: number })[];
   minRoster: number;
+  // The season keeps its rosters in /admin/kader, not /admin/spieler.
+  dach2027?: boolean;
   matchdaysWithoutDates: number[];
   resultsMissing: OpenMatch[];
   unpublished: OpenMatch[];

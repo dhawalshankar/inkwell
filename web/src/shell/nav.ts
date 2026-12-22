@@ -5,7 +5,7 @@ const c = de.community.menu;
 
 // An item with an area shows only once that area has content (the API's
 // /api/public/site), an item with a page once that page has a text.
-export type Area = "sponsors" | "contests" | "setChamps" | "community" | "streamerTeam" | "qualifier";
+export type Area = "sponsors" | "contests" | "setChamps" | "community" | "streamerTeam" | "qualifier" | "demo";
 export type NavItem = { to: string; label: string; description: string; area?: Area; page?: PageSlug };
 export type NavColumn = { label?: string; items: NavItem[] };
 
@@ -121,7 +121,13 @@ export type PageSlug = (typeof pageSlugs)[number];
 
 // What the API says has content (/api/public/site); undefined while it loads,
 // when only the league's own pages show.
-export type SiteContent = { pages: string[]; areas: Partial<Record<Area, boolean>> };
+export type SiteContent = {
+  pages: string[];
+  areas: Partial<Record<Area, boolean>>;
+  demoLogins?: DemoLogin[];
+};
+
+export type DemoLogin = { name: string; email: string; password: string; group?: string };
 
 // Pages that carry more than their text: Mitmachen has the contact form.
 const alwaysShown: readonly PageSlug[] = ["mitmachen"];

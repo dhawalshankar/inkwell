@@ -208,8 +208,16 @@ jobs:
           tar -xzf /tmp/src.tar.gz --strip-components=1
           rm /tmp/src.tar.gz
 
-      - name: Validate compose.yaml
-        run: docker compose config -q
+      - name: Validate the compose files
+        env:
+          PUBLIC_URL: https://liga.example
+          INSTANCE: inkwell
+          PUBLIC_HOST: liga.example
+          DATA_PATH: /srv/inkwell
+        run: |
+          docker compose -f compose.yaml -f deploy/port.yaml config -q
+          docker compose -f compose.yaml -f deploy/pangolin.yaml config -q
+          SITE_PASSWORD=x docker compose -f compose.yaml -f deploy/pangolin.yaml -f deploy/pangolin-password.yaml config -q
 
   image:
     runs-on: ubuntu-latest

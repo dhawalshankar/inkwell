@@ -154,7 +154,7 @@ function Profiles() {
         {(data) => (
           <>
             <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2 lg:items-start">
-              <RateCard key={data.season?.rateCents ?? "none"} season={data.season} />
+              {data.paid && <RateCard key={data.season?.rateCents ?? "none"} season={data.season} />}
               <TwitchCard />
             </div>
             {!data.kitEnabled && (
@@ -184,7 +184,7 @@ function Profiles() {
           link: (s) => <LinkDialog streamer={s} onDone={dialog.close} />,
           unlink: (s) => <UnlinkDialog streamer={s} onDone={dialog.close} />,
           photo: (s) => <PhotoDialog streamer={s} />,
-          payout: (s) => <PayoutDialog streamer={s} onDone={dialog.close} />,
+          payout: (s) => <PayoutDialog streamer={s} season={query.data?.season?.name ?? ""} onDone={dialog.close} />,
           payoutDelete: (s) => <PayoutDeleteDialog streamer={s} onDone={dialog.close} />,
           address: ({ streamer, address }) => <AddressDialog streamer={streamer} address={address} onShipped={() => dialog.open("shipped", streamer)} />,
           shipped: (s) => <ShippedDialog streamer={s} onDone={dialog.close} />,
@@ -221,9 +221,11 @@ function StreamerTable({
           <TH align="left" className="max-sm:hidden">
             {t.streamsCol}
           </TH>
-          <TH align="left" className="max-lg:hidden">
-            {t.moneyCol}
-          </TH>
+          {data.paid && (
+            <TH align="left" className="max-lg:hidden">
+              {t.moneyCol}
+            </TH>
+          )}
           <TH align="left" className="max-sm:hidden">
             {t.kitCol}
           </TH>
@@ -254,16 +256,18 @@ function StreamerTable({
             <TD align="left" wrap className="text-sm max-sm:hidden">
               <div className="tabular-nums">{t.upcoming(s.upcoming)}</div>
               <div className="text-xs text-muted tabular-nums">{t.streams(s.streams)}</div>
-              {s.statsMissing > 0 && (
+              {data.paid && s.statsMissing > 0 && (
                 <Badge tone="warning" className="mt-1">
                   {t.statsMissing(s.statsMissing)}
                 </Badge>
               )}
             </TD>
-            <TD align="left" wrap className="text-sm max-lg:hidden">
-              <div className="tabular-nums">{t.due(formatEuro(s.dueCents))}</div>
-              <div className="text-xs text-muted tabular-nums">{t.paid(formatEuro(s.paidCents))}</div>
-            </TD>
+            {data.paid && (
+              <TD align="left" wrap className="text-sm max-lg:hidden">
+                <div className="tabular-nums">{t.due(formatEuro(s.dueCents))}</div>
+                <div className="text-xs text-muted tabular-nums">{t.paid(formatEuro(s.paidCents))}</div>
+              </TD>
+            )}
             <TD align="left" className="max-sm:hidden">
               <KitBadge streamer={s} />
             </TD>
@@ -281,9 +285,11 @@ function StreamerTable({
                 )}
                 <DropdownMenuItem onSelect={() => onCall(s)}>{s.callDone ? t.unmarkCall : t.markCall}</DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem disabled={data.season === null} onSelect={() => onOpen("payout", s)}>
-                  {t.payout}
-                </DropdownMenuItem>
+                {data.paid && (
+                  <DropdownMenuItem disabled={data.season === null} onSelect={() => onOpen("payout", s)}>
+                    {t.payout}
+                  </DropdownMenuItem>
+                )}
                 {s.paidAt && <DropdownMenuItem onSelect={() => onOpen("payoutDelete", s)}>{t.payoutDelete}</DropdownMenuItem>}
                 <DropdownMenuItem disabled={!s.kit.hasAddress || revealing} hint={s.kit.hasAddress ? undefined : t.revealBlocked} onSelect={() => onReveal(s)}>
                   {t.reveal}
@@ -601,7 +607,7 @@ function PhotoDialog({ streamer }: { streamer: AdminStreamer }) {
   );
 }
 
-function PayoutDialog({ streamer, onDone }: { streamer: AdminStreamer; onDone: () => void }) {
+function PayoutDialog({ streamer, season, onDone }: { streamer: AdminStreamer; season: string; onDone: () => void }) {
   const record = useRecordPayout();
   const toast = useToast();
   const initial = { amount: euroInput(streamer.paidAt ? streamer.paidCents : streamer.dueCents), note: "" };
@@ -624,7 +630,7 @@ function PayoutDialog({ streamer, onDone }: { streamer: AdminStreamer; onDone: (
     );
   };
   return (
-    <DialogContent title={t.payoutTitle(streamer.name)} description={t.payoutIntro(formatEuro(streamer.dueCents), formatEuro(streamer.paidCents))} dirty={dirty}>
+    <DialogContent title={t.payoutTitle(streamer.name)} description={t.payoutIntro(season, formatEuro(streamer.dueCents), formatEuro(streamer.paidCents))} dirty={dirty}>
       <form className="flex flex-col gap-4" onSubmit={onSubmit(submit)}>
         <Field
           label={t.payoutLabel}
@@ -755,16 +761,19 @@ function DeleteDialog({ streamer, onDone }: { streamer: AdminStreamer; onDone: (
 function Streams() {
   const query = useAdminStreams();
   const dialog = useDialog<{ assign: { stream: AdminStream; streamers: { id: number; name: string }[] } }>();
+  const withStats = !query.data?.streams.some((s) => s.format === "dach2027");
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-prose text-sm text-muted">{ts.intro}</p>
-        <Button variant="secondary" asChild>
-          <a href="/api/admin/streams.csv" download>
-            <Download />
-            {ts.csv}
-          </a>
-        </Button>
+        {withStats && (
+          <Button variant="secondary" asChild>
+            <a href="/api/admin/streams.csv" download>
+              <Download />
+              {ts.csv}
+            </a>
+          </Button>
+        )}
       </div>
       <Query query={query} loading={<Skeleton className="h-64" />}>
         {(data) =>
@@ -779,9 +788,11 @@ function Streams() {
                   <TH align="left" className="max-sm:hidden">
                     {ts.channelCol}
                   </TH>
-                  <TH align="left" className="max-md:hidden">
-                    {ts.statsCol}
-                  </TH>
+                  {withStats && (
+                    <TH align="left" className="max-md:hidden">
+                      {ts.statsCol}
+                    </TH>
+                  )}
                 </>
               }
             >
@@ -799,16 +810,18 @@ function Streams() {
                     <TD align="left" className="text-sm max-sm:hidden">
                       {s.channel ? de.streamer.channels[s.channel] : ts.noChannel}
                     </TD>
-                    <TD align="left" wrap className="text-sm max-md:hidden">
-                      {s.stats ? (
-                        <>
-                          <div className="tabular-nums">{ts.peak(s.stats.peakViewers)}</div>
-                          <div className="text-xs text-muted tabular-nums">{ts.viewers(s.stats.uniqueViewers)}</div>
-                        </>
-                      ) : (
-                        <Badge tone="warning">{ts.statsMissing}</Badge>
-                      )}
-                    </TD>
+                    {withStats && (
+                      <TD align="left" wrap className="text-sm max-md:hidden">
+                        {s.stats ? (
+                          <>
+                            <div className="tabular-nums">{ts.peak(s.stats.peakViewers)}</div>
+                            <div className="text-xs text-muted tabular-nums">{ts.viewers(s.stats.uniqueViewers)}</div>
+                          </>
+                        ) : (
+                          s.format !== "dach2027" && <Badge tone="warning">{ts.statsMissing}</Badge>
+                        )}
+                      </TD>
+                    )}
                     <TD>
                       <Button size="sm" variant="secondary" aria-label={ts.assignLabel(pairing(s))} onClick={() => dialog.open("assign", { stream: s, streamers: data.streamers })}>
                         {ts.assign}
@@ -831,7 +844,8 @@ const NOBODY = "none";
 function AssignDialog({ stream, streamers, onDone }: { stream: AdminStream; streamers: { id: number; name: string }[]; onDone: () => void }) {
   const assign = useAssignStream();
   const toast = useToast();
-  const initial = { streamer: String(stream.streamer.id), channel: stream.channel ?? NOBODY, coStreamer: stream.coStreamer ?? "" };
+  const ownOnly = stream.format === "dach2027";
+  const initial = { streamer: String(stream.streamer.id), channel: ownOnly ? "own" : (stream.channel ?? NOBODY), coStreamer: stream.coStreamer ?? "" };
   const [form, setForm] = useState(initial);
   const dirty = form.streamer !== initial.streamer || form.channel !== initial.channel || form.coStreamer !== initial.coStreamer;
   const err = assign.error;
@@ -866,17 +880,19 @@ function AssignDialog({ stream, streamers, onDone }: { stream: AdminStream; stre
             />
             <FieldMessage message={fieldError(err, "streamerId")} />
           </div>
-          <div className="flex flex-col gap-1">
-            <Select
-              label={ts.channelLabel}
-              value={form.channel}
-              disabled={removing}
-              onValueChange={(v) => setForm((f) => ({ ...f, channel: v }))}
-              className="w-full"
-              options={[{ value: NOBODY, label: ts.noChannel }, ...channels.map((c) => ({ value: c, label: de.streamer.channels[c] }))]}
-            />
-            <FieldMessage message={fieldError(err, "channel")} />
-          </div>
+          {!ownOnly && (
+            <div className="flex flex-col gap-1">
+              <Select
+                label={ts.channelLabel}
+                value={form.channel}
+                disabled={removing}
+                onValueChange={(v) => setForm((f) => ({ ...f, channel: v }))}
+                className="w-full"
+                options={[{ value: NOBODY, label: ts.noChannel }, ...channels.map((c) => ({ value: c, label: de.streamer.channels[c] }))]}
+              />
+              <FieldMessage message={fieldError(err, "channel")} />
+            </div>
+          )}
         </div>
         <Field
           label={ts.coStreamerLabel}
@@ -887,7 +903,7 @@ function AssignDialog({ stream, streamers, onDone }: { stream: AdminStream; stre
           onChange={(e) => setForm((f) => ({ ...f, coStreamer: e.target.value }))}
         />
         {removing && <p className="text-sm text-muted">{ts.unassignHint}</p>}
-        <FormError>{formError(err, ["streamerId", "channel", "coStreamer"])}</FormError>
+        <FormError>{formError(err, ownOnly ? ["streamerId", "coStreamer"] : ["streamerId", "channel", "coStreamer"])}</FormError>
         <div className="flex justify-end gap-2">
           <DialogCancel>{common.cancel}</DialogCancel>
           <Button type="submit" variant={removing ? "danger" : "primary"} disabled={assign.isPending} aria-busy={assign.isPending || undefined}>

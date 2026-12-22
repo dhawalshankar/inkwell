@@ -787,6 +787,8 @@ func (a *API) roomEvents(w http.ResponseWriter, r *http.Request) error {
 			return nil
 		case <-a.hub.done:
 			return nil
+		case <-sub.gone:
+			return nil
 		case <-sub.wake:
 			err = sendState()
 		case c := <-sub.chat:

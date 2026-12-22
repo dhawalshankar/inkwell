@@ -1,0 +1,28 @@
+# Overlay: reached through a Pangolin reverse proxy on the external network
+# pangolin-apps, configured by its container labels. Needs INSTANCE (a name
+# unique on the host), PUBLIC_HOST and DATA_PATH: without the path, a deploy
+# would start on an empty ./data in its checkout. SSO=false drops Pangolin's
+# login in front of the site; anything unset keeps it.
+services:
+  app:
+    networks:
+      pangolin-apps:
+        aliases: ["${INSTANCE:?}"]
+    labels:
+      - pangolin.public-resources.${INSTANCE:?}.name=${INSTANCE:?}
+      - pangolin.public-resources.${INSTANCE:?}.mode=http
+      - pangolin.public-resources.${INSTANCE:?}.full-domain=${PUBLIC_HOST:?}
+      - pangolin.public-resources.${INSTANCE:?}.auth.sso-enabled=${SSO:-true}
+      - pangolin.public-resources.${INSTANCE:?}.targets[0].method=http
+      - pangolin.public-resources.${INSTANCE:?}.targets[0].hostname=${INSTANCE:?}
+      - pangolin.public-resources.${INSTANCE:?}.targets[0].port=8080
+    volumes:
+      - ${DATA_PATH:?}:/data
+
+  init-data:
+    volumes:
+      - ${DATA_PATH:?}:/data
+
+networks:
+  pangolin-apps:
+    external: true

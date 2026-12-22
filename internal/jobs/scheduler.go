@@ -19,7 +19,12 @@ type Job struct {
 	Every   time.Duration
 	Nightly bool
 	Run     func(ctx context.Context, now time.Time) (string, error)
+	// Overdue, if set, makes the job due before its time, but no sooner than
+	// overdueWait after its last start.
+	Overdue func(ctx context.Context) bool
 }
+
+const overdueWait = 5 * time.Minute
 
 var (
 	ErrUnknownJob = errors.New("no such job")
@@ -104,7 +109,7 @@ func (s *Scheduler) RunDue(now time.Time) error {
 				lastStart = &t
 			}
 		}
-		if due(j, lastStart, now) {
+		if due(j, lastStart, now) || j.Overdue != nil && now.Sub(*lastStart) >= overdueWait && j.Overdue(s.context()) {
 			s.start(j, nil)
 		}
 	}

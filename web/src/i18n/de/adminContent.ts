@@ -12,6 +12,9 @@ export const adminContent = {
     changedCol: "Zuletzt geändert",
     lengthCol: "Länge",
     neverChanged: "Noch nie geändert",
+    draftHint:
+      "Für diese Seite gibt es eine Vorlage. Sie beschreibt, was Inkwell speichert und wie lange. Fülle alle Stellen in [[doppelten Klammern]] aus und lass den Text vor der Veröffentlichung rechtlich prüfen.",
+    insertDraft: "Vorlage einfügen",
     changed: (date: string, by: string | null) => (by ? `${date} von ${by}` : date),
     empty: "Noch kein Text",
     length: (n: number) => `${n.toLocaleString("de-DE")} Zeichen`,

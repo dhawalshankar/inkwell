@@ -69,25 +69,30 @@ type adminStreamerSeasonJSON struct {
 // adminStreamersJSON carries an invite link after a create or link that
 // needed one, like adminManagerAddResponse.
 type adminStreamersJSON struct {
-	KitEnabled bool                     `json:"kitEnabled"`
-	Season     *adminStreamerSeasonJSON `json:"season"`
-	Streamers  []adminStreamerJSON      `json:"streamers"`
-	Link       string                   `json:"link,omitempty"`
-	Mailed     bool                     `json:"mailed,omitempty"`
+	KitEnabled bool `json:"kitEnabled"`
+	// The season with the rate and pay; null without a running one. Paid is
+	// false while the running season pays nothing and no earlier one did.
+	Season    *adminStreamerSeasonJSON `json:"season"`
+	Paid      bool                     `json:"paid"`
+	Streamers []adminStreamerJSON      `json:"streamers"`
+	Link      string                   `json:"link,omitempty"`
+	Mailed    bool                     `json:"mailed,omitempty"`
 }
 
 func (a *API) streamerList(r *http.Request) (adminStreamersJSON, error) {
 	out := adminStreamersJSON{KitEnabled: a.secrets != nil, Streamers: []adminStreamerJSON{}}
-	se, ok, err := a.store.CurrentSeason(r.Context())
-	if err != nil {
+	pay, err := a.store.StreamPaySeason(r.Context())
+	switch {
+	case err == nil:
+		out.Season, out.Paid = &adminStreamerSeasonJSON{pay.ID, pay.Name, pay.RateCents}, true
+	case errors.Is(err, store.ErrNoCurrentSeason):
+		out.Paid = true
+	case !errors.Is(err, store.ErrStreamsUnpaid):
 		return out, err
 	}
 	list, err := a.store.StreamerSummaries(r.Context(), a.now())
 	if err != nil {
 		return out, err
-	}
-	if ok {
-		out.Season = &adminStreamerSeasonJSON{se.ID, se.Name, 0}
 	}
 	for _, x := range list {
 		j := adminStreamerJSON{
@@ -100,13 +105,6 @@ func (a *API) streamerList(r *http.Request) (adminStreamersJSON, error) {
 		}
 		j.Onboarding.Done, j.Onboarding.Total = x.OnboardingDone, len(store.StreamerSteps)
 		out.Streamers = append(out.Streamers, j)
-	}
-	if out.Season != nil {
-		rate, err := a.store.StreamRate(r.Context())
-		if err != nil {
-			return out, err
-		}
-		out.Season.RateCents = rate
 	}
 	return out, nil
 }
@@ -402,6 +400,7 @@ type streamerRefJSON struct {
 
 type adminStreamJSON struct {
 	MatchID     int64            `json:"matchId"`
+	Format      string           `json:"format,omitempty"`
 	ScheduledAt *string          `json:"scheduledAt"`
 	Stage       string           `json:"stage"`
 	Matchday    *string          `json:"matchday"`
@@ -440,7 +439,7 @@ func (a *API) adminStreams(w http.ResponseWriter, r *http.Request) error {
 		Streamers []streamerRefJSON `json:"streamers"`
 	}{make([]adminStreamJSON, len(list)), make([]streamerRefJSON, len(refs))}
 	for i, x := range list {
-		out.Streams[i] = adminStreamJSON{x.MatchID, x.ScheduledAt, x.Stage, matchdayLabel(x.MatchdayNo), x.Division,
+		out.Streams[i] = adminStreamJSON{x.MatchID, streamFormat(x.DACH), x.ScheduledAt, x.Stage, matchdayLabel(x.MatchdayNo), x.Division,
 			teamRefJSON{x.TeamA.Slug, x.TeamA.Name}, teamRefJSON{x.TeamB.Slug, x.TeamB.Name},
 			streamerRefJSON{x.Streamer.ID, x.Streamer.Slug, x.Streamer.Name}, x.Channel, x.CoStreamer, toStreamStats(x.Stats)}
 	}

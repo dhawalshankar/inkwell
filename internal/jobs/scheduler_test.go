@@ -160,3 +160,35 @@ func TestSchedulerMarksInterruptedRuns(t *testing.T) {
 	cancel()
 	<-done
 }
+
+func TestSchedulerRunsOverdueJobsAgain(t *testing.T) {
+	st := newStore(t)
+	c := &counter{runs: map[string]int{}}
+	overdue := true
+	j := c.job("nightly", 0, true, errors.New("kaputt"))
+	j.Overdue = func(context.Context) bool { return overdue }
+	s := NewScheduler(st, j)
+	start := time.Date(2026, 11, 8, 14, 0, 0, 0, time.UTC)
+	for _, tick := range []struct {
+		after time.Duration
+		runs  int
+	}{{0, 1}, {4 * time.Minute, 1}, {5 * time.Minute, 2}, {6 * time.Minute, 2}} {
+		now := start.Add(tick.after)
+		s.Now = func() time.Time { return now }
+		if err := s.RunDue(now); err != nil {
+			t.Fatal(err)
+		}
+		s.Wait()
+		if got := c.get("nightly"); got != tick.runs {
+			t.Errorf("after %v: %d runs, want %d", tick.after, got, tick.runs)
+		}
+	}
+	overdue = false
+	if err := s.RunDue(start.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	s.Wait()
+	if got := c.get("nightly"); got != 2 {
+		t.Errorf("%d runs once it isn't overdue", got)
+	}
+}

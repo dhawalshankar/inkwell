@@ -3,6 +3,9 @@ package store
 import (
 	"context"
 	"time"
+
+	"inkwell/internal/league"
+	"inkwell/internal/roster"
 )
 
 // The admin overview (/admin): what still needs doing, so an admin doesn't have
@@ -15,6 +18,14 @@ const (
 	MaxRoster = 8
 )
 
+// minRosterOf is the fewest players a team registers in a season of format f.
+func minRosterOf(f league.CompetitionFormat) int {
+	if f == league.FormatDACH2027 {
+		return roster.DACH2027.MinPlayers
+	}
+	return MinRoster
+}
+
 // Named is a team or player as the overview lists it.
 type Named struct {
 	ID   int64
@@ -22,7 +33,7 @@ type Named struct {
 	Name string
 }
 
-// ShortRoster is a team whose roster is below MinRoster.
+// ShortRoster is a team whose roster is below its season's minimum.
 type ShortRoster struct {
 	Named
 	Players int
@@ -35,6 +46,9 @@ type Overview struct {
 	TeamsWithoutLogo []Named
 	// Teams entered in the season with fewer than MinRoster on the roster.
 	ShortRosters []ShortRoster
+	MinRoster    int
+	// The season keeps dach2027 rosters.
+	DACH bool
 	// Numbers of the season's matchdays that lack a start or end date.
 	MatchdaysWithoutDates []int
 	// Matches whose time or matchday is past without a result, not running.
@@ -68,7 +82,7 @@ type OpenMatch struct {
 }
 
 func (s *Store) Overview(ctx context.Context, seasonID int64, now time.Time) (Overview, error) {
-	o := Overview{[]Named{}, []ShortRoster{}, []int{}, []OpenMatch{}, []OpenMatch{}, []OpenMessage{}, []PendingRegistration{}}
+	o := Overview{[]Named{}, []ShortRoster{}, MinRoster, false, []int{}, []OpenMatch{}, []OpenMatch{}, []OpenMessage{}, []PendingRegistration{}}
 	msgs, err := s.db.QueryContext(ctx, "SELECT id, name, topic FROM contact_messages WHERE handled_at IS NULL ORDER BY created_at, id")
 	if err != nil {
 		return o, err
@@ -103,6 +117,11 @@ func (s *Store) Overview(ctx context.Context, seasonID int64, now time.Time) (Ov
 	if seasonID == 0 {
 		return o, nil
 	}
+	format, err := seasonCompetitionFormat(ctx, s.db, seasonID)
+	if err != nil {
+		return o, err
+	}
+	o.MinRoster, o.DACH = minRosterOf(format), format == league.FormatDACH2027
 	if o.TeamsWithoutLogo, err = named(ctx, s.db, `
 		SELECT t.id, t.slug, t.name FROM season_teams st JOIN teams t ON t.id = st.team_id
 		WHERE st.season_id = ? AND t.logo_path IS NULL
@@ -111,10 +130,10 @@ func (s *Store) Overview(ctx context.Context, seasonID int64, now time.Time) (Ov
 	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT t.id, t.slug, t.name,
-		       (SELECT count(*) FROM rosters r WHERE r.season_id = st.season_id AND r.team_id = t.id) AS n
+		       (SELECT count(*) FROM `+seasonRosters+` r WHERE r.season_id = st.season_id AND r.team_id = t.id) AS n
 		FROM season_teams st JOIN teams t ON t.id = st.team_id
 		WHERE st.season_id = ? AND n < ?
-		ORDER BY st.division, t.sort_order, lower(t.name)`, seasonID, MinRoster)
+		ORDER BY st.division, t.sort_order, lower(t.name)`, seasonID, o.MinRoster)
 	if err != nil {
 		return o, err
 	}

@@ -1,0 +1,6 @@
+# Overlay: a port on the host's loopback, for a reverse proxy running there or
+# for trying the image out.
+services:
+  app:
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-8080}:8080"

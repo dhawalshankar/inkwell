@@ -10,11 +10,11 @@ import (
 )
 
 // Prune deletes page view counts, contact messages, match chats, job runs,
-// contest entries and recruit applications past their retention
+// contest entries, recruit applications and activity log entries past their retention
 // (store.PageViewDays, store.ContactHandledDays, store.ContactKeepYears,
 // store.ChatRetentionDays, store.JobRunDays, store.ContestEntryDays,
 // store.ContestWinnerDays, store.RecruitHandledDays, store.RecruitOpenDays,
-// store.RegistrationKeepDays).
+// store.RegistrationKeepDays, store.AuditLoginDays, store.AuditKeepYears).
 func Prune(ctx context.Context, st *store.Store, now time.Time) error {
 	views, errViews := st.PrunePageViews(ctx, now)
 	messages, errMessages := st.PruneContactMessages(ctx, now)
@@ -35,5 +35,9 @@ func Prune(ctx context.Context, st *store.Store, now time.Time) error {
 	if registrations > 0 {
 		log.Printf("jobs: cleared the contact data of %d qualifier registrations past their retention", registrations)
 	}
-	return errors.Join(errViews, errMessages, errChat, errRuns, errEntries, errApplications, errRegistrations)
+	entriesLogged, errAudit := st.PruneAuditLog(ctx, now)
+	if entriesLogged > 0 {
+		log.Printf("jobs: deleted %d activity log entries past their retention", entriesLogged)
+	}
+	return errors.Join(errViews, errMessages, errChat, errRuns, errEntries, errApplications, errRegistrations, errAudit)
 }

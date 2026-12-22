@@ -2,8 +2,10 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -56,5 +58,38 @@ func TestSiteContentFollowsTheData(t *testing.T) {
 	}
 	if slices.Contains(site.Pages, "ueber-uns") {
 		t.Errorf("a page of blanks is listed: %v", site.Pages)
+	}
+}
+
+func TestDemoLoginsOnlyOnADemoDatabase(t *testing.T) {
+	empty, _ := newTestAPI(t)
+	empty.WithDemoLogins()
+	if body := get(t, empty, "/api/public/site").Body.String(); strings.Contains(body, "demoLogins") {
+		t.Errorf("a database without the seed offers logins: %s", body)
+	}
+
+	a, s := seeded(t)
+	if l := siteOf(t, a).DemoLogins; l != nil {
+		t.Errorf("a demo database offers logins without SEED=demo: %+v", l)
+	}
+	a.WithDemoLogins()
+	logins := siteOf(t, a).DemoLogins
+	if len(logins) != 7 {
+		t.Fatalf("logins = %+v", logins)
+	}
+	for _, l := range logins {
+		rec := post(t, a, "/api/auth/login", fmt.Sprintf(`{"email":%q,"password":%q}`, l.Email, l.Password))
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), l.Name) {
+			t.Errorf("%s: %d %s", l.Email, rec.Code, rec.Body)
+		}
+	}
+
+	exec(t, s, "UPDATE accounts SET disabled_at = '2026-12-01T00:00:00Z' WHERE email = 'judge@example.org'")
+	if n := len(siteOf(t, a).DemoLogins); n != 6 {
+		t.Errorf("%d logins with a disabled account", n)
+	}
+	exec(t, s, "DELETE FROM meta WHERE key = 'demo_seed'")
+	if l := siteOf(t, a).DemoLogins; l != nil {
+		t.Errorf("logins without the marker: %+v", l)
 	}
 }

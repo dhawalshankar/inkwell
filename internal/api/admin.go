@@ -28,6 +28,7 @@ func (a *API) routeAdmin() {
 	a.mux.Handle("POST /api/admin/accounts/{id}/roles", admin(a.mutation(a.adminRoles)))
 	a.mux.Handle("POST /api/admin/accounts/{id}/disabled", admin(a.mutation(a.adminDisabled)))
 	a.mux.Handle("POST /api/admin/accounts/{id}/reset", admin(a.mutation(a.adminReset)))
+	a.mux.Handle("POST /api/admin/accounts/{id}/erase", admin(a.mutation(a.adminEraseAccount)))
 	a.mux.Handle("GET /api/admin/audit", admin(a.adminAudit))
 	a.mux.Handle("GET /api/admin/overview", admin(a.adminOverview))
 	a.routeAdminSeasons(admin)
@@ -226,6 +227,27 @@ func (a *API) adminDisabled(w http.ResponseWriter, r *http.Request) error {
 	return a.writeAdminAccount(w, r, acc.ID)
 }
 
+// adminEraseAccount anonymises an account at its owner's request (DSGVO Art. 17).
+func (a *API) adminEraseAccount(w http.ResponseWriter, r *http.Request) error {
+	acc, err := a.target(r)
+	if err != nil {
+		return err
+	}
+	by := accountFrom(r)
+	if acc.ID == by.ID {
+		return Conflict("Dein eigenes Konto kann nur jemand anderes aus der Ligaleitung löschen.")
+	}
+	err = a.store.EraseAccount(r.Context(), acc.ID, &by.ID, a.now())
+	if errors.Is(err, store.ErrLastAdmin) {
+		return Conflict("Das ist das letzte aktive Konto der Ligaleitung.")
+	}
+	if err != nil {
+		return err
+	}
+	writeJSON(w, nil)
+	return nil
+}
+
 // adminReset makes a password reset link for an active account; an account
 // that is still invited gets a new invite instead (its old link is replaced).
 func (a *API) adminReset(w http.ResponseWriter, r *http.Request) error {
@@ -309,9 +331,8 @@ type auditResponse struct {
 }
 
 // adminAudit is the audit log, newest first, a page at a time (?before=id).
-// The actor is resolved to the account if it still exists; entries outlive
-// accounts, so it can be an id without an account (actor null, as for the
-// command line).
+// The actor is resolved to the account; an erased one is named as such, and
+// the command line and the system have none (actor null).
 func (a *API) adminAudit(w http.ResponseWriter, r *http.Request) error {
 	var before int64
 	if v := r.URL.Query().Get("before"); v != "" {
@@ -355,6 +376,7 @@ func (a *API) adminAudit(w http.ResponseWriter, r *http.Request) error {
 			if err != nil && !errors.Is(err, store.ErrNoAccount) {
 				return err
 			}
+			actor = &auditActorJSON{ID: *e.AccountID, Name: store.ErasedAccountName}
 			if acc != nil {
 				actor = &auditActorJSON{acc.ID, acc.Email, acc.Name}
 			}

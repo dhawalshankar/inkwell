@@ -45,6 +45,9 @@ type config struct {
 	twitch *twitch.Client
 	// Invited as the first admin when the database has no accounts yet.
 	bootstrapEmail string
+	// From SEED: "demo" and "season-4" offer a demo database's logins, and
+	// "season-4" its reset.
+	seed string
 	// Where commands print their results; nil is stdout.
 	out io.Writer
 	// Counts page views; nil gives the API its own, which nothing flushes on shutdown.
@@ -85,12 +88,13 @@ func main() {
 		dataDir:   envOr("DATA_DIR", "data"),
 		webDir:    envOr("WEB_DIR", "web/dist"),
 		port:      envOr("PORT", "8080"),
-		publicURL: strings.TrimRight(envOr("PUBLIC_URL", "https://inkwell.siebert.ai"), "/"),
+		publicURL: strings.TrimRight(envOr("PUBLIC_URL", "http://localhost:"+envOr("PORT", "8080")), "/"),
 		lorcast:   envOr("LORCAST_URL", "https://api.lorcast.com/v0"),
 		original:  envOr("ORIGINAL_URL", originalSite),
 		cardSync:  os.Getenv("CARD_SYNC") != "off",
 
 		bootstrapEmail: os.Getenv("ADMIN_BOOTSTRAP_EMAIL"),
+		seed:           os.Getenv("SEED"),
 		now:            clock(),
 		discord:        notify.NewDiscord(os.Getenv("DISCORD_WEBHOOK_URL")),
 	}
@@ -120,11 +124,14 @@ func main() {
 		}
 		return
 	}
-	if err := seedOnStart(context.Background(), st, os.Getenv("SEED")); err != nil {
+	if err := seedOnStart(context.Background(), st, cfg.seed); err != nil {
 		log.Fatal(err)
 	}
-	if err := bootstrapAdmin(context.Background(), st, cfg); err != nil {
-		log.Fatal(err)
+	// The demo brings its own admin, and only an empty database becomes one.
+	if cfg.seed != seedSeason4 {
+		if err := bootstrapAdmin(context.Background(), st, cfg); err != nil {
+			log.Fatal(err)
+		}
 	}
 	switch cfg.mail.(type) {
 	case mail.Off:
@@ -237,6 +244,17 @@ func routes(st *store.Store, cfg config, images *cards.Images) http.Handler {
 	}
 	if cfg.twitch != nil {
 		a.WithTwitch(cfg.twitch)
+	}
+	switch cfg.seed {
+	case "demo":
+		a.WithDemoLogins()
+	case seedSeason4:
+		if cfg.jobs != nil {
+			k := demoKeeper(st)
+			k.Jobs, k.Done = cfg.jobs, a.DemoReset
+			cfg.jobs.Add(k.Job())
+			a.WithDemo(k)
+		}
 	}
 	if cfg.server != nil {
 		cfg.server.RegisterOnShutdown(a.Close)

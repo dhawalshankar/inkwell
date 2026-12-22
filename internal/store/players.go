@@ -22,12 +22,19 @@ type PlayerListing struct {
 	RosterSpot
 }
 
+// seasonRosters is who is on a team's roster in each season: the legacy
+// rosters, and the running memberships of dach2027 seasons, which know no
+// captain or substitutes.
+const seasonRosters = `(SELECT season_id, team_id, player_id, role FROM rosters
+	WHERE season_id NOT IN (SELECT id FROM seasons WHERE competition_format = 'dach2027')
+	UNION ALL SELECT season_id, team_id, player_id, 'player' FROM roster_memberships WHERE left_at IS NULL)`
+
 // Players lists a season's rostered players by name.
 func (s *Store) Players(ctx context.Context, seasonID int64) ([]PlayerListing, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT pl.slug, pl.name, pl.nickname, `+shownPhoto+`, pl.role,
 		       t.slug, t.name, t.logo_path IS NOT NULL, t.short, st.division, r.role
-		FROM rosters r
+		FROM `+seasonRosters+` r
 		JOIN players pl ON pl.id = r.player_id
 		JOIN teams t ON t.id = r.team_id
 		JOIN season_teams st ON st.season_id = r.season_id AND st.team_id = r.team_id
@@ -78,7 +85,7 @@ func (s *Store) PlayerProfile(ctx context.Context, slug string) (*PlayerProfile,
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT s.id, s.name, s.is_current, s.playoff_divisions, s.direct_moves,
 		       t.slug, t.name, t.logo_path IS NOT NULL, t.short, st.division, r.role
-		FROM rosters r
+		FROM `+seasonRosters+` r
 		JOIN seasons s ON s.id = r.season_id
 		JOIN teams t ON t.id = r.team_id
 		JOIN season_teams st ON st.season_id = r.season_id AND st.team_id = r.team_id
