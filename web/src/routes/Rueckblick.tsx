@@ -66,7 +66,7 @@ function DivisionCard({ d, complete }: { d: RecapDivision; complete: boolean }) 
             </div>
           </div>
         ) : (
-          <p className="text-sm text-muted">{t.noChampion}</p>
+          d.hasPlayoffs && <p className="text-sm text-muted">{t.noChampion}</p>
         )}
         {d.leader && (
           <div className="rounded-lg border border-border px-3 py-2.5">

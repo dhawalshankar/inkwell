@@ -87,7 +87,7 @@ function Roster({ d }: { d: TeamDetail }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t.roster(d.seasonName)}</CardTitle>
+        <CardTitle>{t.roster(d.rosterSeasonName)}</CardTitle>
       </CardHeader>
       <CardBody>
         {d.players.length === 0 ? (

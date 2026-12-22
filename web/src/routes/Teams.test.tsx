@@ -105,6 +105,7 @@ function detail(extra: Partial<TeamDetail> = {}): TeamDetail {
     ],
     generatedAt: 0,
     seasonName: "Saison 2",
+    rosterSeasonName: "Saison 2",
     active: true,
     founded: "2023",
     discord: "https://discord.example/crows",
@@ -140,6 +141,13 @@ test("a duel level on tables counts as decided, one awaiting its ruling as open"
   const open = screen.getByRole("link", { name: /Playing Ducks, 2:2, Entscheidung offen$/ });
   expect(open).toHaveTextContent("2:2");
   expect(within(open).queryByTitle(/Sieg|Unentschieden|Niederlage|Remis/)).not.toBeInTheDocument();
+});
+
+test("names the roster's season when the rank is from another one", async () => {
+  stubAPI({ "/api/public/team/ink-crows": detail({ rosterSeasonName: "Saison 3" }) });
+  renderTeam("/team/ink-crows");
+  expect(await screen.findByRole("heading", { name: "Kader Saison 3" })).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Saison 2" })).toHaveTextContent("3. von 10");
 });
 
 test("shows a team's season, roster, inks, matches and history", async () => {

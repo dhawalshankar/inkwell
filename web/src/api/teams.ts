@@ -123,6 +123,7 @@ export type TeamDetail = {
   inkPreferences: InkStat[];
   generatedAt: number;
   seasonName: string | null;
+  rosterSeasonName: string | null;
   active: boolean;
   founded: string | null;
   discord: string | null;

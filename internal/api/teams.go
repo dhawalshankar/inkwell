@@ -251,14 +251,16 @@ type teamDetailResponse struct {
 	InkPreferences []inkStat      `json:"inkPreferences"`
 	GeneratedAt    int64          `json:"generatedAt"`
 
-	SeasonName *string         `json:"seasonName"`
-	Active     bool            `json:"active"`
-	Founded    *string         `json:"founded"`
-	Discord    *string         `json:"discord"`
-	History    []teamSeasonRow `json:"history"`
+	SeasonName *string `json:"seasonName"`
+	// The season of players, which can differ from season's rank and record.
+	RosterSeasonName *string         `json:"rosterSeasonName"`
+	Active           bool            `json:"active"`
+	Founded          *string         `json:"founded"`
+	Discord          *string         `json:"discord"`
+	History          []teamSeasonRow `json:"history"`
 }
 
-// team is a team's page: the roster, rank and record of its latest season, and
+// team is a team's page: its roster, the rank and record of its main season, and
 // its matches, inks and table placings in every season.
 func (a *API) team(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
@@ -285,6 +287,9 @@ func (a *API) team(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 
+	if p.RosterSeason != nil {
+		resp.RosterSeasonName = &p.RosterSeason.Season.Name
+	}
 	for i, ts := range p.Seasons {
 		row := teamSeasonRow{Season: ts.Season.ID, SeasonName: ts.Season.Name, Current: ts.Season.Current,
 			Division: divisionLabel(ts.Division), DivisionNo: ts.Division, IsQualifier: ts.IsQualifier}
@@ -305,7 +310,7 @@ func (a *API) team(w http.ResponseWriter, r *http.Request) error {
 				}
 			}
 		}
-		if i == 0 {
+		if &p.Seasons[i] == p.Main {
 			resp.Season, resp.SeasonName = &ts.Season.ID, &ts.Season.Name
 			resp.Rank, resp.Record = row.Rank, row.Record
 		}
@@ -342,8 +347,7 @@ func (a *API) TeamTitle(r *http.Request, slug string) (title, description string
 		return "", "", false, err
 	}
 	description = p.Team.Name + " in der Lorcana-Teamliga: Kader, Ergebnisse und Bilanz"
-	if len(p.Seasons) > 0 {
-		ts := p.Seasons[0]
+	if ts := p.Main; ts != nil {
 		description += " (" + ts.Season.Name + ", " + divisionLabel(ts.Division) + ")"
 	}
 	return p.Team.Name, description + ".", true, nil
