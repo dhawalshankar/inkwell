@@ -26,16 +26,22 @@ export type AdminDachTeam = DachRef & {
   players: { id: number; name: string; attested: boolean }[];
 };
 
-export type AdminDachTransfer = {
+export type AdminDachChange = {
   membershipId: number;
+  kind: "addition" | "transfer";
   player: DachRef;
   from: DachRef | null;
   to: DachRef;
   joinedAt: string;
   effective: number | null;
+  // The first slot its registration day allows.
+  earliest: number;
   ruling: string | null;
   leftAt: string | null;
   by: string | null;
+  // Set once it was taken back as a mistake.
+  voidedAt: string | null;
+  voidReason: string | null;
 };
 
 export type AdminDachRosters = {
@@ -50,7 +56,7 @@ export type AdminDachRosters = {
   lastMatchday: number;
   teams: AdminDachTeam[];
   pending: { team: DachRef; member: DachMember }[];
-  transfers: AdminDachTransfer[];
+  changes: AdminDachChange[];
 };
 
 export type AdminDachCandidate = {
@@ -63,6 +69,8 @@ export type AdminDachCandidate = {
   division: number;
   // Still on that team's roster; false once released.
   active: boolean;
+  // Only had entries that were taken back: nothing to transfer.
+  voided: boolean;
 };
 
 const base = "/api/admin/dach-rosters";
@@ -103,6 +111,16 @@ export const useAdminDachTransfer = () =>
 export const useAdminDachRuling = () =>
   useRosterMutation((v: { season: number; membership: number; slot: number; ruling: string }) =>
     postJSON<AdminDachRosters>(`${base}/memberships/${v.membership}/ruling`, { season: v.season, slot: v.slot, ruling: v.ruling }),
+  );
+
+export const useAdminDachCorrectStart = () =>
+  useRosterMutation((v: { season: number; membership: number; slot: number; reason: string }) =>
+    postJSON<AdminDachRosters>(`${base}/memberships/${v.membership}/start`, { season: v.season, slot: v.slot, reason: v.reason }),
+  );
+
+export const useAdminDachVoid = () =>
+  useRosterMutation((v: { season: number; membership: number; reason: string }) =>
+    postJSON<AdminDachRosters>(`${base}/memberships/${v.membership}/void`, { season: v.season, reason: v.reason }),
   );
 
 export const useAdminDachAttest = () =>

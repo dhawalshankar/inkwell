@@ -239,6 +239,7 @@ export const manager = {
       slot === null ? "Entscheidung der Ligaleitung offen" : slot === 0 ? "ab Saisonstart" : slot > last ? "ab der Finalrunde" : `ab Spieltag ${slot}`,
     former: "Frühere Mitglieder",
     leftOn: (day: string) => `ausgetragen am ${day}`,
+    voided: "von der Ligaleitung zurückgenommen, zählt nicht als Nachnominierung",
     actionsFor: (name: string) => `Aktionen für ${name}`,
     leave: "Aus dem Kader nehmen",
     leaveConfirm: (name: string) => `${name} aus dem Kader nehmen?`,
