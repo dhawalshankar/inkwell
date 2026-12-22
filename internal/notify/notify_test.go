@@ -600,6 +600,11 @@ func TestNothingGoesOutTwiceAfterPruning(t *testing.T) {
 		INSERT INTO streams (match_id, streamer_id, channel, claimed_at) VALUES (21, 1, 'own', ?1);
 		UPDATE matches SET has_result = 1, published = 1, score_a = 4, score_b = 2 WHERE id = 20`,
 		at(time.Minute), at(2*time.Minute), at(5*24*time.Hour))
+	for _, key := range []string{"proposal.accepted:7:account:1", "proposal.default:7:account:1", "discord.ruling:21", "twitch.title:21", "later.kind:1"} {
+		if err := s.RecordNotification(ctx, key, "discord", store.NotificationSent, nil, t0); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	mails, posts := map[string]int{}, 0
 	step := func(now time.Time) {
@@ -617,6 +622,8 @@ func TestNothingGoesOutTwiceAfterPruning(t *testing.T) {
 		if hour == 5*24+1 {
 			exec(t, s, "UPDATE matches SET has_result = 1, published = 1, score_a = 3, score_b = 3 WHERE id = 21")
 		}
+		// Switched off for a while with its results fresh and its first matchday ahead.
+		exec(t, s, "UPDATE seasons SET is_current = ?", hour != 10*24+11)
 		step(t0.Add(time.Duration(hour) * time.Hour))
 	}
 	// News, two results, the complete matchday and the streams of one day.
@@ -636,6 +643,7 @@ func TestNothingGoesOutTwiceAfterPruning(t *testing.T) {
 	}
 	if left := notifiedKinds(t, s); !maps.Equal(left, map[string]int{
 		"survey.reminder": 2, "discord.news": 1, "discord.result": 2, "discord.score": 2, "discord.recap": 1, "fee.notice": 2, "fee.reminder": 2,
+		"discord.ruling": 1, "twitch.title": 1, "later.kind": 1,
 	}) {
 		t.Errorf("records left: %v", left)
 	}
@@ -654,7 +662,7 @@ func TestNothingGoesOutTwiceAfterPruning(t *testing.T) {
 	exec(t, s, `UPDATE seasons SET is_current = 0; UPDATE matches SET scheduled_at = '2026-11-11T18:00:00Z' WHERE id = 20;
 		DELETE FROM surveys; DELETE FROM news`)
 	step(later.Add(3 * time.Hour))
-	if left := notifiedKinds(t, s); len(left) != 0 {
+	if left := notifiedKinds(t, s); !maps.Equal(left, map[string]int{"later.kind": 1}) {
 		t.Errorf("records left of a former season: %v", left)
 	}
 }
