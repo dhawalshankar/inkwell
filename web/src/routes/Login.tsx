@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { safeNext, useLogin, useMe } from "../api/auth";
 import { AuthCard, onSubmit } from "../features/AuthCard";
-import { useDemoLogins } from "../features/demoLogins";
+import { demoAccountName, demoGroups, useDemoLogins } from "../features/demoLogins";
 import { de } from "../i18n/de";
 import { useTitle } from "../lib/useTitle";
 import { Button, Field, FormError } from "../ui";
@@ -48,13 +48,18 @@ export default function Login() {
             {t.demoLogins}
           </h2>
           <p className="text-sm text-muted">{t.demoHint}</p>
-          <div className="flex flex-wrap gap-2">
-            {demo.logins.map((l) => (
-              <Button key={l.email} variant="secondary" size="sm" disabled={demo.isPending} onClick={() => demo.login(l)}>
-                {l.name}
-              </Button>
-            ))}
-          </div>
+          {demoGroups(demo.logins).map((g) => (
+            <div key={g.name} className="flex flex-col gap-2">
+              {g.name && <h3 className="text-sm font-semibold">{g.name}</h3>}
+              <div className="flex flex-wrap gap-2">
+                {g.logins.map((l) => (
+                  <Button key={l.email} variant="secondary" size="sm" disabled={demo.isPending} aria-label={l.name} onClick={() => demo.login(l)}>
+                    {demoAccountName(l)}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          ))}
           <FormError>{demo.error?.message}</FormError>
         </section>
       )}

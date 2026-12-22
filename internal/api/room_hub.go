@@ -45,6 +45,9 @@ type roomChat struct {
 
 type roomSub struct {
 	wake chan struct{}
+	// Closed by end when the stream has to stop.
+	gone chan struct{}
+	end  func()
 	chat chan roomChat
 	ip   string
 }
@@ -72,6 +75,8 @@ type roomHub struct {
 	perIP  map[string]int
 	closed bool
 	done   chan struct{}
+	// Counts Reloads: what was loaded before one is outdated.
+	epoch int
 }
 
 func newRoomHub(load func(context.Context, int64) (draft.Room, error), now func() time.Time) *roomHub {
@@ -89,7 +94,8 @@ func (h *roomHub) subscribe(id int64, ip string) (*roomSub, error) {
 		hr = &hubRoom{subs: map[*roomSub]struct{}{}}
 		h.rooms[id] = hr
 	}
-	sub := &roomSub{wake: make(chan struct{}, 1), chat: make(chan roomChat, 16), ip: ip}
+	gone := make(chan struct{})
+	sub := &roomSub{gone: gone, end: sync.OnceFunc(func() { close(gone) }), wake: make(chan struct{}, 1), chat: make(chan roomChat, 16), ip: ip}
 	hr.subs[sub] = struct{}{}
 	h.total++
 	h.perIP[ip]++
@@ -133,6 +139,20 @@ func (h *roomHub) Notify(id int64) {
 	}
 }
 
+// Reload ends every stream after the database was replaced: rooms and event
+// numbers start over there, so a stream can't go on where it was.
+func (h *roomHub) Reload() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.epoch++
+	for _, hr := range h.rooms {
+		hr.snap = nil
+		for sub := range hr.subs {
+			sub.end()
+		}
+	}
+}
+
 // load reads the room as its pinned format says: a legacy room, or a duel.
 func (h *roomHub) snap(id int64) (*roomSnap, error) {
 	ctx := context.Background()
@@ -170,11 +190,14 @@ func (s *roomSnap) nextChange() *time.Time {
 }
 
 func (h *roomHub) refresh(id int64) {
+	h.mu.Lock()
+	epoch := h.epoch
+	h.mu.Unlock()
 	next, err := h.snap(id)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	hr := h.rooms[id]
-	if hr == nil || h.closed {
+	if hr == nil || h.closed || h.epoch != epoch {
 		return
 	}
 	if err != nil {

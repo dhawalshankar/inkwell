@@ -268,6 +268,9 @@ func TestSeedOnStart(t *testing.T) {
 	if v2, _ := st.DataVersion(ctx); v2 != v1 {
 		t.Fatalf("second start changed data (data_version %d -> %d)", v1, v2)
 	}
+	if err := seedOnStart(ctx, st, seedSeason4); err != nil {
+		t.Fatal(err)
+	}
 	if err := seedOnStart(ctx, st, "live"); err == nil {
 		t.Fatal("unknown SEED accepted")
 	}

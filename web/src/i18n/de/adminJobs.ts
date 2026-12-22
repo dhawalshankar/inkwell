@@ -12,6 +12,7 @@ export const adminJobs = {
       notify: "Benachrichtigungen",
       cards: "Kartendaten",
       "twitch-titles": "Twitch-Titel",
+      "demo-reset": "Demo zurücksetzen",
     } as Record<string, string>,
     descriptions: {
       backup: "Kopiert die Datenbank in den Sicherungsordner und behält die letzten 14 Kopien.",
@@ -22,6 +23,7 @@ export const adminJobs = {
       notify: "Schickt Mails an Teammanager und Beiträge in den Discord der Liga, jede Meldung nur einmal.",
       cards: "Holt die Karten von Lorcast, sobald der letzte Abgleich einen Tag alt ist.",
       "twitch-titles": "Setzt 15 Minuten vor einem Stream auf einem Ligakanal den Titel, falls ihn niemand von Hand gesetzt hat.",
+      "demo-reset": "Baut die Demo-Liga dieser Testseite neu auf, mit Terminen rund um heute. Den Ausgangspunkt wählst du im Testplan.",
     } as Record<string, string>,
     nightly: "Jede Nacht um 3 Uhr",
     every: (seconds: number) =>

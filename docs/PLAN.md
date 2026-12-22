@@ -141,7 +141,7 @@ Go + SQLite + React: one static binary and one SQLite file on the shared arm64 V
 The schema is `001_schema.sql`, squashed on 2026-11-05 before any real data existed; a database migrated by the old files is refused (`ErrPreSquash`). New migrations are numbered files in `internal/store/migrations/`. The runner counts applied files, so numbers must land in order, and a deployed migration never changes. Imported rows keep `source_id` (unique) for idempotent re-import. Times are RFC 3339 text in UTC, calendar days `YYYY-MM-DD`.
 
 - `001_schema.sql`:
-  - `meta` (`data_version`, `cards_synced_at`, `demo_seed`, `demo_logins`, `schema_baseline`)
+  - `meta` (`data_version`, `cards_synced_at`, `demo_seed`, `demo_logins`, `demo_scenario`, `demo_guide`, `schema_baseline`)
   - `seasons`, with rules and ELO settings: `playoff_divisions`, `direct_moves`, `start_elo`, `k_factor`, `elo_includes_playoffs`, `elo_prizes`
   - `teams`, `players`, `season_teams` (division, `is_qualifier`), `rosters` (role captain/player/sub), `matchdays` (dates, `set_no`)
   - `matches`: stage `regular|semi1|semi2|final|third|div1_relegation|qualifier_relegation`, plus `scheduled_at`, `published`, `has_result`, official `score_a/b`, `is_live`, `featured`, `blind_mode`, `judge_id`/`streamer_id` (account ids, no FK yet)
@@ -315,7 +315,9 @@ These are the facts future steps build on. How each step was built is in git his
   - League Twitch channels are the fixed slots ltd1/ltd2 (`streams.channel`, compensation counts them); a league with other or more channels needs a table of channels instead.
   - The community rating, the qualifier's format and the Set Champs points are assumptions (see open question 6).
   - Vitest at full parallelism times out on long admin tests on a loaded machine; `--maxWorkers=4` passes.
-  - The demo seed has fixed dates around November 2026. The e2e build keeps them current with its own clock, but staging's demo league ages: its pending proposal for match 132 binds on 24.11.2026, and later the demo's matchdays all lie in the past.
+  - The fixture league (`SEED=demo`) has fixed dates around November 2026. The e2e build keeps them current with its own clock; anywhere else it ages. Staging runs `SEED=season-4` (`internal/demo`) instead, which is rebuilt around today every night.
+  - A dach2027 duel counts as live from its first table until its result is published, so one that nobody confirms stays in the live banner for days.
+  - A streamer can only add a finished stream's numbers for seven days (`judgeHistory`), then it leaves their list.
   - Screenshots aren't compared against baselines.
   - The analytics page doesn't group its top pages by area.
   - An import of a re-aliased erased player recreates the duplicate, so erase such players after the final import.

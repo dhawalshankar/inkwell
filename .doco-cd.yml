@@ -27,11 +27,11 @@ environment:
   PUBLIC_URL: https://inkwell-staging.siebert.ai
   DATA_PATH: /opt/apps/inkwell/staging
   APP_ENV_FILE: /opt/doco-cd/secrets/inkwell-staging.env
-  # Always behind Pangolin (its login or SITE_PASSWORD): SEED=demo offers the
+  # Always behind Pangolin (its login or SITE_PASSWORD): SEED=season-4 offers the
   # demo admin to every visitor, with one click.
   SSO: "true"
-  # Fill an empty database with the fixture league (testdata/demo/) and add new
-  # demo files on later deploys; a database with other data is left alone.
-  SEED: demo
+  # A Season 4 league for testers, rebuilt around today every night; a database
+  # with other data is left alone.
+  SEED: season-4
   # Without an SMTP server, mails go to the container log.
   MAIL_LOG: "1"

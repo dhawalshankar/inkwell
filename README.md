@@ -29,7 +29,7 @@ go run . seed                     # load the fixture league (testdata/demo/) int
 go run . cards-sync               # sync cards from Lorcast (or: go run . cards-sync testdata/lorcast, offline)
 ```
 
-With Docker: `cp .env.example .env`, then `docker compose -f compose.yaml -f deploy/port.yaml up --build` serves http://localhost:8080. Set `SEED=demo` in `.env` for the fixture league.
+With Docker: `cp .env.example .env`, then `docker compose -f compose.yaml -f deploy/port.yaml up --build` serves http://localhost:8080. Set `SEED=demo` in `.env` for the fixture league, or `SEED=season-4` for the testers' Season 4 league (`/demo`, see [docs/deployment.md](docs/deployment.md#staging)).
 
 Checks: `go vet ./... && go test ./...` and, in `web/`, `npm run lint && npm test && npm run build`.
 

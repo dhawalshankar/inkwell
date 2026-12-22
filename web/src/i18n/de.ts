@@ -11,6 +11,7 @@ import { adminStreamers } from "./de/adminStreamers";
 import { adminIntegrations } from "./de/adminIntegrations";
 import { adminJobs } from "./de/adminJobs";
 import { auth } from "./de/auth";
+import { demo } from "./de/demo";
 import { consent } from "./de/consent";
 import { contact } from "./de/contact";
 import { content } from "./de/content";
@@ -47,4 +48,4 @@ import { adminTransition } from "./de/adminTransition";
 import { adminDachRosters } from "./de/adminDachRosters";
 import { adminPlayerAccount } from "./de/adminPlayerAccount";
 
-export const de = { ...shell, ...extras, ...content, ...contact, ...consent, ...league, ...matchDach, ...teams, ...players, ...decks, ...stats, ...quali, auth, room, duel, judge, streamer, streams, caster, overlay, community, manager: { ...manager, ...managerDecks, ...managerSchedule, ...managerSurveys, ...managerQuali }, admin: { ...admin, ...adminTeams, ...adminSchedule, ...adminResults, ...adminPlayoffs, ...adminWarnings, ...adminContent, ...adminAnalytics, ...adminSeasonFormat, ...adminSurveys, ...adminJudges, ...adminStreamers, ...adminExtras, ...adminCommunity, ...adminQuali, ...adminQualiBo3s, ...adminQualiRating, ...adminJobs, ...adminIntegrations, ...adminTransition, ...adminDachRosters, playerAccount: adminPlayerAccount } };
+export const de = { ...shell, ...extras, ...content, ...contact, ...consent, ...league, ...matchDach, ...teams, ...players, ...decks, ...stats, ...quali, auth, demo, room, duel, judge, streamer, streams, caster, overlay, community, manager: { ...manager, ...managerDecks, ...managerSchedule, ...managerSurveys, ...managerQuali }, admin: { ...admin, ...adminTeams, ...adminSchedule, ...adminResults, ...adminPlayoffs, ...adminWarnings, ...adminContent, ...adminAnalytics, ...adminSeasonFormat, ...adminSurveys, ...adminJudges, ...adminStreamers, ...adminExtras, ...adminCommunity, ...adminQuali, ...adminQualiBo3s, ...adminQualiRating, ...adminJobs, ...adminIntegrations, ...adminTransition, ...adminDachRosters, playerAccount: adminPlayerAccount } };

@@ -17,6 +17,7 @@ type demoLoginJSON struct {
 	Name     string `json:"name"`
 	Email    string `json:"email"`
 	Password string `json:"password"`
+	Group    string `json:"group,omitempty"`
 }
 
 // WithDemoLogins makes the site offer the demo seed's logins, as long as the
@@ -43,13 +44,17 @@ func (a *API) site(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	w.Header().Set("Cache-Control", "no-cache")
-	writeJSON(w, siteResponse{Pages: c.Pages, DemoLogins: demo, Areas: map[string]bool{
+	areas := map[string]bool{
 		"sponsors":     c.Sponsors,
 		"contests":     c.Contests,
 		"setChamps":    c.SetChamps,
 		"community":    c.Community,
 		"streamerTeam": c.StreamerTeam,
 		"qualifier":    c.Qualifier,
-	}})
+	}
+	if a.demo != nil && demo != nil {
+		areas["demo"] = true
+	}
+	writeJSON(w, siteResponse{Pages: c.Pages, DemoLogins: demo, Areas: areas})
 	return nil
 }
