@@ -69,10 +69,10 @@ func (s *Store) RecordNotification(ctx context.Context, key, channel, status str
 	})
 }
 
-// PruneNotifications deletes the records whose message can't become due again.
-// NotifyWindow alone settles that only for events whose time never changes.
-// The others stay as long as an edit could bring them back: a post published
-// again, a survey reopened, a former season made current once more. A kind of
+// PruneNotifications deletes the records of messages that are over. NotifyWindow
+// alone settles that only for events whose time never changes. The others stay
+// as long as an ordinary edit could bring them back: a post published again, a
+// survey reopened, a former season made current once more. A kind of
 // key not listed here is kept.
 func (s *Store) PruneNotifications(ctx context.Context, now time.Time) (int64, error) {
 	var n int64
@@ -91,7 +91,7 @@ func (s *Store) PruneNotifications(ctx context.Context, now time.Time) (int64, e
 				WHEN kind = 'discord.recap' THEN id NOT IN (SELECT matchday_id FROM open_matches WHERE matchday_id IS NOT NULL)
 				WHEN kind IN ('fee.notice', 'fee.reminder') THEN id NOT IN (SELECT se.id FROM seasons se WHERE se.is_current
 					OR coalesce((SELECT min(date_from) FROM matchdays WHERE season_id = se.id), '9999') >= date(?1))
-				WHEN kind = 'twitch.title' THEN id NOT IN (SELECT id FROM matches WHERE NOT has_result)
+				WHEN kind = 'twitch.title' THEN id NOT IN (SELECT id FROM open_matches UNION SELECT id FROM matches WHERE NOT has_result)
 				ELSE 0 END)`, stamp(now.Add(-NotifyWindow)), stamp(now.Add(-ResultNewsWindow)))
 		if err != nil {
 			return err
