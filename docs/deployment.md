@@ -35,7 +35,7 @@ The maintainer's Gitea holds a read-only mirror of the GitHub repository that ne
 
 **Production** will move to its own server. Until then `.doco-cd.yml` has no block for it: the stack on the apps VM keeps running the version it got last, and merges to `main` deploy nothing. When the server is ready, give production its own block (or its own doco-cd target) again, with `SSO: "true"` until go-live.
 
-**To staging:** merge the feature PR into `staging`, look at what came in since the last sync, sync the mirror and check the site. The sync takes the tip of `staging`, so only organization owners can merge there. Everyone else, auto-merge included, is refused. A sync without new commits sends no webhook. **To `main`:** open a PR `staging` → `main` and merge it. One promotion can carry several features. Renovate's PRs target `main`, so merge `main` into `staging` first; staging then tests what production will run.
+**To staging:** merge the feature PR into `staging`, look at what came in since the last sync, sync the mirror and check the site. The sync takes the tip of `staging`, so only organization owners can merge there. Everyone else, auto-merge included, is refused. A sync without new commits sends no webhook. **To `main`:** open a PR `staging` → `main` and merge it. One promotion can carry several features.
 
 **To change a setting** (hostname, login in front, data path), edit the stack's block in `.doco-cd.yml` on the branch it deploys from. A new domain is `PUBLIC_HOST` and `PUBLIC_URL`. Secrets go into the VM's env file (mode 600), never into git. Staging never shares production's.
 
@@ -74,3 +74,18 @@ A demo site offers these accounts for switching with one click, on the login pag
 ### Rollback
 
 Migrations only go forward, and the server refuses a database newer than itself. Reverting a commit without a migration is enough on its own. Otherwise stop the stack, replace `inkwell.db` with a backup from before the deploy, delete `inkwell.db-wal` and `-shm`, and deploy the older commit.
+
+## The repository
+
+It lives at [teamliga/inkwell](https://github.com/teamliga/inkwell) since 22 December 2026, in an organization on GitHub's free plan, which can pass to an association without moving the repository. The history was rewritten for the move, so clones of the old Gitea repository don't fit it.
+
+- The default branch is `staging`, so clones, forks, pull requests and Renovate start there.
+- **`main` and `staging`** take pull requests with green CI only, from everyone, owners included: no direct pushes, no force pushes, no deletion (ruleset "Protected branches").
+- **`staging`** can only be merged into by an organization owner, because it deploys to the maintainer's machine (ruleset "Staging: owners only"). Contributors open pull requests against it.
+- **Nothing deploys from `main`**.
+- **Staging deploys through a Gitea mirror** that syncs only by hand. It replaced the old repository under the same name (now `apps/inkwell-archive`, read-only) and uses the webhook of the `apps` organization. Actions are off there, or Gitea would run `.github/workflows` on its own runner.
+- No approvals are required while there is one maintainer, since nobody can approve their own pull request.
+- The organization requires two-factor login.
+- Secret scanning with push protection and private vulnerability reporting are on. Workflow runs of outside contributors need an approval.
+
+A coding agent that uses an owner's login can change these rules. Give it a fine-grained token of its own that has "Pull requests: write" and "Contents: write", but not "Administration".
