@@ -397,7 +397,7 @@ func (a *API) managerDACHPhotoConsent(w http.ResponseWriter, r *http.Request) er
 	if err != nil {
 		return err
 	}
-	if err := a.store.SetTeamPlayerPhotoConsent(r.Context(), teamID, playerID, true, consent, &accountFrom(r).ID, a.now()); err != nil {
+	if err := a.store.SetDACHPlayerPhotoConsent(r.Context(), seasonID, teamID, playerID, consent, &accountFrom(r).ID, a.now()); err != nil {
 		return dachRosterError(err)
 	}
 	return a.writeDACHRoster(w, r, seasonID, teamID)
@@ -422,7 +422,7 @@ func (a *API) managerDACHUploadPhoto(w http.ResponseWriter, r *http.Request) err
 	if err != nil {
 		return err
 	}
-	if _, err := a.store.SetDACHPlayerPhoto(r.Context(), teamID, playerID, &rel, &accountFrom(r).ID); err != nil {
+	if _, err := a.store.SetDACHPlayerPhoto(r.Context(), seasonID, teamID, playerID, &rel, &accountFrom(r).ID, a.now()); err != nil {
 		return dachRosterError(err)
 	}
 	return a.writeDACHRoster(w, r, seasonID, teamID)
@@ -433,7 +433,7 @@ func (a *API) managerDACHDeletePhoto(w http.ResponseWriter, r *http.Request) err
 	if err != nil {
 		return err
 	}
-	old, err := a.store.SetDACHPlayerPhoto(r.Context(), teamID, playerID, nil, &accountFrom(r).ID)
+	old, err := a.store.SetDACHPlayerPhoto(r.Context(), seasonID, teamID, playerID, nil, &accountFrom(r).ID, a.now())
 	if err != nil {
 		return dachRosterError(err)
 	}

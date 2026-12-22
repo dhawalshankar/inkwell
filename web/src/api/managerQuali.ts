@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { hashKey, keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getJSON, postFile, postJSON } from "./client";
 import type { DeckCheck, DeckProblem } from "./managerDecks";
 import type { Standing, Tournament } from "./quali";
@@ -80,7 +80,8 @@ function useQualiMutation<V>(slug: string, fn: (path: string, vars: V) => Promis
     mutationFn: (vars: V) => fn(base(slug), vars),
     onSuccess: (body) => {
       client.setQueryData(key(slug), body);
-      void client.invalidateQueries({ queryKey: ["tournament-current"] });
+      const hash = hashKey(key(slug));
+      void client.invalidateQueries({ predicate: (q) => q.queryHash !== hash && q.queryKey[0] !== "auth" });
     },
   });
 }
