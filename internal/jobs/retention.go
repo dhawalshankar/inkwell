@@ -14,7 +14,8 @@ import (
 // (store.PageViewDays, store.ContactHandledDays, store.ContactKeepYears,
 // store.ChatRetentionDays, store.JobRunDays, store.ContestEntryDays,
 // store.ContestWinnerDays, store.RecruitHandledDays, store.RecruitOpenDays,
-// store.RegistrationKeepDays, store.AuditLoginDays, store.AuditKeepYears).
+// store.RegistrationKeepDays, store.AuditLoginDays, store.AuditKeepYears), and
+// the records of notifications that can't become due again.
 func Prune(ctx context.Context, st *store.Store, now time.Time) error {
 	views, errViews := st.PrunePageViews(ctx, now)
 	messages, errMessages := st.PruneContactMessages(ctx, now)
@@ -39,5 +40,9 @@ func Prune(ctx context.Context, st *store.Store, now time.Time) error {
 	if entriesLogged > 0 {
 		log.Printf("jobs: deleted %d activity log entries past their retention", entriesLogged)
 	}
-	return errors.Join(errViews, errMessages, errChat, errRuns, errEntries, errApplications, errRegistrations, errAudit)
+	notifications, errNotifications := st.PruneNotifications(ctx, now)
+	if notifications > 0 {
+		log.Printf("jobs: deleted %d records of sent notifications", notifications)
+	}
+	return errors.Join(errViews, errMessages, errChat, errRuns, errEntries, errApplications, errRegistrations, errAudit, errNotifications)
 }

@@ -33,8 +33,6 @@ type Notifier struct {
 }
 
 const (
-	// An event older than this when first seen isn't announced any more.
-	staleAfter  = 48 * time.Hour
 	MaxAttempts = 3
 	// From this hour (German time) the day's streams are posted.
 	streamsHour = 9
@@ -45,7 +43,6 @@ const (
 	// Surveys: a reminder two days before they close.
 	surveyReminder = 48 * time.Hour
 	sendTimeout    = 30 * time.Second
-	resultNews     = 7 * 24 * time.Hour
 )
 
 const (
@@ -81,7 +78,7 @@ func (n *Notifier) Run(ctx context.Context, now time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	since := now.Add(-staleAfter)
+	since := now.Add(-store.NotifyWindow)
 	if baseline.After(since) {
 		since = baseline
 	}
@@ -461,7 +458,7 @@ func (n *Notifier) league(ctx context.Context, now, since time.Time) ([]message,
 		recent := true
 		if m.ScheduledAt != nil {
 			if at, err := time.Parse(time.RFC3339, *m.ScheduledAt); err == nil {
-				recent = !at.Before(now.Add(-resultNews))
+				recent = !at.Before(now.Add(-store.ResultNewsWindow))
 			}
 		}
 		if m.Stage == "regular" && m.MatchdayID != nil {
