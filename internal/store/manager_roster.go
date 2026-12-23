@@ -146,19 +146,25 @@ func (s *Store) ManagerRoster(ctx context.Context, teamID int64, now time.Time) 
 // RosterCandidates are players a manager may add: not erased, on no roster in
 // the current season, and with q in their folded name or nickname.
 func (s *Store) RosterCandidates(ctx context.Context, q string) ([]RosterCandidate, error) {
+	return s.playerCandidates(ctx, q,
+		`(SELECT r.team_id FROM rosters r JOIN seasons s ON s.id = r.season_id
+		  WHERE r.player_id = pl.id ORDER BY coalesce(s.starts_on, '') DESC, s.id DESC LIMIT 1)`,
+		`EXISTS (SELECT 1 FROM rosters r JOIN seasons s ON s.id = r.season_id WHERE r.player_id = pl.id AND s.is_current)`)
+}
+
+// playerCandidates searches players for q. lastTeam and taken are SQL
+// expressions on players row pl; a player for whom taken holds is left out.
+func (s *Store) playerCandidates(ctx context.Context, q, lastTeam, taken string, args ...any) ([]RosterCandidate, error) {
 	needle := slugFold(q)
 	out := []RosterCandidate{}
 	if needle == "" {
 		return out, nil
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT p.id, p.slug, p.name, p.nickname, t.id, t.slug, t.name
-		FROM players p
-		LEFT JOIN teams t ON t.id = (SELECT r.team_id FROM rosters r JOIN seasons s ON s.id = r.season_id
-		                             WHERE r.player_id = p.id ORDER BY coalesce(s.starts_on, '') DESC, s.id DESC LIMIT 1)
-		WHERE p.erased_at IS NULL
-		  AND NOT EXISTS (SELECT 1 FROM rosters r JOIN seasons s ON s.id = r.season_id WHERE r.player_id = p.id AND s.is_current)
-		ORDER BY lower(p.name), p.slug`)
+		SELECT pl.id, pl.slug, pl.name, pl.nickname, t.id, t.slug, t.name
+		FROM players pl LEFT JOIN teams t ON t.id = `+lastTeam+`
+		WHERE pl.erased_at IS NULL AND NOT `+taken+`
+		ORDER BY lower(pl.name), pl.slug`, args...)
 	if err != nil {
 		return nil, err
 	}

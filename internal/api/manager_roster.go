@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -153,10 +154,14 @@ func (a *API) managerRosterCandidates(w http.ResponseWriter, r *http.Request) er
 	if _, err := a.managedTeam(r); err != nil {
 		return err
 	}
+	return writeCandidates(w, r, a.store.RosterCandidates)
+}
+
+func writeCandidates(w http.ResponseWriter, r *http.Request, find func(ctx context.Context, q string) ([]store.RosterCandidate, error)) error {
 	out := []rosterCandidateJSON{}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	if utf8.RuneCountInString(q) >= minCandidateQuery {
-		list, err := a.store.RosterCandidates(r.Context(), q)
+		list, err := find(r.Context(), q)
 		if err != nil {
 			return err
 		}

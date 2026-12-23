@@ -1,8 +1,7 @@
 import { Lock, Plus } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { fieldError, formError } from "../../api/client";
 import {
-  minCandidateQuery,
   useAddRosterPlayer,
   useCreateRosterPlayer,
   useDeleteRosterPhoto,
@@ -24,6 +23,7 @@ import { onSubmit } from "../../features/AuthCard";
 import { PlayerLink } from "../../features/NameLink";
 import { PlayerAvatar } from "../../features/PlayerAvatar";
 import { PlayerPhotoDialog } from "../../features/PlayerPhotoDialog";
+import { PlayerPicker } from "../../features/PlayerPicker";
 import { de } from "../../i18n/de";
 import { formatDay } from "../../lib/format";
 import {
@@ -31,7 +31,6 @@ import {
   Button,
   Card,
   CardBody,
-  Combobox,
   DialogCancel,
   DialogContent,
   DropdownMenuItem,
@@ -138,44 +137,17 @@ function AddBar({ slug, data, dialog }: { slug: string; data: ManagerRoster; dia
   const [text, setText] = useState("");
   const candidates = useRosterCandidates(slug, text);
   const add = useAddRosterPlayer(slug);
-  const toast = useToast();
   const full = data.players.length >= data.max;
-  const short = text.trim().length < minCandidateQuery;
-  const options = useMemo(
-    () =>
-      short
-        ? []
-        : (candidates.data ?? []).map((c) => ({
-            value: String(c.id),
-            label: c.name,
-            hint: c.lastTeam ? t.lastTeam(c.lastTeam.name) : undefined,
-            keywords: [c.nickname ?? "", c.slug],
-          })),
-    [candidates.data, short],
-  );
-  // mutateAsync, since mutate's own callbacks fire only for the latest of several quick picks.
-  const pick = async (value: string) => {
-    const c = candidates.data?.find((x) => String(x.id) === value);
-    if (!c) return;
-    try {
-      await add.mutateAsync({ player: c.id, role: "player" });
-      toast({ title: t.added(c.name), tone: "success" });
-    } catch (e) {
-      toast({ title: t.addFailed(c.name), description: (e as Error).message, tone: "danger" });
-    }
-  };
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-        <Combobox
-          label={t.addLabel}
-          placeholder={t.addPlaceholder}
-          empty={short ? t.addTooShort : t.addNoMatch}
-          options={options}
-          onSelect={pick}
+        {/* mutateAsync, since mutate's own callbacks fire only for the latest of several quick picks. */}
+        <PlayerPicker
+          text={text}
           onTextChange={setText}
+          candidates={candidates.data}
+          add={(player) => add.mutateAsync({ player, role: "player" })}
           disabled={full}
-          className="sm:w-80"
         />
         <Button variant="secondary" onClick={() => dialog.open("create")} disabled={full}>
           <Plus />

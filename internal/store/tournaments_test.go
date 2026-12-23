@@ -448,6 +448,68 @@ func TestApproveMatchesKnownPlayers(t *testing.T) {
 	}
 }
 
+func TestKnownPlayerBackOnTheTournamentRoster(t *testing.T) {
+	s := seeded(t)
+	ctx := context.Background()
+	admin, _ := signUp(t, s, "chef@example.org", "admin")
+	st := demoTournament(t, s)
+	reg := pendingDemoRegistration(t, s, st.ID)
+	known, err := s.CreatePlayer(ctx, PlayerSettings{Slug: "zora-zufall", Name: "Zora Zufall"}, &admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ap, err := s.ApproveRegistration(ctx, reg.ID, nil, []*int64{&known, nil, nil, nil, nil}, &admin.ID, tq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	add := func(id int64) error { return s.AddKnownTournamentPlayer(ctx, ap.ParticipantID, id, &admin.ID, tq) }
+	found := func() []RosterCandidate {
+		t.Helper()
+		list, err := s.TournamentCandidates(ctx, st.ID, "zora")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return list
+	}
+	if list := found(); len(list) != 0 {
+		t.Errorf("a player on a roster is offered: %+v", list)
+	}
+	if err := add(known); !errors.Is(err, ErrPlayerInTournament) {
+		t.Errorf("adding a player twice: %v", err)
+	}
+	if err := s.RemoveTournamentPlayer(ctx, ap.ParticipantID, known, &admin.ID); err != nil {
+		t.Fatal(err)
+	}
+	if list := found(); len(list) != 1 || list[0].ID != known || list[0].LastTeam != nil {
+		t.Errorf("candidates = %+v, want the removed player", list)
+	}
+	if err := add(known); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RemoveTournamentPlayer(ctx, ap.ParticipantID, known, &admin.ID); err != nil {
+		t.Fatal(err)
+	}
+	if list := found(); len(list) != 1 {
+		t.Errorf("a known player is gone after leaving the roster: %+v", list)
+	}
+	if err := add(999999); !errors.Is(err, ErrNoPlayer) {
+		t.Errorf("adding nobody: %v", err)
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO rosters (season_id, team_id, player_id, role)
+		SELECT season_id, team_id, ?, 'player' FROM rosters LIMIT 1`, known); err != nil {
+		t.Fatal(err)
+	}
+	if list := found(); len(list) != 1 || list[0].LastTeam == nil {
+		t.Errorf("candidates = %+v, want the player with their league team", list)
+	}
+	if err := s.StartRound(ctx, st.ID, &admin.ID, tq); err != nil {
+		t.Fatal(err)
+	}
+	if err := add(known); !errors.Is(err, ErrTournamentStarted) {
+		t.Errorf("adding after the start: %v", err)
+	}
+}
+
 func TestActiveParticipationPrefersTheRunningTournament(t *testing.T) {
 	s := seeded(t)
 	ctx := context.Background()

@@ -217,6 +217,35 @@ func TestQualiApproveIntoKnownTeam(t *testing.T) {
 	}
 }
 
+func TestQualiManagerAddsKnownPlayer(t *testing.T) {
+	a, _, ses := qualiAPI(t)
+	const base = "/api/manager/team/wolkenschmiede-wuerzburg/quali"
+	list := getAs[[]rosterCandidateJSON](t, a, base+"/candidates?q=imke", ses.quali...)
+	if len(list) != 1 || list[0].Slug != "imke-schmitt" || list[0].LastTeam == nil {
+		t.Fatalf("candidates = %+v", list)
+	}
+	if short := getAs[[]rosterCandidateJSON](t, a, base+"/candidates?q=i", ses.quali...); len(short) != 0 {
+		t.Errorf("one letter finds %+v", short)
+	}
+	body := fmt.Sprintf(`{"player":%d}`, list[0].ID)
+	wantStatus(t, get(t, a, base+"/candidates?q=imke", ses.quali2...), http.StatusNotFound, "not_found")
+	wantStatus(t, post(t, a, base+"/add", body, ses.quali2...), http.StatusNotFound, "not_found")
+	wantStatus(t, post(t, a, base+"/add", `{}`, ses.quali...), http.StatusBadRequest, "bad_request")
+	wantStatus(t, post(t, a, base+"/add", `{"player":999999}`, ses.quali...), http.StatusNotFound, "not_found")
+
+	rec := post(t, a, base+"/add", body, ses.quali...)
+	wantStatus(t, rec, http.StatusOK, "")
+	players := decode[managerQualiJSON](t, rec.Body.Bytes()).Players
+	i := slices.IndexFunc(players, func(p managerQualiPlayerJSON) bool { return p.ID == list[0].ID })
+	if i < 0 || players[i].Editable {
+		t.Errorf("roster = %+v, want the league player, whom their team keeps", players)
+	}
+	wantStatus(t, post(t, a, base+"/add", body, ses.quali...), http.StatusConflict, "conflict")
+	if list = getAs[[]rosterCandidateJSON](t, a, base+"/candidates?q=imke", ses.quali...); len(list) != 0 {
+		t.Errorf("a player on the roster is offered: %+v", list)
+	}
+}
+
 func TestQualiRoundDualReportAndConflict(t *testing.T) {
 	a, _, ses := qualiAPI(t)
 	id := tournamentID(t, a)

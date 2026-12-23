@@ -496,6 +496,31 @@ func (s *Store) AddTournamentPlayer(ctx context.Context, participantID int64, p 
 	return id, err
 }
 
+// TournamentCandidates are known players a manager may add to a roster of the
+// tournament: not erased, and on none of its rosters.
+func (s *Store) TournamentCandidates(ctx context.Context, tournamentID int64, q string) ([]RosterCandidate, error) {
+	return s.playerCandidates(ctx, q, "coalesce("+dachTeams+", "+photoTeam+")",
+		`EXISTS (SELECT 1 FROM t_roster tr JOIN participants pa ON pa.id = tr.participant_id
+		  WHERE pa.tournament_id = ? AND tr.player_id = pl.id)`, tournamentID)
+}
+
+// AddKnownTournamentPlayer is AddTournamentPlayer for a player the site knows.
+func (s *Store) AddKnownTournamentPlayer(ctx context.Context, participantID, playerID int64, by *int64, now time.Time) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		st, part, err := writableParticipant(ctx, tx, participantID)
+		if err != nil {
+			return err
+		}
+		if st.CurrentRound > 0 {
+			return ErrTournamentStarted
+		}
+		if err := addKnownTPlayer(ctx, tx, st.ID, participantID, playerID, now); err != nil {
+			return err
+		}
+		return audit(ctx, tx, by, "tournament.roster_add", st.Name, map[string]any{"team": part.Team.Name, "player": playerID})
+	})
+}
+
 func (s *Store) UpdateTournamentPlayer(ctx context.Context, participantID, playerID int64, p RegistrationPlayer, by *int64) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		st, part, err := writableParticipant(ctx, tx, participantID)

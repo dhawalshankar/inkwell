@@ -109,6 +109,12 @@ function fake(start: ManagerQuali | { tournament: null }) {
         state = { ...s, participant: { ...s.participant!, checkedInAt: sent.checkedIn ? "2026-11-08T10:00:00Z" : null } };
         return json(state);
       }
+      if (url === `${base}/candidates?q=evi`) return json([{ id: 9, slug: "eva-ernst", name: "Eva Ernst", nickname: "Evi", lastTeam: { slug: "funkenflug", name: "Funkenflug Hamburg" } }]);
+      if (url.startsWith(`${base}/candidates`)) return json([]);
+      if (url === `${base}/add`) {
+        state = { ...s, players: [...s.players, { ...s.players[1], id: sent.player, slug: "eva-ernst", name: "Eva Ernst" }] };
+        return json(state);
+      }
       if (url === `${base}/report`) {
         state = { ...s, matches: s.matches.map((m) => ({ ...m, status: "reported" as const, own: { gamesFor: sent.gamesFor, gamesAgainst: sent.gamesAgainst, intentionalDraw: sent.intentionalDraw, at: "2026-12-12T10:00:00Z" } })) };
         return json(state);
@@ -153,6 +159,30 @@ test("the Quali section shows only for a team in a tournament, with check-in, ro
   await user.click(screen.getByRole("button", { name: "Jetzt einchecken" }));
   expect(await screen.findByText("Eingecheckt am 08.11.2026, 11:00.")).toBeInTheDocument();
   expect(posts(calls)).toEqual([{ method: "POST", url: "/api/manager/team/wolkenschmiede-wuerzburg/quali/checkin", body: { checkedIn: true } }]);
+});
+
+test("a manager adds a player the site knows through the search", async () => {
+  const calls = fake(quali());
+  const user = userEvent.setup();
+  render("/manager/quali");
+  await user.type(await screen.findByRole("combobox", { name: "Person aufnehmen" }), "evi");
+  const option = await screen.findByRole("option", { name: /Eva Ernst/ });
+  expect(option).toHaveTextContent("zuletzt Funkenflug Hamburg");
+  await user.click(option);
+  expect(await screen.findByText("Eva Ernst ist im Kader")).toBeInTheDocument();
+  expect(within(screen.getByRole("region", { name: "Turnierkader" })).getByText("Eva Ernst")).toBeInTheDocument();
+  expect(posts(calls)).toEqual([{ method: "POST", url: "/api/manager/team/wolkenschmiede-wuerzburg/quali/add", body: { player: 9 } }]);
+
+  await user.click(screen.getByRole("button", { name: "Neue Person" }));
+  expect(await screen.findByRole("dialog", { name: "Neue Person" })).toHaveTextContent(/noch keine Seite hier haben/);
+});
+
+test("no one is added once the tournament runs", async () => {
+  fake(quali({ rosterEditable: false }));
+  render("/manager/quali");
+  await screen.findByText("Wolke Fünf");
+  expect(screen.queryByRole("combobox", { name: "Person aufnehmen" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Neue Person" })).not.toBeInTheDocument();
 });
 
 test("without a tournament the section stays hidden and the page says so", async () => {
