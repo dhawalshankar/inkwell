@@ -38,6 +38,24 @@ func syncFixture(t *testing.T, st *store.Store) Result {
 	return res
 }
 
+func TestCopyLimit(t *testing.T) {
+	for text, want := range map[string]int{
+		"You may have up to 99 copies of this character in your deck.": 99,
+		"You may have 2 copies of this item in your deck.":             2,
+		"A maximum of 3 copies is allowed.":                            3,
+		"You may have any number of this item in your deck.":           0,
+		"No more than 5 copies.":                                       5,
+	} {
+		got := copyLimit(text)
+		if got == nil || *got != want {
+			t.Errorf("copyLimit(%q) = %v, want %d", text, got, want)
+		}
+	}
+	if got := copyLimit("This character costs 2 ink."); got != nil {
+		t.Errorf("ordinary text got limit %d", *got)
+	}
+}
+
 func TestSync(t *testing.T) {
 	st := openStore(t)
 	ctx := context.Background()

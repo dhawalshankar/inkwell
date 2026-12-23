@@ -21,6 +21,8 @@ type Card struct {
 	SetCode  string
 	Number   string
 	HasImage bool
+	// A card-specific copy limit. nil means four; zero means unlimited.
+	MaxCopies *int
 }
 
 // FullName is how deck lists write the card: "Name - Version", or the name alone.

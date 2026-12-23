@@ -150,6 +150,30 @@ func TestValidateCards(t *testing.T) {
 	}
 }
 
+func TestValidateCardCopyLimits(t *testing.T) {
+	two := 2
+	ninetyNine := 99
+	unlimited := 0
+	cards := map[string]Card{
+		Key("The Glass Slipper"):             {Name: "The Glass Slipper", Ink: "amber", MaxCopies: &two},
+		Key("Dalmatian Puppy - Tail Wagger"): {Name: "Dalmatian Puppy", Version: "Tail Wagger", Ink: "amber", MaxCopies: &ninetyNine},
+		Key("Microbots"):                     {Name: "Microbots", Ink: "amber", MaxCopies: &unlimited},
+	}
+	printings := map[string][]Printing{}
+	for key := range cards {
+		printings[key] = []Printing{{Set: "10", Core: "legal"}}
+	}
+	got := Validate(list(
+		line("3 The Glass Slipper"),
+		line("100 Dalmatian Puppy - Tail Wagger"),
+		line("99 Microbots"),
+	), cards, printings, Format{})
+	want := "too_many_copies The Glass Slipper 3"
+	if p := codes(got); p != want {
+		t.Errorf("problems %q, want %q", p, want)
+	}
+}
+
 func TestMainSet(t *testing.T) {
 	for code, want := range map[string]bool{"1": true, "11": true, "0": false, "01": false, "P1": false, "D23": false, "": false, "-1": false} {
 		if MainSet(code) != want {

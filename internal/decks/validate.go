@@ -87,7 +87,15 @@ func Validate(l List, cards map[string]Card, printings map[string][]Printing, f 
 		} else {
 			c.Problems = append(c.Problems, Problem{Code: "unknown_card", Card: name})
 		}
-		if line.Count > MaxCopies {
+		maxCopies := MaxCopies
+		if known && card.MaxCopies != nil {
+			if *card.MaxCopies == 0 {
+				maxCopies = 1 << 30
+			} else {
+				maxCopies = *card.MaxCopies
+			}
+		}
+		if line.Count > maxCopies {
 			copies = append(copies, Problem{Code: "too_many_copies", Card: name, Count: line.Count})
 		}
 		legal := known
