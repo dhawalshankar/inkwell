@@ -112,7 +112,7 @@ type dachTeam struct {
 func dachTeamEntry(ctx context.Context, q querier, seasonID, teamID int64) (dachTeam, error) {
 	var t dachTeam
 	var qualifier bool
-	err := q.QueryRowContext(ctx, `SELECT t.name, st.division, st.is_qualifier, t.country
+	err := q.QueryRowContext(ctx, `SELECT t.name, st.division, st.is_qualifier, st.country
 		FROM season_teams st JOIN teams t ON t.id = st.team_id WHERE st.season_id = ? AND st.team_id = ?`,
 		seasonID, teamID).Scan(&t.name, &t.division, &qualifier, &t.country)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -683,8 +683,9 @@ func (s *Store) WithdrawAttestation(ctx context.Context, seasonID, teamID, playe
 	})
 }
 
-// SetTeamCountry sets where the team comes from (§2); an admin or its
-// manager may.
+// SetTeamCountry sets where the team comes from in the season (§2); an admin
+// or its manager may. Later seasons and the team itself follow unless they
+// already differ; earlier seasons keep theirs.
 func (s *Store) SetTeamCountry(ctx context.Context, seasonID, teamID int64, c roster.Country, by *int64, now time.Time) error {
 	if _, err := roster.ParseCountry(string(c)); err != nil {
 		return err
@@ -703,7 +704,12 @@ func (s *Store) SetTeamCountry(ctx context.Context, seasonID, teamID int64, c ro
 		if team.country != nil && *team.country == string(c) {
 			return nil
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE teams SET country = ? WHERE id = ?", c, teamID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE season_teams SET country = ?1 WHERE team_id = ?2 AND (season_id = ?3 OR country IS ?4 AND season_id IN (
+			SELECT later.id FROM seasons later, seasons this WHERE this.id = ?3
+			  AND (coalesce(later.starts_on, '9999'), later.id) > (coalesce(this.starts_on, '9999'), this.id)))`, c, teamID, seasonID, team.country); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE teams SET country = ? WHERE id = ? AND country IS ?", c, teamID, team.country); err != nil {
 			return err
 		}
 		return audit(ctx, tx, by, "team.country", team.name, map[string]any{"from": team.country, "to": c})

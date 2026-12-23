@@ -403,6 +403,9 @@ func (w *world) register(t *team, seasonID int64, size int, when time.Time) erro
 		countries[t.id%5], stamp(when), t.manager, t.id); err != nil {
 		return err
 	}
+	if err := w.exec("UPDATE season_teams SET country = (SELECT country FROM teams WHERE id = team_id) WHERE season_id = ? AND team_id = ?", seasonID, t.id); err != nil {
+		return err
+	}
 	t.players = nil
 	for len(t.players) < size {
 		join := store.DACHJoin{SeasonID: seasonID, TeamID: t.id, AttestMinAge: true}

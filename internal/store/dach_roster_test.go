@@ -516,3 +516,52 @@ func TestDACHConcurrentEdits(t *testing.T) {
 		}
 	}
 }
+
+func TestSeasonKeepsItsCountry(t *testing.T) {
+	s := dachLeague(t)
+	ctx := context.Background()
+	mustExec(t, s, `
+		INSERT INTO seasons (id, name, starts_on, is_current, competition_format) VALUES (5, 'Saison 5', '2028-02-15', 0, 'dach2027'), (6, 'Saison 6', NULL, 0, 'dach2027');
+		INSERT INTO season_teams (season_id, team_id, division) VALUES (5, 1, 1), (5, 4, 1);`)
+	country := func(season, team int64) string {
+		t.Helper()
+		ro, err := s.DACHRoster(ctx, season, team)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ro.Country == nil {
+			return ""
+		}
+		return *ro.Country
+	}
+	set := func(season, team int64, c roster.Country) {
+		t.Helper()
+		if err := s.SetTeamCountry(ctx, season, team, c, ptr[int64](1), preseason); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(name string, team int64, s4, s5 string) {
+		t.Helper()
+		if a, b := country(4, team), country(5, team); a != s4 || b != s5 {
+			t.Fatalf("%s: Saison 4 %q, Saison 5 %q; want %q, %q", name, a, b, s4, s5)
+		}
+	}
+	want("entered", 1, "DE", "DE")
+	set(4, 1, roster.Austria)
+	want("changed before the next season", 1, "AT", "AT")
+	set(5, 1, roster.Switzerland)
+	want("changed in the next season", 1, "AT", "CH")
+	set(4, 1, roster.Germany)
+	want("the finished season corrected", 1, "DE", "CH")
+	mustExec(t, s, "INSERT INTO season_teams (season_id, team_id, division) VALUES (6, 1, 1)")
+	if got := country(6, 1); got != "CH" {
+		t.Fatalf("a new entry starts with %q", got)
+	}
+
+	want("never said", 4, "", "")
+	set(5, 4, roster.Austria)
+	want("said only in the next season", 4, "", "AT")
+	if ro, _ := s.DACHRoster(ctx, 4, 4); !slices.Contains(ro.Issues, roster.IssueNoCountry) {
+		t.Fatalf("issues of the finished season: %v", ro.Issues)
+	}
+}
