@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -20,6 +21,8 @@ func (a *API) routeManagerQuali(manager func(handlerFunc) http.Handler) {
 	base := "/api/manager/team/{slug}/quali"
 	a.mux.Handle("GET "+base, manager(a.managerQuali))
 	a.mux.Handle("POST "+base+"/checkin", manager(a.mutation(a.managerQualiCheckIn)))
+	a.mux.Handle("GET "+base+"/candidates", manager(a.managerQualiCandidates))
+	a.mux.Handle("POST "+base+"/add", manager(a.mutation(a.managerQualiAddKnownPlayer)))
 	a.mux.Handle("POST "+base+"/players", manager(a.mutation(a.managerQualiAddPlayer)))
 	a.mux.Handle("POST "+base+"/players/{id}", manager(a.mutation(a.managerQualiUpdatePlayer)))
 	a.mux.Handle("POST "+base+"/players/{id}/delete", manager(a.mutation(a.managerQualiRemovePlayer)))
@@ -258,6 +261,10 @@ func qualiError(err error) error {
 		return NotFound("Auf diesem Platz liegt kein Deck.")
 	case errors.Is(err, store.ErrPlayerErased):
 		return Conflict("Diese Person wurde gelöscht.")
+	case errors.Is(err, store.ErrNoPlayer):
+		return NotFound("Keine solche Person.").On("player")
+	case errors.Is(err, store.ErrPlayerInTournament):
+		return Conflict("Diese Person steht schon in einem Kader dieses Turniers.").On("player")
 	}
 	return tournamentError(err)
 }
@@ -309,6 +316,36 @@ func (a *API) managerQualiAddPlayer(w http.ResponseWriter, r *http.Request) erro
 		return err
 	}
 	if _, err := a.store.AddTournamentPlayer(r.Context(), part.ID, p, &accountFrom(r).ID, a.now()); err != nil {
+		return qualiError(err)
+	}
+	return a.writeManagerQuali(w, r)
+}
+
+func (a *API) managerQualiCandidates(w http.ResponseWriter, r *http.Request) error {
+	st, _, err := a.activeQuali(r)
+	if err != nil {
+		return err
+	}
+	return writeCandidates(w, r, func(ctx context.Context, q string) ([]store.RosterCandidate, error) {
+		return a.store.TournamentCandidates(ctx, st.ID, q)
+	})
+}
+
+func (a *API) managerQualiAddKnownPlayer(w http.ResponseWriter, r *http.Request) error {
+	_, part, err := a.activeQuali(r)
+	if err != nil {
+		return err
+	}
+	var req struct {
+		Player *int64 `json:"player"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		return err
+	}
+	if req.Player == nil {
+		return BadRequest("Bitte wähle eine Person.").On("player")
+	}
+	if err := a.store.AddKnownTournamentPlayer(r.Context(), part.ID, *req.Player, &accountFrom(r).ID, a.now()); err != nil {
 		return qualiError(err)
 	}
 	return a.writeManagerQuali(w, r)

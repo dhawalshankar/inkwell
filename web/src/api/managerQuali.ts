@@ -1,5 +1,6 @@
 import { hashKey, keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getJSON, postFile, postJSON } from "./client";
+import { minCandidateQuery, type RosterCandidate } from "./managerRoster";
 import type { DeckCheck, DeckProblem } from "./managerDecks";
 import type { Standing, Tournament } from "./quali";
 
@@ -64,6 +65,16 @@ export function useManagerQuali(slug: string) {
   });
 }
 
+export function useQualiCandidates(slug: string, q: string) {
+  const text = q.trim();
+  return useQuery({
+    queryKey: [...key(slug), "candidates", text],
+    queryFn: ({ signal }) => getJSON<RosterCandidate[]>(`${base(slug)}/candidates?q=${encodeURIComponent(text)}`, signal),
+    enabled: text.length >= minCandidateQuery,
+    placeholderData: keepPreviousData,
+  });
+}
+
 export function useQualiDeckCheck(slug: string, list: string) {
   return useQuery({
     queryKey: ["manager", "quali", "deckCheck", slug, list],
@@ -77,6 +88,8 @@ export function useQualiDeckCheck(slug: string, list: string) {
 function useQualiMutation<V>(slug: string, fn: (path: string, vars: V) => Promise<ManagerQuali>) {
   const client = useQueryClient();
   return useMutation({
+    // One after another, so that no older answer replaces a newer roster.
+    scope: { id: `quali:${slug}` },
     mutationFn: (vars: V) => fn(base(slug), vars),
     onSuccess: (body) => {
       client.setQueryData(key(slug), body);
@@ -90,6 +103,9 @@ export const useQualiCheckIn = (slug: string) => useQualiMutation(slug, (p, chec
 
 export const useQualiAddPlayer = (slug: string) =>
   useQualiMutation(slug, (p, v: { name: string; nickname: string | null }) => postJSON<ManagerQuali>(`${p}/players`, v));
+
+export const useQualiAddKnownPlayer = (slug: string) =>
+  useQualiMutation(slug, (p, player: number) => postJSON<ManagerQuali>(`${p}/add`, { player }));
 
 export const useQualiUpdatePlayer = (slug: string) =>
   useQualiMutation(slug, (p, { id, ...v }: { id: number; name: string; nickname: string | null }) => postJSON<ManagerQuali>(`${p}/players/${id}`, v));

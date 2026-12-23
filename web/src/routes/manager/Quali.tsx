@@ -4,7 +4,9 @@ import { Link } from "react-router";
 import { fieldError, formError } from "../../api/client";
 import {
   useManagerQuali,
+  useQualiAddKnownPlayer,
   useQualiAddPlayer,
+  useQualiCandidates,
   useQualiCheckIn,
   useQualiDeckCheck,
   useQualiDeleteDeck,
@@ -28,6 +30,7 @@ import { onSubmit } from "../../features/AuthCard";
 import { InkPair } from "../../features/InkPair";
 import { PlayerAvatar } from "../../features/PlayerAvatar";
 import { PlayerPhotoDialog } from "../../features/PlayerPhotoDialog";
+import { PlayerPicker } from "../../features/PlayerPicker";
 import { TextArea } from "../../features/TextArea";
 import { de } from "../../i18n/de";
 import { formatDateTime } from "../../lib/format";
@@ -58,7 +61,7 @@ export default function Quali() {
               <Head data={data} />
               <CheckIn slug={slug} data={data} />
               <Matches slug={slug} data={data} />
-              <Roster data={data} dialog={dialog} />
+              <Roster slug={slug} data={data} dialog={dialog} />
               <Decks data={data} dialog={dialog} />
               <DialogSwitch
                 dialog={dialog}
@@ -228,22 +231,17 @@ function ReportForm({ slug, match, games }: { slug: string; match: QualiMatch; g
   );
 }
 
-function Roster({ data, dialog }: { data: ManagerQuali; dialog: DialogControl<Dialogs> }) {
+function Roster({ slug, data, dialog }: { slug: string; data: ManagerQuali; dialog: DialogControl<Dialogs> }) {
   const finished = data.tournament!.status === "complete";
   return (
     <Card aria-label={t.rosterTitle} role="region">
       <CardBody className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl">{t.rosterTitle}</h2>
-          {data.rosterEditable && data.players.length < data.maxPlayers && (
-            <Button variant="secondary" onClick={() => dialog.open("player", null)}>
-              <Plus />
-              {t.addPlayer}
-            </Button>
-          )}
         </div>
         <p className="text-sm text-muted">{data.rosterEditable ? t.rosterHint(data.minPlayers, data.maxPlayers) : t.rosterLocked}</p>
         {data.players.length < data.minPlayers && <p className="text-sm text-danger">{t.rosterShort(data.minPlayers)}</p>}
+        {data.rosterEditable && data.players.length < data.maxPlayers && <AddBar slug={slug} dialog={dialog} />}
         <ul className="flex flex-col divide-y divide-border">
           {data.players.map((p) => (
             <li key={p.id} className="flex items-center gap-3 py-2.5">
@@ -277,6 +275,21 @@ function Roster({ data, dialog }: { data: ManagerQuali; dialog: DialogControl<Di
         </ul>
       </CardBody>
     </Card>
+  );
+}
+
+function AddBar({ slug, dialog }: { slug: string; dialog: DialogControl<Dialogs> }) {
+  const [text, setText] = useState("");
+  const candidates = useQualiCandidates(slug, text);
+  const add = useQualiAddKnownPlayer(slug);
+  return (
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+      <PlayerPicker text={text} onTextChange={setText} search={candidates} add={add.mutateAsync} />
+      <Button variant="secondary" onClick={() => dialog.open("player", null)}>
+        <Plus />
+        {t.addPlayer}
+      </Button>
+    </div>
   );
 }
 
@@ -351,7 +364,7 @@ function PlayerDialog({ slug, player, onDone }: { slug: string; player?: QualiPl
   const submit = () =>
     player ? update.mutate({ id: player.id, name: name.trim(), nickname: orNull(nickname) }, done) : add.mutate({ name: name.trim(), nickname: orNull(nickname) }, done);
   return (
-    <DialogContent title={player ? t.playerTitleEdit(player.name) : t.playerTitleNew} dirty={dirty}>
+    <DialogContent title={player ? t.playerTitleEdit(player.name) : t.playerTitleNew} description={player ? undefined : t.playerNewHint} dirty={dirty}>
       <form className="flex flex-col gap-4" onSubmit={onSubmit(submit)}>
         <Field label={t.name} required maxLength={60} value={name} error={fieldError(err, "name")} onChange={(e) => setName(e.target.value)} />
         <Field label={t.nickname} maxLength={40} value={nickname} error={fieldError(err, "nickname")} onChange={(e) => setNickname(e.target.value)} />

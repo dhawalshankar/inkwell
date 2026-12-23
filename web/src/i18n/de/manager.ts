@@ -162,6 +162,8 @@ export const manager = {
     addPlaceholder: "Name oder Spitzname",
     addTooShort: "Mindestens zwei Buchstaben eingeben.",
     addNoMatch: "Niemand gefunden. Leg die Person neu an.",
+    addSearching: "Suche läuft …",
+    addSearchFailed: "Die Suche hat nicht geklappt. Versuch es gleich noch einmal.",
     lastTeam: (team: string) => `zuletzt ${team}`,
     added: (name: string) => `${name} ist im Kader`,
     addFailed: (name: string) => `${name} konnte nicht aufgenommen werden`,
