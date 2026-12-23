@@ -284,7 +284,7 @@ function AddBar({ slug, dialog }: { slug: string; dialog: DialogControl<Dialogs>
   const add = useQualiAddKnownPlayer(slug);
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-      <PlayerPicker text={text} onTextChange={setText} candidates={candidates.data} add={add.mutateAsync} />
+      <PlayerPicker text={text} onTextChange={setText} search={candidates} add={add.mutateAsync} />
       <Button variant="secondary" onClick={() => dialog.open("player", null)}>
         <Plus />
         {t.addPlayer}

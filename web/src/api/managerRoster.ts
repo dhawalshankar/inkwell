@@ -69,6 +69,8 @@ function useRosterMutation<V>(slug: string, fn: (path: string, vars: V) => Promi
   const client = useQueryClient();
   const key = rosterKey(slug);
   return useMutation({
+    // One after another, so that no older answer replaces a newer roster.
+    scope: { id: `roster:${slug}` },
     mutationFn: (vars: V) => fn(base(slug), vars),
     onSuccess: (body) => {
       client.setQueryData(key, body);

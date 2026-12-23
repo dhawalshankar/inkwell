@@ -145,7 +145,7 @@ function AddBar({ slug, data, dialog }: { slug: string; data: ManagerRoster; dia
         <PlayerPicker
           text={text}
           onTextChange={setText}
-          candidates={candidates.data}
+          search={candidates}
           add={(player) => add.mutateAsync({ player, role: "player" })}
           disabled={full}
         />

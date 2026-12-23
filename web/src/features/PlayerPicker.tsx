@@ -8,15 +8,16 @@ const t = de.manager.roster;
 type Props = {
   text: string;
   onTextChange: (text: string) => void;
-  candidates: RosterCandidate[] | undefined;
+  search: { data?: RosterCandidate[]; isError: boolean; isFetching: boolean };
   add: (id: number) => Promise<unknown>;
   disabled?: boolean;
 };
 
 // PlayerPicker searches the players the site knows and puts the chosen one on
 // a roster.
-export function PlayerPicker({ text, onTextChange, candidates, add, disabled }: Props) {
+export function PlayerPicker({ text, onTextChange, search, add, disabled }: Props) {
   const toast = useToast();
+  const candidates = search.data;
   const short = text.trim().length < minCandidateQuery;
   const options = useMemo(
     () =>
@@ -44,7 +45,7 @@ export function PlayerPicker({ text, onTextChange, candidates, add, disabled }: 
     <Combobox
       label={t.addLabel}
       placeholder={t.addPlaceholder}
-      empty={short ? t.addTooShort : t.addNoMatch}
+      empty={short ? t.addTooShort : search.isFetching ? t.addSearching : search.isError ? t.addSearchFailed : t.addNoMatch}
       options={options}
       onSelect={pick}
       onTextChange={onTextChange}

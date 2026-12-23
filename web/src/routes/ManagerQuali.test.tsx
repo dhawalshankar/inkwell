@@ -110,6 +110,7 @@ function fake(start: ManagerQuali | { tournament: null }) {
         return json(state);
       }
       if (url === `${base}/candidates?q=evi`) return json([{ id: 9, slug: "eva-ernst", name: "Eva Ernst", nickname: "Evi", lastTeam: { slug: "funkenflug", name: "Funkenflug Hamburg" } }]);
+      if (url === `${base}/candidates?q=kaputt`) return json({ error: { code: "bad_request", message: "Fehler" } }, 400);
       if (url.startsWith(`${base}/candidates`)) return json([]);
       if (url === `${base}/add`) {
         state = { ...s, players: [...s.players, { ...s.players[1], id: sent.player, slug: "eva-ernst", name: "Eva Ernst" }] };
@@ -175,6 +176,19 @@ test("a manager adds a player the site knows through the search", async () => {
 
   await user.click(screen.getByRole("button", { name: "Neue Person" }));
   expect(await screen.findByRole("dialog", { name: "Neue Person" })).toHaveTextContent(/noch keine Seite hier haben/);
+});
+
+test("a failed search doesn't say that nobody was found", async () => {
+  fake(quali());
+  const user = userEvent.setup();
+  render("/manager/quali");
+  const search = await screen.findByRole("combobox", { name: "Person aufnehmen" });
+  await user.type(search, "niemand");
+  expect(await screen.findByText(/Niemand gefunden/)).toBeInTheDocument();
+  await user.clear(search);
+  await user.type(search, "kaputt");
+  expect(await screen.findByText(/Die Suche hat nicht geklappt/)).toBeInTheDocument();
+  expect(screen.queryByText(/Niemand gefunden/)).not.toBeInTheDocument();
 });
 
 test("no one is added once the tournament runs", async () => {

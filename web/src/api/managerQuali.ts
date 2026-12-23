@@ -88,6 +88,8 @@ export function useQualiDeckCheck(slug: string, list: string) {
 function useQualiMutation<V>(slug: string, fn: (path: string, vars: V) => Promise<ManagerQuali>) {
   const client = useQueryClient();
   return useMutation({
+    // One after another, so that no older answer replaces a newer roster.
+    scope: { id: `quali:${slug}` },
     mutationFn: (vars: V) => fn(base(slug), vars),
     onSuccess: (body) => {
       client.setQueryData(key(slug), body);
