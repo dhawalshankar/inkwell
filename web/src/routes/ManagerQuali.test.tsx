@@ -37,7 +37,8 @@ const players = ["Wolke Eins", "Wolke Zwei", "Wolke Drei", "Wolke Vier", "Wolke 
   slug: name.toLowerCase().replace(" ", "-"),
   name,
   nickname: null,
-  photoUrl: null,
+  photoUrl: null as string | null,
+  photoConsent: false,
   hasDeck: i === 0,
   editable: i !== 1,
 }));
@@ -112,6 +113,12 @@ function fake(start: ManagerQuali | { tournament: null }) {
         state = { ...s, matches: s.matches.map((m) => ({ ...m, status: "reported" as const, own: { gamesFor: sent.gamesFor, gamesAgainst: sent.gamesAgainst, intentionalDraw: sent.intentionalDraw, at: "2026-12-12T10:00:00Z" } })) };
         return json(state);
       }
+      const photo = url.match(/\/players\/(\d+)\/(photo|photo-consent)$/);
+      if (photo && method === "POST") {
+        const change = photo[2] === "photo" ? { photoUrl: "/media/players/x?v=1" } : { photoConsent: sent.consent };
+        state = { ...s, players: s.players.map((p) => (p.id === Number(photo[1]) ? { ...p, ...change } : p)) };
+        return json(state);
+      }
       return json({ error: { code: "not_found", message: "Gibt es nicht" } }, 404);
     }),
   );
@@ -176,4 +183,26 @@ test("a manager reports the current match, including an intentional draw", async
     { pairing: 31, gamesFor: 4, gamesAgainst: 2, intentionalDraw: false },
     { pairing: 31, gamesFor: 0, gamesAgainst: 0, intentionalDraw: true },
   ]);
+});
+
+test("a manager uploads a photo and records the player's consent on the qualifier roster", async () => {
+  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => {} }));
+  const calls = fake(quali());
+  const user = userEvent.setup();
+  render("/manager/quali");
+  await user.click(await screen.findByRole("button", { name: "Aktionen für Wolke Eins" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Foto" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Foto von Wolke Eins" }));
+  await user.upload(dialog.getByLabelText("Neues Foto"), new File(["x"], "x.png", { type: "image/png" }));
+  await user.click(dialog.getByRole("button", { name: "Hochladen" }));
+  expect(await screen.findByText("Foto gespeichert")).toBeInTheDocument();
+  await user.click(dialog.getByRole("checkbox", { name: /mindestens 16 Jahre alt/ }));
+  await user.click(dialog.getByRole("checkbox", { name: /hat mir gegenüber zugestimmt/ }));
+  await user.click(dialog.getByRole("button", { name: "Foto freigeben" }));
+  expect(await dialog.findByText(/Die Einwilligung ist eingetragen/)).toBeInTheDocument();
+  const base = "/api/manager/team/wolkenschmiede-wuerzburg/quali/players/1";
+  expect(posts(calls).map((c) => c.url)).toEqual([`${base}/photo`, `${base}/photo-consent`]);
+  expect(posts(calls)[1].body).toEqual({ consent: true, over16: true });
+  await user.click(dialog.getByRole("button", { name: "Fertig" }));
+  expect(await screen.findByText("Foto öffentlich")).toBeInTheDocument();
 });

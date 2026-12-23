@@ -326,14 +326,15 @@ type TPlayer struct {
 	ShownPath *string
 	HasDeck   bool
 	// Whether the team may change their name and photo (see keptBy).
-	Kept bool
+	Kept         bool
+	PhotoConsent bool
 }
 
 func (s *Store) TournamentRoster(ctx context.Context, participantID int64) ([]TPlayer, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT pl.id, pl.slug, pl.name, pl.nickname, pl.image_path, `+shownPhoto+`,
 		       EXISTS (SELECT 1 FROM t_decks d WHERE d.participant_id = r.participant_id AND d.player_id = pl.id),
-		       `+keptBy("own.team_id")+`
+		       `+keptBy("own.team_id")+`, EXISTS (SELECT 1 FROM player_photo_consents pc WHERE pc.player_id = pl.id)
 		FROM t_roster r JOIN players pl ON pl.id = r.player_id JOIN participants own ON own.id = r.participant_id
 		WHERE r.participant_id = ? AND pl.erased_at IS NULL
 		ORDER BY r.added_at, pl.id`, participantID)
@@ -344,7 +345,7 @@ func (s *Store) TournamentRoster(ctx context.Context, participantID int64) ([]TP
 	out := []TPlayer{}
 	for rows.Next() {
 		var p TPlayer
-		if err := rows.Scan(&p.ID, &p.Slug, &p.Name, &p.Nickname, &p.ImagePath, &p.ShownPath, &p.HasDeck, &p.Kept); err != nil {
+		if err := rows.Scan(&p.ID, &p.Slug, &p.Name, &p.Nickname, &p.ImagePath, &p.ShownPath, &p.HasDeck, &p.Kept, &p.PhotoConsent); err != nil {
 			return nil, err
 		}
 		out = append(out, p)

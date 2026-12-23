@@ -312,3 +312,41 @@ func TestPublicListsHidePhotosWithoutConsent(t *testing.T) {
 		t.Fatalf("qualifier-only player after consent: %s", rec.Body)
 	}
 }
+
+func TestQualiManagerRecordsPhotoConsent(t *testing.T) {
+	a, s, ses := qualiAPI(t)
+	a.WithDataDir(t.TempDir())
+	managed := func(email string) string {
+		return sqlString(t, s, `SELECT t.slug FROM team_managers tm JOIN accounts ac ON ac.id = tm.account_id JOIN teams t ON t.id = tm.team_id WHERE ac.email = '`+email+`'`)
+	}
+	team, rival := managed("quali@example.org"), managed("quali2@example.org")
+	base := "/api/manager/team/" + team + "/quali"
+	player := getAs[managerQualiJSON](t, a, base, ses.quali...).Players[0]
+	path := base + "/players/" + strconv.FormatInt(player.ID, 10)
+	wantStatus(t, postImage(t, a, path+"/photo", "image/png", pngBytes(t, 8, 8), ses.quali...), http.StatusOK, "")
+	public := func() int { return get(t, a, "/media/players/"+player.Slug).Code }
+
+	const consent = `{"consent":true,"over16":true}`
+	wantStatus(t, post(t, a, path+"/photo-consent", consent, ses.quali2...), http.StatusNotFound, "not_found")
+	wantStatus(t, post(t, a, "/api/manager/team/"+rival+"/quali/players/"+strconv.FormatInt(player.ID, 10)+"/photo-consent", consent, ses.quali2...),
+		http.StatusBadRequest, "bad_request")
+	wantStatus(t, post(t, a, path+"/photo-consent", `{"consent":true}`, ses.quali...), http.StatusBadRequest, "bad_request")
+	if public() != http.StatusNotFound {
+		t.Fatal("photo public without the consent")
+	}
+	rec := post(t, a, path+"/photo-consent", consent, ses.quali...)
+	wantStatus(t, rec, http.StatusOK, "")
+	if got := decode[managerQualiJSON](t, rec.Body.Bytes()); !got.Players[0].PhotoConsent || public() != http.StatusOK {
+		t.Fatalf("after the consent: %+v, photo %d", got.Players[0], public())
+	}
+	if e := lastAudit(t, a, ses.admin); e.Action != "player.photo.consent" {
+		t.Fatalf("audit = %s", e.Action)
+	}
+	wantStatus(t, post(t, a, path+"/photo-consent", `{"consent":false}`, ses.quali...), http.StatusOK, "")
+	if public() != http.StatusNotFound {
+		t.Fatal("photo public after the withdrawal")
+	}
+
+	exec(t, s, "UPDATE tournaments SET status = 'complete'")
+	wantStatus(t, post(t, a, path+"/photo-consent", consent, ses.quali...), http.StatusNotFound, "not_found")
+}

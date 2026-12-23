@@ -68,7 +68,7 @@ function TeamGroups({ teams }: { teams: TeamListItem[] }) {
             </h2>
             {g.hint && <span className="text-sm text-muted">{g.hint}</span>}
           </div>
-          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {g.teams.map((tm) => (
               <li key={tm.slug}>
                 <TeamTile team={tm} archived={g.key === "archiv"} />
@@ -86,7 +86,7 @@ function TeamsSkeleton() {
     <div aria-busy className="space-y-3">
       <span className="sr-only">{de.common.loading}</span>
       <Skeleton className="h-6 w-32" />
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {Array.from({ length: 9 }, (_, i) => (
           <Skeleton key={i} className="h-17 w-full" />
         ))}

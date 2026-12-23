@@ -25,6 +25,7 @@ func (a *API) routeManagerQuali(manager func(handlerFunc) http.Handler) {
 	a.mux.Handle("POST "+base+"/players/{id}/delete", manager(a.mutation(a.managerQualiRemovePlayer)))
 	a.mux.Handle("POST "+base+"/players/{id}/photo", manager(a.upload(a.managerQualiUploadPhoto)))
 	a.mux.Handle("POST "+base+"/players/{id}/photo/delete", manager(a.mutation(a.managerQualiDeletePhoto)))
+	a.mux.Handle("POST "+base+"/players/{id}/photo-consent", manager(a.mutation(a.managerQualiPhotoConsent)))
 	a.mux.Handle("POST "+base+"/decks/check", manager(a.mutation(a.managerQualiCheckDeck)))
 	a.mux.Handle("POST "+base+"/decks/{slot}", manager(a.mutation(a.managerQualiSaveDeck)))
 	a.mux.Handle("POST "+base+"/decks/{slot}/delete", manager(a.mutation(a.managerQualiDeleteDeck)))
@@ -39,7 +40,8 @@ type managerQualiPlayerJSON struct {
 	PhotoURL *string `json:"photoUrl"`
 	HasDeck  bool    `json:"hasDeck"`
 	// Whether the team may change the name and photo.
-	Editable bool `json:"editable"`
+	Editable     bool `json:"editable"`
+	PhotoConsent bool `json:"photoConsent"`
 }
 
 type managerQualiDeckJSON struct {
@@ -180,7 +182,7 @@ func (a *API) writeManagerQuali(w http.ResponseWriter, r *http.Request) error {
 	}
 	for _, pl := range roster {
 		out.Players = append(out.Players, managerQualiPlayerJSON{pl.ID, pl.Slug, pl.Name, pl.Nickname,
-			photoURL(store.Player{Slug: pl.Slug, Photo: pl.ImagePath}), pl.HasDeck, pl.Kept})
+			photoURL(store.Player{Slug: pl.Slug, Photo: pl.ImagePath}), pl.HasDeck, pl.Kept, pl.PhotoConsent})
 	}
 	own, err := a.store.ParticipantDecks(ctx, p.ID)
 	if err != nil {
@@ -245,7 +247,7 @@ func qualiError(err error) error {
 	case errors.Is(err, store.ErrNotInTRoster):
 		return BadRequest("Diese Person steht nicht in eurem Turnierkader.").On("player")
 	case errors.Is(err, store.ErrPlayerKeptElsewhere):
-		return Conflict("Diese Person ist schon von einem anderen Team bekannt. Name und Foto ändert die Ligaleitung.")
+		return Conflict("Diese Person ist schon von einem anderen Team bekannt. Name, Foto und Einwilligung ändert die Ligaleitung.")
 	case errors.Is(err, store.ErrPlayerHasDeck):
 		return Conflict("Diese Person hat ein Deck. Lösch zuerst das Deck.")
 	case errors.Is(err, store.ErrDecksClosed):
@@ -398,6 +400,25 @@ func (a *API) managerQualiDeletePhoto(w http.ResponseWriter, r *http.Request) er
 	}
 	if old != nil {
 		a.removeUnusedPhoto(r.Context(), *old)
+	}
+	return a.writeManagerQuali(w, r)
+}
+
+func (a *API) managerQualiPhotoConsent(w http.ResponseWriter, r *http.Request) error {
+	_, part, err := a.activeQuali(r)
+	if err != nil {
+		return err
+	}
+	id, err := pathQualiPlayer(r)
+	if err != nil {
+		return err
+	}
+	consent, err := decodePhotoConsent(r)
+	if err != nil {
+		return err
+	}
+	if err := a.store.SetTournamentPlayerPhotoConsent(r.Context(), part.ID, id, consent, &accountFrom(r).ID, a.now()); err != nil {
+		return qualiError(err)
 	}
 	return a.writeManagerQuali(w, r)
 }

@@ -52,7 +52,7 @@ Bei Turnieren in Läden, deren Ergebnisse wir zeigen, verarbeiten wir Namen und 
 - **Links eines Teams** (Homepage, soziale Medien, Discord) zeigen wir, wenn das Teammanagement zugestimmt hat.
 - **Streamerprofile** (Foto, Text, Links) zeigen wir, wenn die streamende Person selbst zugestimmt hat. Ist das Profil öffentlich geschaltet, zeigen wir auch ohne diese Zustimmung den Namen, die übertragenen Matches und bei Streams auf dem eigenen Kanal den Link dorthin (Art. 6 Abs. 1 lit. b DSGVO). Zu einem Stream nennen wir auch den eingetragenen Co-Streamer (Art. 6 Abs. 1 lit. f DSGVO).
 
-Rechtsgrundlage ist im Übrigen deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO). Du kannst sie jederzeit für die Zukunft widerrufen, dein Teammanagement oder wir setzen das um. Inhalte ohne Zustimmung sind gespeichert, aber nur für dein Team und die Ligaleitung sichtbar.
+Rechtsgrundlage ist im Übrigen deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO). Du kannst sie jederzeit für die Zukunft widerrufen, dein Teammanagement oder wir setzen das um. Spielst du gerade in keinem Team, schreib uns an [[E-Mail-Adresse für Datenschutz]] oder über das [Kontaktformular](/mitmachen), dann nehmen wir dein Foto von der Seite. Inhalte ohne Zustimmung sind gespeichert, aber nur für dein Team und die Ligaleitung sichtbar.
 
 ## Konten
 

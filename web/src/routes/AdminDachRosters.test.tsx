@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import App from "../App";
-import type { AdminDachCandidate, AdminDachRosters, AdminDachTeam } from "../api/adminDachRosters";
+import type { AdminDachCandidate, AdminDachChange, AdminDachRosters, AdminDachTeam } from "../api/adminDachRosters";
 import { renderWithProviders } from "../test/render";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -48,7 +48,7 @@ function page(more: Partial<AdminDachRosters> = {}): AdminDachRosters {
       team("geese", 2, { active: 4, eligible: 3, issues: ["below_minimum_review"], review: true, players: players("geese", 4) }),
     ],
     pending: [],
-    transfers: [],
+    changes: [],
     ...more,
   };
 }
@@ -62,6 +62,23 @@ const candidate: AdminDachCandidate = {
   team: { slug: "badgers", name: "Team badgers" },
   division: 1,
   active: true,
+  voided: false,
+};
+
+const change: AdminDachChange = {
+  membershipId: 40,
+  kind: "addition",
+  player: { slug: "p7", name: "Person 7" },
+  from: null,
+  to: { slug: "crows", name: "Team crows" },
+  joinedAt: "2027-02-20T12:00:00Z",
+  effective: 2,
+  earliest: 2,
+  ruling: null,
+  leftAt: null,
+  by: "Kim",
+  voidedAt: null,
+  voidReason: null,
 };
 
 function fake(data: AdminDachRosters, found = candidate) {
@@ -136,11 +153,12 @@ test("an open eligibility needs a matchday and a reason", async () => {
       pending: [
         {
           team: { slug: "ducks", name: "Team ducks" },
-          member: { id: 9, membershipId: 31, slug: "p9", name: "Person 9", kind: "transfer", joinedAt: "2027-03-10T12:00:00Z", effective: null, ruling: null, leftAt: null, photoUrl: null, photoConsent: false, attested: true },
+          member: { id: 9, membershipId: 31, slug: "p9", name: "Person 9", kind: "transfer", joinedAt: "2027-03-10T12:00:00Z", effective: null, ruling: null, leftAt: null, photoUrl: null, photoConsent: false, attested: true, voided: false },
         },
       ],
-      transfers: [
+      changes: [
         {
+          ...change,
           membershipId: 31,
           player: { slug: "p9", name: "Person 9" },
           from: { slug: "badgers", name: "Team badgers" },
@@ -170,6 +188,70 @@ test("an open eligibility needs a matchday and a reason", async () => {
     method: "POST",
     url: "/api/admin/dach-rosters/memberships/31/ruling",
     body: { season: 4, slot: 12, ruling: "Meldung im letzten Spieltag" },
+  });
+});
+
+test("a wrong start is corrected within what the registration day allows", async () => {
+  const calls = fake(page({ changes: [change] }));
+  const user = userEvent.setup();
+  render();
+  expect(await screen.findByText("Person 7: neu bei Team crows")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Beginn von Person 7 ändern" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  const submit = dialog.getByRole("button", { name: "Beginn ändern" });
+  await user.click(dialog.getByRole("combobox", { name: "Spielberechtigt" }));
+  expect(screen.queryByRole("option", { name: "ab Spieltag 1" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: "ab Spieltag 2" })).not.toBeInTheDocument();
+  await user.click(await screen.findByRole("option", { name: "ab Spieltag 3" }));
+  expect(submit).toBeDisabled();
+  await user.type(dialog.getByLabelText("Grund"), "Falscher Spieltag");
+  await user.click(submit);
+  expect(await screen.findByText("Beginn für Person 7 geändert")).toBeInTheDocument();
+  expect(calls.find((c) => c.method === "POST")).toEqual({
+    method: "POST",
+    url: "/api/admin/dach-rosters/memberships/40/start",
+    body: { season: 4, slot: 3, reason: "Falscher Spieltag" },
+  });
+});
+
+test("someone whose only entry was taken back can lose their attestation but not transfer", async () => {
+  fake(page(), { ...candidate, active: false, voided: true });
+  const user = userEvent.setup();
+  render();
+  await user.type(await screen.findByRole("combobox", { name: "Person für die Altersbestätigung" }), "Pers");
+  expect(await screen.findByRole("option", { name: /Person 9/ })).toBeInTheDocument();
+  await user.keyboard("{Escape}");
+  await user.type(screen.getByRole("combobox", { name: "Person" }), "Pers");
+  expect(await screen.findByText(/Niemand gefunden/)).toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: /Person 9/ })).not.toBeInTheDocument();
+});
+
+test("a mistaken addition is taken back and stays listed", async () => {
+  const calls = fake(
+    page({
+      changes: [
+        change,
+        { ...change, membershipId: 42, player: { slug: "p6", name: "Person 6" }, effective: 12, earliest: 12 },
+        { ...change, membershipId: 41, player: { slug: "p8", name: "Person 8" }, leftAt: "2027-02-21T12:00:00Z", voidedAt: "2027-02-21T12:00:00Z", voidReason: "Verwechselt" },
+      ],
+    }),
+  );
+  const user = userEvent.setup();
+  render();
+  expect(await screen.findByText(/Zurückgenommen am .*: Verwechselt/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Meldung von Person 8 zurücknehmen" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Beginn von Person 6 ändern" })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Meldung von Person 7 zurücknehmen" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  const submit = dialog.getByRole("button", { name: "Zurücknehmen" });
+  expect(submit).toBeDisabled();
+  await user.type(dialog.getByLabelText("Grund"), "Falsche Person");
+  await user.click(submit);
+  expect(await screen.findByText("Meldung von Person 7 zurückgenommen")).toBeInTheDocument();
+  expect(calls.find((c) => c.method === "POST")).toEqual({
+    method: "POST",
+    url: "/api/admin/dach-rosters/memberships/40/void",
+    body: { season: 4, reason: "Falsche Person" },
   });
 });
 

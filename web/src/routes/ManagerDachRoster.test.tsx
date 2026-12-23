@@ -21,6 +21,7 @@ const member = (id: number, name: string, over: Partial<DachMember> = {}): DachM
   leftAt: null,
   photoUrl: null,
   photoConsent: false,
+  voided: false,
   attested: true,
   ...over,
 });
@@ -76,6 +77,8 @@ function fake(over: Partial<DachRoster> = {}) {
         roster.active.push(member(c.id, c.name));
       } else if (path === "/players") roster.active.push(member(30, sent.name));
       else if (path === "/country") roster.country = sent.country;
+      else if (path.endsWith("/photo")) roster.active.find((x) => `/${x.id}/photo` === path)!.photoUrl = "/media/players/x?v=1";
+      else if (path.endsWith("/photo/delete")) roster.active.find((x) => `/${x.id}/photo/delete` === path)!.photoUrl = null;
       else if (path.endsWith("/photo-consent")) {
         if (sent.consent && !sent.over16) return json({ error: { code: "bad_request", message: "Alter fehlt" } }, 400);
         roster.active.find((x) => `/${x.id}/photo-consent` === path)!.photoConsent = sent.consent;
@@ -91,6 +94,13 @@ function fake(over: Partial<DachRoster> = {}) {
 }
 
 const render = () => renderWithProviders(<App />, { route: "/manager/kader" });
+
+test("an addition the league took back says so among the former entries", async () => {
+  fake({ former: [member(6, "Fee Falk", { kind: "addition", leftAt: "2027-03-01T10:00:00Z", voided: true })] });
+  render();
+  const row = (await screen.findByRole("link", { name: "Fee Falk" })).closest("li");
+  expect(row).toHaveTextContent("Fee Falk · Nachnominierung · von der Ligaleitung zurückgenommen, zählt nicht als Nachnominierung");
+});
 
 test("a 2027 season shows dated memberships, eligibility and what is missing", async () => {
   fake();
@@ -211,4 +221,21 @@ test("a member's photo goes public only with the consent recorded for that perso
   await user.click(dialog.getByRole("button", { name: "Einwilligung zurückziehen" }));
   expect(await dialog.findByRole("button", { name: "Foto freigeben" })).toBeInTheDocument();
   expect(posts().at(-1)).toMatchObject({ body: { consent: false } });
+});
+
+test("a manager uploads and removes a member's photo", async () => {
+  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => {} }));
+  const user = userEvent.setup();
+  const calls = fake({ active: [member(1, "Anton Wolf")] });
+  render();
+  await user.click(await screen.findByRole("button", { name: "Aktionen für Anton Wolf" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Foto" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Foto von Anton Wolf" }));
+  await user.upload(dialog.getByLabelText("Neues Foto"), new File(["x"], "x.png", { type: "image/png" }));
+  await user.click(dialog.getByRole("button", { name: "Hochladen" }));
+  await user.click(await dialog.findByRole("button", { name: "Foto entfernen" }));
+  await user.click(within(await screen.findByRole("dialog", { name: "Foto von Anton Wolf entfernen?" })).getByRole("button", { name: "Foto entfernen" }));
+  expect(await screen.findByText("Foto entfernt")).toBeInTheDocument();
+  const base = "/api/manager/team/glimmer-gang/dach-roster/1/photo";
+  expect(calls.filter((c) => c.method === "POST").map((c) => c.url)).toEqual([base, `${base}/delete`]);
 });

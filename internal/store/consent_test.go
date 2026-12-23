@@ -6,6 +6,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"inkwell/internal/roster"
 )
 
 // Ann plays for crows this season, Eve played for crows last season only,
@@ -102,7 +104,7 @@ func TestTeamPlayerPhotoConsentNeedsCurrentTeam(t *testing.T) {
 		team, player int64
 		ok           bool
 	}{{1, 1, true}, {1, 2, false}, {2, 2, true}, {1, 4, false}, {1, 3, false}} {
-		err := s.SetTeamPlayerPhotoConsent(ctx, c.team, c.player, false, true, nil, t0)
+		err := s.SetTeamPlayerPhotoConsent(ctx, c.team, c.player, true, nil, t0)
 		if c.ok && err != nil || !c.ok && !errors.Is(err, ErrNoRoster) {
 			t.Fatalf("team %d player %d: %v", c.team, c.player, err)
 		}
@@ -110,17 +112,24 @@ func TestTeamPlayerPhotoConsentNeedsCurrentTeam(t *testing.T) {
 	mustExec(t, s, `INSERT INTO roster_memberships (season_id, team_id, player_id, kind, joined_at, effective_matchday)
 		VALUES (2, 1, 3, 'initial', '2026-09-01T00:00:00Z', 0), (2, 1, 4, 'initial', '2026-09-01T00:00:00Z', 0);
 		UPDATE roster_memberships SET left_at = '2026-10-01T00:00:00Z' WHERE player_id = 4`)
-	if err := s.SetTeamPlayerPhotoConsent(ctx, 1, 3, false, true, nil, t0); !errors.Is(err, ErrNoRoster) {
+	if err := s.SetTeamPlayerPhotoConsent(ctx, 1, 3, true, nil, t0); !errors.Is(err, ErrNoRoster) {
 		t.Fatalf("dach2027 membership by the legacy path: %v", err)
 	}
-	if err := s.SetTeamPlayerPhotoConsent(ctx, 1, 1, true, true, nil, t0); !errors.Is(err, ErrNoRoster) {
+	if err := s.SetDACHPlayerPhotoConsent(ctx, 2, 1, 1, true, nil, t0); !errors.Is(err, ErrNoRoster) {
 		t.Fatalf("legacy roster by the dach2027 path: %v", err)
 	}
-	if err := s.SetTeamPlayerPhotoConsent(ctx, 1, 3, true, true, nil, t0); err != nil {
+	if err := s.SetDACHPlayerPhotoConsent(ctx, 2, 1, 3, true, nil, t0); err != nil {
 		t.Fatalf("running membership: %v", err)
 	}
-	if err := s.SetTeamPlayerPhotoConsent(ctx, 1, 4, true, true, nil, t0); !errors.Is(err, ErrNoRoster) {
+	if err := s.SetDACHPlayerPhotoConsent(ctx, 2, 1, 4, true, nil, t0); !errors.Is(err, ErrNoRoster) {
 		t.Fatalf("ended membership: %v", err)
+	}
+	outsider, _ := signUp(t, s, "fremd@example.org", "manager")
+	if err := s.SetDACHPlayerPhotoConsent(ctx, 2, 1, 3, false, &outsider.ID, t0); !errors.Is(err, roster.ErrForbidden) {
+		t.Fatalf("consent withdrawn without the roster right: %v", err)
+	}
+	if _, err := s.SetDACHPlayerPhoto(ctx, 2, 1, 3, nil, &outsider.ID, t0); !errors.Is(err, roster.ErrForbidden) {
+		t.Fatalf("photo changed without the roster right: %v", err)
 	}
 	if !shown(t, s, "cy") || shown(t, s, "eve") {
 		t.Fatal("cy hidden or eve shown")

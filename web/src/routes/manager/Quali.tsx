@@ -1,4 +1,4 @@
-import { ImageUp, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { fieldError, formError } from "../../api/client";
@@ -9,6 +9,7 @@ import {
   useQualiDeckCheck,
   useQualiDeleteDeck,
   useQualiDeletePhoto,
+  useQualiPhotoConsent,
   useQualiRemovePlayer,
   useQualiReport,
   useQualiSaveDeck,
@@ -22,11 +23,11 @@ import {
 } from "../../api/managerQuali";
 import { DangerItem, RowMenu } from "../../features/admin/AdminTable";
 import { ConfirmDialog } from "../../features/admin/ConfirmDialog";
-import { ImageField, useImagePick } from "../../features/admin/ImageField";
 import { DialogSwitch, useDialog, type DialogControl } from "../../features/admin/useDialog";
 import { onSubmit } from "../../features/AuthCard";
 import { InkPair } from "../../features/InkPair";
 import { PlayerAvatar } from "../../features/PlayerAvatar";
+import { PlayerPhotoDialog } from "../../features/PlayerPhotoDialog";
 import { TextArea } from "../../features/TextArea";
 import { de } from "../../i18n/de";
 import { formatDateTime } from "../../lib/format";
@@ -250,6 +251,7 @@ function Roster({ data, dialog }: { data: ManagerQuali; dialog: DialogControl<Di
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{p.name}</span>
                 {p.nickname && <span className="block truncate text-sm text-muted">{p.nickname}</span>}
+                {p.photoUrl && <span className="block text-xs text-muted">{p.photoConsent ? de.photoConsent.public : de.photoConsent.hidden}</span>}
                 {!finished && !p.editable && <span className="block text-xs text-muted">{t.keptElsewhere}</span>}
               </span>
               {!finished && (p.editable || data.rosterEditable) && (
@@ -257,7 +259,7 @@ function Roster({ data, dialog }: { data: ManagerQuali; dialog: DialogControl<Di
                   {p.editable && (
                     <>
                       <DropdownMenuItem onSelect={() => dialog.open("player", p)}>{t.editPlayer}</DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => dialog.open("photo", p.id)}>{t.uploadPhoto}</DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => dialog.open("photo", p.id)}>{t.photo}</DropdownMenuItem>
                     </>
                   )}
                   {data.rosterEditable && (
@@ -366,54 +368,7 @@ function PlayerDialog({ slug, player, onDone }: { slug: string; player?: QualiPl
 }
 
 function PhotoDialog({ slug, player }: { slug: string; player: QualiPlayer }) {
-  const upload = useQualiUploadPhoto(slug);
-  const remove = useQualiDeletePhoto(slug);
-  const toast = useToast();
-  const image = useImagePick();
-  const [picker, setPicker] = useState(0);
-  const pending = upload.isPending || remove.isPending;
-  return (
-    <DialogContent title={player.name} dirty={image.file !== null}>
-      <form
-        className="flex flex-col gap-4"
-        onSubmit={onSubmit(
-          () =>
-            image.file &&
-            upload.mutate(
-              { id: player.id, file: image.file },
-              {
-                onSuccess: () => {
-                  image.clear();
-                  setPicker((n) => n + 1);
-                  toast({ title: t.photoSaved, tone: "success" });
-                },
-              },
-            ),
-        )}
-      >
-        <PlayerAvatar slug={player.slug} name={player.name} image={image.preview ?? player.photoUrl} className="size-24 text-xl" />
-        <ImageField key={picker} label={t.uploadPhoto} error={image.error} onPick={image.pick} />
-        <FormError>{upload.error?.message ?? remove.error?.message}</FormError>
-        <div className="flex flex-wrap justify-end gap-2">
-          {player.photoUrl && (
-            <Button
-              variant="danger"
-              className="sm:mr-auto"
-              disabled={pending}
-              onClick={() => remove.mutate(player.id, { onSuccess: () => toast({ title: t.photoDeleted, tone: "success" }) })}
-            >
-              {t.deletePhoto}
-            </Button>
-          )}
-          <DialogCancel>{de.admin.done}</DialogCancel>
-          <Button type="submit" disabled={!image.file || pending}>
-            <ImageUp />
-            {t.uploadPhoto}
-          </Button>
-        </div>
-      </form>
-    </DialogContent>
-  );
+  return <PlayerPhotoDialog player={player} upload={useQualiUploadPhoto(slug)} remove={useQualiDeletePhoto(slug)} consent={useQualiPhotoConsent(slug)} />;
 }
 
 function RemovePlayerDialog({ slug, player, onDone }: { slug: string; player: QualiPlayer; onDone: () => void }) {

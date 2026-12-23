@@ -47,6 +47,8 @@ type DACHMember struct {
 	ImagePath              *string
 	PhotoConsent           bool
 	Attested               bool
+	// The addition or transfer was a mistake (VoidDACHAddition).
+	Voided bool
 }
 
 type DACHRoster struct {
@@ -73,6 +75,8 @@ type DACHJoin struct {
 	// registration. It is kept only if the player joins, so an account can't
 	// attest for a player it doesn't register.
 	AttestMinAge bool
+	// Refuse with ErrNoTransfer what would count as an ordinary addition.
+	Transfer bool
 }
 
 type DACHJoinResult struct {
@@ -108,7 +112,7 @@ type dachTeam struct {
 func dachTeamEntry(ctx context.Context, q querier, seasonID, teamID int64) (dachTeam, error) {
 	var t dachTeam
 	var qualifier bool
-	err := q.QueryRowContext(ctx, `SELECT t.name, st.division, st.is_qualifier, t.country
+	err := q.QueryRowContext(ctx, `SELECT t.name, st.division, st.is_qualifier, st.country
 		FROM season_teams st JOIN teams t ON t.id = st.team_id WHERE st.season_id = ? AND st.team_id = ?`,
 		seasonID, teamID).Scan(&t.name, &t.division, &qualifier, &t.country)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -222,12 +226,12 @@ func (s *Store) AuthorizeDACH(ctx context.Context, accountID, seasonID, teamID i
 
 const memberColumns = `m.id, m.player_id, p.slug, p.name, m.kind, m.joined_at, m.effective_matchday, m.ruling, m.left_at,
 	p.image_path, EXISTS (SELECT 1 FROM player_photo_consents pc WHERE pc.player_id = p.id),
-	EXISTS (SELECT 1 FROM player_attestations a WHERE a.player_id = p.id AND a.kind = 'min_age_13')`
+	EXISTS (SELECT 1 FROM player_attestations a WHERE a.player_id = p.id AND a.kind = 'min_age_13'), m.voided_at IS NOT NULL`
 
 func scanMember(row interface{ Scan(...any) error }) (DACHMember, error) {
 	var m DACHMember
 	var effective sql.NullInt64
-	err := row.Scan(&m.MembershipID, &m.PlayerID, &m.Slug, &m.Name, &m.Kind, &m.JoinedAt, &effective, &m.Ruling, &m.LeftAt, &m.ImagePath, &m.PhotoConsent, &m.Attested)
+	err := row.Scan(&m.MembershipID, &m.PlayerID, &m.Slug, &m.Name, &m.Kind, &m.JoinedAt, &effective, &m.Ruling, &m.LeftAt, &m.ImagePath, &m.PhotoConsent, &m.Attested, &m.Voided)
 	if effective.Valid {
 		n := int(effective.Int64)
 		m.Effective = &n
@@ -238,7 +242,7 @@ func scanMember(row interface{ Scan(...any) error }) (DACHMember, error) {
 func additionsUsed(ctx context.Context, q querier, seasonID, teamID int64) (int, error) {
 	var n int
 	err := q.QueryRowContext(ctx, `SELECT count(*) FROM roster_memberships
-		WHERE season_id = ? AND team_id = ? AND kind IN ('addition', 'transfer')`, seasonID, teamID).Scan(&n)
+		WHERE season_id = ? AND team_id = ? AND kind IN ('addition', 'transfer') AND voided_at IS NULL`, seasonID, teamID).Scan(&n)
 	return n, err
 }
 
@@ -330,7 +334,7 @@ func origin(ctx context.Context, q querier, seasonID, playerID int64, seasonStar
 	err := q.QueryRowContext(ctx, `
 		SELECT m.id, m.team_id, st.division, st.is_qualifier, m.left_at IS NULL
 		FROM roster_memberships m JOIN season_teams st ON st.season_id = m.season_id AND st.team_id = m.team_id
-		WHERE m.season_id = ? AND m.player_id = ? AND (m.left_at IS NULL OR (? <> '' AND m.left_at >= ?))
+		WHERE m.season_id = ? AND m.player_id = ? AND m.voided_at IS NULL AND (m.left_at IS NULL OR (? <> '' AND m.left_at >= ?))
 		ORDER BY m.left_at IS NULL DESC, m.left_at DESC, m.id DESC LIMIT 1`,
 		seasonID, playerID, seasonStart, seasonStart).Scan(&membership, &o.TeamID, &o.Division, &qualifier, &o.Active)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -476,14 +480,16 @@ func joinDACH(ctx context.Context, tx *sql.Tx, j DACHJoin, by *int64, now time.T
 		if join.AdditionsUsed, err = additionsUsed(ctx, tx, j.SeasonID, j.TeamID); err != nil {
 			return err
 		}
-		var departing int64
+		var replaced *int64
 		if j.Departing != nil {
 			if *j.Departing == j.PlayerID {
 				return ErrNoRoster
 			}
-			if departing, err = activeMembership(ctx, tx, j.SeasonID, j.TeamID, *j.Departing); err != nil {
+			departing, err := activeMembership(ctx, tx, j.SeasonID, j.TeamID, *j.Departing)
+			if err != nil {
 				return err
 			}
+			replaced = &departing
 		}
 		from, fromMembership, err := origin(ctx, tx, j.SeasonID, j.PlayerID, start)
 		if err != nil {
@@ -493,9 +499,12 @@ func joinDACH(ctx context.Context, tx *sql.Tx, j DACHJoin, by *int64, now time.T
 		if res.Kind, err = roster.DACH2027.Check(join); err != nil {
 			return err
 		}
+		if j.Transfer && res.Kind == roster.KindAddition {
+			return ErrNoTransfer
+		}
 		res.Effective = timing.Effective
-		if departing != 0 {
-			if err := endMembership(ctx, tx, departing, by, now); err != nil {
+		if replaced != nil {
+			if err := endMembership(ctx, tx, *replaced, by, now); err != nil {
 				return err
 			}
 		}
@@ -512,9 +521,9 @@ func joinDACH(ctx context.Context, tx *sql.Tx, j DACHJoin, by *int64, now time.T
 			return err
 		}
 		r, err := tx.ExecContext(ctx, `INSERT INTO roster_memberships
-			(season_id, team_id, player_id, kind, joined_at, effective_matchday, transfer_from, created_by)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			j.SeasonID, j.TeamID, j.PlayerID, res.Kind, stamp(now), res.Effective, transferFrom, by)
+			(season_id, team_id, player_id, kind, joined_at, effective_matchday, transfer_from, replaced_id, created_by)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			j.SeasonID, j.TeamID, j.PlayerID, res.Kind, stamp(now), res.Effective, transferFrom, replaced, by)
 		if err != nil {
 			return err
 		}
@@ -568,13 +577,17 @@ func (s *Store) RuleDACHEffective(ctx context.Context, membershipID int64, slot 
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		var seasonID, teamID, playerID int64
 		var effective sql.NullInt64
-		err := tx.QueryRowContext(ctx, "SELECT season_id, team_id, player_id, effective_matchday FROM roster_memberships WHERE id = ?", membershipID).
-			Scan(&seasonID, &teamID, &playerID, &effective)
+		var voided bool
+		err := tx.QueryRowContext(ctx, "SELECT season_id, team_id, player_id, effective_matchday, voided_at IS NOT NULL FROM roster_memberships WHERE id = ?", membershipID).
+			Scan(&seasonID, &teamID, &playerID, &effective, &voided)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNoMembership
 		}
 		if err != nil {
 			return err
+		}
+		if voided {
+			return ErrMembershipVoided
 		}
 		if effective.Valid {
 			return ErrAlreadyRuled
@@ -670,8 +683,9 @@ func (s *Store) WithdrawAttestation(ctx context.Context, seasonID, teamID, playe
 	})
 }
 
-// SetTeamCountry sets where the team comes from (§2); an admin or its
-// manager may.
+// SetTeamCountry sets where the team comes from in the season (§2); an admin
+// or its manager may. Later seasons and the team itself follow unless they
+// already differ; earlier seasons keep theirs.
 func (s *Store) SetTeamCountry(ctx context.Context, seasonID, teamID int64, c roster.Country, by *int64, now time.Time) error {
 	if _, err := roster.ParseCountry(string(c)); err != nil {
 		return err
@@ -690,7 +704,12 @@ func (s *Store) SetTeamCountry(ctx context.Context, seasonID, teamID int64, c ro
 		if team.country != nil && *team.country == string(c) {
 			return nil
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE teams SET country = ? WHERE id = ?", c, teamID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE season_teams SET country = ?1 WHERE team_id = ?2 AND (season_id = ?3 OR country IS ?4 AND season_id IN (
+			SELECT later.id FROM seasons later, seasons this WHERE this.id = ?3
+			  AND (coalesce(later.starts_on, '9999'), later.id) > (coalesce(this.starts_on, '9999'), this.id)))`, c, teamID, seasonID, team.country); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE teams SET country = ? WHERE id = ? AND country IS ?", c, teamID, team.country); err != nil {
 			return err
 		}
 		return audit(ctx, tx, by, "team.country", team.name, map[string]any{"from": team.country, "to": c})

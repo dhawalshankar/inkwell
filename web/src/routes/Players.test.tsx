@@ -213,3 +213,17 @@ test("a photo shows where the player agreed, and a team's logo where it has one"
   expect(anna.querySelectorAll("img")).toHaveLength(1);
   expect(bo.querySelectorAll("img")).toHaveLength(1);
 });
+
+test("someone without a team is told who takes their photo down", async () => {
+  const imageUrl = "/media/players/anna-alt?v=f00";
+  const player = { ...detail().player, imageUrl };
+  stubAPI({ "/api/player/anna-alt": detail({ player, currentTeam: null }) });
+  const { unmount } = renderPlayer("/player/anna-alt");
+  expect(await screen.findByText(/das Foto soll weg/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /Schreib der Ligaleitung/ })).toHaveAttribute("href", "/mitmachen");
+  unmount();
+  stubAPI({ "/api/player/anna-alt": detail({ player }) });
+  renderPlayer("/player/anna-alt");
+  expect(await screen.findByRole("heading", { name: "Anna Alt" })).toBeInTheDocument();
+  expect(screen.queryByText(/das Foto soll weg/)).not.toBeInTheDocument();
+});
