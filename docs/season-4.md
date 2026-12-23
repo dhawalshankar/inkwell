@@ -37,7 +37,7 @@ Published rules and guides must mark these items as pending.
 ## 3. Match engine and results (§§4–5, 10)
 
 - **Lineups:** four different eligible players with complete Core Constructed decks by T−60. At T−30 both teams see lineups and colours, never the opponent's lists. If a player's age attestation is withdrawn after the lineup, the roll waits until they are replaced or attested again; from the first roll on the lineup stands. Only their own team and admins see the reason, everyone else sees a missing lineup.
-- **Before the start:** at T−15 the webcam check and one observer per side and table, who doesn't play in that round (see Duel observers). There is no mandatory table judge; a judge can be called.
+- **Before the start:** at T−15 the webcam check and one observer per side and table, who doesn't play in that round (see Duel observers). There is no mandatory table judge; a judge can be called from the room, and any neutral judge can answer.
 - **Seating:** at T−10 both roll, ties roll again, and the winner is A. Seats go blind and counter, A-B-B-A. The blind side starts game one, then the loser chooses. Tables 1 and 2 play first, then 3 and 4, 60 minutes each plus five extra turns, then a draw.
 - **Scoring:** compare tables won (a drawn table counts for nobody), then all games won, then it is a draw: 3, 1 or 0 points. The table ranks by points, match difference, game difference, head to head.
 - **Level knockouts:** a captain Bo1 in semifinals and final. A relegation duel level on tables and games waits for a recorded ruling by a league official.

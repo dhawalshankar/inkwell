@@ -15,6 +15,7 @@ const t = de.duel.escalations;
 
 export function Escalations({ view, list }: { view: DuelView; list: DuelEscalation[] }) {
   const dialog = useDialog<{ close: number }>();
+  const take = useDuelCommand(view.matchId);
   const open = list.some((e) => !e.closed);
   return (
     <RoomPanel title={t.title} strong={open} aside={open ? <Badge tone="warning">{t.open}</Badge> : undefined}>
@@ -24,26 +25,42 @@ export function Escalations({ view, list }: { view: DuelView; list: DuelEscalati
           <p className="text-sm text-muted">{t.none}</p>
         ) : (
           <ul className="flex flex-col gap-2">
-            {list.map((e) => (
-              <li key={e.seq} className="flex flex-col gap-1 rounded-xl border border-border bg-surface-2 px-3 py-2 text-sm">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone={e.closed ? "success" : "warning"}>{e.closed ? t.closed : t.open}</Badge>
-                  <span className="text-muted">
-                    {formatDateTime(e.at)}
-                    {e.table !== null && ` · ${de.duel.tables.table(e.table)}`}
-                    {e.team && ` · ${t.from(view.teams[e.team].name)}`}
-                  </span>
-                  {!e.closed && can(view, "close_escalation") && (
-                    <Button size="sm" variant="ghost" className="ml-auto" onClick={() => dialog.open("close", e.seq)}>
-                      {t.close}
-                    </Button>
-                  )}
-                </div>
-                <p className="break-words whitespace-pre-wrap">{e.note}</p>
-              </li>
-            ))}
+            {list.map((e) => {
+              const about = [formatDateTime(e.at), e.table !== null && de.duel.tables.table(e.table), e.team && t.from(view.teams[e.team].name)].filter(Boolean).join(" · ");
+              return (
+                <li key={e.seq} className="flex flex-col gap-1 rounded-xl border border-border bg-surface-2 px-3 py-2 text-sm">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <CallState call={e} />
+                    <span className="text-muted">
+                      {about}
+                    </span>
+                    <span className="ml-auto flex flex-wrap gap-2">
+                      {!e.closed && !e.taken && can(view, "take_escalation") && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          aria-label={t.actionLabel(t.take, about)}
+                          disabled={take.isPending}
+                          aria-busy={take.isPending || undefined}
+                          onClick={() => take.mutate({ type: "take_escalation", escalation: e.seq })}
+                        >
+                          {t.take}
+                        </Button>
+                      )}
+                      {!e.closed && can(view, "close_escalation") && (
+                        <Button size="sm" variant="ghost" aria-label={t.actionLabel(t.close, about)} onClick={() => dialog.open("close", e.seq)}>
+                          {t.close}
+                        </Button>
+                      )}
+                    </span>
+                  </div>
+                  <p className="break-words whitespace-pre-wrap">{e.note}</p>
+                </li>
+              );
+            })}
           </ul>
         )}
+        <FormError>{take.error?.message}</FormError>
       </section>
       <DialogSwitch
         dialog={dialog}
@@ -63,6 +80,12 @@ export function Escalations({ view, list }: { view: DuelView; list: DuelEscalati
       />
     </RoomPanel>
   );
+}
+
+function CallState({ call }: { call: DuelEscalation }) {
+  if (call.closed) return <Badge tone="success">{t.closed}</Badge>;
+  if (call.taken) return <Badge tone="steel">{call.mine ? t.takenByMe : t.taken}</Badge>;
+  return <Badge tone="warning">{t.open}</Badge>;
 }
 
 function EscalateForm({ view }: { view: DuelView }) {

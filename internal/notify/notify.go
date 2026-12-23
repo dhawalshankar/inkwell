@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"inkwell/internal/draft"
 	"inkwell/internal/mail"
 	"inkwell/internal/store"
 )
@@ -58,7 +59,7 @@ type message struct {
 	// Messages of a group that are due together go out as one post, their
 	// bodies as lines under the group's heading.
 	group string
-	// Which Discord webhook gets it: results, news or streams.
+	// Which Discord webhook gets it: results, news, streams or judges.
 	purpose string
 	to      string
 	subject string
@@ -226,7 +227,7 @@ func (n *Notifier) send(ctx context.Context, m message) (string, error) {
 func (n *Notifier) collect(ctx context.Context, now, since time.Time) ([]message, error) {
 	var out []message
 	for _, step := range []func(context.Context, time.Time, time.Time) ([]message, error){
-		n.proposals, n.surveys, n.fees, n.league,
+		n.proposals, n.surveys, n.fees, n.calls, n.league,
 	} {
 		msgs, err := step(ctx, now, since)
 		if err != nil {
@@ -438,7 +439,36 @@ func matchName(m store.MatchSummary) string {
 	return m.DivisionName() + ", " + label
 }
 
-// league is the Discord side: results, complete matchdays, news posts and
+// calls tells the judges that a duel needs one. What the team wrote stays on
+// the site.
+func (n *Notifier) calls(ctx context.Context, _, since time.Time) ([]message, error) {
+	calls, err := n.Store.JudgeCalls(ctx, 0)
+	if err != nil {
+		return nil, err
+	}
+	var out []message
+	for _, c := range calls {
+		if c.Taken || c.At.Before(since) {
+			continue
+		}
+		where := ""
+		switch {
+		case c.Table == draft.DeciderTable:
+			where = ", Kapitäns-Bo1"
+		case c.Table != 0:
+			where = fmt.Sprintf(", Tisch %d", c.Table)
+		}
+		body := fmt.Sprintf("**Judge gerufen:** %s – %s%s", c.TeamA.Name, c.TeamB.Name, where)
+		if c.Team != nil {
+			body += "\nGerufen von " + *c.Team
+		}
+		out = append(out, message{keys: []string{fmt.Sprintf("discord.call:%d:%d", c.MatchID, c.Seq)}, channel: channelDiscord, purpose: "judges",
+			body: body + "\n" + n.link("/match/"+strconv.FormatInt(c.MatchID, 10), "")})
+	}
+	return out, nil
+}
+
+// league is the Discord side of the season: results, complete matchdays, news posts and
 // the day's streams.
 func (n *Notifier) league(ctx context.Context, now, since time.Time) ([]message, error) {
 	var out []message

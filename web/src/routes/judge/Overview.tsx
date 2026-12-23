@@ -2,6 +2,7 @@ import { DoorOpen } from "lucide-react";
 import { Link } from "react-router";
 import { useJudgeMatches, useReleaseMatch, type JudgeMatch } from "../../api/judge";
 import { ConfirmDialog } from "../../features/admin/ConfirmDialog";
+import { JudgeCalls } from "../../features/JudgeCalls";
 import { DialogSwitch, useDialog } from "../../features/admin/useDialog";
 import { de } from "../../i18n/de";
 import { formatMatchDate } from "../../lib/format";
@@ -20,6 +21,7 @@ export default function Overview() {
   return (
     <div className="flex flex-col gap-6">
       <p className="max-w-prose text-sm text-muted">{t.intro}</p>
+      <JudgeCalls />
       <Query query={query} loading={<Skeleton className="h-64" />}>
         {(data) => (
           <Panel title={t.mineTitle}>

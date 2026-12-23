@@ -14,7 +14,7 @@ function fakeIntegrations(secretKey = true) {
   const state: Integrations = {
     secretKey,
     mail: { source: "log", host: "", port: "", user: "", from: "", hasPassword: false, updatedAt: null, error: null },
-    discord: { source: "off", hooks: { default: false, results: false, news: false, streams: false }, env: false, updatedAt: null, error: null },
+    discord: { source: "off", hooks: { default: false, results: false, news: false, streams: false, judges: false }, env: false, updatedAt: null, error: null },
     twitch: { source: "off", clientId: "", hasSecret: false, redirectUrl: "https://liga.example/api/twitch/callback", updatedAt: null, error: null },
   };
   const json = (body: unknown, status = 200) => Response.json(body, { status });

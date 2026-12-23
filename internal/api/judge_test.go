@@ -336,3 +336,52 @@ func TestJudgeWarnings(t *testing.T) {
 		t.Fatalf("judge's warnings = %s", rec.Body)
 	}
 }
+
+func TestJudgeCallsAPI(t *testing.T) {
+	f := duelAPI(t)
+	login := duelKickoff.Add(-24 * time.Hour)
+	_, session := loggedInAt(t, f.a.store, login, "judge@example.org", "judge")
+	partial, partialSession := loggedInAt(t, f.a.store, login, "partial@example.org", "judge")
+	exec(t, f.a.store, fmt.Sprintf(`UPDATE accounts SET name = 'Jo' WHERE email = 'judge@example.org';
+		INSERT INTO player_accounts (player_id, account_id, reason, verified_at) VALUES (4, %d, 'Test', '2027-01-01T00:00:00Z')`, partial.ID))
+	judge, own := cookieOf(session), cookieOf(partialSession)
+
+	wantStatus(t, post(t, f.a, "/api/duel/1", duelLineupJSON(0), f.ma...), http.StatusOK, "")
+	wantStatus(t, post(t, f.a, "/api/duel/1", duelLineupJSON(10), f.mb...), http.StatusOK, "")
+	at(f.a, duelKickoff.Add(-15*time.Minute))
+	wantStatus(t, post(t, f.a, "/api/duel/1", `{"type":"escalate","table":2,"note":"Regelfrage"}`, f.ma...), http.StatusOK, "")
+
+	const path = "/api/judge/calls"
+	wantStatus(t, get(t, f.a, path), http.StatusUnauthorized, "")
+	wantStatus(t, get(t, f.a, path, f.ma...), http.StatusForbidden, "")
+	list := func(c []string) []judgeCallJSON {
+		t.Helper()
+		rec := get(t, f.a, path, c...)
+		wantStatus(t, rec, http.StatusOK, "")
+		return decode[[]judgeCallJSON](t, rec.Body.Bytes())
+	}
+	for name, c := range map[string][]string{"judge": judge, "admin": f.admin} {
+		got := list(c)
+		if len(got) != 1 || got[0].MatchID != 1 || *got[0].Team != "Crows" || *got[0].Table != 2 || *got[0].Note != "Regelfrage" || got[0].Conflict || got[0].TakenBy != nil {
+			t.Fatalf("%s sees %+v", name, got)
+		}
+	}
+	if got := list(own); len(got) != 1 || !got[0].Conflict || got[0].Note != nil {
+		t.Fatalf("a judge on one of the teams sees %+v", got)
+	}
+
+	take := fmt.Sprintf(`{"type":"take_escalation","escalation":%d}`, list(judge)[0].Seq)
+	wantStatus(t, post(t, f.a, "/api/duel/1", take, own...), http.StatusForbidden, "")
+	wantStatus(t, post(t, f.a, "/api/duel/1", take, judge...), http.StatusOK, "")
+	rec := post(t, f.a, "/api/duel/1", take, f.admin...)
+	wantStatus(t, rec, http.StatusConflict, "conflict")
+	if !strings.Contains(rec.Body.String(), "kümmert sich schon jemand") {
+		t.Errorf("taking the only call twice: %s", rec.Body)
+	}
+	if got := list(judge); got[0].TakenBy == nil || !got[0].TakenBy.Mine || *got[0].TakenBy.Name != "Jo" {
+		t.Errorf("the judge sees %+v", got[0].TakenBy)
+	}
+	if got := list(f.admin); got[0].TakenBy == nil || got[0].TakenBy.Mine {
+		t.Errorf("the admin sees %+v", got[0].TakenBy)
+	}
+}

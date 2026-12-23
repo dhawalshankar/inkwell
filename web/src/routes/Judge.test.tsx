@@ -4,7 +4,7 @@ import { useLocation } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "../App";
 import type { Role } from "../api/auth";
-import type { JudgeMatch, JudgeMatches, JudgeSlot, JudgeTest, JudgeWarning, Kit } from "../api/judge";
+import type { JudgeCall, JudgeMatch, JudgeMatches, JudgeSlot, JudgeTest, JudgeWarning, Kit } from "../api/judge";
 import { renderWithProviders } from "../test/render";
 
 // The fixtures' dates are fixed and the tests check them as calendar text, while
@@ -43,10 +43,11 @@ const match = (id: number, over: Partial<JudgeMatch> = {}): JudgeMatch => ({
 
 const kartenkobolde = { slug: "kartenkobolde", name: "Kartenkobolde" };
 
-type State = { matches: JudgeMatches; slots: JudgeSlot[]; kit: Kit; warnings: JudgeWarning[]; test: JudgeTest | null };
+type State = { calls: JudgeCall[]; matches: JudgeMatches; slots: JudgeSlot[]; kit: Kit; warnings: JudgeWarning[]; test: JudgeTest | null };
 
 function initial(): State {
   return {
+    calls: [],
     matches: {
       mine: [
         match(126),
@@ -128,6 +129,12 @@ function fake({ roles = ["judge"] as Role[], state = initial() } = {}) {
       calls.push({ method, url, body: sent });
       if (url === "/api/auth/me") return json({ account: { id: 7, email: "jo@example.org", name: "Jo", roles } });
       if (url === "/api/public/logos") return json({ teams: {} });
+      if (url === "/api/judge/calls") return json(s.calls);
+      if (url === "/api/duel/301" && sent?.type === "take_escalation") {
+        if (s.calls.some((c) => c.seq === sent.escalation && c.takenBy)) return err(409, "Um diese Meldung kümmert sich schon jemand.");
+        s.calls = s.calls.map((c) => (c.seq === sent.escalation ? { ...c, takenBy: { name: "Jo", mine: true } } : c));
+        return json({ matchId: 301, seq: 99 });
+      }
       if (url === "/api/judge/matches") return json(s.matches);
       const claim = url.match(/^\/api\/judge\/matches\/(\d+)\/(claim|release)$/);
       if (claim) {
@@ -189,6 +196,67 @@ const render = (route: string) =>
     </>,
     { route },
   );
+
+const call = (seq: number, over: Partial<JudgeCall> = {}): JudgeCall => ({
+  matchId: 301,
+  seq,
+  at: "2026-12-01T11:55:00Z",
+  table: 2,
+  team: "Glimmer Gang",
+  teamA: { slug: "glimmer-gang", name: "Glimmer Gang" },
+  teamB: { slug: "mondlicht-mainz", name: "Mondlicht Mainz" },
+  stage: "regular",
+  matchday: 3,
+  note: "Webcam weg",
+  conflict: false,
+  takenBy: null,
+  ...over,
+});
+
+test("/judge lists the open calls, and a judge takes one", async () => {
+  const state = initial();
+  state.calls = [
+    call(20),
+    call(21, { teamA: kartenkobolde, note: "Regelfrage", takenBy: { name: "Conny", mine: false } }),
+    call(22, { teamB: kartenkobolde, note: null, conflict: true }),
+  ];
+  const calls = fake({ state });
+  const user = userEvent.setup();
+  render("/judge");
+  const row = (await screen.findByText("Webcam weg")).closest("li")!;
+  expect(within(row).getByText("3. Spieltag · Tisch 2 · von Glimmer Gang · 01.12.2026, 12:55")).toBeInTheDocument();
+  expect(within(row).getByRole("link", { name: "Zum Duell Glimmer Gang – Mondlicht Mainz" })).toHaveAttribute("href", "/match/301");
+
+  const taken = screen.getByText("Regelfrage").closest("li")!;
+  expect(within(taken).getByText("Übernommen von Conny")).toBeInTheDocument();
+  expect(within(taken).queryByRole("button")).not.toBeInTheDocument();
+  const own = screen.getByText(/Du gehörst zu einem der beiden Teams/).closest("li")!;
+  expect(within(own).queryByRole("button")).not.toBeInTheDocument();
+  expect(within(own).queryByRole("link")).not.toBeInTheDocument();
+
+  await user.click(within(row).getByRole("button", { name: "Ruf aus Glimmer Gang – Mondlicht Mainz übernehmen (Tisch 2, von Glimmer Gang, 01.12.2026, 12:55)" }));
+  expect(await within(row).findByText("Von dir übernommen")).toBeInTheDocument();
+  expect(calls.find((c) => c.method === "POST")).toMatchObject({ url: "/api/duel/301", body: { type: "take_escalation", escalation: 20 } });
+});
+
+test("taking a call someone else just took says so and shows who", async () => {
+  const state = initial();
+  state.calls = [call(20)];
+  fake({ state });
+  const user = userEvent.setup();
+  render("/judge");
+  const take = await screen.findByRole("button", { name: /^Ruf aus/ });
+  state.calls = [call(20, { takenBy: { name: "Conny", mine: false } })];
+  await user.click(take);
+  expect(await screen.findByText("Übernommen von Conny")).toBeInTheDocument();
+  expect(screen.getByText("Um diese Meldung kümmert sich schon jemand.")).toBeInTheDocument();
+});
+
+test("/judge says when no team is calling", async () => {
+  fake();
+  render("/judge");
+  expect(await screen.findByText("Gerade ruft kein Team nach einem Judge.")).toBeInTheDocument();
+});
 
 test("the overview lists my matches with their draft room and asks before releasing one", async () => {
   const calls = fake();

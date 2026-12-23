@@ -2,6 +2,7 @@ import { ArrowRight, CircleCheck } from "lucide-react";
 import { Link } from "react-router";
 import { useAdminOverview, type AdminOverview, type OpenMatch, type SystemIssue } from "../../api/admin";
 import { inSeason } from "../../features/admin/SeasonPicker";
+import { JudgeCalls } from "../../features/JudgeCalls";
 import { de } from "../../i18n/de";
 import { formatDateTime, formatDay } from "../../lib/format";
 import { Badge, Card, CardBody, CardHeader, CardTitle, Query, Skeleton } from "../../ui";
@@ -199,6 +200,7 @@ export default function Overview() {
   return (
     <div className="flex flex-col gap-4">
       <p className="max-w-prose text-sm text-muted">{t.intro}</p>
+      <JudgeCalls quiet />
       <Query query={query} loading={<Skeleton className="h-64" />}>
         {(data) => <Cards data={data} />}
       </Query>

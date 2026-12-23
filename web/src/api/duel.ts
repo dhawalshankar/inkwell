@@ -22,6 +22,7 @@ export type DuelAction =
   | "extra_turn"
   | "time"
   | "escalate"
+  | "take_escalation"
   | "close_escalation"
   | "captain"
   | "confirm"
@@ -94,7 +95,17 @@ export type DuelResult = {
   correction?: number;
 };
 
-export type DuelEscalation = { seq: number; at: string; team: DuelSide | null; table: number | null; note: string; closed: boolean };
+export type DuelEscalation = {
+  seq: number;
+  at: string;
+  team: DuelSide | null;
+  table: number | null;
+  note: string;
+  // A judge is on it; mine when that is the viewer.
+  taken: boolean;
+  mine: boolean;
+  closed: boolean;
+};
 
 export type DuelEvent = { seq: number; type: string; at: string; team: DuelSide | null; data: Record<string, unknown> };
 

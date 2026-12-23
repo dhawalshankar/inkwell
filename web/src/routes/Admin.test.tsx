@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import App from "../App";
 import type { AdminAccount, AdminOverview, AuditEntry } from "../api/admin";
 import type { Account } from "../api/auth";
+import type { JudgeCall } from "../api/judge";
 import { renderWithProviders } from "../test/render";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -29,7 +30,7 @@ const emptyOverview: AdminOverview = {
   system: [],
 };
 
-function fakeAdmin({ me = kim as Account | null, mail = false, overview = emptyOverview } = {}) {
+function fakeAdmin({ me = kim as Account | null, mail = false, overview = emptyOverview, judgeCalls = [] as JudgeCall[] | null } = {}) {
   const calls: Call[] = [];
   const accounts: AdminAccount[] = [
     { id: 1, email: "kim@example.org", name: "Kim", roles: ["admin"], state: "active", createdAt: "2026-11-01T10:00:00Z" },
@@ -72,6 +73,8 @@ function fakeAdmin({ me = kim as Account | null, mail = false, overview = emptyO
         }
         case "GET /api/admin/overview":
           return json(overview);
+        case "GET /api/judge/calls":
+          return judgeCalls ? json(judgeCalls) : error(500, "internal", "Die Rufe lassen sich gerade nicht laden.");
         case "GET /api/admin/audit":
           return json({ entries: url.includes("before=") ? [] : audit, next: url.includes("before=") ? null : 2 });
       }
@@ -105,6 +108,31 @@ test("/admin sends visitors to the login and keeps others out", async () => {
   render("/admin");
   expect(await screen.findByRole("heading", { name: /der Ligaleitung vorbehalten/ })).toBeInTheDocument();
   expect(calls.some((c) => c.url.startsWith("/api/admin/"))).toBe(false);
+});
+
+test("/admin shows open calls for a judge, and nothing about them otherwise", async () => {
+  const team = (name: string) => ({ slug: name.toLowerCase(), name });
+  const call: JudgeCall = {
+    matchId: 301, seq: 20, at: "2026-12-01T11:55:00Z", table: null, team: "Crows", teamA: team("Crows"), teamB: team("Bears"),
+    stage: "final", matchday: null, note: "Webcam weg", conflict: false, takenBy: null,
+  };
+  fakeAdmin({ judgeCalls: [call] });
+  const { unmount } = render("/admin");
+  expect(await screen.findByRole("heading", { name: "Judge-Rufe" })).toBeInTheDocument();
+  expect(screen.getByText("Webcam weg")).toBeInTheDocument();
+  unmount();
+
+  const calls = fakeAdmin();
+  render("/admin");
+  expect(await screen.findByText("Saison: Saison 3")).toBeInTheDocument();
+  await vi.waitFor(() => expect(calls.some((c) => c.url === "/api/judge/calls")).toBe(true));
+  expect(screen.queryByRole("heading", { name: "Judge-Rufe" })).not.toBeInTheDocument();
+});
+
+test("/admin says so when the calls for a judge can't be loaded", async () => {
+  fakeAdmin({ judgeCalls: null });
+  render("/admin");
+  expect(await screen.findByText("Die Rufe lassen sich gerade nicht laden.")).toBeInTheDocument();
 });
 
 test("/admin opens the overview, with what needs doing linked to its section", async () => {

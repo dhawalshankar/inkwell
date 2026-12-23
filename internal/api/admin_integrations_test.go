@@ -164,6 +164,16 @@ func TestIntegrationsDiscord(t *testing.T) {
 		t.Errorf("streams go to %s", h.URL)
 	}
 
+	// Calls for a judge aren't public: only their own webhook gets them.
+	if h := cfg.Webhook(ctx, settings.DiscordJudges); h != nil {
+		t.Errorf("calls for a judge go to %s", h.URL)
+	}
+	wantStatus(t, post(t, a, "/api/admin/integrations/discord", `{"hooks":{"judges":"https://discord.com/api/webhooks/3/jud"}}`, admin...), http.StatusOK, "")
+	if h := cfg.Webhook(ctx, settings.DiscordJudges); h == nil || h.URL != "https://discord.com/api/webhooks/3/jud" {
+		t.Errorf("calls for a judge go to %+v", h)
+	}
+	wantStatus(t, post(t, a, "/api/admin/integrations/discord", `{"hooks":{"judges":""}}`, admin...), http.StatusOK, "")
+
 	// null keeps, "" removes.
 	wantStatus(t, post(t, a, "/api/admin/integrations/discord", `{"hooks":{"default":null,"results":""}}`, admin...), http.StatusOK, "")
 	if h := cfg.Webhook(ctx, settings.DiscordResults); h.URL != "https://discord.com/api/webhooks/1/all" {

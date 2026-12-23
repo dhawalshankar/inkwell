@@ -176,7 +176,7 @@ func (s *Store) PruneNotifications(ctx context.Context, now time.Time) (int64, e
 				SELECT m.id, m.matchday_id FROM matches m JOIN seasons se ON se.id = m.season_id
 				WHERE se.is_current OR m.scheduled_at IS NULL OR julianday(m.scheduled_at) >= julianday(?2))
 			DELETE FROM notifications_sent WHERE key IN (SELECT key FROM old WHERE CASE
-				WHEN kind IN ('proposal.created', 'proposal.accepted', 'proposal.declined', 'proposal.default', 'survey.open', 'discord.streams') THEN 1
+				WHEN kind IN ('proposal.created', 'proposal.accepted', 'proposal.declined', 'proposal.default', 'survey.open', 'discord.streams', 'discord.call') THEN 1
 				WHEN kind = 'survey.reminder' THEN id NOT IN (SELECT id FROM surveys)
 				WHEN kind = 'discord.news' THEN id NOT IN (SELECT id FROM news)
 				WHEN kind IN ('discord.result', 'discord.ruling', 'discord.score') THEN id NOT IN (SELECT id FROM open_matches)

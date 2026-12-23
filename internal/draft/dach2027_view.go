@@ -104,12 +104,15 @@ type DuelResultJSON struct {
 }
 
 type EscalationJSON struct {
-	Seq    int64   `json:"seq"`
-	At     string  `json:"at"`
-	Team   *string `json:"team"`
-	Table  *int    `json:"table"`
-	Note   string  `json:"note"`
-	Closed bool    `json:"closed"`
+	Seq   int64   `json:"seq"`
+	At    string  `json:"at"`
+	Team  *string `json:"team"`
+	Table *int    `json:"table"`
+	Note  string  `json:"note"`
+	Taken bool    `json:"taken"`
+	// The viewer took it.
+	Mine   bool `json:"mine"`
+	Closed bool `json:"closed"`
 }
 
 type DuelView struct {
@@ -248,7 +251,8 @@ func ProjectDuel(r DuelRoom, s DuelState, a DuelActor, now time.Time) DuelView {
 	if a.participant() {
 		list := []EscalationJSON{}
 		for _, e := range s.Escalations {
-			ej := EscalationJSON{Seq: e.Seq, At: e.At.UTC().Format(time.RFC3339), Note: e.Note, Closed: e.Closed}
+			ej := EscalationJSON{Seq: e.Seq, At: e.At.UTC().Format(time.RFC3339), Note: e.Note, Taken: e.Taken,
+				Mine: e.Taken && e.By != 0 && e.By == a.Account, Closed: e.Closed}
 			if e.Team != "" {
 				ej.Team = ptr(e.Team)
 			}
@@ -431,7 +435,7 @@ func (s DuelState) duelLogEntry(e Event, a DuelActor, results bool) (LogEntry, b
 		if a.participant() {
 			keep("note")
 		}
-	case EvEscalate, EvEscalationClosed, EvDispute:
+	case EvEscalate, EvEscalationTaken, EvEscalationClosed, EvDispute:
 		if !a.participant() {
 			return entry, false
 		}

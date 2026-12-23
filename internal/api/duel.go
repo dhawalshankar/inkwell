@@ -161,7 +161,7 @@ func (a *API) duelPost(w http.ResponseWriter, r *http.Request) error {
 		return duelError(err)
 	}
 	a.hub.Notify(id)
-	if done.Published != nil && done.Published.Changed {
+	if cmd.Type == draft.ActEscalate || done.Published != nil && done.Published.Changed {
 		a.kickNotify()
 	}
 	actor, err := a.store.DuelActor(ctx, done.Room, who, a.now())
@@ -243,7 +243,8 @@ func hasAny(have, want []string) bool {
 // id = the room's last seq). Every stream starts with the state of the room
 // it loaded itself, and reloads the room and who the caller is now and then:
 // a deputy whose grant lapses stops seeing their side's lineup, and a roster
-// change that wrote no event still reaches the streams.
+// change that wrote no event still reaches the streams. The first call for a
+// judge and a reset change who a judge is at once.
 func (a *API) duelEvents(w http.ResponseWriter, r *http.Request) error {
 	dr, actor, err := a.pathDuel(r)
 	if err != nil {
@@ -270,12 +271,24 @@ func (a *API) duelEvents(w http.ResponseWriter, r *http.Request) error {
 	w.WriteHeader(http.StatusOK)
 
 	sentGen, sentSeq := int64(-1), int64(-1)
+	called := dr.JudgeCalled()
 	send := func(snap *roomSnap, gen int64) error {
 		// The hub may still hold an older room than the one this stream loaded.
 		if snap.seq < sentSeq {
 			return nil
 		}
 		sentGen, sentSeq = gen, snap.seq
+		// The actor was worked out for a room with or without a call.
+		if calls := len(snap.duel.state.Escalations) > 0; calls != called && actor.Account != 0 {
+			_, who, err := a.duelWho(r)
+			if err != nil {
+				return err
+			}
+			if actor, err = a.store.DuelActor(r.Context(), snap.duel.room, who, a.now()); err != nil {
+				return err
+			}
+			called = calls
+		}
 		deadline()
 		view := draft.ProjectDuel(snap.duel.room, snap.duel.state, actor, a.now())
 		if err := writeSSE(w, "state", strconv.FormatInt(snap.seq, 10), view); err != nil {
@@ -323,6 +336,7 @@ func (a *API) duelEvents(w http.ResponseWriter, r *http.Request) error {
 			if dr, actor, err = a.pathDuel(r); err != nil {
 				return nil
 			}
+			called = dr.JudgeCalled()
 			if st, err = draft.ReplayDuel(dr, a.now()); err != nil {
 				return nil
 			}
@@ -418,6 +432,8 @@ func duelRefusal(err error) error {
 		return Conflict("Dieser Ergebnisstand ist nicht mehr aktuell. Lade den Raum neu.").On("revision")
 	case errors.Is(err, draft.ErrDisputed):
 		return Conflict("Das Ergebnis ist angefochten. Die Ligaleitung klärt es.")
+	case errors.Is(err, draft.ErrTaken):
+		return Conflict("Um diese Meldung kümmert sich schon jemand.").On("escalation")
 	case errors.Is(err, draft.ErrEscalation):
 		return Conflict("Diese Meldung gibt es nicht oder sie ist schon geschlossen.").On("escalation")
 	case errors.Is(err, draft.ErrPolicy):
