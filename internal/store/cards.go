@@ -141,7 +141,7 @@ func (s *Store) CardsByKey(ctx context.Context, keys []string) (map[string]decks
 	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT match_key, id, name, version, cost, ink, inkable, types, rarity, set_code, collector_number,
-			       image_url IS NOT NULL, max_copies
+		       image_url IS NOT NULL, max_copies
 		FROM cards WHERE match_key IN (`+strings.Repeat("?,", len(keys)-1)+`?)
 		ORDER BY match_key, `+printingOrder, args...)
 	if err != nil {

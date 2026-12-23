@@ -45,6 +45,7 @@ type Problem struct {
 	Code  string `json:"code"`
 	Card  string `json:"card,omitempty"`
 	Count int    `json:"count,omitempty"`
+	Limit int    `json:"limit,omitempty"`
 }
 
 type CardCheck struct {
@@ -64,7 +65,8 @@ type Check struct {
 }
 
 // Validate checks a list against the league's deck rules (Regelwerk §1.10 (2):
-// at least 60 cards, at most 4 of a card, at most 2 inks) and the season's
+// at least 60 cards, at most 4 of a card except card-specific exceptions,
+// at most 2 inks) and the season's
 // format. printings are by Key, as cards are.
 func Validate(l List, cards map[string]Card, printings map[string][]Printing, f Format) Check {
 	c := Check{Total: l.Total(), Problems: []Problem{}, Cards: []CardCheck{}}
@@ -96,7 +98,7 @@ func Validate(l List, cards map[string]Card, printings map[string][]Printing, f 
 			}
 		}
 		if line.Count > maxCopies {
-			copies = append(copies, Problem{Code: "too_many_copies", Card: name, Count: line.Count})
+			copies = append(copies, Problem{Code: "too_many_copies", Card: name, Count: line.Count, Limit: maxCopies})
 		}
 		legal := known
 		if known {

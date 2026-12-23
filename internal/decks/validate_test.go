@@ -151,11 +151,11 @@ func TestValidateCards(t *testing.T) {
 }
 
 func TestValidateCardCopyLimits(t *testing.T) {
-	two := 2
+	three := 3
 	ninetyNine := 99
 	unlimited := 0
 	cards := map[string]Card{
-		Key("The Glass Slipper"):             {Name: "The Glass Slipper", Ink: "amber", MaxCopies: &two},
+		Key("The Glass Slipper"):             {Name: "The Glass Slipper", Ink: "amber", MaxCopies: &three},
 		Key("Dalmatian Puppy - Tail Wagger"): {Name: "Dalmatian Puppy", Version: "Tail Wagger", Ink: "amber", MaxCopies: &ninetyNine},
 		Key("Microbots"):                     {Name: "Microbots", Ink: "amber", MaxCopies: &unlimited},
 	}
@@ -164,13 +164,16 @@ func TestValidateCardCopyLimits(t *testing.T) {
 		printings[key] = []Printing{{Set: "10", Core: "legal"}}
 	}
 	got := Validate(list(
-		line("3 The Glass Slipper"),
-		line("100 Dalmatian Puppy - Tail Wagger"),
-		line("99 Microbots"),
+		line("4 The Glass Slipper"),
+		line("99 Dalmatian Puppy - Tail Wagger"),
+		line("100 Microbots"),
 	), cards, printings, Format{})
-	want := "too_many_copies The Glass Slipper 3"
+	want := "too_many_copies The Glass Slipper 4"
 	if p := codes(got); p != want {
 		t.Errorf("problems %q, want %q", p, want)
+	}
+	if got.Problems[0].Limit != 3 {
+		t.Errorf("limit = %d, want 3", got.Problems[0].Limit)
 	}
 }
 

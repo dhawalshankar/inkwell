@@ -140,28 +140,24 @@ func (c lorcastCard) ink() *string {
 }
 
 var (
-	copyLimitPattern = regexp.MustCompile(`(?i)\b(?:up to|at most|no more than|maximum(?: of)?|only|exactly)\s+(?:an?\s+)?([0-9]+)\s+copies?\b`)
-	copyLimitSuffix  = regexp.MustCompile(`(?i)\b([0-9]+)\s+copies?(?:\s+maximum|\s+or fewer)\b`)
-	copyLimitHave    = regexp.MustCompile(`(?i)\b(?:you may have|may include)\s+(?:exactly\s+)?([0-9]+)\s+copies?\b`)
-	copyLimitHint    = regexp.MustCompile(`(?i)\b(?:up to|at most|no more than|maximum|max|only|exactly|any number|unlimited)\b|\b[0-9]+\s+copies?\b`)
-	copyUnlimited    = regexp.MustCompile(`(?i)\bunlimited(?: number)?\b`)
+	copyLimitPattern = regexp.MustCompile(`(?i)\byou (?:may|can) (?:only )?have (?:up to )?(any number|[0-9]+) (?:of cards named|copies of) [^\n]+? in your deck\b`)
+	copyLimitHint    = regexp.MustCompile(`(?i)\b(?:copies|any number)\b[^.\n]*\bin your deck\b`)
 )
 
 // copyLimit derives a card's deck limit from Lorcast text. nil means no rule
 // was found (the normal limit is four); zero means copies are unlimited.
 func copyLimit(text string) *int {
-	if strings.Contains(strings.ToLower(text), "any number") ||
-		copyUnlimited.MatchString(text) {
+	match := copyLimitPattern.FindStringSubmatch(text)
+	if match == nil {
+		return nil
+	}
+	if strings.EqualFold(match[1], "any number") {
 		limit := 0
 		return &limit
 	}
-	for _, pattern := range []*regexp.Regexp{copyLimitPattern, copyLimitSuffix, copyLimitHave} {
-		if match := pattern.FindStringSubmatch(text); match != nil {
-			n, err := strconv.Atoi(match[1])
-			if err == nil && n > 0 {
-				return &n
-			}
-		}
+	n, err := strconv.Atoi(match[1])
+	if err == nil && n > 0 {
+		return &n
 	}
 	return nil
 }

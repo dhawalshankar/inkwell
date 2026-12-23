@@ -21,7 +21,7 @@ type Card struct {
 	SetCode  string
 	Number   string
 	HasImage bool
-	// A card-specific copy limit. nil means four; zero means unlimited.
+	// A card-specific copy limit. nil means the normal limit of four; zero means unlimited.
 	MaxCopies *int
 }
 
