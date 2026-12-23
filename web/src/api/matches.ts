@@ -156,7 +156,6 @@ export type MatchDetail = {
   season: number;
   seasonName: string;
   divisionNo: number;
-  dach2027?: boolean;
   matchday: Matchday | null;
   scheduledAt: string | null;
   vodUrl: string | null;

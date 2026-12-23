@@ -133,7 +133,7 @@ export const admin = {
     logoScale: "Logo-Größe",
     active: "aktiv",
     sortOrder: "Reihenfolge",
-    division: "Division",
+    division: "Spielklasse",
     qualifier: "Qualifikant",
     nickname: "Spitzname",
     team: "Team",

@@ -28,7 +28,7 @@ var defaultMeta = pageMeta{
 var pageMetas = map[string]pageMeta{
 	"/tabelle": {
 		Title:       "Tabelle · Inkwell",
-		Description: "Der aktuelle Stand aller Divisionen der Lorcana-Teamliga.",
+		Description: "Der aktuelle Stand aller Spielklassen der Lorcana-Teamliga.",
 	},
 	"/kalender": {
 		Title:       "Kalender · Inkwell",
@@ -36,7 +36,7 @@ var pageMetas = map[string]pageMeta{
 	},
 	"/teamuebersicht": {
 		Title:       "Teams · Inkwell",
-		Description: "Alle Teams der Lorcana-Teamliga nach Divisionen, mit Kader und Bilanz.",
+		Description: "Alle Teams der Lorcana-Teamliga nach Spielklassen, mit Kader und Bilanz.",
 	},
 	"/players": {
 		Title:       "Spieler · Inkwell",
@@ -48,7 +48,7 @@ var pageMetas = map[string]pageMeta{
 	},
 	"/ranking": {
 		Title:       "ELO-Ranking · Inkwell",
-		Description: "Die ELO-Wertung aller Spielerinnen und Spieler der Lorcana-Teamliga, nach Divisionen.",
+		Description: "Die ELO-Wertung aller Spielerinnen und Spieler der Lorcana-Teamliga, nach Spielklassen.",
 	},
 	"/news": {
 		Title:       "News · Inkwell",
@@ -124,7 +124,7 @@ var pageMetas = map[string]pageMeta{
 	},
 	"/decklisten": {
 		Title:       "Decklisten · Inkwell",
-		Description: "Alle gespielten Decks der Lorcana-Teamliga, nach Inks, Team, Spieltag und Division filterbar.",
+		Description: "Alle gespielten Decks der Lorcana-Teamliga, nach Inks, Team, Spieltag und Spielklasse filterbar.",
 	},
 	"/qualifikation": {
 		Title:       "Qualifikation · Inkwell",

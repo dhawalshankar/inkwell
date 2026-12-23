@@ -130,6 +130,7 @@ function Table({ title, rows }: { title: string; rows: AdminTransition["division
 }
 
 function HeaderCard({ transition: tr, dialog }: { transition: AdminTransition; dialog: Open }) {
+  const frozen = de.levels(tr.from.format === "dach2027");
   return (
     <Card>
       <CardHeader className="flex-wrap">
@@ -159,8 +160,8 @@ function HeaderCard({ transition: tr, dialog }: { transition: AdminTransition; d
         )}
         <p className="text-sm text-muted">{t.frozen(at(tr.frozenAt))}</p>
         <div className="grid gap-4 md:grid-cols-2">
-          <Table title={de.levels(true).name(1)} rows={tr.division1} />
-          <Table title={de.levels(true).name(2)} rows={tr.division2} />
+          <Table title={frozen.name(1)} rows={tr.division1} />
+          <Table title={frozen.name(2)} rows={tr.division2} />
         </div>
       </CardBody>
     </Card>

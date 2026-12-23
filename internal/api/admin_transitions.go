@@ -142,6 +142,13 @@ func toAdminTransition(t store.TransitionAdmin) *adminTransitionJSON {
 		}
 		return out
 	}
+	season := func(se store.Season) transitionSeasonJSON {
+		format := "legacy"
+		if se.DACH {
+			format = string(league.FormatDACH2027)
+		}
+		return transitionSeasonJSON{se.ID, se.Name, se.Current, format}
+	}
 	team := func(slug string) playoffTeamJSON { return playoffTeamJSON{slug, t.Team(slug).Name} }
 	teams := func(slugs []string) []playoffTeamJSON {
 		out := make([]playoffTeamJSON, len(slugs))
@@ -162,8 +169,7 @@ func toAdminTransition(t store.TransitionAdmin) *adminTransitionJSON {
 	}
 	j := &adminTransitionJSON{
 		ID: t.ID, Kind: t.Kind, FrozenAt: t.FrozenAt,
-		From:      transitionSeasonJSON{ID: t.From.ID, Name: t.From.Name, Current: t.From.Current},
-		To:        transitionSeasonJSON{ID: t.To.ID, Name: t.To.Name, Current: t.To.Current},
+		From: season(t.From), To: season(t.To),
 		Division1: rows(t.Division1), Division2: rows(t.Division2),
 		Qualifier: []playoffTeamJSON{}, Needed: t.Needed, FinalAt: t.FinalAt,
 		Conflicts: t.Conflicts, Blockers: t.Blockers, Published: t.Published,

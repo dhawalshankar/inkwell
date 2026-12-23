@@ -61,6 +61,9 @@ func TestAdminTransition(t *testing.T) {
 	rec := post(t, a, "/api/admin/transition", `{"from":3,"to":4}`, c...)
 	wantStatus(t, rec, http.StatusOK, "")
 	tr := decode[adminTransitionJSON](t, rec.Body.Bytes())
+	if tr.From.Format != "legacy" || tr.To.Format != "dach2027" {
+		t.Errorf("formats = %q, %q", tr.From.Format, tr.To.Format)
+	}
 	if tr.Kind != "expansion_2027" || tr.Needed != 5 || len(tr.Division1) != 10 || tr.Preview != nil || strings.Join(tr.Blockers, ",") != "qualifier" {
 		t.Fatalf("frozen = %+v", tr)
 	}

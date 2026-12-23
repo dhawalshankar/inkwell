@@ -96,6 +96,8 @@ test("the qualifier ranking needs every rank before it can be finalized", async 
   const user = userEvent.setup();
   render();
   expect(await screen.findByText("1. Team a1 · 27 Punkte")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Division 1" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Liga 1" })).toBeNull();
   expect(screen.getByText("Die Quali-Platzierung ist noch nicht festgeschrieben.")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Veröffentlichen" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Festschreiben" })).toBeDisabled();

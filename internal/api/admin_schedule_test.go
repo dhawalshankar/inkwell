@@ -207,7 +207,7 @@ func TestAdminScheduleGenerate(t *testing.T) {
 		t.Fatalf("apply = %+v", plan)
 	}
 	audit := decode[auditResponse](t, get(t, a, "/api/admin/audit?logins=0", c...).Body.Bytes())
-	if e := audit.Entries[0]; e.Action != "schedule.generate" || *e.Target != "Saison 3, Div 1" {
+	if e := audit.Entries[0]; e.Action != "schedule.generate" || *e.Target != "Saison 3, Division 1" {
 		t.Fatalf("audit = %s %s", e.Action, *e.Target)
 	}
 	plan = decode[scheduleTestPlan](t, post(t, a, "/api/admin/schedule/generate", `{"season":1,"division":1}`, c...).Body.Bytes())

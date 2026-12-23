@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -302,6 +303,9 @@ func TestDACH2027RoundRobin(t *testing.T) {
 		}
 		if _, err := s.GenerateSchedule(ctx, 2, division, false, nil); err != nil {
 			t.Fatal(err)
+		}
+		if _, target, _ := lastAudit(t, s); !strings.HasSuffix(target, ", Liga "+strconv.Itoa(division)) {
+			t.Errorf("audit target %q", target)
 		}
 	}
 	var n, days int
