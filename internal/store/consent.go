@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"time"
+
+	"inkwell/internal/roster"
 )
 
 // Consent to publish personal data: a team's links and Discord are public
@@ -138,24 +140,71 @@ func (s *Store) SetPlayerPhotoConsent(ctx context.Context, playerID int64, conse
 }
 
 // SetTeamPlayerPhotoConsent is SetPlayerPhotoConsent for a player on the
-// team in the current season (ErrNoRoster otherwise): in a running dach2027
-// membership if dach, else on the legacy roster. The two stay apart because
-// their routes check different rights.
-func (s *Store) SetTeamPlayerPhotoConsent(ctx context.Context, teamID, playerID int64, dach, consent bool, by *int64, now time.Time) error {
+// team's legacy roster in the current season (ErrNoRoster otherwise).
+func (s *Store) SetTeamPlayerPhotoConsent(ctx context.Context, teamID, playerID int64, consent bool, by *int64, now time.Time) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
-		on := onLegacyRoster
-		if dach {
-			on = onDACHRoster
-		}
-		var member bool
-		if err := tx.QueryRowContext(ctx, "SELECT "+on, teamID, playerID).Scan(&member); err != nil {
+		if err := checkOnRoster(ctx, tx, onLegacyRoster, teamID, playerID); err != nil {
 			return err
-		}
-		if !member {
-			return ErrNoRoster
 		}
 		return setPlayerPhotoConsent(ctx, tx, playerID, consent, by, now)
 	})
+}
+
+// SetDACHPlayerPhotoConsent is SetPlayerPhotoConsent for a player in a
+// running membership of the team in the current season.
+func (s *Store) SetDACHPlayerPhotoConsent(ctx context.Context, seasonID, teamID, playerID int64, consent bool, by *int64, now time.Time) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		if err := checkDACHPhoto(ctx, tx, seasonID, teamID, playerID, by, now); err != nil {
+			return err
+		}
+		return setPlayerPhotoConsent(ctx, tx, playerID, consent, by, now)
+	})
+}
+
+// SetTournamentPlayerPhotoConsent is SetPlayerPhotoConsent for a player the
+// participant's team keeps, until the tournament is over.
+func (s *Store) SetTournamentPlayerPhotoConsent(ctx context.Context, participantID, playerID int64, consent bool, by *int64, now time.Time) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		_, part, err := writableParticipant(ctx, tx, participantID)
+		if err != nil {
+			return err
+		}
+		if err := inTRosterKept(ctx, tx, part, playerID); err != nil {
+			return err
+		}
+		return setPlayerPhotoConsent(ctx, tx, playerID, consent, by, now)
+	})
+}
+
+// SetDACHPlayerPhoto is SetPlayerPhoto for a player in a running membership
+// of the team in the current season.
+func (s *Store) SetDACHPlayerPhoto(ctx context.Context, seasonID, teamID, playerID int64, path *string, by *int64, now time.Time) (old *string, err error) {
+	err = s.Write(ctx, func(tx *sql.Tx) error {
+		if err := checkDACHPhoto(ctx, tx, seasonID, teamID, playerID, by, now); err != nil {
+			return err
+		}
+		old, err = setPlayerPhoto(ctx, tx, playerID, path, by)
+		return err
+	})
+	return old, err
+}
+
+func checkDACHPhoto(ctx context.Context, tx *sql.Tx, seasonID, teamID, playerID int64, by *int64, now time.Time) error {
+	if err := authorizeDACH(ctx, tx, by, seasonID, teamID, now, can(roster.PermRoster)); err != nil {
+		return err
+	}
+	return checkOnRoster(ctx, tx, onDACHRoster, teamID, playerID)
+}
+
+func checkOnRoster(ctx context.Context, q querier, on string, teamID, playerID int64) error {
+	var member bool
+	if err := q.QueryRowContext(ctx, "SELECT "+on, teamID, playerID).Scan(&member); err != nil {
+		return err
+	}
+	if !member {
+		return ErrNoRoster
+	}
+	return nil
 }
 
 func setPlayerPhotoConsent(ctx context.Context, tx *sql.Tx, playerID int64, consent bool, by *int64, now time.Time) error {

@@ -1,5 +1,5 @@
 import { hashKey, keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getJSON, postJSON } from "./client";
+import { getJSON, postFile, postJSON } from "./client";
 import type { RosterCandidate } from "./managerRoster";
 
 export type DachMemberKind = "initial" | "addition" | "transfer";
@@ -93,6 +93,11 @@ export const useDachCreatePlayer = (slug: string) =>
   );
 
 export const useDachLeave = (slug: string) => useDachMutation(slug, (path, id: number) => postJSON<DachRoster>(`${path}/${id}/leave`, {}));
+
+export const useDachUploadPhoto = (slug: string) =>
+  useDachMutation(slug, (path, v: { id: number; file: File }) => postFile<DachRoster>(`${path}/${v.id}/photo`, v.file));
+
+export const useDachDeletePhoto = (slug: string) => useDachMutation(slug, (path, id: number) => postJSON<DachRoster>(`${path}/${id}/photo/delete`, {}));
 
 export const useDachPhotoConsent = (slug: string) =>
   useDachMutation(slug, (path, v: { id: number; consent: boolean }) =>

@@ -90,6 +90,7 @@ func TestManagerDACHDeputies(t *testing.T) {
 	wantStatus(t, get(t, f.a, rosterPath+"/candidates?q=Person", deputy...), http.StatusOK, "")
 	wantStatus(t, post(t, f.a, rosterPath+"/join", `{"player":7}`, deputy...), http.StatusOK, "")
 	wantStatus(t, post(t, f.a, rosterPath+"/country", `{"country":"AT"}`, deputy...), http.StatusForbidden, "forbidden")
+	wantStatus(t, post(t, f.a, rosterPath+"/7/photo/delete", `{}`, deputy...), http.StatusOK, "")
 
 	mine := decode[dachDeputiesResponse](t, get(t, f.a, base, deputy...).Body.Bytes())
 	if mine.CanEdit || len(mine.Candidates) != 0 || !slices.Equal(mine.Mine, []string{"roster", "schedule"}) || len(mine.Deputies) != 1 {
@@ -113,6 +114,7 @@ func TestManagerDACHDeputies(t *testing.T) {
 	}
 	wantStatus(t, get(t, f.a, rosterPath+"/candidates?q=Person", deputy...), http.StatusForbidden, "forbidden")
 	wantStatus(t, post(t, f.a, rosterPath+"/join", `{"player":8}`, deputy...), http.StatusForbidden, "forbidden")
+	wantStatus(t, post(t, f.a, rosterPath+"/7/photo/delete", `{}`, deputy...), http.StatusForbidden, "forbidden")
 
 	wantStatus(t, post(t, f.a, base+"/x/revoke", `{}`, f.manager...), http.StatusNotFound, "not_found")
 	rec = post(t, f.a, base+"/"+strconv.FormatInt(dep.ID, 10)+"/revoke", `{}`, f.manager...)

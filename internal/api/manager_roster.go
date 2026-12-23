@@ -365,7 +365,7 @@ func (a *API) managerRosterPhotoConsent(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		return err
 	}
-	if err := a.store.SetTeamPlayerPhotoConsent(r.Context(), teamID, playerID, false, consent, &accountFrom(r).ID, a.now()); err != nil {
+	if err := a.store.SetTeamPlayerPhotoConsent(r.Context(), teamID, playerID, consent, &accountFrom(r).ID, a.now()); err != nil {
 		return rosterError(err)
 	}
 	return a.writeManagerRoster(w, r, teamID)

@@ -48,6 +48,11 @@ function Header({ d }: { d: PlayerDetail }) {
             <span className="text-muted">{t.noTeam}</span>
           )}
         </div>
+        {!team && d.player.imageUrl && (
+          <p className="mt-2 text-xs text-muted">
+            {t.photoRemoval} <Link to="/mitmachen">{t.photoRemovalLink}</Link>
+          </p>
+        )}
       </div>
     </div>
   );

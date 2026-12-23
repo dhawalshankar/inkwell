@@ -1,9 +1,9 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { hashKey, keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getJSON, postFile, postJSON } from "./client";
 import type { DeckCheck, DeckProblem } from "./managerDecks";
 import type { Standing, Tournament } from "./quali";
 
-export type QualiPlayer = { id: number; slug: string; name: string; nickname: string | null; photoUrl: string | null; hasDeck: boolean; editable: boolean };
+export type QualiPlayer = { id: number; slug: string; name: string; nickname: string | null; photoUrl: string | null; photoConsent: boolean; hasDeck: boolean; editable: boolean };
 
 export type QualiDeck = {
   slot: number;
@@ -80,7 +80,8 @@ function useQualiMutation<V>(slug: string, fn: (path: string, vars: V) => Promis
     mutationFn: (vars: V) => fn(base(slug), vars),
     onSuccess: (body) => {
       client.setQueryData(key(slug), body);
-      void client.invalidateQueries({ queryKey: ["tournament-current"] });
+      const hash = hashKey(key(slug));
+      void client.invalidateQueries({ predicate: (q) => q.queryHash !== hash && q.queryKey[0] !== "auth" });
     },
   });
 }
@@ -99,6 +100,11 @@ export const useQualiUploadPhoto = (slug: string) =>
   useQualiMutation(slug, (p, { id, file }: { id: number; file: File }) => postFile<ManagerQuali>(`${p}/players/${id}/photo`, file));
 
 export const useQualiDeletePhoto = (slug: string) => useQualiMutation(slug, (p, id: number) => postJSON<ManagerQuali>(`${p}/players/${id}/photo/delete`, {}));
+
+export const useQualiPhotoConsent = (slug: string) =>
+  useQualiMutation(slug, (p, v: { id: number; consent: boolean }) =>
+    postJSON<ManagerQuali>(`${p}/players/${v.id}/photo-consent`, { consent: v.consent, over16: v.consent }),
+  );
 
 export const useQualiSaveDeck = (slug: string) =>
   useQualiMutation(slug, (p, { slot, ...v }: { slot: number; player: number; name: string; list: string; force?: boolean }) =>
