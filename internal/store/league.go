@@ -13,6 +13,8 @@ type Season struct {
 	ID      int64  `json:"id"`
 	Name    string `json:"name"`
 	Current bool   `json:"current"`
+	// A season under the 2027 concept, whose levels are Liga 1 and Liga 2.
+	DACH bool `json:"dach2027"`
 	// The format's own in a dach2027 season, whatever its settings say.
 	Rules league.Rules `json:"-"`
 }
@@ -25,6 +27,7 @@ func scanSeason(row interface{ Scan(...any) error }) (Season, error) {
 	var format string
 	err := row.Scan(&se.ID, &se.Name, &se.Current, &se.Rules.PlayoffDivisions, &se.Rules.DirectMoves, &format, &se.Rules.Expansion)
 	if format == string(league.FormatDACH2027) {
+		se.DACH = true
 		se.Rules = league.DACH2027Rules
 	}
 	return se, err

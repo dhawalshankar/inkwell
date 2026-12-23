@@ -271,7 +271,7 @@ const time = (m: ManagerMatch) => (m.scheduledAt ? Date.parse(m.scheduledAt) : N
 function Matches({ data }: { data: ManagerTeam }) {
   const upcoming = data.matches.filter((m) => !m.hasResult).sort((a, b) => time(a) - time(b));
   const results = data.matches.filter((m) => m.hasResult).sort((a, b) => time(b) - time(a));
-  const aside = data.season && <span className="text-sm text-muted">{t.matches.season(data.season.name, data.division)}</span>;
+  const aside = data.season && <span className="text-sm text-muted">{t.matches.season(data.season.name, data.division ? de.levels(data.dach2027).name(data.division) : null)}</span>;
   return (
     <Panel title={t.matches.title} aside={aside}>
       {!data.season ? (

@@ -77,7 +77,7 @@ export function ResultList() {
                     </thead>
                     <tbody>
                       {data.matches.map((m) => (
-                        <ResultListRow key={m.id} m={m} />
+                        <ResultListRow key={m.id} m={m} dach={data.season?.dach2027} />
                       ))}
                     </tbody>
                   </Table>
@@ -91,7 +91,7 @@ export function ResultList() {
   );
 }
 
-function ResultListRow({ m }: { m: ResultRow }) {
+function ResultListRow({ m, dach }: { m: ResultRow; dach: boolean | undefined }) {
   const state = rowState(m);
   const date = m.scheduledAt ? formatMatchDate(m.scheduledAt) : null;
   const shown = m.hasResult || m.isLive || m.gamesA + m.gamesB > 0;
@@ -105,7 +105,7 @@ function ResultListRow({ m }: { m: ResultRow }) {
           {m.imported && <ImportedBadge hint={t.importedHint} />}
         </div>
         <div className="text-xs text-muted">
-          {where(m)} · {t.division(m.division)}
+          {where(m)} · {de.levels(dach).name(m.division)}
           <span className="sm:hidden">{date && ` · ${date}`}</span>
         </div>
       </TD>

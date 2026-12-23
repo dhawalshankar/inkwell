@@ -31,6 +31,8 @@ type newsMatch struct {
 	// As in matchListItem.
 	Winner    *string            `json:"winner"`
 	DecidedBy store.DachDecision `json:"decidedBy,omitempty"`
+	// A match of a dach2027 season, whose divisions are called Liga 1 and Liga 2.
+	DACH bool `json:"dach2027"`
 }
 
 // newsRecap is one matchday's recap, built from its finished, published matches.
@@ -116,13 +118,17 @@ func recapText(no, scheduled int, matches []store.MatchSummary) (headline, intro
 		divs[i] = strconv.Itoa(d)
 	}
 
+	level := "Division"
+	if matches[0].IsDuel {
+		level = "Liga"
+	}
 	if len(matches) < scheduled {
-		intro = fmt.Sprintf("Vom %d. Spieltag sind %d von %s gespielt, in Division %s.",
-			no, len(matches), plural(scheduled, "Match", "Matches"), joinAnd(divs))
+		intro = fmt.Sprintf("Vom %d. Spieltag sind %d von %s gespielt, in %s %s.",
+			no, len(matches), plural(scheduled, "Match", "Matches"), level, joinAnd(divs))
 	} else if len(matches) == 1 {
-		intro = fmt.Sprintf("Am %d. Spieltag wurde 1 Match in Division %s gespielt.", no, joinAnd(divs))
+		intro = fmt.Sprintf("Am %d. Spieltag wurde 1 Match in %s %s gespielt.", no, level, joinAnd(divs))
 	} else {
-		intro = fmt.Sprintf("Am %d. Spieltag wurden %d Matches in Division %s gespielt.", no, len(matches), joinAnd(divs))
+		intro = fmt.Sprintf("Am %d. Spieltag wurden %d Matches in %s %s gespielt.", no, len(matches), level, joinAnd(divs))
 	}
 	winner, loser, w, l := best.TeamA.Name, best.TeamB.Name, best.GamesA, best.GamesB
 	if best.Winner() == "b" {
@@ -186,7 +192,7 @@ func newsRecaps(matchdays []store.Matchday, matches []store.MatchSummary) []news
 				Division: strconv.Itoa(m.Division), MatchDate: localMatchDate(m.ScheduledAt),
 				ID: m.ID, SlugA: m.TeamA.Slug, SlugB: m.TeamB.Slug, LogoA: logoSlug(m.TeamA), LogoB: logoSlug(m.TeamB),
 				DivisionNo: m.Division, Overtime: m.Overtime, Awarded: m.Awarded,
-				Winner: matchWinner(m), DecidedBy: m.DecidedBy,
+				Winner: matchWinner(m), DecidedBy: m.DecidedBy, DACH: m.IsDuel,
 			})
 		}
 		out = append(out, r)

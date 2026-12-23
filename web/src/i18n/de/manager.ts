@@ -56,7 +56,7 @@ export const manager = {
     results: "Ergebnisse",
     none: "Für diese Saison sind noch keine Spiele angesetzt.",
     noSeason: "Das Team spielt in der aktuellen Saison nicht mit.",
-    season: (name: string, division: number | null) => (division ? `${name} · Division ${division}` : name),
+    season: (name: string, division: string | null) => [name, division].filter(Boolean).join(" · "),
     against: (team: string) => `gegen ${team}`,
     unpublished: "Ergebnis noch nicht veröffentlicht",
     judge: (name: string) => `Judge: ${name}`,

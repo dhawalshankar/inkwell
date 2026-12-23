@@ -4,7 +4,7 @@ export const adminTransition = {
   transition: {
     section: "Saisonübergang",
     intro:
-      "Friert die fertige Tabelle der regulären Saison ein, nimmt die offizielle Quali-Platzierung auf und trägt beide Relegationen ein. Danach werden die Divisionen der nächsten Saison einmalig und vollständig veröffentlicht.",
+      "Friert die fertige Tabelle der regulären Saison ein, nimmt die offizielle Quali-Platzierung auf und trägt beide Relegationen ein. Danach werden die Ligen der nächsten Saison einmalig und vollständig veröffentlicht.",
     noSeason: "Es gibt noch keine Saison.",
     kinds: {
       expansion_2027: "Erweiterung 2027 (10 → 12 Teams)",
@@ -31,7 +31,6 @@ export const adminTransition = {
     } satisfies Record<TransitionStaleReason, (teams: string[]) => string>,
     staleAction:
       "So lässt sich der Übergang nicht veröffentlichen. Verwirf ihn und friere die Tabelle neu ein, sobald die reguläre Saison wieder vollständig ist. Quali-Platzierung und Relegationsergebnisse musst du danach erneut eintragen.",
-    division: (n: number) => `Liga ${n}`,
     row: (r: TransitionRow) => `${r.rank}. ${r.name} · ${r.points} Punkte`,
     qualifierTitle: "Quali-Platzierung",
     qualifierHint: (n: number) =>
@@ -128,7 +127,7 @@ export const adminTransition = {
     draftResultBadge: "Entwurf, nicht veröffentlicht",
     draftResultHint: "Vorläufige Einteilung aus eingefrorener Tabelle, Quali-Platzierung und Relegationen. Die nächste Saison übernimmt sie erst mit der Veröffentlichung.",
     projectionBadge: "Vorschau",
-    publishedResultHint: (at: string) => `Diese Divisionen wurden am ${at} in die nächste Saison eingetragen und bleiben so.`,
+    publishedResultHint: (at: string) => `Diese Ligen wurden am ${at} in die nächste Saison eingetragen und bleiben so.`,
     fixed: "Sicher dabei",
     tieSlot: (tie: string) => `+ Sieger ${tie}`,
     tieLoserSlot: (tie: string) => `+ Verlierer ${tie}`,
@@ -143,7 +142,7 @@ export const adminTransition = {
       tie_stale: "Eine eingetragene Relegation passt nicht mehr zum Ergebnis ihres Spiels. Übernimm das aktuelle Ergebnis.",
     } satisfies Record<TransitionBlocker, string>,
     publishButton: "Veröffentlichen",
-    publishTitle: (to: string) => `Divisionen für ${to} veröffentlichen?`,
+    publishTitle: (to: string) => `Ligen für ${to} veröffentlichen?`,
     publishHint: "Trägt je 12 Teams in Liga 1 und 2 ein. Das geht nur einmal und lässt sich hier nicht rückgängig machen.",
     publishTyped: "Zur Bestätigung den Namen der nächsten Saison eingeben",
     publishedToast: (n: number, kept: number) => `${n} Teams eingetragen${kept ? `, ${kept} waren schon richtig` : ""}`,

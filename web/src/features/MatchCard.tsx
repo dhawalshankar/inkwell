@@ -58,7 +58,7 @@ export function MatchCard({ match, highlight }: { match: MatchListItem; highligh
       )}
     >
       <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-        <span>{de.table.division(match.divisionNo)}</span>
+        <span>{de.levels(match.dach2027).name(match.divisionNo)}</span>
         {match.stageLabel && <span>· {match.stageLabel}</span>}
         <span className="tabular-nums">· {date ?? s.noDate}</span>
         <span className="ml-auto flex items-center gap-1.5">

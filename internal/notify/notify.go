@@ -435,7 +435,7 @@ func matchName(m store.MatchSummary) string {
 	if label == "" && m.MatchdayNo != nil {
 		label = "Spieltag " + strconv.Itoa(*m.MatchdayNo)
 	}
-	return fmt.Sprintf("Division %d, %s", m.Division, label)
+	return m.DivisionName() + ", " + label
 }
 
 // league is the Discord side: results, complete matchdays, news posts and

@@ -190,6 +190,16 @@ test("before the league grows nobody goes down directly", async () => {
   expect(screen.getByRole("region", { name: "Division 2 und Qualifikation" })).toHaveTextContent(/Scheidet aus—/);
 });
 
+test("a Season 4 table and its relegation speak of Liga 1 and Liga 2", async () => {
+  stubAPI({ "/api/table/1": { ...table(1, div1), division: "Liga 1", format: "dach2027" }, "/api/public/postseason": postseason({ format: "dach2027" }) });
+  renderWithProviders(<Tabelle />, { route: "/tabelle" });
+  await screen.findByRole("region", { name: "Liga 1" });
+  expect(within(screen.getByRole("tablist", { name: "Ligen" })).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Liga 1", "Liga 2"]);
+  expect(await screen.findByRole("region", { name: "Liga 1 und 2" })).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Liga 2 und Qualifikation" })).toBeInTheDocument();
+  expect(document.body).not.toHaveTextContent("Division ");
+});
+
 test("a Season 4 bracket has no third-place match", async () => {
   stubAPI({ "/api/table/1": table(1, div1), "/api/public/postseason": postseason({ format: "dach2027" }) });
   renderWithProviders(<Tabelle />, { route: "/tabelle" });

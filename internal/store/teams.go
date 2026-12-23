@@ -122,7 +122,7 @@ func (s *Store) TeamProfile(ctx context.Context, slug string) (*TeamProfile, err
 	}
 
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT s.id, s.name, s.is_current, s.playoff_divisions, s.direct_moves, st.division, st.is_qualifier
+		SELECT s.id, s.name, s.is_current, s.competition_format IS 'dach2027', s.playoff_divisions, s.direct_moves, st.division, st.is_qualifier
 		FROM season_teams st JOIN seasons s ON s.id = st.season_id
 		WHERE st.team_id = ?
 		ORDER BY s.starts_on DESC, s.id DESC`, p.ID)
@@ -132,7 +132,7 @@ func (s *Store) TeamProfile(ctx context.Context, slug string) (*TeamProfile, err
 	defer rows.Close()
 	for rows.Next() {
 		var ts TeamSeason
-		err := rows.Scan(&ts.Season.ID, &ts.Season.Name, &ts.Season.Current, &ts.Season.Rules.PlayoffDivisions,
+		err := rows.Scan(&ts.Season.ID, &ts.Season.Name, &ts.Season.Current, &ts.Season.DACH, &ts.Season.Rules.PlayoffDivisions,
 			&ts.Season.Rules.DirectMoves, &ts.Division, &ts.IsQualifier)
 		if err != nil {
 			return nil, err

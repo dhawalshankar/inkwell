@@ -267,7 +267,7 @@ func TestGenerateScheduleEvenDivision(t *testing.T) {
 	if n != 6 {
 		t.Fatalf("%d matches, want 6", n)
 	}
-	if action, target, detail := lastAudit(t, s); action != "schedule.generate" || target != "Saison 3, Div 1" ||
+	if action, target, detail := lastAudit(t, s); action != "schedule.generate" || target != "Saison 3, Division 1" ||
 		detail != `{"created":6,"skipped":0,"unplaced":0}` {
 		t.Fatalf("audit = %s %s %s", action, target, detail)
 	}

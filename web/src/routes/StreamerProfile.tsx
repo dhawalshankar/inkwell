@@ -39,7 +39,7 @@ export default function StreamerProfile() {
 }
 
 function MatchRow({ m }: { m: StreamedMatch }) {
-  const where = [m.division !== null ? t.division(m.division) : null, m.spieltag !== null ? t.matchday(m.spieltag) : null].filter(Boolean).join(" · ");
+  const where = [m.division !== null ? de.levels(m.dach2027).name(m.division) : null, m.spieltag !== null ? t.matchday(m.spieltag) : null].filter(Boolean).join(" · ");
   return (
     <TR>
       <TD align="left">{m.date ? formatShortDay(m.date) : t.noDate}</TD>

@@ -18,6 +18,7 @@ import { content } from "./de/content";
 import { decks } from "./de/decks";
 import { judge } from "./de/judge";
 import { league } from "./de/league";
+import { levels } from "./de/levels";
 import { manager } from "./de/manager";
 import { managerDecks } from "./de/managerDecks";
 import { managerSchedule } from "./de/managerSchedule";
@@ -49,4 +50,4 @@ import { adminTransition } from "./de/adminTransition";
 import { adminDachRosters } from "./de/adminDachRosters";
 import { adminPlayerAccount } from "./de/adminPlayerAccount";
 
-export const de = { ...shell, ...extras, ...content, ...contact, ...consent, ...league, ...matchDach, ...teams, ...players, ...decks, ...stats, ...quali, auth, oldLink, demo, room, duel, judge, streamer, streams, caster, overlay, community, manager: { ...manager, ...managerDecks, ...managerSchedule, ...managerSurveys, ...managerQuali }, admin: { ...admin, ...adminTeams, ...adminSchedule, ...adminResults, ...adminPlayoffs, ...adminWarnings, ...adminContent, ...adminAnalytics, ...adminSeasonFormat, ...adminSurveys, ...adminJudges, ...adminStreamers, ...adminExtras, ...adminCommunity, ...adminQuali, ...adminQualiBo3s, ...adminQualiRating, ...adminJobs, ...adminIntegrations, ...adminTransition, ...adminDachRosters, playerAccount: adminPlayerAccount } };
+export const de = { ...shell, ...extras, ...content, ...contact, ...consent, ...league, ...matchDach, ...teams, ...players, ...decks, ...stats, ...quali, levels, auth, oldLink, demo, room, duel, judge, streamer, streams, caster, overlay, community, manager: { ...manager, ...managerDecks, ...managerSchedule, ...managerSurveys, ...managerQuali }, admin: { ...admin, ...adminTeams, ...adminSchedule, ...adminResults, ...adminPlayoffs, ...adminWarnings, ...adminContent, ...adminAnalytics, ...adminSeasonFormat, ...adminSurveys, ...adminJudges, ...adminStreamers, ...adminExtras, ...adminCommunity, ...adminQuali, ...adminQualiBo3s, ...adminQualiRating, ...adminJobs, ...adminIntegrations, ...adminTransition, ...adminDachRosters, playerAccount: adminPlayerAccount } };

@@ -22,7 +22,7 @@ function groups(teams: TeamListItem[]): Group[] {
   }
   const out: Group[] = [...byDivision]
     .sort(([a], [b]) => a - b)
-    .map(([d, list]) => ({ key: `division-${d}`, title: de.table.division(d), teams: list }));
+    .map(([d, list]) => ({ key: `division-${d}`, title: list[0].division, teams: list }));
   if (qualifier.length) out.push({ key: "qualifikation", title: t.qualifier, teams: qualifier });
   if (archive.length) out.push({ key: "archiv", title: t.archive, hint: t.archiveHint, teams: archive });
   return out;

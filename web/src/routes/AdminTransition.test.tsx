@@ -96,6 +96,8 @@ test("the qualifier ranking needs every rank before it can be finalized", async 
   const user = userEvent.setup();
   render();
   expect(await screen.findByText("1. Team a1 · 27 Punkte")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Division 1" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Liga 1" })).toBeNull();
   expect(screen.getByText("Die Quali-Platzierung ist noch nicht festgeschrieben.")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Veröffentlichen" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Festschreiben" })).toBeDisabled();
@@ -168,7 +170,7 @@ test("publishing asks for the season's name and happens once", async () => {
   render();
   expect(await screen.findByText("Sieger: Team a10")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Veröffentlichen" }));
-  const dialog = within(await screen.findByRole("dialog", { name: "Divisionen für Saison 4 veröffentlichen?" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Ligen für Saison 4 veröffentlichen?" }));
   const confirm = dialog.getByRole("button", { name: "Veröffentlichen" });
   expect(confirm).toBeDisabled();
   await user.type(dialog.getByLabelText(/Namen der nächsten Saison/), "Saison 4");

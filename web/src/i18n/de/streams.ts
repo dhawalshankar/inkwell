@@ -43,7 +43,6 @@ export const streams = {
   channels: { ltd1: "Liga-Kanal 1", ltd2: "Liga-Kanal 2", own: "Eigener Kanal" },
   noDate: "Termin offen",
   matchday: (no: string | number) => `Spieltag ${no}`,
-  division: (no: string | number) => `Division ${no}`,
   featured: {
     live: "Live im Stream",
     next: "Nächster Stream",

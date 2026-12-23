@@ -81,6 +81,8 @@ type judgeMatchJSON struct {
 	Streamer  *string       `json:"streamer"`
 	StreamURL *string       `json:"streamUrl"`
 	VodURL    *string       `json:"vodUrl"`
+	// Set for a dach2027 match only, whose division is Liga 1 or Liga 2.
+	Format string `json:"format,omitempty"`
 }
 
 type judgeRefJSON struct {
@@ -104,7 +106,7 @@ func (a *API) toJudgeMatches(list []store.JudgeMatch, judgeID int64) []judgeMatc
 	for i, m := range list {
 		mine := m.JudgeID != nil && *m.JudgeID == judgeID
 		out[i] = judgeMatchJSON{
-			ID: m.ID, Stage: m.Stage, Division: m.Division, ScheduledAt: m.ScheduledAt,
+			ID: m.ID, Format: streamFormat(m.DACH), Stage: m.Stage, Division: m.Division, ScheduledAt: m.ScheduledAt,
 			TeamA: teamRefJSON{m.TeamA.Slug, m.TeamA.Name}, TeamB: teamRefJSON{m.TeamB.Slug, m.TeamB.Name},
 			HasResult: m.HasResult, Fits: m.Fits, CanRelease: mine && m.CanRelease(a.now()), Published: m.Published,
 			Claimable: m.JudgeID == nil && !m.HasResult && m.ScheduledAt != nil && *m.ScheduledAt > now,

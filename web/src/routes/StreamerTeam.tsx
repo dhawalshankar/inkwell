@@ -68,7 +68,7 @@ function streamWhen(s: PublicStream) {
 }
 
 function streamWhere(s: PublicStream) {
-  return [s.division ? t.division(s.division) : null, s.spieltag ? t.matchday(s.spieltag) : null].filter(Boolean).join(" · ");
+  return [s.division ? de.levels(s.dach2027).name(s.division) : null, s.spieltag ? t.matchday(s.spieltag) : null].filter(Boolean).join(" · ");
 }
 
 function StreamRow({ stream: s, next }: { stream: PublicStream; next: boolean }) {

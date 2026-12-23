@@ -19,9 +19,9 @@ type playerTeam struct {
 	DivisionNo int    `json:"divisionNo"`
 }
 
-func newPlayerTeam(s store.RosterSpot) playerTeam {
+func newPlayerTeam(s store.RosterSpot, dach bool) playerTeam {
 	return playerTeam{Name: s.Team.Name, Short: s.TeamShort, LogoSlug: logoSlug(s.Team), Slug: s.Team.Slug,
-		Division: divisionLabel(s.Division), DivisionNo: s.Division}
+		Division: league.DivisionName(s.Division, dach), DivisionNo: s.Division}
 }
 
 type playerListItem struct {
@@ -59,7 +59,7 @@ func (a *API) players(w http.ResponseWriter, r *http.Request) error {
 		}
 		for _, p := range list {
 			resp.Players = append(resp.Players, playerListItem{Slug: p.Slug, Name: p.Name, Role: p.Role, ImageURL: photoURL(p.Player),
-				Team: newPlayerTeam(p.RosterSpot), Nickname: p.Nickname, RosterRole: p.RosterRole})
+				Team: newPlayerTeam(p.RosterSpot, sc.selected.DACH), Nickname: p.Nickname, RosterRole: p.RosterRole})
 		}
 	}
 	writeJSON(w, resp)
@@ -193,10 +193,10 @@ func (a *API) player(w http.ResponseWriter, r *http.Request) error {
 		TeamHistory: []teamHistoryEntry{}, InkPlay: []inkPlay{}, Recent: []recentTable{}, GeneratedAt: time.Now().UnixMilli(),
 	}
 	for _, h := range p.History {
-		resp.TeamHistory = append(resp.TeamHistory, teamHistoryEntry{Season: h.Season.ID, Team: newPlayerTeam(h),
+		resp.TeamHistory = append(resp.TeamHistory, teamHistoryEntry{Season: h.Season.ID, Team: newPlayerTeam(h, h.Season.DACH),
 			Role: p.Role, IsCurrent: h.Season.Current, SeasonName: h.Season.Name, RosterRole: h.RosterRole})
 		if h.Season.Current {
-			t := newPlayerTeam(h)
+			t := newPlayerTeam(h, h.Season.DACH)
 			resp.CurrentTeam = &t
 		}
 	}

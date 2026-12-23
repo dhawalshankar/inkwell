@@ -31,6 +31,7 @@ export type MatchListItem = {
   slugA: string;
   slugB: string;
   divisionNo: number;
+  dach2027?: boolean;
   stage: Stage;
   matchdayId: number | null;
   status: MatchStatus;

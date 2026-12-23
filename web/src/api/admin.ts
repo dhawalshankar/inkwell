@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { SeasonOption } from "./table";
 import type { CardSet, SeasonFormat } from "./adminSeasonFormat";
 import type { Role } from "./auth";
 import type { Consent, teamLinkKeys } from "./manager";
@@ -163,8 +164,8 @@ export type AdminMatchday = MatchdaySettings & {
 
 export type AdminMatchdays = {
   // The season shown; null only while there is no season.
-  season: { id: number; name: string; current: boolean } | null;
-  seasons: { id: number; name: string; current: boolean }[];
+  season: SeasonOption | null;
+  seasons: SeasonOption[];
   matchdays: AdminMatchday[];
   sets: { no: number; name: string }[];
 };
@@ -323,8 +324,8 @@ export type AdminTeam = TeamSettings & {
 };
 
 export type AdminTeams = {
-  season: { id: number; name: string; current: boolean } | null;
-  seasons: { id: number; name: string; current: boolean }[];
+  season: SeasonOption | null;
+  seasons: SeasonOption[];
   teams: AdminTeam[];
   // The season keeps its rosters in /admin/kader, not /admin/spieler.
   dach2027?: boolean;
@@ -409,10 +410,10 @@ export type AdminPlayer = PlayerSettings & {
 };
 
 export type AdminPlayers = {
-  season: { id: number; name: string; current: boolean } | null;
+  season: SeasonOption | null;
   // Another import run replaces this season's rosters.
   seasonImported: boolean;
-  seasons: { id: number; name: string; current: boolean }[];
+  seasons: SeasonOption[];
   // The teams playing the season shown, by division.
   teams: { id: number; slug: string; name: string; division: number }[];
   players: AdminPlayer[];
@@ -476,7 +477,7 @@ type Named = { id: number; slug: string; name: string };
 
 export type AdminOverview = {
   // The season the team, roster and matchday lists are for; null while there is none.
-  season: { id: number; name: string; current: boolean } | null;
+  season: SeasonOption | null;
   teamsWithoutLogo: Named[];
   shortRosters: (Named & { players: number })[];
   minRoster: number;

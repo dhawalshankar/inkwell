@@ -48,6 +48,7 @@ export type ManagerTeam = {
   } & TeamLinks;
   season: { id: number; name: string } | null;
   division: number | null;
+  dach2027?: boolean;
   roster: { slug: string; name: string; role: RosterRole }[];
   matches: ManagerMatch[];
   onboarding: OnboardingStep[];

@@ -152,6 +152,7 @@ export default function Statistik() {
 
   const data = query.data;
   const options = data?.seasonOptions ?? [];
+  const level = de.levels(data?.format === "dach2027");
   // A set narrows the matchdays to its own.
   const sets = data?.availableSets ?? [];
   const matchdays = filters.set ? (sets.find((s) => s.setNumber === filters.set)?.spieltage ?? []) : (data?.availableSpieltage ?? []);
@@ -181,10 +182,10 @@ export default function Statistik() {
         <Card className="mb-6 flex flex-wrap items-end gap-4 p-4">
           {data.divisions.length > 1 && (
             <Select
-              label={t.division}
+              label={level.one}
               value={filters.division ? String(filters.division) : all}
               onValueChange={(v) => update({ division: choice(v) })}
-              options={[{ value: all, label: t.allDivisions }, ...data.divisions.map((d) => ({ value: String(d), label: de.table.division(d) }))]}
+              options={[{ value: all, label: level.all }, ...data.divisions.map((d) => ({ value: String(d), label: level.name(d) }))]}
             />
           )}
           {sets.length > 1 && (

@@ -133,6 +133,8 @@ type matchListItem struct {
 	// How a dach2027 duel was decided (matchDachResult); its winsA and winsB
 	// are tables won.
 	DecidedBy store.DachDecision `json:"decidedBy,omitempty"`
+	// A match of a dach2027 season, whose divisions are called Liga 1 and Liga 2.
+	DACH bool `json:"dach2027"`
 }
 
 func matchWinner(m store.MatchSummary) *string {
@@ -166,7 +168,7 @@ func newMatchListItem(m store.MatchSummary) matchListItem {
 		HasResult: m.Final(), Season: m.SeasonID,
 		SlugA: m.TeamA.Slug, SlugB: m.TeamB.Slug, DivisionNo: m.Division, Stage: m.Stage, MatchdayID: m.MatchdayID,
 		Status: status(m), ScheduledAt: m.ScheduledAt, VodURL: m.VodURL, Deciders: m.Deciders, Overtime: m.Overtime,
-		Winner: matchWinner(m), DecidedBy: m.DecidedBy,
+		Winner: matchWinner(m), DecidedBy: m.DecidedBy, DACH: m.IsDuel,
 	}
 }
 
@@ -377,7 +379,7 @@ func newMatchDeck(d store.Deck) matchDeck {
 func newMatchDetail(m *store.MatchDetail, matchDecks []store.Deck) matchDetailResponse {
 	resp := matchDetailResponse{
 		Mode: "preview", ID: m.ID, TeamA: newMatchTeam(m.TeamA), TeamB: newMatchTeam(m.TeamB),
-		Division: strconv.Itoa(m.Division), DivisionLabel: divisionLabel(m.Division), Spieltag: spieltag(m.MatchSummary),
+		Division: strconv.Itoa(m.Division), DivisionLabel: m.DivisionName(), Spieltag: spieltag(m.MatchSummary),
 		MatchDate: localMatchDate(m.ScheduledAt), IsPlayoff: isPlayoff(m.Stage), Tables: []matchTable{},
 		StreamURL: m.StreamURL, IsLive: m.IsLive, Decks: map[string][]matchDeck{"a": {}, "b": {}},
 		GeneratedAt: time.Now().UnixMilli(),
@@ -448,7 +450,7 @@ func (a *API) MatchTitle(r *http.Request, id int64) (title, description string, 
 	} else if m.MatchdayNo != nil {
 		parts = append(parts, "Spieltag "+strconv.Itoa(*m.MatchdayNo))
 	}
-	parts = append(parts, divisionLabel(m.Division))
+	parts = append(parts, m.DivisionName())
 	if m.Format == string(league.FormatDACH2027) {
 		resp := matchDetailResponse{}
 		applyDach(&resp, m, league.DefaultDACH2027Policy())

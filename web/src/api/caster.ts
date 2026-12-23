@@ -37,6 +37,7 @@ export type Briefing = {
     stage: Stage;
     matchday: string | null;
     division: number | null;
+    dach2027?: boolean;
     scheduledAt: string | null;
     streamUrl: string | null;
     phase: RoomPhase | null;

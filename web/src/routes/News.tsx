@@ -91,6 +91,7 @@ function MatchRow({ m, headline }: { m: NewsMatch; headline: boolean }) {
 function RecapCard({ recap }: { recap: NewsRecap }) {
   const range = formatDayRange(recap.dateFrom, recap.dateTo);
   const divisions = [...new Set(recap.matches.map((m) => m.divisionNo))].sort((a, b) => a - b);
+  const level = de.levels(recap.matches[0]?.dach2027);
   return (
     <Card>
       <article aria-labelledby={`recap-${recap.matchdayId}`}>
@@ -105,8 +106,8 @@ function RecapCard({ recap }: { recap: NewsRecap }) {
           </h3>
           <p className="text-muted">{recap.intro}</p>
           {divisions.map((d) => (
-            <section key={d} aria-label={de.table.division(d)}>
-              {divisions.length > 1 && <h4 className="mb-1 px-2 text-xs font-medium text-muted">{de.table.division(d)}</h4>}
+            <section key={d} aria-label={level.name(d)}>
+              {divisions.length > 1 && <h4 className="mb-1 px-2 text-xs font-medium text-muted">{level.name(d)}</h4>}
               <ul className="space-y-0.5">
                 {recap.matches
                   .filter((m) => m.divisionNo === d)

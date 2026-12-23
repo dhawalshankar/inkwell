@@ -145,6 +145,7 @@ export default function Kalender() {
   const divisions = useMemo(() => [...new Set((data?.matches ?? []).map((m) => m.divisionNo))].sort((a, b) => a - b), [data]);
   const teamName = teams.find(([slug]) => slug === team)?.[1];
   const options = data?.seasonOptions ?? [];
+  const level = de.levels(options.find((o) => o.id === data?.season)?.dach2027);
 
   return (
     <>
@@ -171,10 +172,10 @@ export default function Kalender() {
         <Card className="mb-8 flex flex-wrap items-end gap-4 p-4">
           {divisions.length > 1 && (
             <Select
-              label={t.division}
+              label={level.one}
               value={division === undefined ? all : String(division)}
               onValueChange={(v) => update({ division: v === all ? undefined : Number(v), team: undefined })}
-              options={[{ value: all, label: t.allDivisions }, ...divisions.map((d) => ({ value: String(d), label: de.table.division(d) }))]}
+              options={[{ value: all, label: level.all }, ...divisions.map((d) => ({ value: String(d), label: level.name(d) }))]}
             />
           )}
           <Select

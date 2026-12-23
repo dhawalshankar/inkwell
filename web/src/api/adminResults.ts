@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { SeasonOption } from "./table";
 import { getJSON, postJSON } from "./client";
 import type { DuelDecision, Matchday, Stage } from "./matches";
 
 export type ResultStatus = "alle" | "offen" | "unveroeffentlicht";
 
-type Season = { id: number; name: string; current: boolean };
+type Season = SeasonOption;
 export type ResultTeam = { id: number; name: string; slug: string };
 
 export type ResultRow = {

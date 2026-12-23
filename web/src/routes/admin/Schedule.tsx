@@ -85,10 +85,10 @@ export default function Schedule() {
                 <div className="flex flex-wrap gap-3">
                   <SeasonPicker seasons={data.seasons} value={data.season.id} resets={["division"]} />
                   <Select
-                    label={t.divisionFilter}
+                    label={de.levels(data.season.dach2027).one}
                     value={division ? String(division) : "all"}
                     onValueChange={pickDivision}
-                    options={[{ value: "all", label: t.allDivisions }, ...divisionsOf(data).map((n) => ({ value: String(n), label: t.division(n) }))]}
+                    options={[{ value: "all", label: de.levels(data.season.dach2027).all }, ...divisionsOf(data).map((n) => ({ value: String(n), label: de.levels(data.season?.dach2027).name(n) }))]}
                   />
                 </div>
                 {data.matchdays.length > 0 && (
@@ -156,7 +156,7 @@ const blockedDelete = (m: ScheduleMatch) =>
 
 function MatchTable({ data, season, division, dialog }: { data: Data; season: Season; division?: number; dialog: DialogControl<Dialogs> }) {
   const matches = division ? data.matches.filter((m) => m.teamA.division === division) : data.matches;
-  if (matches.length === 0) return <EmptyState title={division ? t.emptyDivision : t.empty} />;
+  if (matches.length === 0) return <EmptyState title={division ? t.emptyDivision(de.levels(season.dach2027).one) : t.empty} />;
   return (
     <AdminTable
       head={
@@ -320,7 +320,7 @@ function MatchDialog({ data, season, match, division, onDone }: { data: Data; se
   const shown = division ? data.teams.filter((x) => x.division === division) : data.teams;
   const teamGroups = (teams: Data["teams"]) =>
     [...new Set(teams.map((x) => x.division))].map((d) => ({
-      label: t.division(d),
+      label: de.levels(season.dach2027).name(d),
       options: teams.filter((x) => x.division === d).map((x) => ({ value: String(x.id), label: x.name })),
     }));
   const optionsB = teamA ? data.teams.filter((x) => x.division === teamA.division && x.id !== teamA.id) : shown;
@@ -348,7 +348,7 @@ function MatchDialog({ data, season, match, division, onDone }: { data: Data; se
   return (
     <DialogContent
       title={match ? t.editTitle(match.teamA.name, match.teamB.name) : t.createTitle}
-      description={match ? t.editIntro : t.createIntro}
+      description={match ? t.editIntro : t.createIntro(de.levels(season.dach2027).one)}
       dirty={dirty}
       className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
     >
@@ -531,13 +531,13 @@ function GenerateDialog({ data, season, initial, onDone }: { data: Data; season:
     );
 
   return (
-    <DialogContent title={t.generateTitle} description={t.generateIntro} className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+    <DialogContent title={t.generateTitle} description={t.generateIntro(de.levels(season.dach2027).one)} className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
       <div className="flex flex-col gap-4">
         <Select
-          label={t.generateDivision}
+          label={de.levels(season.dach2027).one}
           value={String(division)}
           onValueChange={(v) => setDivision(Number(v))}
-          options={divisionsOf(data).map((n) => ({ value: String(n), label: t.division(n) }))}
+          options={divisionsOf(data).map((n) => ({ value: String(n), label: de.levels(season.dach2027).name(n) }))}
         />
         {preview.isError ? (
           <p role="alert" className="text-sm text-danger">

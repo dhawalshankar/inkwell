@@ -289,7 +289,7 @@ test("without a limit on the season, the league calendar counts the day but call
   const league = within(await screen.findByRole("region", { name: "Liga-Kalender" }));
   expect(within(league.getByText("Montag, 30.11.").closest("li")!).getByText("2 terminiert")).toBeInTheDocument();
   expect(league.queryByText(/Achtung/)).not.toBeInTheDocument();
-  expect(league.getByText("Was in dem Zeitraum in der ganzen Liga ansteht, über alle Divisionen.")).toBeInTheDocument();
+  expect(league.getByText("Was in dem Zeitraum in der ganzen Liga ansteht, bei allen Teams.")).toBeInTheDocument();
 });
 
 // overrideJSON passes fake()'s answers through, changing the one for url.

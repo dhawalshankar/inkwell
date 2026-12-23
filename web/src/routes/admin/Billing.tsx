@@ -36,7 +36,7 @@ export default function Billing() {
                   <p className="text-sm text-muted">{data.dueOn ? t.dueOn(formatDay(data.dueOn) ?? data.dueOn) : t.dueUnknown}</p>
                 )}
               </div>
-              <BillingTable teams={data.teams} dialog={dialog} />
+              <BillingTable teams={data.teams} dach={data.season?.dach2027} dialog={dialog} />
               <DialogSwitch dialog={dialog} views={{ edit: (row) => <BillingDialog season={data.season!} row={row} onDone={dialog.close} /> }} />
             </>
           )
@@ -46,7 +46,7 @@ export default function Billing() {
   );
 }
 
-function BillingTable({ teams, dialog }: { teams: TeamBilling[]; dialog: DialogControl<Dialogs> }) {
+function BillingTable({ teams, dach, dialog }: { teams: TeamBilling[]; dach: boolean | undefined; dialog: DialogControl<Dialogs> }) {
   if (teams.length === 0) return <EmptyState title={t.empty} />;
   return (
     <AdminTable
@@ -54,7 +54,7 @@ function BillingTable({ teams, dialog }: { teams: TeamBilling[]; dialog: DialogC
         <>
           <TH align="left">{t.teamCol}</TH>
           <TH align="left" className="max-sm:hidden">
-            {t.divisionCol}
+            {de.levels(dach).one}
           </TH>
           <TH>{t.amountCol}</TH>
           <TH align="left">{t.statusCol}</TH>
@@ -69,7 +69,7 @@ function BillingTable({ teams, dialog }: { teams: TeamBilling[]; dialog: DialogC
               {row.note && <div className="text-xs text-muted">{row.note}</div>}
             </TD>
             <TD align="left" className="max-sm:hidden">
-              {t.division(row.division)}
+              {de.levels(dach).name(row.division)}
             </TD>
             <TD>
               {formatEuro(row.amountCents)}

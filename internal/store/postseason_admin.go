@@ -495,7 +495,7 @@ func (s *Store) KnockoutAdmin(ctx context.Context, id int64) (KnockoutAdmin, str
 func knockoutTarget(season string, k KnockoutAdmin) string {
 	stage := stageNames[k.Stage]
 	if k.Stage != "div1_relegation" && k.Stage != "qualifier_relegation" {
-		stage = fmt.Sprintf("Division %d, %s", k.Division, stage)
+		stage = league.DivisionName(k.Division, k.IsDuel) + ", " + stage
 	}
 	return season + ", " + stage + ": " + pairing(k.TeamA, k.TeamB)
 }

@@ -4,8 +4,6 @@ export const stats = {
     intro: "Wie sich die Ink-Kombinationen in der Liga schlagen und wie oft Games in die Overtime gehen. Gezählt werden die beendeten Matches der regulären Saison.",
     introDuels: "Wie sich die Ink-Kombinationen in der Liga schlagen. Gezählt werden die Bo3 der regulären Saison, die zu Ende gespielt wurden; aufgegebene Tische zählen nicht.",
     season: "Saison",
-    division: "Division",
-    allDivisions: "Alle Divisionen",
     matchday: "Spieltag",
     allMatchdays: "Alle Spieltage",
     matchdayN: (n: number) => `Spieltag ${n}`,
@@ -42,7 +40,6 @@ export const stats = {
     title: "ELO-Ranking",
     intro: "Jedes einzelne Game verändert die Wertung beider Spieler: Wer gegen Stärkere gewinnt, gewinnt mehr Punkte.",
     season: "Saison",
-    divisions: "Divisionen",
     noSeason: "Noch keine Saison angelegt.",
     noPlayers: "Noch niemand in dieser Saison.",
     search: "Suche",
@@ -67,8 +64,8 @@ export const stats = {
     ],
     playoffs: (included: boolean) =>
       included ? "Playoffs zählen mit, die Relegation nicht." : "Nur die reguläre Saison zählt, Playoffs und Relegation nicht.",
-    prizes: (amounts: number[]) =>
-      `Preise je Division für die Plätze 1 bis ${amounts.length}: ${amounts.map((a) => `${a} €`).join(", ")}.`,
+    prizes: (amounts: number[], level: string) =>
+      `Preise je ${level} für die Plätze 1 bis ${amounts.length}: ${amounts.map((a) => `${a} €`).join(", ")}.`,
     bo3: {
       intro: "Jedes einzelne Bo3 verändert die Wertung beider Spieler: Wer gegen Stärkere gewinnt, gewinnt mehr Punkte.",
       games: ["Bo3", "Gewertete Bo3s"],

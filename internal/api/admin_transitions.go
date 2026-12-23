@@ -142,6 +142,13 @@ func toAdminTransition(t store.TransitionAdmin) *adminTransitionJSON {
 		}
 		return out
 	}
+	season := func(se store.Season) transitionSeasonJSON {
+		format := "legacy"
+		if se.DACH {
+			format = string(league.FormatDACH2027)
+		}
+		return transitionSeasonJSON{se.ID, se.Name, se.Current, format}
+	}
 	team := func(slug string) playoffTeamJSON { return playoffTeamJSON{slug, t.Team(slug).Name} }
 	teams := func(slugs []string) []playoffTeamJSON {
 		out := make([]playoffTeamJSON, len(slugs))
@@ -162,8 +169,7 @@ func toAdminTransition(t store.TransitionAdmin) *adminTransitionJSON {
 	}
 	j := &adminTransitionJSON{
 		ID: t.ID, Kind: t.Kind, FrozenAt: t.FrozenAt,
-		From:      transitionSeasonJSON{ID: t.From.ID, Name: t.From.Name, Current: t.From.Current},
-		To:        transitionSeasonJSON{ID: t.To.ID, Name: t.To.Name, Current: t.To.Current},
+		From: season(t.From), To: season(t.To),
 		Division1: rows(t.Division1), Division2: rows(t.Division2),
 		Qualifier: []playoffTeamJSON{}, Needed: t.Needed, FinalAt: t.FinalAt,
 		Conflicts: t.Conflicts, Blockers: t.Blockers, Published: t.Published,
@@ -395,7 +401,7 @@ func transitionError(err error) error {
 	case errors.Is(err, league.ErrAmbiguousPosition), errors.Is(err, store.ErrTransitionAmbiguous):
 		return Conflict("Die Tabelle entscheidet einen Platz an einer Grenze nicht. Das muss die Liga erst festlegen.")
 	case errors.Is(err, league.ErrInvalidTransition):
-		return Conflict("Die Divisionen haben nicht die Größe, die der Übergang braucht.")
+		return Conflict("Die Ligen haben nicht die Größe, die der Übergang braucht.")
 	case errors.Is(err, store.ErrTransitionPublished):
 		return Conflict("Dieser Übergang ist schon veröffentlicht und bleibt, wie er ist.")
 	case errors.Is(err, store.ErrQualifierFinalized):
@@ -405,7 +411,7 @@ func transitionError(err error) error {
 	case errors.Is(err, store.ErrQualifierShort):
 		return BadRequest("Für den Übergang braucht die Quali-Platzierung mehr Plätze.").On("teams")
 	case errors.Is(err, store.ErrQualifierTeamTwice):
-		return BadRequest("Ein Team steht doppelt in der Platzierung oder spielt schon in einer Division.").On("teams")
+		return BadRequest("Ein Team steht doppelt in der Platzierung oder spielt schon in Liga 1 oder 2.").On("teams")
 	case errors.Is(err, store.ErrUnknownTeam):
 		return BadRequest("Ein Team der Platzierung gibt es nicht.").On("teams")
 	case errors.Is(err, store.ErrUnknownTie):

@@ -113,7 +113,7 @@ func TestAdminScheduleCreateEditDelete(t *testing.T) {
 	}{
 		{`{"season":1,"matchday":11,"teamA":2,"teamB":1}`, "conflict", "teamB", "Paarung"},
 		{`{"season":1,"matchday":11,"teamA":1,"teamB":3}`, "conflict", "teamA", "Alpha spielt an diesem Spieltag schon"},
-		{`{"season":1,"matchday":12,"teamA":1,"teamB":5}`, "bad_request", "teamB", "Division"},
+		{`{"season":1,"matchday":12,"teamA":1,"teamB":5}`, "bad_request", "teamB", "Spielklasse"},
 		{`{"season":1,"matchday":12,"teamA":5,"teamB":6}`, "bad_request", "teamB", "Quali"},
 		{`{"season":1,"matchday":12,"teamA":1,"teamB":1}`, "bad_request", "teamB", ""},
 		{`{"season":1,"matchday":12,"teamA":1}`, "bad_request", "teamB", ""},
@@ -207,7 +207,7 @@ func TestAdminScheduleGenerate(t *testing.T) {
 		t.Fatalf("apply = %+v", plan)
 	}
 	audit := decode[auditResponse](t, get(t, a, "/api/admin/audit?logins=0", c...).Body.Bytes())
-	if e := audit.Entries[0]; e.Action != "schedule.generate" || *e.Target != "Saison 3, Div 1" {
+	if e := audit.Entries[0]; e.Action != "schedule.generate" || *e.Target != "Saison 3, Division 1" {
 		t.Fatalf("audit = %s %s", e.Action, *e.Target)
 	}
 	plan = decode[scheduleTestPlan](t, post(t, a, "/api/admin/schedule/generate", `{"season":1,"division":1}`, c...).Body.Bytes())

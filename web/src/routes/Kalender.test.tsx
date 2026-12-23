@@ -86,6 +86,19 @@ test("a duel level on tables shows its winner and how it was decided", async () 
   expect(within(card).getByText("Ink Crows")).not.toHaveClass("font-semibold");
 });
 
+test("a Season 4 calendar speaks of Liga 1 and Liga 2", async () => {
+  stubAPI({
+    "/api/public/matches?season=current": response({
+      matches: matches.map((m) => ({ ...m, dach2027: true })),
+      seasonOptions: seasons.map((s) => ({ ...s, dach2027: s.id === 2 })),
+    }),
+  });
+  renderWithProviders(<Kalender />, { route: "/kalender" });
+  expect((await screen.findAllByRole("link", { name: "Ink Crows gegen Battle Bears" }))[0]).toHaveTextContent("Liga 1");
+  await userEvent.click(screen.getByLabelText("Liga"));
+  expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Alle Ligen", "Liga 1", "Liga 2"]);
+});
+
 test("groups the season's matches by matchday, then the playoffs", async () => {
   stubAPI({ "/api/public/matches?season=current": response() });
   renderWithProviders(<Kalender />, { route: "/kalender" });

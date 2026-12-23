@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { SeasonOption } from "./table";
 import { getJSON, postJSON } from "./client";
 
 // The match schedule (/admin/spielplan).
@@ -42,8 +43,8 @@ export type ScheduleMatch = {
 
 export type AdminSchedule = {
   // The season shown; null only while there is no season.
-  season: { id: number; name: string; current: boolean } | null;
-  seasons: { id: number; name: string; current: boolean }[];
+  season: SeasonOption | null;
+  seasons: SeasonOption[];
   matchdays: { id: number; no: number; dateFrom: string; dateTo: string; reportBy: string }[];
   // Entered teams by division, without qualifier teams.
   teams: ScheduleTeam[];

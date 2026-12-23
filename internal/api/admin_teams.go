@@ -311,7 +311,7 @@ func teamError(err error) error {
 	case errors.Is(err, store.ErrEntryManagerConflict):
 		return entryManagerConflict(err)
 	case errors.Is(err, store.ErrDivisionInUse):
-		return Conflict("Das Team hat in dieser Saison schon Spiele. Seine Division bleibt.")
+		return Conflict("Das Team hat in dieser Saison schon Spiele. Seine Spielklasse bleibt.")
 	}
 	return seasonError(err)
 }
@@ -401,9 +401,9 @@ func (a *API) adminSetEntry(w http.ResponseWriter, r *http.Request) error {
 	}
 	switch {
 	case req.Division == nil || req.Qualifier == nil:
-		return BadRequest("Es fehlen Angaben zur Division.")
+		return BadRequest("Es fehlen Angaben zur Spielklasse.")
 	case *req.Division < 1 || *req.Division > maxDivision:
-		return BadRequest("Die Division muss zwischen 1 und " + strconv.Itoa(maxDivision) + " liegen.").On("division")
+		return BadRequest("Die Spielklasse muss zwischen 1 und " + strconv.Itoa(maxDivision) + " liegen.").On("division")
 	}
 	e := store.TeamEntry{Division: *req.Division, IsQualifier: *req.Qualifier}
 	if err := a.store.SetTeamEntry(r.Context(), id, season, e, &accountFrom(r).ID); err != nil {

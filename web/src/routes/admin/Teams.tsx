@@ -108,9 +108,10 @@ export default function Teams() {
   );
 }
 
-function entryLabel(team: AdminTeam) {
+function entryLabel(team: AdminTeam, dach: boolean | undefined) {
   if (!team.entry) return t.notEntered;
-  return team.entry.qualifier ? `${t.division(team.entry.division)} · ${t.qualifier}` : t.division(team.entry.division);
+  const level = de.levels(dach).name(team.entry.division);
+  return team.entry.qualifier ? `${level} · ${t.qualifier}` : level;
 }
 
 type Group = { key: string; label: string | null; teams: AdminTeam[] };
@@ -121,7 +122,7 @@ function byDivision(data: AdminTeams): Group[] {
   const groups: Group[] = [];
   for (const team of data.teams) {
     const key = team.entry ? String(team.entry.division) : "none";
-    if (groups.at(-1)?.key !== key) groups.push({ key, label: team.entry ? t.division(team.entry.division) : t.notEnteredGroup, teams: [] });
+    if (groups.at(-1)?.key !== key) groups.push({ key, label: team.entry ? de.levels(data.season.dach2027).name(team.entry.division) : t.notEnteredGroup, teams: [] });
     groups.at(-1)!.teams.push(team);
   }
   return groups;
@@ -135,7 +136,7 @@ function TeamTable({ data, dialog }: { data: AdminTeams; dialog: DialogControl<D
       head={
         <>
           <TH align="left">{t.teamCol}</TH>
-          {season && <TH align="left">{t.divisionCol}</TH>}
+          {season && <TH align="left">{de.levels(season.dach2027).one}</TH>}
           {season && <TH className="max-sm:hidden">{t.rosterCol}</TH>}
           {season && <TH className="max-sm:hidden">{t.matchesCol}</TH>}
           <TH className="max-sm:hidden">{tm.col}</TH>
@@ -177,7 +178,7 @@ function TeamTable({ data, dialog }: { data: AdminTeams; dialog: DialogControl<D
               </TD>
               {season && (
                 <TD align="left" wrap className={cn("text-sm", !team.entry && "text-muted")}>
-                  {entryLabel(team)}
+                  {entryLabel(team, season.dach2027)}
                   {team.entry && (
                     <div className="text-xs text-muted sm:hidden">
                       {t.players(team.players)} · {t.matches(team.matches)}
@@ -210,7 +211,7 @@ function TeamMenu({ team, season, dach, dialog }: { team: AdminTeam; season: Sea
       {season && (
         <>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => dialog.open("entry", team)}>{team.entry ? t.changeDivision : t.enter(season.name)}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => dialog.open("entry", team)}>{team.entry ? t.changeDivision(de.levels(season.dach2027).one) : t.enter(season.name)}</DropdownMenuItem>
           {team.entry && <DropdownMenuItem onSelect={() => navigate(dach ? inSeason("/admin/kader", season) : inSeason("/admin/spieler", season, { team: team.slug }))}>{t.roster}</DropdownMenuItem>}
           {team.entry &&
             (team.players > 0 || team.matches > 0 ? (
@@ -559,6 +560,7 @@ function InviteLink({ result }: { result: ManagerAdded }) {
 
 function EntryDialog({ team, season, onDone }: { team: AdminTeam; season: Season; onDone: () => void }) {
   const setEntry = useSetEntry();
+  const level = de.levels(season.dach2027);
   const toast = useToast();
   const [division, setDivision] = useState(String(team.entry?.division ?? 1));
   const [qualifier, setQualifier] = useState(team.entry?.qualifier ?? false);
@@ -569,16 +571,16 @@ function EntryDialog({ team, season, onDone }: { team: AdminTeam; season: Season
       { id: team.id, season: season.id, division: Number(division), qualifier },
       {
         onSuccess: () => {
-          toast({ title: team.entry ? t.entrySaved : t.entered, tone: "success" });
+          toast({ title: team.entry ? t.entrySaved(level.one) : t.entered, tone: "success" });
           onDone();
         },
       },
     );
   return (
-    <DialogContent title={t.entryTitle(team.name, season.name)} description={locked ? t.entryLocked : t.entryIntro} dirty={dirty}>
+    <DialogContent title={t.entryTitle(team.name, season.name)} description={locked ? t.entryLocked(level.one) : t.entryIntro(level.one)} dirty={dirty}>
       <form className="flex flex-col gap-4" onSubmit={onSubmit(save)}>
         <Field
-          label={t.divisionLabel}
+          label={level.one}
           type="number"
           inputMode="numeric"
           min={1}
@@ -600,7 +602,7 @@ function EntryDialog({ team, season, onDone }: { team: AdminTeam; season: Season
             />
             {t.qualifierLabel}
           </label>
-          <p className="text-xs text-muted">{t.qualifierHint}</p>
+          <p className="text-xs text-muted">{t.qualifierHint(level.name(2))}</p>
         </div>
         <FormError>{formError(setEntry.error, ["division"])}</FormError>
         <div className="flex justify-end gap-2">

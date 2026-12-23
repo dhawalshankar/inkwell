@@ -11,6 +11,8 @@ export type JudgeMatch = {
   stage: Stage;
   matchday: string | null;
   division: number | null;
+  // Set for a match in Liga 1 or Liga 2 only (Season 4).
+  format?: "dach2027";
   scheduledAt: string | null;
   teamA: TeamRef;
   teamB: TeamRef;

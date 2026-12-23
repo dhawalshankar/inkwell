@@ -601,6 +601,7 @@ func scheduleStream(ctx context.Context, tx *sql.Tx, matchID int64, streamerID *
 type PublicStream struct {
 	MatchID      int64
 	SeasonID     int64
+	DACH         bool
 	ScheduledAt  *string
 	Stage        string
 	MatchdayNo   *int
@@ -617,7 +618,7 @@ type PublicStream struct {
 	HasResult    bool
 }
 
-const publicStreamQuery = `SELECT m.id, m.season_id, m.scheduled_at, m.stage, md.no,
+const publicStreamQuery = `SELECT m.id, m.season_id, m.competition_format IS 'dach2027', m.scheduled_at, m.stage, md.no,
 	(SELECT division FROM season_teams WHERE season_id = m.season_id AND team_id = m.team_a),
 	ta.id, ta.slug, ta.name, tb.id, tb.slug, tb.name, st.id, st.slug, st.name, st.public, x.co_streamer, x.channel,
 	coalesce(m.stream_url,
@@ -637,7 +638,7 @@ func publicStreams(ctx context.Context, q querier, where string, args ...any) ([
 	out := []PublicStream{}
 	for rows.Next() {
 		var p PublicStream
-		if err := rows.Scan(&p.MatchID, &p.SeasonID, &p.ScheduledAt, &p.Stage, &p.MatchdayNo, &p.Division, &p.TeamA.ID, &p.TeamA.Slug,
+		if err := rows.Scan(&p.MatchID, &p.SeasonID, &p.DACH, &p.ScheduledAt, &p.Stage, &p.MatchdayNo, &p.Division, &p.TeamA.ID, &p.TeamA.Slug,
 			&p.TeamA.Name, &p.TeamB.ID, &p.TeamB.Slug, &p.TeamB.Name, &p.Streamer.ID, &p.Streamer.Slug, &p.Streamer.Name, &p.Public,
 			&p.CoStreamer, &p.Channel, &p.StreamURL, &p.VodURL, &p.IsLive, &p.InReview, &p.HasResult); err != nil {
 			return nil, err

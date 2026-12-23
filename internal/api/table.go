@@ -1,7 +1,6 @@
 package api
 
 import (
-	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -55,8 +54,6 @@ func formatName(f league.CompetitionFormat) string {
 	}
 	return string(f)
 }
-
-func divisionLabel(n int) string { return fmt.Sprintf("Division %d", n) }
 
 type seasonContext struct {
 	all      []store.Season
@@ -193,7 +190,7 @@ func (a *API) table(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	resp := tableResponse{
-		Division:      divisionLabel(division),
+		Division:      league.DivisionName(division, sc.selected != nil && sc.selected.DACH),
 		DivisionNo:    division,
 		Rows:          []tableRow{},
 		Season:        seasonID(sc.selected),
@@ -276,7 +273,7 @@ func (a *API) dachTable(w http.ResponseWriter, r *http.Request, resp tableRespon
 		}
 	}
 	if rows == nil {
-		return NotFound("Diese Division gibt es in der Saison nicht")
+		return NotFound("Diese Liga gibt es in der Saison nicht")
 	}
 	zones := dachZones(rows, division, lowest)
 	for i, row := range rows {

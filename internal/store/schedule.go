@@ -5,9 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 	_ "time/tzdata"
+
+	"inkwell/internal/league"
 )
 
 // The admin's schedule (/admin/spielplan): a season's regular matches with
@@ -683,6 +684,10 @@ func (s *Store) GenerateSchedule(ctx context.Context, seasonID int64, division i
 		if plan, err = planSchedule(ctx, tx, seasonID, division); err != nil {
 			return err
 		}
+		format, err := seasonCompetitionFormat(ctx, tx, seasonID)
+		if err != nil {
+			return err
+		}
 		if c := plan.Check; c != nil {
 			switch {
 			case c.RelegationPending:
@@ -700,7 +705,7 @@ func (s *Store) GenerateSchedule(ctx context.Context, seasonID int64, division i
 				return err
 			}
 		}
-		return audit(ctx, tx, by, "schedule.generate", season+", Div "+strconv.Itoa(division),
+		return audit(ctx, tx, by, "schedule.generate", season+", "+league.DivisionName(division, format == league.FormatDACH2027),
 			map[string]any{"created": len(plan.Matches), "skipped": plan.Skipped, "unplaced": len(plan.Unplaced)})
 	})
 	return plan, err

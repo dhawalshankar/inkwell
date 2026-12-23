@@ -83,7 +83,7 @@ func (s *Store) PlayerProfile(ctx context.Context, slug string) (*PlayerProfile,
 		return nil, err
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT s.id, s.name, s.is_current, s.playoff_divisions, s.direct_moves,
+		SELECT s.id, s.name, s.is_current, s.competition_format IS 'dach2027', s.playoff_divisions, s.direct_moves,
 		       t.slug, t.name, t.logo_path IS NOT NULL, t.short, st.division, r.role
 		FROM `+seasonRosters+` r
 		JOIN seasons s ON s.id = r.season_id
@@ -97,7 +97,7 @@ func (s *Store) PlayerProfile(ctx context.Context, slug string) (*PlayerProfile,
 	defer rows.Close()
 	for rows.Next() {
 		var h RosterSpot
-		err := rows.Scan(&h.Season.ID, &h.Season.Name, &h.Season.Current, &h.Season.Rules.PlayoffDivisions,
+		err := rows.Scan(&h.Season.ID, &h.Season.Name, &h.Season.Current, &h.Season.DACH, &h.Season.Rules.PlayoffDivisions,
 			&h.Season.Rules.DirectMoves, &h.Team.Slug, &h.Team.Name, &h.Team.HasLogo, &h.TeamShort, &h.Division, &h.RosterRole)
 		if err != nil {
 			return nil, err
